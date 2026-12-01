@@ -72,7 +72,7 @@ The active plugin list is:
 ```text
 core ccp commands decoration fade firepaint glib matecompat minimize
 mousepoll move neg obs place png regex resize screenshot snap svg thumbnail
-workarounds cube 3d focuspoll rotate scale ezoom switcher
+grid workarounds cube 3d focuspoll rotate scale ezoom switcher
 ```
 
 Sections for `wobbly`, `animation` and `expo` exist, but those plugins are not
@@ -88,6 +88,11 @@ uses four horizontal workspaces and one vertical workspace. Useful defaults:
 | Compiz screenshot selection | Ctrl + Shift + left drag, `screenshot` |
 | MATE screenshot selection | Shift + Print, `mate-screenshot --area` |
 | Terminal | Ctrl + Alt + T, `matecompat` |
+| Grid tiling | Ctrl + Alt + Numpad_1 … Numpad_9 to align a window to the matching screen edge/corner, centre `Numpad_5`, maximise `Numpad_0`, or drag a window's title bar to a screen edge/corner, `grid` |
+
+The `grid` plug-in ships with no `[grid]` section: the upstream
+compiz-plugins-extra defaults are exactly the behaviour above, so the seed only
+activates the plug-in and never writes these key bindings.
 
 The two screenshot paths have different behavior. Issue
 [#305](https://github.com/crhy/spaced/issues/305) requests feedback for the

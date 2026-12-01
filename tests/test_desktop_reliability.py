@@ -131,7 +131,7 @@ class MigrationTests(unittest.TestCase):
         migration.migrate(self.config)
         updated = migration.read_ini(profile)
         self.assertEqual(updated['core']['as_active_plugins'],
-                         'core;ccp;focuspoll;rotate;firepaint;thumbnail;')
+                         'core;ccp;focuspoll;rotate;firepaint;thumbnail;grid;')
         self.assertFalse(updated.has_section('focus'))
         self.assertEqual(updated['core']['s0_focus_prevention_match'], '!(class=Nm-applet)')
         before = profile.read_bytes()

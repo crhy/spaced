@@ -241,6 +241,30 @@ def migrate_window_previews(path):
     save_ini(path, parser)
 
 
+def migrate_compiz_grid(path):
+    """Enable the Compiz Grid plug-in on existing accounts (#446)."""
+    if not path.exists():
+        return
+    parser = read_ini(path)
+    if not parser.has_section("core"):
+        return
+    serialized = parser["core"].get("as_active_plugins", "")
+    plugins = serialized.split(";")
+    if not serialized or "grid" in plugins:
+        return
+    # Grid's upstream compiz-plugins-extra defaults already carry the
+    # Ctrl+Alt+Numpad bindings, so this only activates the plug-in; it must
+    # never write a [grid] section. Match the new-account profile: grid goes
+    # immediately before workarounds, the position CCSM itself writes.
+    try:
+        plugins.insert(plugins.index("workarounds"), "grid")
+    except ValueError:
+        insert_at = len(plugins) - 1 if plugins[-1] == "" else len(plugins)
+        plugins.insert(insert_at, "grid")
+    parser["core"]["as_active_plugins"] = ";".join(plugins)
+    save_ini(path, parser)
+
+
 DEFAULT_HOTKEYS = (
     ("spaced-hotkey-action voxa", "<Control><Alt>v"),
     ("spaced-hotkey-action close-window", "<Control><Alt>x"),
@@ -335,6 +359,13 @@ def migrate(config):
         if not previews_marker.exists():
             migrate_window_previews(config / "compiz/compizconfig/Default.ini")
             atomic_write(previews_marker, "10.26.7\n")
+        # The Grid plug-in ships in compiz-plugins-extra but was never activated.
+        # Its upstream defaults already carry the Ctrl+Alt+Numpad bindings, so we
+        # only turn the plug-in on; #446 asks for it by default.
+        grid_marker = state / "desktop-migration-11.26.5-compiz-grid-v1"
+        if not grid_marker.exists():
+            migrate_compiz_grid(config / "compiz/compizconfig/Default.ini")
+            atomic_write(grid_marker, "11.26.5\n")
         migrate_spelling(config)
         migrate_menu_editor(config / "menus/mate-applications.menu")
         marker = state / "desktop-migration-9.26.2-v1"
