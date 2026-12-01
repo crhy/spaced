@@ -241,6 +241,33 @@ def migrate_window_previews(path):
     save_ini(path, parser)
 
 
+def migrate_compiz_grid(path):
+    """Ship the Grid plug-in's tiling shortcuts to existing accounts (#446).
+
+    Grid's own upstream defaults are the shipped key and drag bindings, so the
+    profile deliberately carries no [grid] section; activating the plug-in is
+    the whole change.
+    """
+    if not path.exists():
+        return
+    parser = read_ini(path)
+    if not parser.has_section("core"):
+        return
+    serialized = parser["core"].get("as_active_plugins", "")
+    plugins = serialized.split(";")
+    if not serialized or "grid" in plugins:
+        return
+    # Loading the plug-in before workarounds matches the new-account profile
+    # and the order CCSM itself writes; the user's other plug-ins stay put.
+    try:
+        plugins.insert(plugins.index("workarounds"), "grid")
+    except ValueError:
+        insert_at = len(plugins) - 1 if plugins[-1] == "" else len(plugins)
+        plugins.insert(insert_at, "grid")
+    parser["core"]["as_active_plugins"] = ";".join(plugins)
+    save_ini(path, parser)
+
+
 DEFAULT_HOTKEYS = (
     ("spaced-hotkey-action voxa", "<Control><Alt>v"),
     ("spaced-hotkey-action close-window", "<Control><Alt>x"),
@@ -335,6 +362,12 @@ def migrate(config):
         if not previews_marker.exists():
             migrate_window_previews(config / "compiz/compizconfig/Default.ini")
             atomic_write(previews_marker, "10.26.7\n")
+        # Issue #446: Grid joins the shipped defaults; existing accounts get it
+        # the same way, without a [grid] section of their own.
+        grid_marker = state / "desktop-migration-11.26.5-compiz-grid-v1"
+        if not grid_marker.exists():
+            migrate_compiz_grid(config / "compiz/compizconfig/Default.ini")
+            atomic_write(grid_marker, "11.26.5\n")
         migrate_spelling(config)
         migrate_menu_editor(config / "menus/mate-applications.menu")
         marker = state / "desktop-migration-9.26.2-v1"
