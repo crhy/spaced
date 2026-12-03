@@ -1,0 +1,21 @@
+# Keep the Flatpak document portal FUSE mount alive for the whole session:
+# xdg-document-portal mounts $XDG_RUNTIME_DIR/doc once at start and never
+# re-mounts it, and every Flatpak binds that path into its sandbox at launch,
+# so a lost or missing mount breaks every file portal until the app restarts.
+# Repair once, synchronised and bounded to 5 s so login cannot hang (apps
+# launched at login must already see the mount), then keep watching in the
+# background. See usr/lib/spaced-linux/spaced-portal-guard.
+if [ -x /usr/lib/spaced-linux/spaced-portal-guard ]; then
+    /usr/lib/spaced-linux/spaced-portal-guard --repair &
+    spaced_portal_repair=$!
+    spaced_portal_waited=0
+    while [ "$spaced_portal_waited" -lt 5 ] &&
+        kill -0 "$spaced_portal_repair" 2>/dev/null; do
+        sleep 1
+        spaced_portal_waited=$((spaced_portal_waited + 1))
+    done
+    kill "$spaced_portal_repair" 2>/dev/null || true
+    wait "$spaced_portal_repair" 2>/dev/null || true
+    /usr/lib/spaced-linux/spaced-portal-guard &
+fi
+unset spaced_portal_repair spaced_portal_waited

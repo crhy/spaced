@@ -1,0 +1,112 @@
+#!/bin/sh
+# Keep the Flatpak document portal usable: xdg-document-portal only mounts
+# $XDG_RUNTIME_DIR/doc once at start, and if that FUSE mount is lost (a crash,
+# an unshare of the previous session, a portal left running on a dead mount)
+# every Flatpak that needs the Documents portal fails at launch with
+# "bwrap: Can't find source path ... /doc/by-app/...". Nothing else watches the
+# mount after login, and D-Bus re-activation cannot help while the portal
+# process still owns the name.
+#
+# Repair it here: one synchronous check (+repair) at login, then a loop every
+# 15 s while the session lives. POSIX sh, sysvinit-only (no systemd units).
+set -u
+
+uid=$(id -u)
+runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$uid}
+doc_mount=$runtime_dir/doc
+mounts_file=${SPACED_MOUNTS:-/proc/self/mounts}
+portal_binary=${SPACED_PORTAL_BINARY:-/usr/libexec/xdg-document-portal}
+interval=${SPACED_GUARD_INTERVAL:-15}
+lock_file=$runtime_dir/spaced-portal-guard.lock
+case ${XDG_CACHE_HOME:-} in
+    '') cache_home=${HOME:-/tmp}/.cache ;;
+    *)  cache_home=$XDG_CACHE_HOME ;;
+esac
+log_dir=$cache_home/spaced
+log_file=$log_dir/portal-guard.log
+
+log_line() {
+    [ -d "$log_dir" ] || mkdir -p "$log_dir" 2>/dev/null || return 0
+    # Keep the log under 100 KB: a repair loop must not fill the disk.
+    if [ -f "$log_file" ] &&
+        [ "$(wc -c <"$log_file" 2>/dev/null || echo 0)" -ge 102400 ]; then
+        tail -n 40 "$log_file" >"$log_file.tmp" 2>/dev/null &&
+            mv -f "$log_file.tmp" "$log_file"
+    fi
+    printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$1" >>"$log_file" 2>/dev/null || true
+}
+
+mount_line() {
+    awk -v mp="$doc_mount" '$3 == "fuse.portal" && $2 == mp { found = 1 }
+        END { exit !found }' "$mounts_file" 2>/dev/null
+}
+
+mount_healthy() {
+    mount_line && ls "$doc_mount" >/dev/null 2>&1
+}
+
+start_portal() {
+    # The portal registers on the session bus: keep the environment the
+    # session gave us and default to the runtime bus when started detached.
+    if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "$runtime_dir/bus" ]; then
+        DBUS_SESSION_BUS_ADDRESS=unix:path=$runtime_dir/bus
+        export DBUS_SESSION_BUS_ADDRESS
+    fi
+    # Detached, and closed over the lock descriptor so a later exit of the
+    # guard never hangs on the portal's lifetime (flock rule from AGENTS.md).
+    setsid env XDG_RUNTIME_DIR=$runtime_dir "$portal_binary" \
+        >/dev/null 2>&1 </dev/null 9>&- &
+}
+
+repair() {
+    if mount_healthy; then
+        return 0
+    fi
+    if mount_line; then
+        # A fuse.portal line whose endpoint is dead ("Transport endpoint is
+        # not connected"): drop it before anything is restarted.
+        fusermount3 -uz "$doc_mount" 2>/dev/null ||
+            fusermount -uz "$doc_mount" 2>/dev/null || true
+    fi
+    # Only ever this user's portal; the command name is the 15-character
+    # comm truncation pkill -x matches.
+    pkill -x -u "$uid" xdg-document-po 2>/dev/null || true
+    start_portal
+    waited=0
+    while [ "$waited" -lt 5 ]; do
+        sleep 1
+        mount_healthy && break
+        waited=$((waited + 1))
+    done
+    if mount_healthy; then
+        log_line "repaired document portal mount $doc_mount"
+    else
+        log_line "FAILED to restore document portal mount $doc_mount"
+    fi
+    return 0
+}
+
+# One synchronous repair (from the Xsession fragment); never fails a login.
+if [ "${1:-}" = "--repair" ]; then
+    mkdir -p "$runtime_dir" 2>/dev/null || true
+    repair
+    exit 0
+fi
+
+# One loop per user: the lock holder runs, everyone else walks away.
+mkdir -p "$runtime_dir" 2>/dev/null || true
+exec 9>"$lock_file" 2>/dev/null || true
+flock -n 9 || exit 0
+printf '%s\n' "$$" >"$lock_file" 2>/dev/null || true
+
+# The X session that started us: logout reparents us to init, but a guard
+# already reparented at spawn (e.g. started from a helper that exec'd) must
+# not mistake its live session for a dead one.
+session_pid=$PPID
+while :; do
+    kill -0 "$session_pid" 2>/dev/null || exit 0
+    if ! mount_healthy; then
+        repair
+    fi
+    sleep "$interval"
+done
