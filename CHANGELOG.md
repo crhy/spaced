@@ -1,5 +1,25 @@
 # Changelog
 
+## 11.26.4-2 - 2026-12-02
+
+Delivered to installed systems through the `11.26.4-2` APT packages
+(`spaced-meta`, `spaced-mate-default-settings`, `spaced-themes`,
+`spaced-nm-focus`). The 11.26.4 ISO and the reported release version are
+unchanged, so no new ISO is required.
+
+- Keep the documents portal alive for Flatpak. A portal filesystem mounted
+  under `/run/user/.../doc` can go missing while `xdg-document-portal` keeps
+  running - a crash, a lost mount, or a session that never got it at login.
+  Since every Flatpak copies that path into its sandbox at launch, the next
+  start then fails with `bwrap: Can't find source path ... /doc/by-app/...`
+  (LibreOffice would not open, and attaching files in Telegram Web failed),
+  and only restarting the app or logging out and in fixed it. A Spaced
+  document-portal guard now checks that mount once at login, before any app
+  starts, and every 15 seconds while the session lives; a lost or frozen
+  mount is dropped and the portal is restarted, and the repair is logged to
+  `~/.cache/spaced/portal-guard.log`. `tests/test_portal_guard.py` tests the
+  repair (missing mount, dead mount, second instance) with fakes.
+
 ## 11.26.4 - 2026-11-26
 
 **Added**
