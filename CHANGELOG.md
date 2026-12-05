@@ -1,5 +1,25 @@
 # Changelog
 
+## 11.26.4-3 - 2026-12-05
+
+Delivered to installed systems through the `11.26.4-3` APT packages
+(`spaced-meta`, `spaced-mate-default-settings`, `spaced-themes`,
+`spaced-nm-focus`). The 11.26.4 ISO and the reported release version are
+unchanged, so no new ISO is required.
+
+- Repair the Audacious Flatpak's chosen audio output at login. A fresh
+  `org.atheme.audacious` (4.6.2) probes output plugins and always accepts
+  its PipeWire plugin - that plugin's `init()` never connects to a server,
+  and it sorts ahead of PulseAudio - so on Spaced's PulseAudio-only systems
+  the new registry enables `pipewire.so`, and playback dies with "Error
+  opening output stream" while other players work. When no PipeWire server
+  answers and the app's registry enables `pipewire.so`, Spaced now switches
+  only that one setting to `pulse_audio.so` at login (backup kept, one line
+  logged to `~/.cache/spaced/`), and changes nothing otherwise. See
+  `docs/fixes/audacious-pipewire.md` for the measured confirmation and a
+  drafted upstream report; `tests/test_audacious_pipewire_fallback.py`
+  covers the four cases.
+
 ## 11.26.4-2 - 2026-12-02
 
 Delivered to installed systems through the `11.26.4-2` APT packages
