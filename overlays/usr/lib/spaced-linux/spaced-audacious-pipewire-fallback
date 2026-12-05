@@ -1,0 +1,78 @@
+#!/bin/sh
+# sp01: repair the output plugin an Audacious Flatpak picked on a Spaced
+# system. A fresh org.atheme.audacious (4.6.2) probes output plugins and
+# accepts pipewire.so unconditionally: its init() allocates a PipeWire main
+# loop but never connects to a server (audacious-plugins-4.6.2
+# src/pipewire/pipewire.cc:336), and "PipeWire Output" sorts before
+# "PulseAudio Output" at the same probe priority. Spaced ships PulseAudio and
+# no PipeWire, and the Flatpak sandbox exports only PulseAudio, so playback
+# dies with "Error opening output stream" (audacious-4.6.2
+# src/libaudcore/output.cc:288); the PulseAudio plugin's init() does connect
+# and would have been picked next.
+#
+# When no PipeWire server answers here, rewrite only those two "enabled"
+# lines in the app's plugin registry (backup first); everything else is left
+# exactly as Audacious wrote it. See docs/fixes/audacious-pipewire.md.
+# POSIX sh, sysvinit-only (no systemd units).
+set -u
+
+app=${SPACED_AUDACIOUS_APP:-org.atheme.audacious}
+home=${HOME:-}
+[ -n "$home" ] || exit 0
+registry=${SPACED_AUDACIOUS_REGISTRY:-$home/.var/app/$app/config/audacious/plugin-registry}
+runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+pipewire_socket=${SPACED_PIPEWIRE_SOCKET:-$runtime_dir/pipewire-0}
+case ${XDG_CACHE_HOME:-} in
+    '') cache_home=$home/.cache ;;
+    *)  cache_home=$XDG_CACHE_HOME ;;
+esac
+log_dir=$cache_home/spaced
+log_file=$log_dir/audacious-pipewire-fallback.log
+
+log_line() {
+    [ -d "$log_dir" ] || mkdir -p "$log_dir" 2>/dev/null || return 0
+    printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$1" >>"$log_file" 2>/dev/null || true
+}
+
+# Print the "enabled" value of the output-plugin block whose path ends with
+# $1 (an awk regex in bracket form, e.g. '/pipewire[.]so$'). A block header
+# is "<type> /one/path" and its keys follow it until the next header.
+output_enabled() {
+    awk -v suffix="$1" '
+        $1 ~ /^(transport|playlist|input|output|effect|vis|general|iface)$/ && NF == 2 {
+            in_block = ($1 == "output" && $2 ~ suffix)
+        }
+        in_block && $1 == "enabled" { print $2; exit }
+    ' "$registry" 2>/dev/null
+}
+
+# A PipeWire server really is answering: then pipewire.so is the right
+# choice, there is nothing to repair, and we must not touch the registry.
+[ -S "$pipewire_socket" ] && exit 0
+
+# Audacious Flatpak never ran here, or was never tricked: change nothing.
+[ -f "$registry" ] || exit 0
+[ "$(output_enabled '/pipewire[.]so$')" = 1 ] || exit 0
+
+backup=$registry.spaced-backup-$(date +%Y%m%d%H%M%S)
+cp -p "$registry" "$backup" 2>/dev/null || exit 0
+
+tmp=$registry.spaced-write.$$
+awk '
+    /^(transport|playlist|input|output|effect|vis|general|iface) [^ ]+$/ {
+        pipewire = ($0 ~ /^output [^ ]*\/pipewire\.so$/)
+        pulse = ($0 ~ /^output [^ ]*\/pulse_audio\.so$/)
+    }
+    (pipewire || pulse) && $1 == "enabled" {
+        print (pipewire ? "enabled 0" : "enabled 1"); next
+    }
+    { print }
+' "$registry" >"$tmp" 2>/dev/null || { rm -f "$tmp"; exit 1; }
+mv -f "$tmp" "$registry" 2>/dev/null || { rm -f "$tmp"; exit 1; }
+chmod 600 "$registry" 2>/dev/null || true
+
+if [ "$(output_enabled '/pulse_audio[.]so$')" = 1 ]; then
+    log_line "audacious flatpak: no PipeWire server, output pipewire.so -> pulse_audio.so (backup: $backup)"
+else
+    log_line "audacious flatpak: no PipeWire server, disabled pipewire.so, no pulse_audio entry (backup: $backup)"
+fi
