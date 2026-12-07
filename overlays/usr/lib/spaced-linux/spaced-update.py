@@ -3,6 +3,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import threading
 import urllib.request
@@ -310,19 +311,46 @@ def host(command):
     return command
 
 
+def kill_process_group(process, grace=2.0):
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    try:
+        process.wait(timeout=grace)
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    process.wait()
+    for stream in (process.stdout, process.stderr):
+        if stream is not None:
+            try:
+                stream.read()
+            except (OSError, ValueError):
+                pass
+
+
 def run_capture(command, timeout=60):
-    result = subprocess.run(
+    with subprocess.Popen(
         host(command),
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
-        timeout=timeout,
-        check=False,
         env={**os.environ, "LC_ALL": "C"},
-    )
-    if result.returncode:
-        detail = result.stderr.strip() or result.stdout.strip()
-        raise RuntimeError(detail or f"{' '.join(command)} exited with status {result.returncode}")
-    return result.stdout
+        start_new_session=True,
+    ) as process:
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            kill_process_group(process)
+            raise
+        if process.returncode:
+            detail = stderr.strip() or stdout.strip()
+            raise RuntimeError(detail or f"{' '.join(command)} exited with status {process.returncode}")
+        return stdout
 
 
 class UpdateCancelled(RuntimeError):
