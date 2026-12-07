@@ -407,12 +407,16 @@ class InstallWarningTests(unittest.TestCase):
                 (title, detail)),
         )
 
-        def run_cmd(command, *args):
+        def run_cmd(command, log_callback, step_callback, progress_range, stdin=None):
             calls.append(command)
+            # The whole privileged install is now ONE plan: the plan lists the
+            # selected apt-install step (crhy/spacedupdate#19).
+            plan.append(stdin)
             # run_cmd() collects each SPACED_WARNING: line from the helper.
             app._update_warnings.append('mate-panel is held by the administrator')
             return 0
         app.run_cmd = run_cmd
+        plan = []
         original = spaced_update.GLib.idle_add
         try:
             spaced_update.GLib.idle_add = lambda function, *args: function(*args)
@@ -420,8 +424,10 @@ class InstallWarningTests(unittest.TestCase):
                 app, [{'kind': 'apt', 'name': 'mate-panel', 'package': 'mate-panel'}])
         finally:
             spaced_update.GLib.idle_add = original
-        self.assertEqual(calls, [['pkexec', spaced_update.HELPER, 'apt-install',
-                                  'mate-panel']])
+        # crhy/spacedupdate#19: the install is one pkexec of run-plan, no sudo,
+        # and the plan names the apt-install step that the root helper will run.
+        self.assertEqual(calls, [['pkexec', spaced_update.HELPER, 'run-plan']])
+        self.assertEqual(plan, ['apt-install mate-panel\n'])
         self.assertEqual([title for title, _ in statuses][-1],
                          'Update finished with warnings')
         self.assertIn('held by the administrator', statuses[-1][1])
