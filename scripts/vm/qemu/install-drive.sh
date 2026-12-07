@@ -34,6 +34,9 @@
 #   start_installer         launch the live desktop's installer command
 #   walk_basic_pages        drive Welcome -> Locale -> Keyboard
 #   choose_erase_disk       pick the "Erase disk" partitioning option
+#   walk_tryout             the unencrypted tryout walk: basic pages, Erase
+#                           disk, the users page (DEMO_USER/DEMO_PASSWORD)
+#                           and the summary page
 #   fill_user_page NAME USER PASS   fill the users page and press Next
 #   wait_for_summary_page   wait for and capture the summary page
 #   start_installation      press the summary page's Install button
@@ -157,6 +160,18 @@ choose_erase_disk() {
     gui_click "Erase disk"
     sleep 2
     page_capture 4-partition-erase
+}
+
+# The tryout walk: the same first pages and partition choice as every other
+# test, but without encryption, straight on to the users page. Ends on the
+# summary page; the caller starts the installation. The demo account comes
+# from the caller's DEMO_USER and DEMO_PASSWORD variables.
+walk_tryout() {
+    walk_basic_pages || return 1
+    choose_erase_disk || return 1
+    click_next
+    fill_user_page "Spaced User" "$DEMO_USER" "$DEMO_PASSWORD" || return 1
+    wait_for_summary_page
 }
 
 # The users page is filled identically for every test; only the strings differ.
