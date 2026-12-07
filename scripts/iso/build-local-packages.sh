@@ -63,6 +63,7 @@ SETTINGS_PATHS=(
     etc/xdg/autostart/spaced-flatpak-desktop-entries.desktop
     etc/xdg/autostart/spaced-gpu-trial.desktop
     etc/xdg/autostart/spaced-nvidia-postboot.desktop
+    etc/xdg/autostart/spaced-portal-guard.desktop
     etc/xdg/autostart/spaced-gpu-trial.desktop
     etc/xdg/autostart/spaced-theme-monitor.desktop
     etc/xdg/autostart/spaced-window-decorator.desktop
@@ -76,6 +77,8 @@ SETTINGS_PATHS=(
     usr/local/share/applications/spaced-help.desktop
     usr/share/applications/mimeapps.list
     usr/share/applications/spaced-gpu-driver-manager.desktop
+    usr/share/applications/spaced-sound-manager.desktop
+    usr/local/share/applications/mate-volume-control.desktop
     usr/share/applications/spaced-sharing-password.desktop
     usr/share/applications/spaced-update.desktop
     usr/share/applications/spaced-wine-run.desktop
@@ -91,6 +94,8 @@ SETTINGS_PATHS=(
     usr/share/mate-panel/layouts
     usr/share/pixmaps
     usr/share/spaced-linux
+    usr/share/spaced-gpu-manager
+    usr/share/spaced-sound-manager
     usr/share/spaced-xsessions
     usr/share/polkit-1/actions/com.spacedlinux.nvidia.policy
     usr/share/polkit-1/actions/com.spacedlinux.gpu.policy
