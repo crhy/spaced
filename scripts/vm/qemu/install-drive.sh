@@ -37,7 +37,7 @@
 #   walk_tryout             the unencrypted tryout walk: basic pages, Erase
 #                           disk, the users page (DEMO_USER/DEMO_PASSWORD)
 #                           and the summary page
-#   fill_user_page NAME USER PASS   fill the users page and press Next
+#   fill_user_page NAME USER HOSTNAME PASS   fill the users page and press Next
 #   wait_for_summary_page   wait for and capture the summary page
 #   start_installation      press the summary page's Install button
 #   wait_for_install        wait for the installation to finish; sets
@@ -170,16 +170,17 @@ walk_tryout() {
     walk_basic_pages || return 1
     choose_erase_disk || return 1
     click_next
-    fill_user_page "Spaced User" "$DEMO_USER" "$DEMO_PASSWORD" || return 1
+    fill_user_page "Spaced User" "$DEMO_USER" "spaced" "$DEMO_PASSWORD" || return 1
     wait_for_summary_page
 }
 
-# The users page is filled identically for every test; only the strings differ.
-# The first text field sits just below the "What is your name?" label; the rest
-# of the page is filled with Tab (Calamares pre-fills the login name, so
-# select-all before typing it). Ends on the Next press that leaves the page.
+# The users page has five fields in Tab order: full name, login name,
+# computer name, password and password confirmation. The first text field
+# sits just below the "What is your name?" label; the rest of the page is
+# filled with Tab (Calamares pre-fills the login name, so select-all before
+# typing it). Ends on the Next press that leaves the page.
 fill_user_page() {
-    local full_name=$1 user_name=$2 user_pass=$3
+    local full_name=$1 user_name=$2 host_name=$3 user_pass=$4
     local name_xy name_x name_y
     if ! gui_wait "your name" 60; then
         page_capture 7-users-missing
@@ -196,6 +197,9 @@ fill_user_page() {
     gui_key Tab
     gui_key ctrl+a
     gui_type "$user_name"
+    gui_key Tab
+    gui_key ctrl+a
+    gui_type "$host_name"
     gui_key Tab
     gui_key ctrl+a
     gui_type "$user_pass"

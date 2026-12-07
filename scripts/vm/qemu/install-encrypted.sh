@@ -220,7 +220,7 @@ walk_to_summary() {
     sleep 1
     page_capture 6-passphrase-filled
     click_next
-    fill_user_page "Test User" "tester" "spacedtest" || return 1
+    fill_user_page "Test User" "tester" "spacedtest" "spacedtest1" || return 1
     wait_for_summary_page
 }
 
