@@ -11,8 +11,6 @@ update_failed() {
   exit "$status"
 }
 trap update_failed ERR
-SCOPE=''
-FLATPAK_REFS=()
 
 # Install session protection BEFORE even configuring a pending old elogind.
 # Never replace an administrator's policy or silently continue without safety.
@@ -285,6 +283,9 @@ CLEANUP_CACHE_ONLY_STATUS=3
 # and every later `sudo -n` fails "a password is required" unless the user has
 # NOPASSWD sudo. Re-invoking the already-root helper for each step needs no
 # sudo. The read-only refresh stays a separate password-free pkexec (#277).
+
+SCOPE=''
+FLATPAK_REFS=()
 
 # Validate a mode and its arguments against the allow-list, setting SCOPE for
 # flatpak-update. Returns non-zero (and logs) for anything unsupported. Used

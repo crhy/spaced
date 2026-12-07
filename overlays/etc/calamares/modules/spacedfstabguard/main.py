@@ -29,7 +29,7 @@ def pretty_name():
     return "Verifying the partition plan."
 
 
-def _error(detail, title="Partition configuration error", untouched="the existing home partition"):
+def _error(detail, title="Home partition configuration error", untouched="the existing home partition"):
     libcalamares.utils.warning(detail)
     return (
         title,
@@ -112,6 +112,7 @@ def _ensure_crypttab(root, partitions):
             return _error(
                 "The encrypted volume {} has no usable LUKS identifier, so the "
                 "installed system could never unlock it.".format(mapper),
+                title="Partition configuration error",
                 untouched="the existing crypttab",
             )
         planned[mapper] = source
@@ -197,8 +198,16 @@ def _ensure_encrypted_root(root, partitions):
         return fail("The encrypted root partition plan is incomplete or ambiguous.")
     partition = encrypted[0]
     mapper, uuid = partition["luksMapperName"], partition.get("luksUuid", "")
-    if not re.fullmatch(r"[A-Za-z0-9_+.-]+", mapper) or not re.fullmatch(
-            r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}", uuid):
+    if not re.fullmatch(r"[A-Za-z0-9_+.-]+", mapper):
+        return fail("The encrypted root has no valid mapper name or LUKS UUID.")
+    if not uuid:
+        return fail(
+            "The encrypted root has no usable LUKS identifier, so the "
+            "installed system could never unlock it."
+        )
+    if not re.fullmatch(
+            r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}"
+            r"|[0-9a-fA-F]{8,}", uuid):
         return fail("The encrypted root has no valid mapper name or LUKS UUID.")
     path = os.path.join(root, "etc", "crypttab")
     try:
@@ -223,10 +232,11 @@ def _ensure_encrypted_root(root, partitions):
             return None
         # Repair only a missing mapping. A passphrase prompt is safe even when
         # a keyfile exists: its presence alone does not prove an enrolled keyslot.
+        keyfile = KEYFILE if _ensure_boot_keyfile(root) else "none"
         with open(path, "a", encoding="utf-8") as handle:
             if text and not text.endswith("\n"):
                 handle.write("\n")
-            handle.write("{} UUID={} none luks\n".format(mapper, uuid))
+            handle.write("{} UUID={} {} luks\n".format(mapper, uuid, keyfile))
             handle.flush()
             os.fsync(handle.fileno())
     except OSError as error:

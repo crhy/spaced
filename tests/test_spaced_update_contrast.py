@@ -147,11 +147,7 @@ class HeaderSubtitleContrastTests(unittest.TestCase):
                    PYTHONDONTWRITEBYTECODE='1',
                    SPACED_UPDATE_APP=str(APP),
                    SPACED_UPDATE_NO_AUTOCHECK='1',
-                   SPACED_CONTRAST_SUBTITLE=SUBTITLE_TEXT,
-                   # The renderer imports the overlay app by path; without this
-                   # it leaves __pycache__ inside overlays/, which scripts/check.sh
-                   # rejects as bytecode that would leak into the image.
-                   PYTHONDONTWRITEBYTECODE='1')
+                   SPACED_CONTRAST_SUBTITLE=SUBTITLE_TEXT)
         result = subprocess.run(['xvfb-run', '-a', 'python3', str(script), str(image)],
                                 env=env, timeout=60, capture_output=True)
         self.assertEqual(result.returncode, 0,
