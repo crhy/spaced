@@ -139,12 +139,13 @@ export SPACED_GUI_SCALE="$GUI_SCALE"
 
 QEMU_PID=''
 
+# shellcheck disable=SC1091  # gui.sh and install-drive.sh are sourced at runtime
+. "$SCRIPT_DIR/qemu/gui.sh"
+# shellcheck disable=SC1091  # install-drive.sh is sourced at runtime; it is checked on its own
+. "$SCRIPT_DIR/qemu/install-drive.sh"
+
 require_tools "the tryout image build" qemu-system-x86_64 qemu-img sshpass ssh python3 tesseract xz sha256sum split
 
-# shellcheck disable=SC1091  # gui.sh and install-drive.sh are sourced at runtime
-. "$SCRIPT_DIR/gui.sh"
-# shellcheck disable=SC1091  # install-drive.sh is sourced at runtime; it is checked on its own
-. "$SCRIPT_DIR/install-drive.sh"
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
