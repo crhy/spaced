@@ -8,7 +8,8 @@
 #   * a 20G virtio disk is prepared with a fake previous installation
 #     (/dev/vda1 = "oldroot", /dev/vda2 = "oldhome" holding keep.txt files),
 #   * Calamares is started exactly like the live desktop starts it and walked
-#     through the pages with screenshots + OCR + xdotool (scripts/vm/qemu/gui.sh),
+#     through the pages with screenshots + OCR + xdotool (scripts/vm/qemu/gui.sh,
+#     shared driver helpers in scripts/vm/qemu/install-drive.sh),
 #     choosing "Replace a partition" and ticking "Reuse <partition> as home
 #     partition for <system>",
 #   * afterwards the installed /dev/vda1/etc/fstab must mount the UUID of
@@ -122,48 +123,8 @@ trap 'exit 143' TERM
 
 # shellcheck disable=SC1091  # gui.sh is sourced at runtime; it is checked on its own
 . "$SCRIPT_DIR/gui.sh"
-
-guest_ssh() {
-    SSHPASS="$ROOT_PASSWORD" sshpass -e ssh -p "$SSH_PORT" \
-        -o ConnectTimeout=10 -o StrictHostKeyChecking=no \
-        -o UserKnownHostsFile=/dev/null root@127.0.0.1 "$@"
-}
-
-ssh_is_ready() {
-    local banner=
-    if ! exec 3<>"/dev/tcp/127.0.0.1/$SSH_PORT" 2>/dev/null; then
-        return 1
-    fi
-    IFS= read -r -t 2 banner <&3 || true
-    exec 3<&-
-    exec 3>&-
-    [[ "$banner" == SSH-* ]]
-}
-
-wait_for_ssh() {
-    local timeout=$1 started=$SECONDS
-    while (( SECONDS - started < timeout )); do
-        if ssh_is_ready && guest_ssh 'printf ok' >/dev/null 2>&1; then
-            return 0
-        fi
-        if [ -n "$QEMU_PID" ] && ! kill -0 "$QEMU_PID" 2>/dev/null; then
-            return 1
-        fi
-        sleep "$POLL"
-    done
-    return 1
-}
-
-# Save the current screen and its OCR text as page evidence, and echo the text.
-page_capture() {
-    local name=$1 png="$PAGES/$1.png" text
-    gui_shot "$png" >/dev/null || true
-    text=$(tesseract "$png" - --psm 11 2>/dev/null || true)
-    printf '%s\n' "$text" > "$PAGES/$name.txt"
-    echo "--- screen text: $name ---"
-    printf '%s\n' "$text"
-    echo "--- end of $name ---"
-}
+# shellcheck disable=SC1091  # install-drive.sh is sourced at runtime; it is checked on its own
+. "$SCRIPT_DIR/install-drive.sh"
 
 # Report what changed between two screenshots (used to confirm that the check
 # box click changed the check box and nothing else).
@@ -186,29 +147,6 @@ else:
     print("changed~{}x64 bbox_screen={},{}..{},{}".format(
         changed, box[0] // 2, box[1] // 2, box[2] // 2, box[3] // 2))
 ' "$before" "$after" 2>/dev/null || echo "changed=unknown"
-}
-
-click_next() {
-    if gui_click "Next" 2>/dev/null; then
-        return 0
-    fi
-    echo "  Next is not readable by OCR, pressing Alt+N"
-    gui_key alt+n
-}
-
-installer_alive() {
-    guest_ssh 'pgrep -x calamares >/dev/null'
-}
-
-stop_installer() {
-    # shellcheck disable=SC2016  # the $() runs in the guest, not here
-    guest_ssh 'for p in $(pgrep -x calamares); do kill "$p" 2>/dev/null; done; sleep 2;
-               for p in $(pgrep -x calamares); do kill -KILL "$p" 2>/dev/null; done' || true
-    sleep 2
-}
-
-start_installer() {
-    guest_ssh "su - user -c 'DISPLAY=:0 XAUTHORITY=/home/user/.Xauthority setsid /usr/local/bin/install-spaced-linux >/dev/null 2>&1 &'" || true
 }
 
 # ---------------------------------------------------------------------------
@@ -260,26 +198,8 @@ PREPARE
 # c/d. walk the installer pages up to (and including) the summary page
 # ---------------------------------------------------------------------------
 walk_to_summary() {
-    if ! gui_wait "Welcome" 180; then
-        page_capture welcome-timeout
-        echo "The installer welcome page never appeared"
-        return 1
-    fi
-    page_capture 1-welcome
-    click_next
-    page_capture 2-locale
-    click_next
-    page_capture 3-keyboard
-    click_next
-
-    if ! gui_wait "Erase disk" 60; then
-        page_capture 4-partition-no-erase
-        echo "The partition page does not offer 'Erase disk'"
-        return 1
-    fi
-    gui_click "Erase disk"
-    sleep 2
-    page_capture 4-partition-erase
+    walk_basic_pages || return 1
+    choose_erase_disk || return 1
     if ! gui_click "Encrypt system" 2>/dev/null; then
         page_capture 4-partition-no-encrypt
         echo "The partition page does not offer 'Encrypt system'"
@@ -300,46 +220,8 @@ walk_to_summary() {
     sleep 1
     page_capture 6-passphrase-filled
     click_next
-    if ! gui_wait "your name" 60; then
-        page_capture 7-users-missing
-        echo "The users page did not appear"
-        return 1
-    fi
-    page_capture 7-users
-
-    # The first text field sits just below the "What is your name?" label; the
-    # rest of the page is filled with Tab (Calamares pre-fills the login name,
-    # so select-all before typing it).
-    local name_xy name_x name_y
-    name_xy=$(gui_find "your name") || { echo "No full name field found"; return 1; }
-    read -r name_x name_y <<< "$name_xy"
-    echo "Full name label at $name_x,$name_y; clicking the field at $name_x,$((name_y + 30))"
-    gui_click_xy "$name_x" "$((name_y + 30))"
-    sleep 1
-    gui_type "Test User"
-    gui_key Tab
-    gui_key ctrl+a
-    gui_type "tester"
-    gui_key Tab
-    gui_key ctrl+a
-    gui_type "spacedtest"
-    gui_key Tab
-    gui_type "spacedtest1"
-    gui_key Tab
-    gui_type "spacedtest1"
-    sleep 1
-    page_capture 8-users-filled
-
-    click_next
-    # The summary page is the only page that talks about mount points and the
-    # boot loader. OCR reads "boot loader" as two words, so match on words.
-    if ! gui_wait "mount point" 60 && ! gui_wait "boot loader" 60; then
-        page_capture 9-summary-missing
-        echo "The summary page did not appear"
-        return 1
-    fi
-    page_capture 9-summary
-    return 0
+    fill_user_page "Test User" "tester" "spacedtest" || return 1
+    wait_for_summary_page
 }
 
 # ---------------------------------------------------------------------------
@@ -465,69 +347,23 @@ fi
 
 SUMMARY=$(tesseract "$PAGES/9-summary.png" - --psm 11 2>/dev/null || true)
 if printf '%s\n' "$SUMMARY" | grep -qiE 'encrypt|luks'; then echo "SUMMARY PROMISES ENCRYPTION"; else echo "SUMMARY DOES NOT MENTION ENCRYPTION" >&2; fi
-# The summary page's Install button is Alt+I: the sidebar also contains the
-# word "Install", so clicking the first OCR match would hit the sidebar.
-echo "Starting the installation (Alt+I)"
-gui_key alt+i
-sleep 3
-page_capture 10-after-install-key
-if gui_find "Start installing" >/dev/null 2>&1; then
-    echo "Confirming the install dialog"
-    gui_click "Start installing"
-elif gui_find "Cancel Installation" >/dev/null 2>&1; then
-    echo "A cancel dialog is in the way" >&2
+if ! start_installation; then
     exit 2
 fi
 
-finished=no
-failed=no
-started=$SECONDS
-while (( SECONDS - started < INSTALL_TIMEOUT )); do
-    if ! installer_alive; then
-        echo "Calamares is no longer running $((SECONDS - started))s into the installation" >&2
-        page_capture 11-installer-gone
-        # shellcheck disable=SC2016  # the $f loop runs in the guest
-        guest_ssh 'for f in /root/.cache/calamares/session.log /home/user/.cache/calamares/session.log; do
-            if [ -f "$f" ]; then echo "== $f =="; tail -120 "$f"; fi
-        done' > "$OUT/session-failed.log" 2>&1 || true
-        exit 1
+if ! wait_for_install; then
+    if [ "$INSTALL_RESULT" = failed ]; then
+        echo "Calamares reported a failed installation; see $OUT/session-failed.log" >&2
     fi
-    if gui_find "All done" >/dev/null 2>&1; then
-        finished=yes
-        break
+    if [ "$INSTALL_RESULT" = timeout ]; then
+        echo "The installer did not finish within ${INSTALL_TIMEOUT}s" >&2
+        exit 2
     fi
-    if gui_find "Installation Failed" >/dev/null 2>&1; then
-        failed=yes
-        break
-    fi
-    # Fallback if the finished page heading is not readable: the exec page has
-    # a "Toggle log" button, the finished page has a restart button instead.
-    if ! gui_find "Toggle log" >/dev/null 2>&1 && gui_find "Restart" >/dev/null 2>&1; then
-        finished=yes
-        break
-    fi
-    echo "Installing ($((SECONDS - started))s/${INSTALL_TIMEOUT}s)"
-    sleep 15
-done
-page_capture 11-finished
-if [ "$failed" = yes ]; then
-    # shellcheck disable=SC2016  # the $f loop runs in the guest
-    guest_ssh 'for f in /root/.cache/calamares/session.log /home/user/.cache/calamares/session.log; do
-        if [ -f "$f" ]; then echo "== $f =="; tail -200 "$f"; fi
-    done' > "$OUT/session-failed.log" 2>&1 || true
-    echo "Calamares reported a failed installation; see $OUT/session-failed.log" >&2
     exit 1
-fi
-if [ "$finished" != yes ]; then
-    echo "The installer did not finish within ${INSTALL_TIMEOUT}s" >&2
-    exit 2
 fi
 
 echo "Copying the Calamares session log and the installed fstab"
-# shellcheck disable=SC2016  # the $f loop runs in the guest
-guest_ssh 'for f in /root/.cache/calamares/session.log /home/user/.cache/calamares/session.log; do
-    if [ -f "$f" ]; then echo "== $f =="; cat "$f"; fi
-done' > "$OUT/session.log" 2>&1 || true
+save_session_log "$OUT/session.log" full
 
 VERIFY_OUT=$(verify_install) || { echo "The installed system could not be inspected" >&2; exit 2; }
 printf '%s\n' "$VERIFY_OUT" > "$OUT/verify.txt"; printf '%s\n' "$VERIFY_OUT"
@@ -540,22 +376,6 @@ case "$(val INITRD_CRYPT)" in ok|'') ;; *) disk_ok=no; echo "FAIL: installed ini
 printf '%s\n' "$VERIFY_OUT" | grep -q '^FSTAB_ROOT: /dev/mapper/' || { disk_ok=no; echo "FAIL: root is not mounted through /dev/mapper"; }
 
 # g. boot the INSTALLED disk alone and unlock it at every passphrase prompt
-qmp_type() {  # $1 = text, then Enter, typed as key presses through QMP (works before any OS is up)
-    python3 - "$QMP_SOCKET" "$1" <<'QPY'
-import json, socket, sys, time
-sock = socket.socket(socket.AF_UNIX); sock.connect(sys.argv[1]); f = sock.makefile('rw')
-f.readline()
-def cmd(c):
-    f.write(json.dumps(c) + '\n'); f.flush()
-    while True:
-        r = json.loads(f.readline())
-        if 'return' in r or 'error' in r: return r
-cmd({'execute': 'qmp_capabilities'})
-for ch in sys.argv[2]:
-    cmd({'execute': 'send-key', 'arguments': {'keys': [{'type': 'qcode', 'data': ch}]}}); time.sleep(0.05)
-cmd({'execute': 'send-key', 'arguments': {'keys': [{'type': 'qcode', 'data': 'ret'}]}})
-QPY
-}
 echo "Powering off the live session"
 guest_ssh 'poweroff' >/dev/null 2>&1 || true
 for _ in $(seq 1 60); do kill -0 "$QEMU_PID" 2>/dev/null || break; sleep 1; done
