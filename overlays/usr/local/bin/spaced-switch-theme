@@ -68,8 +68,8 @@ fi
 
 # MATE Terminal does not reliably follow a metatheme's text colors. Keep its
 # default profile explicitly readable whenever the user changes a Spaced theme.
-# Both Windows 7 presets use Aero-like 50% glass. Spaced Light and Dark use
-# restrained 25% transparency; every other preset resets to a solid surface.
+# The Windows 7 presets and Glass use Aero-like 50% glass. Spaced Light and
+# Dark use restrained 25% transparency; every other preset resets to solid.
 terminal_profile='org.mate.terminal.profile:/org/mate/terminal/profiles/default/'
 if [ "$dark" = True ]; then
     terminal_background='#101010'
@@ -79,7 +79,7 @@ else
     terminal_foreground='#000000'
 fi
 case "$THEME_ID" in
-    win7|win7-aero-dark)
+    win7|win7-aero-dark|glass)
         terminal_background_type='transparent'
         terminal_background_darkness=0.5
         ;;

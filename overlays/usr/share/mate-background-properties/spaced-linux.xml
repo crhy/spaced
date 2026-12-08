@@ -34,6 +34,14 @@
     <shade_type>solid</shade_type>
   </wallpaper>
   <wallpaper deleted="false">
+    <name>Glass</name>
+    <filename>/usr/share/backgrounds/spaced/glass.jpg</filename>
+    <options>zoom</options>
+    <pcolor>#2e2737</pcolor>
+    <scolor>#2e2737</scolor>
+    <shade_type>solid</shade_type>
+  </wallpaper>
+  <wallpaper deleted="false">
     <name>Spaced Simple (GRUB)</name>
     <filename>/usr/share/backgrounds/spaced/SimpleBackb.png</filename>
     <options>zoom</options>

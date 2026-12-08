@@ -9,9 +9,14 @@ OWNED_MATCHES = {"class=Brisk-menu", "type=Dock", "class=Mate-panel"}
 # independent compositor opacity.  A light fade lets the blue pane read as
 # glass without washing out the deliberately solid-looking white pane.
 WIN7_RULES = (("class=Brisk-menu", 90), ("type=Dock", 78))
+# Glass keeps every normal window lightly translucent so the Gaussian blur
+# behind it reads through, with dialogs kept slightly clearer for reading.
+# Removal matches the exact pair, so a user rule that happens to name
+# type=Normal with another value survives every theme switch.
+GLASS_RULES = (("type=Normal", 84), ("type=Dialog", 88))
 
 
-def set_decorator_opacity(win7):
+def set_decorator_opacity(theme_id):
     """Use GWD's decoration-only opacity; application contents stay opaque."""
     try:
         from gi.repository import Gio
@@ -20,10 +25,14 @@ def set_decorator_opacity(win7):
     except Exception:
         return
 
-    if win7:
+    if theme_id in {"win7", "win7-aero-dark"}:
         # Windows 7 Aero kept the active frame clearer than background frames.
         settings.set_double("marco-theme-active-opacity", 0.64)
         settings.set_double("marco-theme-opacity", 0.54)
+    elif theme_id == "glass":
+        # Glass frames stay nearly clear so the frosted blur shows through.
+        settings.set_double("marco-theme-active-opacity", 0.90)
+        settings.set_double("marco-theme-opacity", 0.76)
     else:
         settings.set_double("marco-theme-active-opacity", 1.0)
         settings.set_double("marco-theme-opacity", 1.0)
@@ -32,29 +41,74 @@ def set_decorator_opacity(win7):
     Gio.Settings.sync()
 
 
+def apply_glass_compositor(context):
+    """Give Glass its blur and fade animations; each piece is optional."""
+    try:
+        blur = context.Plugins["blur"]
+        blur.Enabled = True
+        blur.Screens[0]["gaussian_radius"].Value = 8
+    except Exception:
+        pass
+    try:
+        animation = context.Plugins["animation"]
+        animation.Enabled = True
+        screen = animation.Screens[0]
+        screen["open_effects"].Value = ["animation:Fade"] * 3
+        screen["open_durations"].Value = [250] * 3
+        screen["close_effects"].Value = ["animation:Fade"] * 3
+        screen["close_durations"].Value = [200] * 3
+        screen["minimize_effects"].Value = ["animation:Fade"]
+        screen["minimize_durations"].Value = [200]
+    except Exception:
+        pass
+
+
+def restore_plain_compositor(context):
+    """Every other Spaced theme restores the distribution default: blur and
+    animation plugins off."""
+    for name in ("blur", "animation"):
+        try:
+            context.Plugins[name].Enabled = False
+        except Exception:
+            pass
+
+
 def main():
     theme_id = sys.argv[1] if len(sys.argv) > 1 else ""
 
-    win7 = theme_id in {"win7", "win7-aero-dark"}
-    set_decorator_opacity(win7)
+    glass = theme_id == "glass"
+    set_decorator_opacity(theme_id)
 
     try:
         import compizconfig
 
         context = compizconfig.Context()
+    except ImportError:
+        # A non-Compiz session needs no compositor-specific repair.
+        return 0
+
+    if glass:
+        apply_glass_compositor(context)
+    else:
+        restore_plain_compositor(context)
+
+    try:
         plugin = context.Plugins["obs"]
         screen = plugin.Screens[0]
         matches_setting = screen["opacity_matches"]
         values_setting = screen["opacity_values"]
     except (ImportError, KeyError, IndexError):
-        # A non-Compiz session needs no compositor-specific repair.
+        # A session without the obs plugin needs no opacity repair.
         return 0
 
     existing = zip(list(matches_setting.Value), list(values_setting.Value))
     rules = [(match, value) for match, value in existing
-             if match not in OWNED_MATCHES]
-    if win7:
+             if match not in OWNED_MATCHES
+             and (match, value) not in GLASS_RULES]
+    if theme_id in {"win7", "win7-aero-dark"}:
         rules.extend(WIN7_RULES)
+    if glass:
+        rules.extend(GLASS_RULES)
 
     matches_setting.Value = [match for match, _value in rules]
     values_setting.Value = [value for _match, value in rules]

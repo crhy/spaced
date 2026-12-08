@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=Spaced Glass
+Comment=Frosted violet glass theme with blurred translucency
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+Name=Spaced Glass
+GtkTheme=Spaced-Glass
+MetacityTheme=Spaced-Glass
+IconTheme=Spaced-Icons-Glass
+CursorTheme=Spaced-Cursors
+BackgroundColor=#1c1428

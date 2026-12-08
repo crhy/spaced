@@ -171,9 +171,9 @@ class PanelAppletSurfaceTests(unittest.TestCase):
                 self.assertTrue(list(host_rules(self.css_for(gtk_theme))))
                 self.assertIn("#PanelPlug", self.css_for(gtk_theme))
 
-    def test_registry_covers_thirteen_themes(self):
-        self.assertEqual(13, len(self.themes))
-        self.assertEqual(13, len({theme["gtk_theme"] for theme in self.themes}))
+    def test_registry_covers_every_theme(self):
+        self.assertEqual(14, len(self.themes))
+        self.assertEqual(14, len({theme["gtk_theme"] for theme in self.themes}))
 
 
 if __name__ == "__main__":

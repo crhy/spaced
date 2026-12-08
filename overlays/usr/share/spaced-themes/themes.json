@@ -156,6 +156,19 @@
       "panel_color": "#263238",
       "cairo_dock": true,
       "dark": true
+    },
+    {
+      "id": "glass",
+      "name": "Glass",
+      "gtk_theme": "Spaced-Glass",
+      "wallpaper": "/usr/share/backgrounds/spaced/glass.jpg",
+      "panel_layout": "spaced-macos",
+      "panel_position": "top",
+      "panel_size": 30,
+      "panel_color": "#241a38",
+      "panel_opacity": 55000,
+      "cairo_dock": true,
+      "dark": true
     }
   ]
 }

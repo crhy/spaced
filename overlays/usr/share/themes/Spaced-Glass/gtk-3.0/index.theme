@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Gtk
+Name=Spaced-Glass
+Comment=Spaced Glass frosted violet GTK3 theme
+
+[Settings]
+gtk-theme-name = "Spaced-Glass"
