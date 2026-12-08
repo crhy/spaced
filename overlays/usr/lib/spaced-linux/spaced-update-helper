@@ -170,10 +170,21 @@ CLEANUP_CACHE_ONLY_STATUS=3
 
 MODE=${1:-all}
 if [ "$#" -gt 0 ]; then shift; fi
+SKIP_RESTORE_POINT=0
 case "$MODE" in
-  apt-refresh|all) [ "$#" -eq 0 ] || { log 'Unexpected update arguments.'; exit 2; } ;;
+  apt-refresh) [ "$#" -eq 0 ] || { log 'Unexpected update arguments.'; exit 2; } ;;
+  all)
+    if [ "$#" -gt 0 ]; then
+      [ "$#" -eq 1 ] && [ "$1" = --without-restore-point ] ||
+        { log 'Unexpected update arguments.'; exit 2; }
+      SKIP_RESTORE_POINT=1
+    fi ;;
   cleanup-plan|cleanup-apply) [ "$#" -eq 0 ] || { log 'Unexpected update arguments.'; exit 2; } ;;
   apt-install)
+    if [ "$#" -gt 0 ] && [ "$1" = --without-restore-point ]; then
+      SKIP_RESTORE_POINT=1
+      shift
+    fi
     [ "$#" -gt 0 ] || { log 'No APT packages were selected.'; exit 2; }
     for PACKAGE in "$@"; do
       # A trailing +/- is an APT install/remove instruction, not a selection.
@@ -194,6 +205,7 @@ case "$MODE" in
         log "Invalid Flatpak ref: $REF"; exit 2
       fi
     done ;;
+  undo-last) [ "$#" -eq 0 ] || { log 'Unexpected update arguments.'; exit 2; } ;;
   *) log "Unknown update mode: $MODE"; exit 2 ;;
 esac
 
@@ -244,6 +256,100 @@ APT_OPTIONS=(-o DPkg::Lock::Timeout=120 -o Acquire::Retries=3
              -o APT::Update::Error-Mode=any -o Dpkg::Use-Pty=0
              -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
 apt_run() { apt-get "${APT_OPTIONS[@]}" "$@"; }
+
+# Issue #449 part 1: every install/upgrade transaction first saves a Timeshift
+# restore point, so the update can be undone ("Undo last update"). Timeshift
+# runs in rsync mode with the same flags as the fresh-install snapshot
+# (spaced-first-boot-snapshot). Exit code 4 means "no restore point was
+# saved"; the desktop application then offers "Update without a restore
+# point". The other codes are unchanged: 1 errors and safety refusals,
+# 2 usage, 3 cleanup cache-only, 75 a contended transaction lock, and
+# 126 pkexec's own authentication-cancelled code.
+SNAPSHOT_KEEP=3
+SNAPSHOT_FAILED_STATUS=4
+
+# Where Timeshift keeps the snapshots (rsync mode on the root device).
+snapshot_root() {
+  if [[ ${SPACED_UPDATE_TEST:-} == 1 && -n ${SPACED_UPDATE_TEST_SNAPSHOT_DIR:-} ]]; then
+    printf '%s\n' "$SPACED_UPDATE_TEST_SNAPSHOT_DIR"
+  else
+    printf '%s\n' /timeshift/snapshots
+  fi
+}
+
+# Names of the "Before update" snapshots, newest first. Snapshot names are
+# YYYY-MM-DD_HH-MM-SS, so name order is time order. Only snapshots whose
+# comment starts with "Before update" are listed; "Fresh install" and every
+# other snapshot are never listed and never deleted by retention.
+snapshot_before_update_names() {
+  local root dir info comment
+  root=$(snapshot_root)
+  [[ -d $root ]] || return 0
+  for dir in "$root"/*/; do
+    [[ -d $dir ]] || continue
+    info=${dir}info.json
+    [[ -f $info ]] || continue
+    comment=$(sed -n 's/.*"comments"[[:space:]]*:[[:space:]]*"\(.*\)".*/\1/p' "$info")
+    [[ $comment == "Before update "* ]] || continue
+    basename "$dir"
+  done | sort -r
+}
+
+# Delete every "Before update" snapshot except the newest SNAPSHOT_KEEP.
+# A failed delete is reported but never stops the update.
+snapshot_retention() {
+  local name kept=0
+  while read -r name; do
+    [[ -n $name ]] || continue
+    if (( kept < SNAPSHOT_KEEP )); then
+      kept=$((kept + 1))
+      continue
+    fi
+    if ! timeshift --delete --snapshot "$name" --yes --scripted --quiet; then
+      log "The older restore point $name could not be removed."
+      return 1
+    fi
+    log "Removed the older restore point $name"
+  done < <(snapshot_before_update_names)
+  return 0
+}
+
+# Number of upgradable packages for the restore-point comment; 0 when the
+# package lists cannot answer.
+upgradable_count() {
+  local count
+  count=$(apt list --upgradable 2>/dev/null | grep -c '\[upgradable from:' || true)
+  [[ $count =~ ^[0-9]+$ ]] || count=0
+  printf '%s\n' "$count"
+}
+
+# Save one restore point before the update installs anything. On failure the
+# helper stops with SNAPSHOT_FAILED_STATUS so the desktop application can
+# offer to continue without a restore point.
+take_restore_point() {
+  local count=$1 comment root_device status output
+  local cmd
+  comment="Before update $(date +%F), $count packages"
+  root_device=$(findmnt -n -o SOURCE / 2>/dev/null | sed 's/\[.*\]$//' || true)
+  cmd=(timeshift --create --comments "$comment" --tags O --rsync --yes --scripted --quiet)
+  if [[ -n $root_device ]]; then
+    cmd+=(--snapshot-device "$root_device")
+  fi
+  step 2 'Taking a restore point'
+  output=$("${cmd[@]}" 2>&1) && status=0 || status=$?
+  if (( status != 0 )); then
+    if [[ -n ${output//[[:space:]]/} ]]; then
+      log "$output"
+    fi
+    log 'Spaced Update could not save a restore point of your system files.'
+    log 'No update packages were installed by this attempt.'
+    log 'You can choose "Update without a restore point" to continue, but the update could not be undone.'
+    exit "$SNAPSHOT_FAILED_STATUS"
+  fi
+  log "Restore point saved: $comment"
+  snapshot_retention ||
+    log 'The update continues; the older restore points need manual cleanup.'
+}
 
 verify_package_health() {
   local context=$1 audit
@@ -310,6 +416,33 @@ if [[ $MODE == flatpak-update ]]; then
   exit 0
 fi
 
+# Issue #449 part 1: "Undo last update" restores the newest "Before update"
+# restore point (Timeshift rsync restore). Home folders are never touched:
+# the restore only writes the system paths the snapshot recorded. GRUB is
+# not reinstalled; the restored /boot files are used as they were saved.
+if [[ $MODE == undo-last ]]; then
+  names=$(snapshot_before_update_names)
+  name=${names%%$'\n'*}
+  if [[ -z $name ]]; then
+    log 'There is no update to undo: no restore point taken before an update was found.'
+    exit 1
+  fi
+  step 10 'Restoring system files'
+  log "Restoring the system files saved before the last update ($name)."
+  output=$(timeshift --restore --snapshot "$name" --skip-grub --yes --scripted --quiet 2>&1) && status=0 || status=$?
+  if (( status != 0 )); then
+    if [[ -n ${output//[[:space:]]/} ]]; then
+      log "$output"
+    fi
+    log 'The restore point could not be restored. Review the message above for details.'
+    exit 1
+  fi
+  step 100 'System files restored'
+  log 'The system files were restored to the state saved before the last update.'
+  log 'Restart the computer now to use the restored system.'
+  exit 0
+fi
+
 # Optional cleanup (issue #217). This is the only path that removes
 # packages or cleans the cache; the update modes never clean up automatically.
 if [[ $MODE == cleanup-plan ]]; then
@@ -359,6 +492,35 @@ apt_run update
 if [[ $MODE == apt-refresh ]]; then
   step 100 'Package lists refreshed'
   exit 0
+fi
+
+# Issue #449 part 1: save the restore point before any package change, so
+# every install/upgrade transaction is undoable.
+if [[ $MODE == all || $MODE == apt-install ]]; then
+  ROOT_FSTYPE=$(findmnt -n -o FSTYPE / 2>/dev/null || true)
+  if [[ $ROOT_FSTYPE == overlay ]]; then
+    # A live session is disposable: nothing installed there needs undoing,
+    # and a snapshot taken on the overlay would fill memory.
+    log 'Skipping the restore point for the live session.'
+  elif (( SKIP_RESTORE_POINT )); then
+    log 'Updating without a restore point, as chosen.'
+  elif [[ ${SPACED_UPDATE_TEST:-} == 1 && -z ${SPACED_UPDATE_TEST_SNAPSHOT_DIR:-} ]]; then
+    # Test hook only: a test run without a snapshot location has nowhere to
+    # save one. pkexec strips test variables in production, so the real
+    # privileged path always takes the restore point.
+    :
+  else
+    if ! command -v timeshift >/dev/null 2>&1; then
+      log 'Timeshift is not installed, so no restore point can be saved.'
+      log 'No update packages were installed by this attempt.'
+      exit "$SNAPSHOT_FAILED_STATUS"
+    fi
+    if [[ $MODE == apt-install ]]; then
+      take_restore_point "$#"
+    else
+      take_restore_point "$(upgradable_count)"
+    fi
+  fi
 fi
 
 # A retry can finish packages left unpacked by an interrupted transaction.
