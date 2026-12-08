@@ -760,9 +760,11 @@ for monitor_override in ("SPACED_MONITOR_VERSION", "SPACED_MONITOR_RELEASE_TAG",
     assert f'{monitor_override}="$({monitor_override})"' in prepare_recipe, \
         f"ISO preparation does not pass through {monitor_override}"
 release_preflight = Path("scripts/release-preflight.sh").read_text(encoding="utf-8")
+release_driver = Path("scripts/release.sh").read_text(encoding="utf-8")
+release_recipe = makefile_text[makefile_text.index("\nrelease:"):makefile_text.index("\nAPT_REPO_DIR :=")]
 assert "release-preflight: check" in makefile_text \
-    and "release: release-preflight" in makefile_text \
-    and "$(MAKE) clean" in makefile_text[makefile_text.index("release: release-preflight"):], \
+    and "scripts/release.sh" in release_recipe \
+    and release_driver.index("make release-preflight") < release_driver.index("make lb-build"), \
     "release builds do not run the fail-fast validation gate"
 for release_pin in (
     "SPACED_WELCOME_SHA256",

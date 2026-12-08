@@ -265,9 +265,8 @@ release-preflight: check ## Run tests and reject unpublished release inputs
 		SPACED_GITHUB_GPG_FINGERPRINT="$(SPACED_GITHUB_GPG_FINGERPRINT)" \
 		scripts/release-preflight.sh
 
-release: release-preflight ## Test and clean-build the current Spaced Linux ISO
-	$(MAKE) clean
-	$(MAKE) lb-build
+release: ## The one release command: make release VERSION=<month.year[.n]> [DRY_RUN=1] [VDI=1] (issue #450)
+	scripts/release.sh "$(VERSION)" $(if $(DRY_RUN),DRY_RUN=$(DRY_RUN)) $(if $(VDI),VDI=$(VDI))
 
 APT_REPO_DIR := spaced-apt
 SPACED_APT_KEEP ?= 2

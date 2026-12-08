@@ -1,0 +1,21 @@
+# Per-release facts for the one release command, `make release VERSION=...`
+# (issue #450). scripts/release.sh reads version facts ONLY from this file; no
+# version is hard-coded in a script copy, and a release whose facts are missing
+# is refused until they are added here. Versions are quoted: YAML resolves an
+# unquoted 12.26 as a number, not the release name.
+#
+# upgrade_from: the published ISOs of older releases that this version's signed
+# candidate repository must upgrade from. The published-upgrade network gate
+# runs once per entry, upgrading that release's ISO and repeating the real
+# two-machine SMB/GVfs and IPP test on the upgraded guests.
+#
+# Component pins (Welcome, Spaced Monitor, the GitHub remote descriptor) are
+# pinned once for the whole build in config/external-artifacts.conf and
+# verified by scripts/release-preflight.sh; they are not repeated here.
+releases:
+  "11.26.4":
+    upgrade_from:
+      - "11.26.3"
+  "12.26":
+    upgrade_from:
+      - "11.26.4"
