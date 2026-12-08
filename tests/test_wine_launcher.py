@@ -91,6 +91,8 @@ class WineLauncherTests(unittest.TestCase):
 
     def test_missing_wine_runs_nothing_and_fails(self):
         result = self.invoke(str(self.app()), env=self.without_wine)
+        # Wait for the background Bazaar launch so tearDown cannot race it.
+        self.assertTrue(self.wait_for_call("appstream://org.winehq.Wine"))
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("install Wine first", result.stderr)
         self.assertTrue(any(line.startswith("zenity") for line in self.calls()))
@@ -173,6 +175,8 @@ class WineLauncherTests(unittest.TestCase):
     def test_no_recipe_or_download_is_ever_run(self):
         self.invoke(str(self.app()))
         self.invoke(str(self.app()), env=self.without_wine)
+        # Wait for the background Bazaar launch so tearDown cannot race it.
+        self.assertTrue(self.wait_for_call("appstream://org.winehq.Wine"))
         for line in self.calls():
             for forbidden in ("winetricks", "curl", "wget"):
                 self.assertNotIn(forbidden, line)
