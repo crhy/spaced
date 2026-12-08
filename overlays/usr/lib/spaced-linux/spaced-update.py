@@ -449,6 +449,24 @@ def notify_desktop(app, title, body):
 # helper/pkexec code (0, 1, 2, 75, 126).
 CLEANUP_CACHE_ONLY_STATUS = 3
 
+# spaced-update-helper exit code meaning "no restore point could be saved"
+# (issue #449 part 1). The install workers offer "Update without a restore
+# point" instead of treating it as a plain failure. Must match
+# SNAPSHOT_FAILED_STATUS in spaced-update-helper.
+SNAPSHOT_FAILED_STATUS = 4
+
+# Plain words for the "Undo last update" confirmation (issue #449 part 1):
+# what is undone (system files), what is kept (home folders are never
+# touched), and that a restart finishes the restore.
+UNDO_UPDATE_TEXT = (
+    "Spaced Update restores the system files saved just before the last "
+    "update. Installed programs, system settings and the kernel go back to "
+    "how they were before that update. Your home folders are never touched: "
+    "your files, documents and settings stay exactly as they are. "
+    "After the restore finishes, restart the computer to use the restored "
+    "system."
+)
+
 
 def cleanup_apply_outcome(returncode):
     """Classify a cleanup-apply exit status without needing a display.
@@ -781,6 +799,7 @@ class App(Gtk.Window):
         self._stage_started = None
         self._stage_slow = False
         self._elapsed_source = None
+        self._restore_point_retry = None
 
         provider = Gtk.CssProvider()
         provider.load_from_data(APP_CSS)
@@ -924,6 +943,11 @@ class App(Gtk.Window):
             "Remove unused packages and clean the package cache"
         )
         self.cleanupbtn.connect("clicked", self.do_cleanup)
+        self.undobtn = add_style(Gtk.Button(label="Undo Last Update…"), "spaced-action")
+        self.undobtn.set_tooltip_text(
+            "Restore the system files saved before the last update"
+        )
+        self.undobtn.connect("clicked", self.do_undo_update)
         self.runbtn = add_style(
             Gtk.Button(label="Install Selected"),
             "spaced-action",
@@ -934,6 +958,7 @@ class App(Gtk.Window):
         actions.pack_end(self.runbtn, False, False, 0)
         actions.pack_end(self.checkbtn, False, False, 0)
         actions.pack_end(self.cleanupbtn, False, False, 0)
+        actions.pack_end(self.undobtn, False, False, 0)
         page.pack_start(actions, False, False, 0)
         return page
 
@@ -1032,6 +1057,7 @@ class App(Gtk.Window):
         self._busy = busy
         self.checkbtn.set_sensitive(not busy)
         self.cleanupbtn.set_sensitive(not busy)
+        self.undobtn.set_sensitive(not busy)
         self.header_refresh.set_sensitive(not busy)
         self.os_tab.checkbtn.set_sensitive(not busy)
         self.os_tab.updatebtn.set_sensitive(not busy)
@@ -1282,7 +1308,7 @@ class App(Gtk.Window):
             target=self._install_worker, args=(items,), daemon=True
         ).start()
 
-    def _install_worker(self, items):
+    def _install_worker(self, items, without_restore_point=False):
         self._update_warnings = []
         apt = [item.get("package", item["name"]) for item in items if item["kind"] == "apt"]
         flatpaks = {}
@@ -1294,9 +1320,24 @@ class App(Gtk.Window):
             jobs.append(("apt", apt))
         jobs.extend((scope, refs) for scope, refs in flatpaks.items())
 
+        def step_callback(percent, message):
+            self.setstep(percent, message)
+            # The restore-point stage ends when the helper moves on to the
+            # first step after the snapshot.
+            if (self._stage_title == "Making a restore point"
+                    and message.startswith("Completing pending")):
+                stage(self, "Installing updates",
+                      "Your selected updates are being installed…")
+
         try:
-            stage(self, "Installing updates",
-                  "Your selected updates are being installed…")
+            if apt and not without_restore_point:
+                # Issue #449 part 1: the helper saves the restore point as
+                # its first step, before any package change.
+                stage(self, "Making a restore point",
+                      "Saving your system files before installing your selected updates…")
+            else:
+                stage(self, "Installing updates",
+                      "Your selected updates are being installed…")
             GLib.idle_add(self.setstep, 5, "Preparing selected updates…")
             for index, (kind, values) in enumerate(jobs):
                 start = 10 + round(index * 78 / len(jobs))
@@ -1306,17 +1347,23 @@ class App(Gtk.Window):
                         self.logline,
                         f"Installing {len(values)} selected system package(s)",
                     )
+                    command = ["pkexec", HELPER, "apt-install"]
+                    if without_restore_point:
+                        command.append("--without-restore-point")
                     status = self.run_cmd(
-                        [
-                            "pkexec",
-                            HELPER,
-                            "apt-install",
-                        ]
-                        + values,
+                        command + values,
                         self.logline,
-                        self.setstep,
+                        step_callback,
                         (start, end),
                     )
+                    if status == SNAPSHOT_FAILED_STATUS and not without_restore_point:
+                        GLib.idle_add(
+                            self._restore_point_failed,
+                            lambda: threading.Thread(
+                                target=self._install_worker,
+                                args=(items, True), daemon=True).start(),
+                        )
+                        return
                 elif kind == "user":
                     GLib.idle_add(
                         self.setstep, start, "Updating your Flatpak applications…"
@@ -1382,6 +1429,45 @@ class App(Gtk.Window):
         finally:
             GLib.idle_add(self.back_button.show)
             GLib.idle_add(self._set_busy, False)
+
+    def _restore_point_failed(self, retry):
+        # Issue #449 part 1: the snapshot failed, so nothing was installed.
+        # Offer the explicit opt-out; the default keeps the restore point.
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.NONE,
+            text="Could not save a restore point",
+        )
+        dialog.format_secondary_text(
+            "Spaced Update could not save a restore point of your system "
+            "files, so the update stopped before installing anything.\n\n"
+            "You can still update without a restore point, but the update "
+            "could not be undone."
+        )
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Update without a restore point", Gtk.ResponseType.APPLY)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        self._restore_point_retry = retry
+        dialog.connect("response", self._on_restore_point_response)
+        dialog.show_all()
+
+    def _on_restore_point_response(self, dialog, response):
+        dialog.destroy()
+        retry = getattr(self, "_restore_point_retry", None)
+        self._restore_point_retry = None
+        if response == Gtk.ResponseType.APPLY and retry:
+            self._set_busy(True)
+            retry()
+        else:
+            self._set_busy(False)
+            self._set_status(
+                "dialog-information-symbolic",
+                "Update stopped",
+                "Nothing was installed. You can try the update again, or "
+                "choose \"Update without a restore point\".",
+            )
 
     def run_flatpak_update(self, scope, refs):
         process = subprocess.Popen(
@@ -1693,6 +1779,108 @@ class App(Gtk.Window):
         dialog.connect("response", lambda response_dialog, _r: response_dialog.destroy())
         dialog.show_all()
 
+    def do_undo_update(self, *_):
+        # Issue #449 part 1: "Undo last update" restores the newest
+        # "Before update" restore point. The dialog explains in plain words
+        # what is undone (system files) and what is kept (home folders are
+        # never touched), then asks to restart when it finishes.
+        if self._busy:
+            return
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.NONE,
+            text="Undo the last update?",
+        )
+        dialog.format_secondary_text(UNDO_UPDATE_TEXT)
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Undo Last Update", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        dialog.connect("response", self._on_undo_response)
+        dialog.show_all()
+
+    def _on_undo_response(self, dialog, response):
+        dialog.destroy()
+        if response != Gtk.ResponseType.OK:
+            return
+        self._set_busy(True)
+        threading.Thread(target=self._undo_worker, daemon=True).start()
+
+    def _undo_worker(self):
+        lines = []
+        try:
+            stage(self, "Undoing the last update",
+                  "Restoring the system files saved before the last update…")
+            # No GUI timeout and never killed: the undo helper bounds its own
+            # work, and a user-level timeout could only orphan the root
+            # helper (f620). Streams like run_flatpak_update does.
+            process = subprocess.Popen(
+                host(["pkexec", HELPER, "undo-last"]),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+                env={**os.environ, "LC_ALL": "C"},
+            )
+            for line in process.stdout:
+                line = line.rstrip()
+                lines.append(line)
+                GLib.idle_add(self.logline, line)
+            status = process.wait()
+        except Exception as error:
+            GLib.idle_add(self._undo_done, False, str(error))
+            return
+        if status != 0:
+            message = "\n".join(
+                line for line in lines if line.strip()
+            ) or f"The undo command exited with status {status}."
+            GLib.idle_add(self._undo_done, False, message)
+            return
+        GLib.idle_add(self._undo_done, True, "")
+
+    def _undo_done(self, succeeded, message):
+        self._set_busy(False)
+        if len(message) > 3000:
+            message = message[:3000] + "…"
+        if succeeded:
+            stage(self, "Restore complete",
+                  "The system files were restored. Restart the computer now.",
+                  "emblem-ok-symbolic")
+            notify_desktop(self, "Restore complete",
+                           "Restart the computer now to use the restored system.")
+            dialog = Gtk.MessageDialog(
+                transient_for=self,
+                flags=Gtk.DialogFlags.MODAL,
+                message_type=Gtk.MessageType.INFO,
+                buttons=Gtk.ButtonsType.CLOSE,
+                text="Restart your computer",
+            )
+            dialog.format_secondary_text(
+                "The last update was undone. Restart the computer now to use "
+                "the restored system."
+            )
+            dialog.connect(
+                "response", lambda response_dialog, _r: response_dialog.destroy()
+            )
+            dialog.show_all()
+        else:
+            stage(self, f"Undo failed: {shorten(message, 120)}",
+                  "Review the message for details.", "dialog-error-symbolic")
+            notify_desktop(self, "Undo did not complete", shorten(message, 200))
+            dialog = Gtk.MessageDialog(
+                transient_for=self,
+                flags=Gtk.DialogFlags.MODAL,
+                message_type=Gtk.MessageType.WARNING,
+                buttons=Gtk.ButtonsType.CLOSE,
+                text="Undo did not complete",
+            )
+            dialog.format_secondary_text(message)
+            dialog.connect(
+                "response", lambda response_dialog, _r: response_dialog.destroy()
+            )
+            dialog.show_all()
+
     def do_os_update(self, *_):
         if self._busy:
             return
@@ -1704,18 +1892,31 @@ class App(Gtk.Window):
         tab.setstep(2, "Preparing the full system update…")
         threading.Thread(target=self._os_update_worker, daemon=True).start()
 
-    def _os_update_worker(self):
+    def _os_update_worker(self, without_restore_point=False):
         tab = self.os_tab
         try:
             self._update_warnings = []
             stage(self, "Waiting for your password",
                   "Approve the update, then the system packages install.")
+            command = ["pkexec", HELPER]
+            if without_restore_point:
+                command.append("--without-restore-point")
             status = self.run_cmd(
-                ["pkexec", HELPER],
+                command,
                 tab.logline,
                 tab.setstep,
                 (0, 85),
             )
+            if status == SNAPSHOT_FAILED_STATUS and not without_restore_point:
+                # Issue #449 part 1: the restore point failed before anything
+                # was installed; offer the explicit opt-out.
+                GLib.idle_add(
+                    self._restore_point_failed,
+                    lambda: threading.Thread(
+                        target=self._os_update_worker,
+                        args=(True,), daemon=True).start(),
+                )
+                return
             check_status(status)
             if flatpak_available():
                 stage(self, "Installing updates",
