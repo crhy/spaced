@@ -28,6 +28,7 @@ ICON_ROOT = OVERLAY / "usr/share/icons/Spaced-Icons-Glass"
 REGISTRY = OVERLAY / "usr/share/spaced-themes/themes.json"
 OPACITY_SCRIPT = OVERLAY / "usr/local/bin/spaced-theme-opacity"
 SWITCH_SCRIPT = OVERLAY / "usr/local/bin/spaced-switch-theme"
+GLASS_CONTRAST = ROOT / "tests/glass_contrast.py"
 
 GLASS_RULES = (("type=Normal", 84), ("type=Dialog", 88))
 
@@ -205,6 +206,50 @@ print(json.dumps(state))
                                  "leaving Glass must remove its own rules")
             self.assertFalse(state["blur_enabled"],
                              "another theme restores the blur default")
+
+
+class GlassContrastToolTests(unittest.TestCase):
+    """The screenshot measurement must report real ink, not a decile average.
+
+    A decile mean blends the text with the frosted surface and understates the
+    ratio whenever the text is a small part of the crop, which is exactly the
+    case the Glass shot is in.
+    """
+
+    @staticmethod
+    def write_image(path, background, ink, rows):
+        from PIL import Image, ImageDraw
+
+        image = Image.new("RGB", (400, 200), background)
+        draw = ImageDraw.Draw(image)
+        for index in range(rows):
+            draw.text((12, 12 + index * 18),
+                      "Readable glass text 0123456789", fill=ink)
+        image.save(path)
+
+    def measure(self, path):
+        return subprocess.run(
+            [sys.executable, str(GLASS_CONTRAST), str(path), "0", "0", "400", "200"],
+            capture_output=True, text=True)
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "needs Pillow")
+    def test_readable_ink_is_reported_above_the_threshold(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "readable.png"
+            self.write_image(path, (28, 20, 40), (230, 224, 242), 6)
+            result = self.measure(path)
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+            ratio = float(re.search(r"-> ([0-9.]+):1", result.stdout).group(1))
+            self.assertGreaterEqual(ratio, 4.5, result.stdout)
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "needs Pillow")
+    def test_dim_ink_is_reported_below_the_threshold(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "dim.png"
+            self.write_image(path, (40, 36, 48), (70, 66, 78), 6)
+            result = self.measure(path)
+            self.assertEqual(1, result.returncode,
+                             "dim ink must not pass: " + result.stdout)
 
 
 if __name__ == "__main__":

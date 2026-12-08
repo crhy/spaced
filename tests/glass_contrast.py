@@ -3,9 +3,11 @@
 
 Usage: glass_contrast.py IMAGE X Y WIDTH HEIGHT
 
-The brightest decile of the crop is treated as the text foreground and the
-darkest decile as the background; the WCAG 2.1 ratio between them is
-printed. Exit status is 0 when the ratio reaches 4.5 and 1 below it.
+The background is the most common colour of the crop and the text is the pixel
+farthest from it in WCAG terms, the same reading the Spaced Update contrast
+test takes. Averaging a decile instead would mix the ink with the frosted
+surface and understate the ratio whenever the text is a small part of the
+crop. Exit status is 0 when the ratio reaches 4.5 and 1 below it.
 """
 
 import math
@@ -24,14 +26,8 @@ def relative_luminance(rgb):
 
 def contrast(first, second):
     light, dark = sorted((relative_luminance(first), relative_luminance(second)),
-                         reverse=True)
+                          reverse=True)
     return (light + 0.05) / (dark + 0.05)
-
-
-def _mean(pixels):
-    count = len(pixels)
-    return tuple(round(sum(pixel[channel] for pixel in pixels) / count)
-                 for channel in range(3))
 
 
 def measure_region(path, box):
@@ -39,11 +35,14 @@ def measure_region(path, box):
     image = Image.open(path).convert("RGB")
     raw = image.crop(box).tobytes()
     pixels = [tuple(raw[i:i + 3]) for i in range(0, len(raw), 3)]
-    pixels.sort(key=relative_luminance)
-    decile = max(1, len(pixels) // 10)
-    background = _mean(pixels[:decile])
-    foreground = _mean(pixels[-decile:])
-    return contrast(foreground, background), foreground, background
+    if not pixels:
+        raise SystemExit(f"the crop {box} is empty")
+    counts = {}
+    for pixel in pixels:
+        counts[pixel] = counts.get(pixel, 0) + 1
+    background = max(counts, key=counts.get)
+    text = max(pixels, key=lambda pixel: contrast(pixel, background))
+    return contrast(text, background), text, background
 
 
 def main(argv):
