@@ -382,12 +382,39 @@ def _render_stage(app):
     return False
 
 
+NOTIFY_APP_NAME = "Spaced Update"
+# The icon name spaced-update.desktop uses
+# (overlays/usr/share/applications/spaced-update.desktop).
+NOTIFY_ICON = "org.spacedlinux.SpacedUpdate"
+
+_notification_channel_lost = False
+
+
+def _note_channel_lost(app):
+    global _notification_channel_lost
+    if _notification_channel_lost:
+        return
+    _notification_channel_lost = True
+    logline = getattr(app, "logline", None)
+    if logline is None:
+        return
+    try:
+        logline("Desktop notification unavailable.")
+    except Exception:
+        pass
+
+
 def notify_desktop(app, title, body):
     """Tell the desktop when an operation ended while its window is not active.
 
-    Never blocks and never raises: with no notification channel the in-window
-    status stays the only report. One notification per operation; the callers
-    sit on mutually exclusive completion paths.
+    The call goes straight to the session bus's org.freedesktop.Notifications
+    (the MATE notification daemon): Spaced Update never creates a
+    Gtk.Application, and Spaced ships no notification CLI tool, so neither of
+    those channels could ever fire. The 2 s timeout keeps a missing or wedged
+    daemon from stalling the UI, and any failure is logged once and dropped:
+    with no notification channel the in-window status stays the only report.
+    One notification per operation; the callers sit on mutually exclusive
+    completion paths.
     """
     is_active = getattr(app, "is_active", None)
     if is_active is None:
@@ -397,23 +424,23 @@ def notify_desktop(app, title, body):
             return  # the user is already looking at Spaced Update
     except Exception:
         pass
-    application = Gtk.Application.get_default()
-    if application is not None:
-        try:
-            application.send_notification(None, Gio.Notification.new(title, body))
-            return
-        except Exception:
-            pass
-    notify_send = shutil.which("notify-send")
-    if notify_send:
-        try:
-            subprocess.Popen(
-                [notify_send, "Spaced Update", f"{title}\n{body}"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-        except OSError:
-            pass
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        bus.call_sync(
+            "org.freedesktop.Notifications",
+            "/org/freedesktop/Notifications",
+            "org.freedesktop.Notifications",
+            "Notify",
+            GLib.Variant("(susssasa{sv}i)",
+                         (NOTIFY_APP_NAME, 0, NOTIFY_ICON, title, body,
+                          [], {}, -1)),
+            None,
+            Gio.DBusCallFlags.NONE,
+            2000,
+            None,
+        )
+    except Exception:
+        _note_channel_lost(app)
 
 
 # cleanup-apply exit code meaning "package cache cleaned; autoremove
