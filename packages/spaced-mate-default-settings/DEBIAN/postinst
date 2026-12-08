@@ -73,6 +73,26 @@ if [ "$1" = configure ] && [ -x /etc/init.d/spaced-wsdd ]; then
     invoke-rc.d spaced-wsdd start || true
 fi
 
+# Spaced #449: the boot fallback needs GRUB to remember the last confirmed
+# entry. Migrate only the stock default -- an administrator's own choice stays.
+# /etc/default/grub belongs to the GRUB package, so it is migrated here rather
+# than shipped, like the LightDM files above. Regenerate grub.cfg so the saved
+# default logic is in force before the next kernel update arms a trial.
+if [ "$1" = configure ] && [ -f /etc/default/grub ] &&
+    grep -q '^GRUB_DEFAULT=0$' /etc/default/grub; then
+    sed -i 's/^GRUB_DEFAULT=0$/GRUB_DEFAULT=saved/' /etc/default/grub || true
+    if [ -f /boot/grub/grub.cfg ] && command -v update-grub >/dev/null 2>&1; then
+        update-grub >/dev/null 2>&1 || true
+    fi
+fi
+
+# Late boot confirmation for the kernel boot fallback (#449): after the
+# display manager, so a boot that never reaches multi-user leaves the previous
+# kernel as GRUB's saved default.
+if [ -x /etc/init.d/spaced-boot-ok ]; then
+    update-rc.d spaced-boot-ok defaults 99 >/dev/null 2>&1 || true
+fi
+
 # cups-browsed is a separate Ceres package and its upstream default currently
 # ignores LAN IPP printers. Install the explicit Spaced policy without
 # replacing an administrator's active CreateIPPPrinterQueues choice.

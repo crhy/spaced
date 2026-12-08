@@ -1,0 +1,214 @@
+#!/bin/sh
+# Spaced #449 (boot fallback): a kernel update that fails to boot must not
+# brick the machine. GRUB_DEFAULT=saved makes GRUB boot the entry named by
+# saved_entry in grubenv; grub-reboot makes the next boot use next_entry once.
+#
+#   arm <version>   (kernel postinst hook)  Make the newly installed kernel
+#                   boot exactly once and pin the previous good kernel as the
+#                   saved default, so a boot that never comes up falls back to
+#                   it on the next start without a keypress.
+#   confirm         (/etc/init.d/spaced-boot-ok, late in every boot)
+#                   When the trial kernel booted, make it the permanent
+#                   default. When the machine came up on the previous kernel
+#                   instead, record that the fallback happened so the desktop
+#                   notifier can say so once.
+#   status          Report the current state (used by the init script).
+#
+# Entry identifiers: grub-mkconfig names every kernel entry
+# gnulinux-<version>-<type>-<boot_device_id> inside the
+# gnulinux-advanced-<boot_device_id> submenu. grub-reboot/grub-set-default
+# accept such an id (or a submenu>entry path), which pins one kernel version
+# across grub.cfg regenerations -- unlike a menu index, which moves.
+#
+# The state directory is world-writable on purpose: the one-shot desktop
+# notice runs as the logged-in user and must be able to consume its own flag.
+# Nothing stored here is secret. sysvinit-only; no service managers.
+set -u
+
+GRUB_DIR=${SPACED_GRUB_DIR:-/boot/grub}
+GRUB_CFG=$GRUB_DIR/grub.cfg
+GRUB_ENV=$GRUB_DIR/grubenv
+STATE_DIR=${SPACED_BOOT_STATE_DIR:-/var/lib/spaced-linux/boot-fallback}
+PENDING=$STATE_DIR/pending
+NOTICE=$STATE_DIR/notice
+KERNEL_VERSION=${SPACED_RUNNING_KERNEL:-}
+
+NOTICE_MESSAGE='Spaced started the previous system because the update did not boot. Open Spaced Update to undo it.'
+
+# The generated grub.cfg reads saved_entry only when GRUB_DEFAULT=saved was
+# in effect when it was written. Arming a trial on a config without that
+# logic would retry the broken kernel forever instead of falling back.
+grub_cfg_uses_saved() {
+    [ -f "$GRUB_CFG" ] || return 1
+    grep -qF 'set default="${saved_entry}"' "$GRUB_CFG" 2>/dev/null
+}
+
+# Full grub entry path (submenu>entry when the entry sits in a submenu, or
+# the bare id when the submenu is disabled) for one kernel version, read
+# from the grub.cfg actually on disk. Empty output = no such entry.
+entry_path_for() {
+    version=$1
+    [ -n "$version" ] || return 1
+    [ -f "$GRUB_CFG" ] || return 1
+    id=$(grep -o -- "gnulinux-${version}-advanced-[A-Za-z0-9._-]*" "$GRUB_CFG" 2>/dev/null | head -1)
+    [ -n "$id" ] || return 1
+    boot_device_id=${id#"gnulinux-${version}-advanced-"}
+    submenu_id="gnulinux-advanced-${boot_device_id}"
+    if grep -qF -- "$submenu_id" "$GRUB_CFG" 2>/dev/null; then
+        printf '%s>%s\n' "$submenu_id" "$id"
+    else
+        printf '%s\n' "$id"
+    fi
+}
+
+saved_entry_now() {
+    [ -f "$GRUB_ENV" ] || return 0
+    grub-editenv "$GRUB_ENV" list 2>/dev/null |
+        sed -n 's/^saved_entry=//p' | head -1
+}
+
+pending_get() {
+    [ -f "$PENDING" ] || return 1
+    sed -n "s/^$1=//p" "$PENDING" 2>/dev/null | head -1
+}
+
+state_dir_ready() {
+    [ -d "$STATE_DIR" ] || mkdir -p "$STATE_DIR" 2>/dev/null || return 1
+    chmod 0777 "$STATE_DIR" 2>/dev/null || true
+    return 0
+}
+
+arm() {
+    version=${1:-}
+    [ -n "$version" ] || exit 0
+    command -v grub-reboot >/dev/null 2>&1 || exit 0
+    command -v grub-set-default >/dev/null 2>&1 || exit 0
+    command -v grub-editenv >/dev/null 2>&1 || exit 0
+    grub_cfg_uses_saved || exit 0
+
+    entry_path=$(entry_path_for "$version")
+    if [ -z "$entry_path" ]; then
+        # The kernel postinst chain regenerates grub.cfg after this hook
+        # (zz-update-grub sorts later), so build the config now when the new
+        # kernel is not listed yet; update-grub is idempotent.
+        command -v update-grub >/dev/null 2>&1 || exit 0
+        update-grub >/dev/null 2>&1 || exit 0
+        entry_path=$(entry_path_for "$version")
+        [ -n "$entry_path" ] || exit 0
+    fi
+
+    # The previous good entry: the saved default when it pins one kernel
+    # version (a submenu>entry path), otherwise the kernel this system is
+    # actually running. The top-level "simple" entry and the bare submenu id
+    # are not usable -- they always point at the newest kernel, which after
+    # this install is the untried one.
+    saved_now=$(saved_entry_now)
+    prev_entry=''
+    case $saved_now in
+        *'>'*) prev_entry=$saved_now ;;
+        ''|0|gnulinux-simple-*|gnulinux-advanced-*) ;;
+        *) prev_entry=$saved_now ;;
+    esac
+    if [ -z "$prev_entry" ]; then
+        running=$KERNEL_VERSION
+        [ -n "$running" ] || running=$(uname -r 2>/dev/null) || running=''
+        prev_entry=$(entry_path_for "$running")
+    fi
+    if [ -z "$prev_entry" ]; then
+        # Cannot pin a fallback kernel; leaving GRUB alone is safer than
+        # arming a trial that would retry the broken kernel.
+        exit 0
+    fi
+
+    state_dir_ready || exit 0
+
+    if [ "$saved_now" != "$prev_entry" ]; then
+        grub-set-default "$prev_entry" >/dev/null 2>&1 || exit 0
+        # grub-set-default can exit 0 without a writable grubenv; only arm
+        # when the saved default really changed.
+        [ "$(saved_entry_now)" = "$prev_entry" ] || exit 0
+    fi
+
+    tmp=$PENDING.tmp
+    {
+        printf 'trial_version=%s\n' "$version"
+        printf 'trial_entry=%s\n' "$entry_path"
+        printf 'prev_entry=%s\n' "$prev_entry"
+        printf 'saved_before=%s\n' "$saved_now"
+        printf 'armed_at=%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null)"
+    } >"$tmp" 2>/dev/null || exit 0
+    mv -f "$tmp" "$PENDING" 2>/dev/null || { rm -f "$tmp"; exit 0; }
+
+    if ! grub-reboot "$entry_path" >/dev/null 2>&1 ||
+        ! grub-editenv "$GRUB_ENV" list 2>/dev/null |
+            grep -qF 'next_entry='; then
+        # No trial was armed; drop the record so a later boot does not treat
+        # the previous kernel as a failed update.
+        rm -f "$PENDING"
+        exit 0
+    fi
+    exit 0
+}
+
+confirm() {
+    [ -f "$PENDING" ] || exit 0
+    command -v grub-set-default >/dev/null 2>&1 || exit 0
+    grub_cfg_uses_saved || exit 0
+
+    trial_version=$(pending_get trial_version) || trial_version=''
+    [ -n "$trial_version" ] || { rm -f "$PENDING"; exit 0; }
+
+    running=$KERNEL_VERSION
+    [ -n "$running" ] || running=$(uname -r 2>/dev/null) || running=''
+    [ -n "$running" ] || exit 0
+    current_path=$(entry_path_for "$running")
+    if [ -z "$current_path" ]; then
+        # The booted kernel has no menu entry to pin; keep the trial open so
+        # a later boot can still settle it.
+        exit 0
+    fi
+
+    if [ "$running" = "$trial_version" ]; then
+        # The update booted: make it the permanent default.
+        grub-set-default "$current_path" >/dev/null 2>&1 || true
+        rm -f "$PENDING"
+        exit 0
+    fi
+
+    # The machine came up on the previous kernel: the update did not boot.
+    # Pin the kernel that works and leave the one-shot desktop notice.
+    grub-set-default "$current_path" >/dev/null 2>&1 || true
+    state_dir_ready || exit 0
+    tmp=$NOTICE.tmp
+    {
+        printf '%s\n' "$NOTICE_MESSAGE"
+        printf 'The update tried kernel %s; this system is running %s.\n' \
+            "$trial_version" "$running"
+    } >"$tmp" 2>/dev/null || { rm -f "$tmp"; exit 0; }
+    chmod 0644 "$tmp" 2>/dev/null || true
+    mv -f "$tmp" "$NOTICE" 2>/dev/null || rm -f "$tmp"
+    rm -f "$PENDING"
+    exit 0
+}
+
+status() {
+    if [ -f "$NOTICE" ]; then
+        printf 'Boot fallback notice waiting to be shown.\n'
+    fi
+    if [ -f "$PENDING" ]; then
+        printf 'Boot trial pending for kernel %s.\n' "$(pending_get trial_version)"
+        return 0
+    fi
+    printf 'No boot trial pending.\n'
+    exit 0
+}
+
+case ${1:-} in
+    arm) shift; arm "$@" ;;
+    confirm) confirm ;;
+    status) status ;;
+    *)
+        echo "Usage: ${0##*/} {arm <kernel-version>|confirm|status}" >&2
+        exit 2
+        ;;
+esac

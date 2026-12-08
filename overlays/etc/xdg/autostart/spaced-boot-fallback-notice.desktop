@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Spaced Boot Fallback Notice
+Comment=Show once that the previous system was started because an update did not boot
+Exec=/usr/local/bin/spaced-boot-fallback-notice
+OnlyShowIn=MATE;
+NoDisplay=true
+X-MATE-Autostart-Delay=3

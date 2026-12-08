@@ -1,0 +1,58 @@
+#!/usr/bin/python3
+# Spaced #449 (boot fallback): tell the user once, on the desktop, that the
+# machine started the previous system because an update did not boot.
+#
+# /etc/init.d/spaced-boot-ok leaves the one-shot flag when it detects the
+# fallback; this autostart notifier reads it, posts the notice over the
+# session bus (the D-Bus notification path Spaced Update uses, f620b), and
+# consumes the flag only after the notice went out. With no session bus or no
+# notification daemon the flag stays and the next login tries again; nothing
+# here may ever raise into the desktop session.
+import os
+import sys
+
+NOTICE_FLAG = os.environ.get(
+    'SPACED_BOOT_NOTICE_FLAG', '/var/lib/spaced-linux/boot-fallback/notice')
+NOTIFY_APP_NAME = 'Spaced Update'
+NOTIFY_ICON = 'org.spacedlinux.SpacedUpdate'
+NOTIFY_SUMMARY = 'Update did not boot'
+
+
+def send_notification(summary, body):
+    """Post a desktop notification over the session bus; True when sent."""
+    try:
+        from gi.repository import Gio, GLib
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        bus.call_sync(
+            'org.freedesktop.Notifications',
+            '/org/freedesktop/Notifications',
+            'org.freedesktop.Notifications',
+            'Notify',
+            GLib.Variant('(susssasa{sv}i)',
+                         (NOTIFY_APP_NAME, 0, NOTIFY_ICON, summary, body,
+                          [], {}, -1)),
+            None, Gio.DBusCallFlags.NONE, 2000, None)
+        return True
+    except Exception:
+        return False
+
+
+def main():
+    try:
+        with open(NOTICE_FLAG, encoding='utf-8') as handle:
+            text = handle.read().strip()
+    except OSError:
+        return 0
+    if not text:
+        return 0
+    if send_notification(NOTIFY_SUMMARY, text):
+        # Shown once: consume the flag only after the notice went out.
+        try:
+            os.unlink(NOTICE_FLAG)
+        except OSError:
+            pass
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

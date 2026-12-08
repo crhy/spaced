@@ -26,8 +26,9 @@ RCS = 'PATH=/sbin:/bin\n'
 # their host paths, so the migrations themselves are exercised unchanged.
 FAKE_PATHS = (
     '/etc/lightdm/lightdm.conf', '/etc/lightdm/lightdm-gtk-greeter.conf',
-    '/etc/default/rcS', '/etc/sysctl.d/60-spaced-coredump.conf',
+    '/etc/default/grub', '/etc/default/rcS', '/etc/sysctl.d/60-spaced-coredump.conf',
     '/etc/init.d/spaced-first-boot-snapshot', '/etc/init.d/spaced-wsdd',
+    '/etc/init.d/spaced-boot-ok', '/boot/grub/grub.cfg',
     '/usr/lib/spaced-linux/spaced-clean-duplicate-apt-source',
     '/usr/lib/spaced-linux/spaced-policy-rc.d', '/usr/sbin/policy-rc.d',
     '/usr/share/glib-2.0/schemas', '/usr/share/applications',
@@ -45,20 +46,32 @@ def in_fake_root(script, root):
 
 class FakeRootConfigureTests(unittest.TestCase):
     def configure(self, temp, *, fail_sed_for=None, fail_cat=False, crash_is_file=False,
-                  foreign_policy=None):
+                  foreign_policy=None, grub_default='0', boot_ok_installed=False):
         root = temp / 'root'
-        for directory in ('etc/lightdm', 'etc/default', 'usr/sbin', 'var'):
+        for directory in ('etc/lightdm', 'etc/default', 'usr/sbin', 'var',
+                          'boot/grub', 'etc/init.d'):
             (root / directory).mkdir(parents=True, exist_ok=True)
         (root / 'usr/lib/spaced-linux').mkdir(parents=True, exist_ok=True)
         (root / 'etc/lightdm/lightdm.conf').write_text(LIGHTDM_CONF)
         (root / 'etc/lightdm/lightdm-gtk-greeter.conf').write_text(GREETER_CONF)
         (root / 'etc/default/rcS').write_text(RCS)
+        (root / 'etc/default/grub').write_text(f'GRUB_DEFAULT={grub_default}\nGRUB_TIMEOUT=5\n')
+        (root / 'boot/grub/grub.cfg').write_text('set default="0"\n')
+        if boot_ok_installed:
+            boot_ok = root / 'etc/init.d/spaced-boot-ok'
+            boot_ok.write_text('#!/bin/sh\nexit 0\n')
+            boot_ok.chmod(0o755)
         if foreign_policy is not None:
             (root / 'usr/sbin/policy-rc.d').write_text(foreign_policy)
         if crash_is_file:
             (root / 'var/crash').write_text('not a directory\n')
         bin_dir = temp / 'bin'
         bin_dir.mkdir(exist_ok=True)
+        # Record the privileged helpers the boot-fallback migration uses, so
+        # the test never runs the real update-grub or update-rc.d.
+        calls = Path(temp) / 'stub-calls'
+        self.write_stub(bin_dir, 'update-grub', f'echo "update-grub $*" >> "{calls}"')
+        self.write_stub(bin_dir, 'update-rc.d', f'echo "update-rc.d $*" >> "{calls}"')
         if fail_sed_for:
             self.write_stub(bin_dir, 'sed', (
                 'for arg in "$@"; do\n'
@@ -130,6 +143,41 @@ class FakeRootConfigureTests(unittest.TestCase):
             self.assertIn('Read-only file system', result.stderr)
             self.assertEqual((root / 'etc/default/rcS').read_text(), RCS)
             self.assertEqual(stat.S_IMODE(os.stat(root / 'var/crash').st_mode), 0o1777)
+
+    # Spaced #449: the boot fallback migration.
+
+    def test_stock_grub_default_migrates_to_saved(self):
+        with tempfile.TemporaryDirectory() as temp:
+            result, root = self.configure(Path(temp))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            grub_defaults = (root / 'etc/default/grub').read_text()
+            self.assertIn('GRUB_DEFAULT=saved', grub_defaults)
+            self.assertNotIn('GRUB_DEFAULT=0', grub_defaults)
+            # grub.cfg must be regenerated so the saved logic is in force.
+            self.assertIn('update-grub', (Path(temp) / 'stub-calls').read_text())
+
+    def test_an_administrator_grub_choice_is_kept(self):
+        with tempfile.TemporaryDirectory() as temp:
+            result, root = self.configure(Path(temp), grub_default='"1>2"')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('GRUB_DEFAULT="1>2"', (root / 'etc/default/grub').read_text())
+            calls = Path(temp) / 'stub-calls'
+            self.assertFalse(calls.exists() and 'update-grub' in calls.read_text(),
+                             'update-grub must not run for a kept custom default')
+
+    def test_boot_ok_service_is_registered_late(self):
+        with tempfile.TemporaryDirectory() as temp:
+            result, root = self.configure(Path(temp), boot_ok_installed=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('update-rc.d spaced-boot-ok defaults 99',
+                          (Path(temp) / 'stub-calls').read_text())
+
+    def test_missing_boot_ok_service_is_simply_skipped(self):
+        with tempfile.TemporaryDirectory() as temp:
+            result, root = self.configure(Path(temp))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            calls = Path(temp) / 'stub-calls'
+            self.assertFalse(calls.exists() and 'spaced-boot-ok' in calls.read_text())
 
 
 class SessionGuardTests(unittest.TestCase):

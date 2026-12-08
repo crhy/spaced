@@ -44,6 +44,8 @@ SETTINGS_PATHS=(
     etc/init.d/spaced-first-boot-snapshot
     etc/init.d/spaced-gpu-guard
     etc/init.d/spaced-wsdd
+    etc/init.d/spaced-boot-ok
+    etc/kernel/postinst.d/zz-spaced-boot-once
     etc/lightdm/lightdm.conf.d/60-spaced-installed.conf
     etc/NetworkManager/dispatcher.d/90-spaced-samba-ready
     etc/profile.d/spaced-application-theming.sh
@@ -55,6 +57,7 @@ SETTINGS_PATHS=(
     etc/sysctl.d/60-spaced-coredump.conf
     etc/brave/policies/managed/spaced-extensions.json
     etc/xdg/autostart/spaced-audio-restore.desktop
+    etc/xdg/autostart/spaced-boot-fallback-notice.desktop
     etc/xdg/autostart/spaced-desktop-icon-repair-before-caja.desktop
     etc/xdg/autostart/spaced-desktop-icon-repair.desktop
     etc/xdg/autostart/spaced-display-repair.desktop

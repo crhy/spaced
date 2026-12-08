@@ -3,7 +3,10 @@
 # For full documentation of the options in these files, see:
 #   info -f grub -n 'Simple configuration'
 
-GRUB_DEFAULT=0
+# saved: GRUB boots the entry Spaced Update's boot fallback last confirmed
+# (grub-set-default). A new kernel boots once via grub-reboot; if it never
+# comes up, the next start falls back to the previous good kernel (#449).
+GRUB_DEFAULT=saved
 GRUB_TIMEOUT=5
 GRUB_DISTRIBUTOR="Spaced Linux"
 GRUB_CMDLINE_LINUX_DEFAULT="quiet"

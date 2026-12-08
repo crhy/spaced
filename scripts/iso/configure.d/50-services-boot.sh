@@ -13,6 +13,11 @@ set -euo pipefail
 update-rc.d smartmontools disable 2>/dev/null || true
 [ ! -e /etc/init.d/spaced-first-boot-snapshot ] || \
     update-rc.d spaced-first-boot-snapshot defaults 98
+# Late boot confirmation for the kernel boot fallback (#449): after the
+# display manager, so a boot that never reaches multi-user leaves the previous
+# kernel as GRUB's saved default.
+[ ! -e /etc/init.d/spaced-boot-ok ] || \
+    update-rc.d spaced-boot-ok defaults 99
 
 if [ -f /etc/default/grub ]; then
     sed -i 's/^#\?GRUB_DISABLE_OS_PROBER=.*/GRUB_DISABLE_OS_PROBER=false/' /etc/default/grub

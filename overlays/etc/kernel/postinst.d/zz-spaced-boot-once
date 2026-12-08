@@ -1,0 +1,27 @@
+#!/bin/sh
+# Spaced #449 (boot fallback): make a newly installed kernel boot exactly once.
+#
+# The kernel package's postinst runs every executable here in order. This hook
+# sorts before zz-update-grub ("s" < "u"), so it regenerates grub.cfg itself
+# when the new kernel is not listed yet; the helper re-checks the entry before
+# arming. A kernel update that never comes up then falls back to the previous
+# good kernel on the next start, with no keypress (issue #449, part 2).
+#
+# Like zz-update-grub, act only on configure (and on old kernel packages that
+# pass no DEB_MAINT_PARAMS); never on upgrade or removal. Best effort: a
+# failure here must never break the kernel installation. sysvinit-only.
+set -u
+
+case "${DEB_MAINT_PARAMS:-}" in
+    *upgrade*|*remove*|*abort*) exit 0 ;;
+esac
+
+version=${1:-}
+[ -n "$version" ] || exit 0
+
+helper=/usr/lib/spaced-linux/spaced-boot-fallback
+[ -x "$helper" ] || exit 0
+
+"$helper" arm "$version" >/dev/null 2>&1 || true
+
+exit 0

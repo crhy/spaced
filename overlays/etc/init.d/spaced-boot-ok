@@ -1,0 +1,38 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          spaced-boot-ok
+# Required-Start:    $local_fs $remote_fs
+# Required-Stop:
+# Default-Start:     2 3 4 5
+# Default-Stop:
+# Short-Description: Confirm the booted kernel for Spaced boot fallback
+### END INIT INFO
+
+# Spaced #449 (boot fallback): runs late in every boot, after the display
+# manager has started (registered with start number 99). When a kernel update
+# asked to boot once, this marks the boot good -- the new kernel becomes the
+# permanent default. When the machine instead came up on the previous kernel,
+# the update did not boot: the fallback is recorded so the desktop can tell
+# the user once. Plain sysvinit; no service managers.
+case "${1:-}" in
+    start)
+        [ -x /usr/lib/spaced-linux/spaced-boot-fallback ] || exit 0
+        /usr/lib/spaced-linux/spaced-boot-fallback confirm || true
+        ;;
+    stop)
+        # Nothing to undo at shutdown; the trial state must survive a reboot.
+        : ;;
+    restart|force-reload)
+        "$0" start
+        ;;
+    status)
+        [ -x /usr/lib/spaced-linux/spaced-boot-fallback ] || exit 0
+        /usr/lib/spaced-linux/spaced-boot-fallback status
+        ;;
+    *)
+        echo "Usage: $0 {start|stop|restart|force-reload|status}" >&2
+        exit 3
+        ;;
+esac
+
+exit 0
