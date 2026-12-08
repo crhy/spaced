@@ -1,0 +1,213 @@
+#!/bin/bash
+# spaced-battery-status: read-only report of what this machine supports for
+# battery care and hibernation (issue #447). Never writes; no D-Bus; safe to
+# run anywhere. SPACED_ROOT (default /) redirects every path so tests can run
+# against fake /sys, /proc and /etc trees.
+set -u
+export LC_ALL=C
+
+ROOT=${SPACED_ROOT:-/}
+sys_power="$ROOT/sys/power"
+power_supply="$ROOT/sys/class/power_supply"
+cmdline="$ROOT/proc/cmdline"
+swaps="$ROOT/proc/swaps"
+logind_conf="$ROOT/etc/elogind/logind.conf"
+sleep_conf="$ROOT/etc/elogind/sleep.conf"
+initramfs_resume="$ROOT/etc/initramfs-tools/conf.d/resume"
+
+# Read the first line of a file. The redirect wraps the assignment: an inline
+# 2>/dev/null inside $(<file) silently yields nothing for sysfs and /proc files.
+read_first() {
+    local value
+    { value=$(<"$1"); } 2>/dev/null || return 1
+    printf '%s\n' "$value"
+}
+
+sysfs_number() {
+    local value
+    value=$(read_first "$1") || return 1
+    [[ $value =~ ^-?[0-9]+$ ]] || return 1
+    printf '%s\n' "$value"
+}
+
+gib() {
+    awk -v b="$1" 'BEGIN {
+        if (b >= 1073741824) printf "%.1f GiB", b / 1073741824
+        else if (b >= 1048576) printf "%.1f MiB", b / 1048576
+        else printf "%d B", b
+    }'
+}
+
+# Last uncommented assignment of key in one config file, or nothing.
+conf_value() {
+    local file=$1 key=$2 line value
+    [ -r "$file" ] || return 1
+    line=$(grep -E "^[[:space:]]*${key}[[:space:]]*=" "$file" | tail -1) || return 1
+    [ -n "$line" ] || return 1
+    value=${line#*=}
+    value=$(printf '%s' "$value" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; s/[[:space:]]+#.*$//')
+    [ -n "$value" ] || return 1
+    printf '%s\n' "$value"
+}
+
+# Effective value of key across the main file and its .d drop-ins, in order.
+conf_effective() {
+    local key=$1 file value result=''
+    shopt -s nullglob
+    for file in "$2" "$2.d"/*.conf; do
+        if value=$(conf_value "$file" "$key" 2>/dev/null); then
+            result=$value
+        fi
+    done
+    shopt -u nullglob
+    [ -n "$result" ] || return 1
+    printf '%s\n' "$result"
+}
+
+# The first sysfs supply that is a system battery: type Battery with a
+# readable capacity and status. Mice and keyboards usually lack both.
+battery_dir=''
+if [ -d "$power_supply" ]; then
+    for candidate in "$power_supply"/*; do
+        [ -d "$candidate" ] || continue
+        type=$(read_first "$candidate/type") || type=''
+        [ "$type" = Battery ] || continue
+        [ -r "$candidate/capacity" ] || continue
+        [ -r "$candidate/status" ] || continue
+        battery_dir=$candidate
+        break
+    done
+fi
+
+printf 'Battery: '
+if [ -z "$battery_dir" ]; then
+    printf 'none\n'
+else
+    printf '%s\n' "$(basename "$battery_dir")"
+    capacity=$(sysfs_number "$battery_dir/capacity" 2>/dev/null) || capacity=''
+    [ -n "$capacity" ] && printf 'Battery capacity: %s%%\n' "$capacity"
+    status=$(read_first "$battery_dir/status") || status=''
+    [ -n "$status" ] && printf 'Battery status: %s\n' "$status"
+
+    health=''
+    energy_full=$(sysfs_number "$battery_dir/energy_full" 2>/dev/null) || energy_full=''
+    energy_full_design=$(sysfs_number "$battery_dir/energy_full_design" 2>/dev/null) || energy_full_design=''
+    if [ -n "$energy_full" ] && [ -n "$energy_full_design" ] && [ "$energy_full_design" -gt 0 ]; then
+        health=$(awk -v a="$energy_full" -v b="$energy_full_design" 'BEGIN { v = int(a * 100 / b); if (v > 100) v = 100; print v "%" }')
+    else
+        charge_full=$(sysfs_number "$battery_dir/charge_full" 2>/dev/null) || charge_full=''
+        charge_full_design=$(sysfs_number "$battery_dir/charge_full_design" 2>/dev/null) || charge_full_design=''
+        if [ -n "$charge_full" ] && [ -n "$charge_full_design" ] && [ "$charge_full_design" -gt 0 ]; then
+            health=$(awk -v a="$charge_full" -v b="$charge_full_design" 'BEGIN { v = int(a * 100 / b); if (v > 100) v = 100; print v "%" }')
+        fi
+    fi
+    printf 'Battery health: %s\n' "${health:-unknown}"
+
+    rate=''
+    power_now=$(sysfs_number "$battery_dir/power_now" 2>/dev/null) || power_now=''
+    if [ -n "$power_now" ]; then
+        rate=$(awk -v u="$power_now" 'BEGIN { if (u < 0) u = -u; printf "%.1f", u / 1000000 }')
+    else
+        current_now=$(sysfs_number "$battery_dir/current_now" 2>/dev/null) || current_now=''
+        voltage_now=$(sysfs_number "$battery_dir/voltage_now" 2>/dev/null) || voltage_now=''
+        if [ -n "$current_now" ] && [ -n "$voltage_now" ]; then
+            rate=$(awk -v a="$current_now" -v b="$voltage_now" 'BEGIN { w = a * b / 1000000000000; if (w < 0) w = -w; printf "%.1f", w }')
+        fi
+    fi
+    if [ -n "$rate" ]; then
+        printf 'Battery rate: %s W\n' "$rate"
+    else
+        printf 'Battery rate: unknown\n'
+    fi
+fi
+
+# Hibernation: kernel support, image size, swap fit, resume configured.
+kernel_ok=no
+if [ -r "$sys_power/state" ]; then
+    states=$(read_first "$sys_power/state") || states=''
+    case " $states " in *" disk "*) kernel_ok=yes ;; esac
+fi
+printf 'Hibernation kernel: %s\n' "$([ "$kernel_ok" = yes ] && echo supported || echo unsupported)"
+
+image_size=$(sysfs_number "$sys_power/image_size" 2>/dev/null) || image_size=''
+if [ -n "$image_size" ]; then
+    printf 'Hibernation image size: %s\n' "$(gib "$image_size")"
+else
+    printf 'Hibernation image size: unknown\n'
+fi
+
+swap_kb=0
+if [ -r "$swaps" ]; then
+    swap_kb=$(awk '!/Filename/ && !/zram/ { sum += $3 } END { print sum + 0 }' "$swaps")
+fi
+swap_bytes=$((swap_kb * 1024))
+printf 'Swap total: %s\n' "$(gib "$swap_bytes")"
+
+enough=unknown
+if [ -n "$image_size" ]; then
+    if [ "$swap_bytes" -gt 0 ] && [ "$swap_bytes" -ge "$image_size" ]; then
+        enough=yes
+    else
+        enough=no
+    fi
+fi
+printf 'Swap enough: %s\n' "$enough"
+
+resume_ok=no
+if [ -r "$cmdline" ]; then
+    cmd=$(read_first "$cmdline") || cmd=''
+    case " $cmd " in *" resume="*) resume_ok=yes ;; esac
+fi
+if [ "$resume_ok" = no ] && [ -r "$initramfs_resume" ]; then
+    resume_conf=$(sed -nE 's/^[[:space:]]*RESUME=([^[:space:]]*).*/\1/p' "$initramfs_resume" | tail -1)
+    if [ -n "$resume_conf" ] && [ "$resume_conf" != none ]; then
+        resume_ok=yes
+    fi
+fi
+printf 'Resume configured: %s\n' "$([ "$resume_ok" = yes ] && echo yes || echo no)"
+
+ready=no
+if [ "$kernel_ok" = yes ] && [ "$enough" = yes ] && [ "$resume_ok" = yes ]; then
+    ready=yes
+fi
+printf 'Hibernation ready: %s\n' "$ready"
+
+# Charge thresholds: sysfs is the ground truth (UPower 1.91+ prints hwdb
+# defaults as an active limit even when disabled; Spaced ships upower 1.91.5).
+threshold_end=''
+threshold_start=''
+if [ -n "$battery_dir" ]; then
+    threshold_end=$(sysfs_number "$battery_dir/charge_control_end_threshold" 2>/dev/null) || threshold_end=''
+    threshold_start=$(sysfs_number "$battery_dir/charge_control_start_threshold" 2>/dev/null) || threshold_start=''
+fi
+if [ -n "$threshold_end" ] || [ -n "$threshold_start" ]; then
+    printf 'Charge thresholds: available\n'
+else
+    printf 'Charge thresholds: unavailable\n'
+fi
+if [ -n "$threshold_end" ]; then
+    printf 'Charge limit end: %s%%\n' "$threshold_end"
+else
+    printf 'Charge limit end: none\n'
+fi
+active=no
+if [ -n "$threshold_end" ] && [ "$threshold_end" -gt 0 ] && [ "$threshold_end" -lt 100 ]; then
+    active=yes
+fi
+printf 'Charge limit active: %s\n' "$active"
+
+# elogind settings (sysvinit Spaced: /etc/elogind, drop-ins override).
+for key in IdleAction IdleActionSec HandleLidSwitch SleepOperation; do
+    value=$(conf_effective "$key" "$logind_conf" 2>/dev/null) || value=''
+    printf 'elogind %s: %s\n' "$key" "${value:-not set}"
+done
+for key in HibernateDelaySec AllowSuspendThenHibernate; do
+    value=$(conf_effective "$key" "$sleep_conf" 2>/dev/null) || value=''
+    printf 'elogind %s: %s\n' "$key" "${value:-not set}"
+done
+
+# Sleep mode: the active option is the one in brackets.
+if [ -r "$sys_power/mem_sleep" ]; then
+    mode=$(sed -nE 's/.*\[([^]]+)\].*/\1/p' "$sys_power/mem_sleep" | tail -1)
+fi
+printf 'Sleep mode: %s\n' "${mode:-unknown}"
