@@ -5,8 +5,16 @@ the source, and the run_capture wait and the elapsed formatter are exercised
 from the source's own functions via exec'd AST nodes (the pattern
 tests/test_update_reboot_notice.py uses), so the tests stay meaningful even
 where PyGObject/GTK is unavailable.
+
+f620b adds the desktop-notification tests. The fake-bus tests exec the
+source's own notify_desktop with recording stand-ins and never skip. The
+real-bus test runs under dbus-run-session (as the gate does) against a fake
+org.freedesktop.Notifications service; it skips only when there is no session
+bus or a real daemon already owns the name, so a plain suite run on a desktop
+never posts to the real notification daemon.
 """
 import ast
+import json
 import os
 import subprocess
 import sys
@@ -18,6 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
 SOURCE = ROOT / "overlays/usr/lib/spaced-linux/spaced-update.py"
+DESKTOP_FILE = ROOT / "overlays/usr/share/applications/spaced-update.desktop"
 
 FAKE_PKEXEC = """#!/bin/bash
 sleep 3
@@ -177,6 +186,296 @@ class ElapsedFormatTests(unittest.TestCase):
         self.assertEqual(namespace["format_elapsed"](0), "0:00")
         self.assertEqual(namespace["format_elapsed"](5), "0:05")
         self.assertEqual(namespace["format_elapsed"](3600), "60:00")
+
+
+# f620b: the notification must go over D-Bus, because Spaced Update never
+# creates a Gtk.Application and notify-send is not installed on Spaced.
+
+FAKE_NOTIFY_DAEMON = r'''
+import json
+import sys
+
+import dbus
+import dbus.mainloop.glib
+import dbus.service
+from gi.repository import GLib
+
+dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+
+
+class Notifications(dbus.service.Object):
+    def __init__(self, bus_name, object_path, record):
+        super().__init__(bus_name, object_path)
+        self.record = record
+
+    @dbus.service.method(
+        "org.freedesktop.Notifications",
+        in_signature="susssasa{sv}i",
+        out_signature="s",
+    )
+    def Notify(self, app_name, replaces_id, app_icon, summary, body,
+               actions, hints, expire_timeout):
+        with open(self.record, "w") as handle:
+            json.dump({"app_name": app_name, "app_icon": app_icon,
+                       "summary": summary, "body": body}, handle)
+        return "/org/freedesktop/Notifications/1"
+
+
+def main():
+    record = sys.argv[1]
+    bus = dbus.SessionBus()
+    bus_name = dbus.service.BusName("org.freedesktop.Notifications", bus)
+    Notifications(bus_name, "/org/freedesktop/Notifications", record)
+    GLib.MainLoop().run()
+
+
+if __name__ == "__main__":
+    main()
+'''
+
+
+def desktop_icon():
+    """The Icon= value spaced-update.desktop advertises."""
+    for line in DESKTOP_FILE.read_text().splitlines():
+        if line.startswith("Icon="):
+            return line[len("Icon="):].strip()
+    raise AssertionError("spaced-update.desktop has no Icon= line")
+
+
+NOTIFY_FUNCTIONS = ("notify_desktop", "_note_channel_lost")
+NOTIFY_CONSTANTS = ("NOTIFY_APP_NAME", "NOTIFY_ICON", "_notification_channel_lost")
+
+
+def load_notify(gio, glib):
+    """Exec the source's notify_desktop and its helpers with stand-in Gio/GLib."""
+    tree = parse_source()
+    functions, constants, nodes = set(), set(), []
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name in NOTIFY_FUNCTIONS:
+            functions.add(node.name)
+            nodes.append(node)
+        elif isinstance(node, ast.Assign) and any(
+                isinstance(target, ast.Name) and target.id in NOTIFY_CONSTANTS
+                for target in node.targets):
+            constants.update(target.id for target in node.targets
+                             if isinstance(target, ast.Name))
+            nodes.append(node)
+    missing = (set(NOTIFY_FUNCTIONS) | set(NOTIFY_CONSTANTS)) - functions - constants
+    if missing:
+        raise AssertionError(f"missing notify pieces in the source: {sorted(missing)}")
+    namespace = {"os": os, "subprocess": subprocess, "time": time,
+                 "Gio": gio, "GLib": glib}
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(SOURCE), "exec"),
+          namespace)
+    return namespace
+
+
+class _RecordingBus:
+    """Records every call_sync; optionally raises like a lost bus."""
+
+    def __init__(self, error=None):
+        self.calls = []
+        self.error = error
+
+    def call_sync(self, *args):
+        self.calls.append(args)
+        if self.error is not None:
+            raise self.error
+
+
+class _FakeGio:
+    BusType = type("BusType", (), {"SESSION": "session"})
+    DBusCallFlags = type("DBusCallFlags", (), {"NONE": 0})
+
+    def __init__(self, bus=None, error=None):
+        self.bus = bus
+        self.error = error
+
+    def bus_get_sync(self, bus_type, cancellable=None):
+        if self.error is not None:
+            raise self.error
+        return self.bus
+
+
+class _FakeGLib:
+    class Variant:
+        def __init__(self, signature, values):
+            self.signature = signature
+            self.values = values
+
+
+class InactiveApp:
+    """A window the user is not looking at: notifications are wanted."""
+
+    def __init__(self):
+        self.logged = []
+
+    def is_active(self):
+        return False
+
+    def logline(self, text):
+        self.logged.append(text)
+
+
+class ActiveApp:
+    def is_active(self):
+        return True
+
+
+class BrokenLogApp(InactiveApp):
+    def logline(self, text):
+        raise RuntimeError("the log itself is broken")
+
+
+class NotifyOverDBusTests(unittest.TestCase):
+    def test_one_notify_call_goes_to_the_session_bus_when_inactive(self):
+        bus = _RecordingBus()
+        namespace = load_notify(_FakeGio(bus), _FakeGLib)
+        app = InactiveApp()
+        namespace["notify_desktop"](app, "Done", "All set.")
+        self.assertEqual(len(bus.calls), 1, "one notification per operation")
+        destination, path, interface, method, parameters = bus.calls[0][:5]
+        self.assertEqual(destination, "org.freedesktop.Notifications")
+        self.assertEqual(path, "/org/freedesktop/Notifications")
+        self.assertEqual(interface, "org.freedesktop.Notifications")
+        self.assertEqual(method, "Notify")
+        self.assertEqual(parameters.signature, "(susssasa{sv}i)")
+        app_name, replaces_id, icon, title, body, actions, hints, expire = \
+            parameters.values
+        self.assertEqual(app_name, "Spaced Update")
+        self.assertEqual(replaces_id, 0)
+        self.assertEqual(icon, desktop_icon())
+        self.assertEqual(title, "Done")
+        self.assertEqual(body, "All set.")
+        self.assertEqual(actions, [])
+        self.assertEqual(hints, {})
+        self.assertEqual(expire, -1)
+        self.assertEqual(app.logged, [])
+
+    def test_no_call_when_the_window_is_active(self):
+        bus = _RecordingBus()
+        namespace = load_notify(_FakeGio(bus), _FakeGLib)
+        namespace["notify_desktop"](ActiveApp(), "Done", "All set.")
+        self.assertEqual(bus.calls, [])
+
+    def test_a_bare_double_without_a_window_sends_nothing(self):
+        bus = _RecordingBus()
+        namespace = load_notify(_FakeGio(bus), _FakeGLib)
+        namespace["notify_desktop"](object(), "Done", "All set.")
+        self.assertEqual(bus.calls, [])
+
+    def test_the_icon_is_the_desktop_file_icon(self):
+        namespace = load_notify(_FakeGio(_RecordingBus()), _FakeGLib)
+        self.assertEqual(namespace["NOTIFY_ICON"], desktop_icon())
+        self.assertEqual(namespace["NOTIFY_APP_NAME"], "Spaced Update")
+
+    def test_a_raising_bus_does_not_raise_out_and_logs_once(self):
+        bus = _RecordingBus(error=RuntimeError("the bus is gone"))
+        namespace = load_notify(_FakeGio(bus), _FakeGLib)
+        app = InactiveApp()
+        namespace["notify_desktop"](app, "Done", "All set.")
+        namespace["notify_desktop"](app, "Done", "Again.")
+        self.assertEqual(len(app.logged), 1, "a lost channel is logged once")
+        self.assertIn("notification", app.logged[0])
+
+    def test_a_failing_bus_connection_does_not_raise_out(self):
+        namespace = load_notify(
+            _FakeGio(error=RuntimeError("no session bus")), _FakeGLib)
+        app = InactiveApp()
+        namespace["notify_desktop"](app, "Done", "All set.")
+        self.assertEqual(len(app.logged), 1)
+
+    def test_a_raising_logline_does_not_raise_out(self):
+        bus = _RecordingBus(error=RuntimeError("the bus is gone"))
+        namespace = load_notify(_FakeGio(bus), _FakeGLib)
+        namespace["notify_desktop"](BrokenLogApp(), "Done", "All set.")
+
+
+def _notification_name_state():
+    """'free', 'owned' or 'nobus' for org.freedesktop.Notifications."""
+    try:
+        from gi.repository import Gio, GLib
+    except Exception:
+        return "nobus"
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        reply = bus.call_sync(
+            "org.freedesktop.DBus", "/org/freedesktop/DBus",
+            "org.freedesktop.DBus", "GetNameOwner",
+            GLib.Variant("(s)", ("org.freedesktop.Notifications",)),
+            None, Gio.DBusCallFlags.NONE, 2000, None)
+    except GLib.Error as error:
+        # 3 is org.freedesktop.DBus.Error.NameHasNoOwner: the name is free.
+        return "free" if error.code == 3 else "nobus"
+    except Exception:
+        return "nobus"
+    return "owned" if reply.unpack()[0] else "free"
+
+
+class NotifyOverRealBusTests(unittest.TestCase):
+    """The call must reach a real org.freedesktop.Notifications service.
+
+    The gate runs this module under dbus-run-session, so a private bus with
+    the name unowned is available and the fake daemon below can own it. Any
+    other place skips instead of posting to a real desktop.
+    """
+
+    def setUp(self):
+        state = _notification_name_state()
+        if state == "owned":
+            raise unittest.SkipTest(
+                "a real notification daemon owns the name; the fake-service "
+                "check needs a private bus (dbus-run-session)")
+        if state == "nobus":
+            raise unittest.SkipTest("no session bus available")
+        try:
+            import dbus  # noqa: F401
+        except ImportError:
+            raise unittest.SkipTest("dbus-python is not installed")
+
+    def test_the_call_reaches_a_real_notification_service(self):
+        from gi.repository import Gio, GLib
+        with tempfile.TemporaryDirectory() as tmp:
+            record = Path(tmp) / "record.json"
+            daemon = subprocess.Popen(
+                [sys.executable, "-c", FAKE_NOTIFY_DAEMON, str(record)],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+            def stop():
+                if daemon.poll() is None:
+                    daemon.terminate()
+                daemon.wait(timeout=10)
+                for pipe in (daemon.stdout, daemon.stderr):
+                    if pipe is not None:
+                        pipe.close()
+
+            self.addCleanup(stop)
+            deadline = time.monotonic() + 5
+            owned = False
+            while time.monotonic() < deadline:
+                if daemon.poll() is not None:
+                    self.fail("the fake daemon exited: "
+                              + daemon.stderr.read().decode(errors="replace"))
+                if _notification_name_state() == "owned":
+                    owned = True
+                    break
+                time.sleep(0.05)
+            self.assertTrue(
+                owned, "the fake daemon never owned org.freedesktop.Notifications")
+
+            app = InactiveApp()
+            namespace = load_notify(Gio, GLib)
+            namespace["notify_desktop"](app, "Done", "the real bus check")
+            deadline = time.monotonic() + 5
+            while not record.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertTrue(record.exists(), "Notify never reached the service")
+            data = json.loads(record.read_text())
+            self.assertEqual(data["app_name"], "Spaced Update")
+            self.assertEqual(data["app_icon"], desktop_icon())
+            self.assertEqual(data["summary"], "Done")
+            self.assertEqual(data["body"], "the real bus check")
+            self.assertEqual(app.logged, [])
 
 
 if __name__ == "__main__":
