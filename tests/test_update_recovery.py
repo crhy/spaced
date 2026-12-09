@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
+from spaced_update_payload import session_payload
 
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / 'overlays/usr/lib/spaced-linux/spaced-update-helper'
@@ -59,13 +60,14 @@ fi
         self.command('update-grub',
                      'printf "update-grub\\n" >> "$TEST_STATE/commands"')
         self.command('flatpak', 'exit 0')
+        self.payload = session_payload(self.state)
         self.env = dict(os.environ,
                         PATH=str(self.fakebin) + os.pathsep + os.environ['PATH'],
                         TEST_STATE=str(self.state), FAIL_INSTALLS='1',
                         SIMULATE_STATUS='0', AUDIT_FAILURE_AT='0',
                         ROOT_FSTYPE='ext4',
                         SPACED_UPDATE_TEST='1',
-                        SPACED_UPDATE_TEST_SESSION_PAYLOAD=str(ROOT / 'overlays/usr/lib/spaced-linux/spaced-policy-rc.d'),
+                        SPACED_UPDATE_TEST_SESSION_PAYLOAD=self.payload,
                         SPACED_UPDATE_TEST_SESSION_POLICY=str(self.state / 'policy-rc.d'),
                         SPACED_UPDATE_TEST_GUARD=str(self.guard))
 
@@ -143,7 +145,7 @@ printf 'dpkg %s\\n' "$*" >> "$TEST_STATE/commands"
         result = self.run_helper(0)
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(self.lines('dpkg'))
-        self.env['SPACED_UPDATE_TEST_SESSION_PAYLOAD'] = str(ROOT / 'overlays/usr/lib/spaced-linux/spaced-policy-rc.d')
+        self.env['SPACED_UPDATE_TEST_SESSION_PAYLOAD'] = self.payload
         (self.state / 'policy-rc.d').symlink_to(self.state / 'missing')
         result = self.run_helper(0)
         self.assertNotEqual(result.returncode, 0)

@@ -5,10 +5,10 @@ import subprocess
 import tempfile
 import unittest
 
+from spaced_update_payload import session_payload
 
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / 'overlays/usr/lib/spaced-linux/spaced-update-helper'
-POLICY = ROOT / 'overlays/usr/lib/spaced-linux/spaced-policy-rc.d'
 CANONICAL = 'GRUB_THEME="/boot/grub/themes/spaced/theme.txt"'
 
 
@@ -42,12 +42,13 @@ class GrubThemeRepairTests(unittest.TestCase):
         self.command('update-grub',
                      'printf "update-grub\\n" >> "$TEST_STATE/commands"')
         self.command('flatpak', 'exit 0')
+        self.payload = session_payload(base)
         self.env = dict(os.environ,
                         PATH=str(self.fakebin) + os.pathsep + os.environ['PATH'],
                         TEST_STATE=str(self.state), ROOT_FSTYPE='ext4',
                         SPACED_UPDATE_TEST='1',
                         SPACED_UPDATE_TEST_GRUB_ROOT=str(self.grub_root),
-                        SPACED_UPDATE_TEST_SESSION_PAYLOAD=str(POLICY),
+                        SPACED_UPDATE_TEST_SESSION_PAYLOAD=self.payload,
                         SPACED_UPDATE_TEST_SESSION_POLICY=str(base / 'policy-rc.d'),
                         SPACED_UPDATE_TEST_GUARD=str(self.guard))
 
