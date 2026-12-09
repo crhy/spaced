@@ -400,7 +400,16 @@ class DockLauncherTests(unittest.TestCase):
     def test_spaced_monitor_is_in_the_dock(self):
         launcher = (OVERLAY / "usr/share/spaced-themes/cairo-dock/launchers/05-monitor.desktop").read_text()
         self.assertIn("Exec=spaced-monitor", launcher)
-        self.assertIn("Icon=org.spacedlinux.Monitor", launcher)
+        # Cairo-Dock reads a dotted name like org.spacedlinux.Monitor as a file name and
+        # shows "?" (rhY's dock): Spaced Monitor's launcher names the icon file itself.
+        self.assertIn("Icon=/usr/share/icons/hicolor/scalable/apps/org.spacedlinux.Monitor.svg", launcher)
+
+    def test_no_dock_launcher_uses_a_dotted_icon_name(self):
+        for launcher in (OVERLAY / "usr/share/spaced-themes/cairo-dock/launchers").glob("*.desktop"):
+            icon = next((line.split("=", 1)[1] for line in launcher.read_text().splitlines()
+                         if line.startswith("Icon=")), "")
+            with self.subTest(launcher=launcher.name):
+                self.assertTrue(icon.startswith("/") or "." not in icon, icon)
         self.assertIn("StartupWMClass=org.spacedlinux.Monitor", launcher)
 
     def test_existing_docks_get_new_launchers_without_losing_their_own(self):
