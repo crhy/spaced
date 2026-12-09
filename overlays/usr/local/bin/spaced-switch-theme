@@ -191,6 +191,16 @@ if [ "$cairo_dock" = True ]; then
                 "$dock_config/current_theme/launchers/"
             touch "$dock_config/current_theme/.spaced-launchers-v1"
         fi
+        # Launchers Spaced added later (Spaced Monitor, 12.26) reach existing
+        # docks too; never overwrite or re-add what the user changed or removed.
+        if [ -d "$dock_config/current_theme/launchers" ] && \
+           [ ! -e "$dock_config/current_theme/.spaced-launchers-v2" ]; then
+            for launcher in /usr/share/spaced-themes/cairo-dock/launchers/*.desktop; do
+                [ -e "$launcher" ] || continue
+                cp -n "$launcher" "$dock_config/current_theme/launchers/" 2>/dev/null || true
+            done
+            touch "$dock_config/current_theme/.spaced-launchers-v2"
+        fi
         if [ -f "$dock_config/current_theme/cairo-dock.conf" ]; then
             sed -i -e 's/^modules=.*/modules=/' \
                 -e 's/^visibility=.*/visibility=0/' \

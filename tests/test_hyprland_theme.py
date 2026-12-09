@@ -303,3 +303,16 @@ class SkydomeTests(unittest.TestCase):
         self.assertEqual([[0x5b * 257, 0x2d * 257, 0x91 * 257, 65535], [0, 0, 0, 65535]],
                          module.skydome_colors("hyprland", str(REGISTRY)))
         self.assertIsNone(module.skydome_colors("no-such-theme", str(REGISTRY)))
+
+
+class DockLauncherTests(unittest.TestCase):
+    def test_spaced_monitor_is_in_the_dock(self):
+        launcher = (OVERLAY / "usr/share/spaced-themes/cairo-dock/launchers/05-monitor.desktop").read_text()
+        self.assertIn("Exec=spaced-monitor", launcher)
+        self.assertIn("Icon=org.spacedlinux.Monitor", launcher)
+        self.assertIn("StartupWMClass=org.spacedlinux.Monitor", launcher)
+
+    def test_existing_docks_get_new_launchers_without_losing_their_own(self):
+        script = (OVERLAY / "usr/local/bin/spaced-switch-theme").read_text(encoding="utf-8")
+        block = script[script.index(".spaced-launchers-v2\" ]"):]
+        self.assertIn('cp -n "$launcher"', block[:600])

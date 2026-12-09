@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Spaced Monitor
+Comment=See what the system is doing
+Exec=spaced-monitor
+Icon=org.spacedlinux.Monitor
+StartupWMClass=org.spacedlinux.Monitor
+Terminal=false
+Container=_MainDock_
+Order=4
+Icon Type=0
