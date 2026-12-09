@@ -118,7 +118,10 @@ class PaletteGeneratorTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.themes = json.loads(REGISTRY.read_text(encoding="utf-8"))["themes"]
+        themes = json.loads(REGISTRY.read_text(encoding="utf-8"))["themes"]
+        if isinstance(themes, dict):
+            themes = list(themes.values())
+        cls.themes = themes
         build_root = ROOT / "build"
         build_root.mkdir(exist_ok=True)
         cls._workspace = tempfile.TemporaryDirectory(

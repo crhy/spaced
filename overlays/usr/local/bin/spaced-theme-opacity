@@ -9,9 +9,10 @@ OWNED_MATCHES = {"class=Brisk-menu", "type=Dock", "class=Mate-panel"}
 # independent compositor opacity.  A light fade lets the blue pane read as
 # glass without washing out the deliberately solid-looking white pane.
 WIN7_RULES = (("class=Brisk-menu", 90), ("type=Dock", 78))
+TRANSLUCENT_THEME_IDS = frozenset({"win7", "win7-aero-dark", "hyprland"})
 
 
-def set_decorator_opacity(win7):
+def set_decorator_opacity(translucent):
     """Use GWD's decoration-only opacity; application contents stay opaque."""
     try:
         from gi.repository import Gio
@@ -20,7 +21,7 @@ def set_decorator_opacity(win7):
     except Exception:
         return
 
-    if win7:
+    if translucent:
         # Windows 7 Aero kept the active frame clearer than background frames.
         settings.set_double("marco-theme-active-opacity", 0.64)
         settings.set_double("marco-theme-opacity", 0.54)
@@ -35,8 +36,8 @@ def set_decorator_opacity(win7):
 def main():
     theme_id = sys.argv[1] if len(sys.argv) > 1 else ""
 
-    win7 = theme_id in {"win7", "win7-aero-dark"}
-    set_decorator_opacity(win7)
+    translucent = theme_id in TRANSLUCENT_THEME_IDS
+    set_decorator_opacity(translucent)
 
     try:
         import compizconfig
@@ -53,7 +54,7 @@ def main():
     existing = zip(list(matches_setting.Value), list(values_setting.Value))
     rules = [(match, value) for match, value in existing
              if match not in OWNED_MATCHES]
-    if win7:
+    if translucent:
         rules.extend(WIN7_RULES)
 
     matches_setting.Value = [match for match, _value in rules]

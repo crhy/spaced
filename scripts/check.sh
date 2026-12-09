@@ -527,8 +527,10 @@ assert welcome["requirements"]["requiredStorage"] == 5, "Calamares storage minim
 
 with open(root / "usr/share/spaced-themes/themes.json", encoding="utf-8") as source:
     themes = json.load(source)["themes"]
+    if isinstance(themes, dict):
+        themes = list(themes.values())
 
-assert len(themes) == 13, f"expected 13 supported themes, found {len(themes)}"
+assert len(themes) == 14, f"expected 14 supported themes, found {len(themes)}"
 assert len({t['id'] for t in themes}) == len(themes), "duplicate theme id"
 assert len({t['gtk_theme'] for t in themes}) == len(themes), "duplicate GTK theme mapping"
 
@@ -1331,6 +1333,13 @@ assert themes_by_id["win7-aero-dark"]["panel_position"] == "bottom" \
     and themes_by_id["win7-aero-dark"]["panel_opacity"] == 44500 \
     and themes_by_id["win7-aero-dark"]["dark"] is True, \
     "Win7Aero Dark does not use its dark translucent Aero taskbar"
+assert themes_by_id["hyprland"]["panel_position"] == "top" \
+    and themes_by_id["hyprland"]["panel_size"] == 26 \
+    and themes_by_id["hyprland"]["panel_opacity"] == 20000 \
+    and themes_by_id["hyprland"]["panel_color"] == "#0d0a14" \
+    and themes_by_id["hyprland"]["cairo_dock"] is True \
+    and themes_by_id["hyprland"]["dark"] is True, \
+    "Hyprland does not use its thin translucent top bar with Cairo-Dock"
 assert themes_by_id["ubuntu"]["panel_position"] == "left" \
     and themes_by_id["ubuntu"]["panel_size"] == 72 \
     and themes_by_id["ubuntu"]["panel_opacity"] == 56000, \
@@ -1536,7 +1545,7 @@ for theme_name, panel_color in (("Spaced-Win11-Dark", "#17243b"),
 win311_gtk = (theme_root / "Spaced-Win311/gtk-3.0/gtk.css").read_text(encoding="utf-8")
 assert "@define-color panel_bg_color #c0c0c0" in win311_gtk, "Windows 3.11 panel is not gray"
 assert all(theme["panel_size"] == 30 for theme in themes
-           if theme["id"] not in {"win7", "win7-aero-dark", "ubuntu"}), \
+           if theme["id"] not in {"win7", "win7-aero-dark", "hyprland", "ubuntu"}), \
     "standard themes must use the Spaced Linux Dark 30 px panel size"
 winxp_gtk = (theme_root / "Spaced-WinXP/gtk-3.0/gtk.css").read_text(encoding="utf-8")
 assert "#PanelApplet button.brisk-button" in winxp_gtk, "Windows XP Brisk button is not themed"

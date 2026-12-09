@@ -1,6 +1,6 @@
 {
-  "themes": [
-    {
+  "themes": {
+    "linux-dark": {
       "id": "linux-dark",
       "name": "Spaced Linux Dark",
       "gtk_theme": "Spaced-Linux-Dark",
@@ -12,7 +12,7 @@
       "cairo_dock": false,
       "dark": true
     },
-    {
+    "linux-light": {
       "id": "linux-light",
       "name": "Spaced Linux Light",
       "gtk_theme": "Spaced-Linux-Light",
@@ -23,7 +23,7 @@
       "cairo_dock": false,
       "dark": false
     },
-    {
+    "macos": {
       "id": "macos",
       "name": "Mac OS X",
       "gtk_theme": "Spaced-MacOS",
@@ -34,7 +34,7 @@
       "cairo_dock": true,
       "dark": false
     },
-    {
+    "win311": {
       "id": "win311",
       "name": "Windows 3.11",
       "gtk_theme": "Spaced-Win311",
@@ -45,7 +45,7 @@
       "cairo_dock": false,
       "dark": false
     },
-    {
+    "winxp": {
       "id": "winxp",
       "name": "Windows XP",
       "gtk_theme": "Spaced-WinXP",
@@ -57,7 +57,7 @@
       "cairo_dock": false,
       "dark": false
     },
-    {
+    "win7": {
       "id": "win7",
       "name": "Windows 7 Light",
       "gtk_theme": "Spaced-Win7",
@@ -71,7 +71,7 @@
       "cairo_dock": false,
       "dark": false
     },
-    {
+    "win7-aero-dark": {
       "id": "win7-aero-dark",
       "name": "Windows 7 Dark",
       "gtk_theme": "Spaced-Win7Aero-Dark",
@@ -85,7 +85,21 @@
       "cairo_dock": false,
       "dark": true
     },
-    {
+    "hyprland": {
+      "id": "hyprland",
+      "name": "Hyprland",
+      "gtk_theme": "Spaced-Hyprland",
+      "wallpaper": "/usr/share/backgrounds/spaced/hyprland.jpg",
+      "panel_layout": "spaced-hyprland",
+      "panel_position": "top",
+      "panel_size": 26,
+      "panel_color": "#0d0a14",
+      "panel_opacity": 20000,
+      "panel_dark": true,
+      "cairo_dock": true,
+      "dark": true
+    },
+    "ubuntu": {
       "id": "ubuntu",
       "name": "Ubuntu",
       "gtk_theme": "Spaced-Ubuntu",
@@ -99,7 +113,7 @@
       "cairo_dock": false,
       "dark": false
     },
-    {
+    "mint": {
       "id": "mint",
       "name": "Linux Mint",
       "gtk_theme": "Spaced-Mint",
@@ -110,7 +124,7 @@
       "cairo_dock": false,
       "dark": true
     },
-    {
+    "win11-light": {
       "id": "win11-light",
       "name": "Windows 11 Light",
       "gtk_theme": "Spaced-Win11-Light",
@@ -121,7 +135,7 @@
       "cairo_dock": false,
       "dark": false
     },
-    {
+    "win11-dark": {
       "id": "win11-dark",
       "name": "Windows 11 Dark",
       "gtk_theme": "Spaced-Win11-Dark",
@@ -133,7 +147,7 @@
       "cairo_dock": false,
       "dark": true
     },
-    {
+    "geoworks": {
       "id": "geoworks",
       "name": "GeoWorks",
       "gtk_theme": "Spaced-Geoworks",
@@ -145,7 +159,7 @@
       "cairo_dock": false,
       "dark": false
     },
-    {
+    "android": {
       "id": "android",
       "name": "Android",
       "gtk_theme": "Spaced-Android",
@@ -157,5 +171,5 @@
       "cairo_dock": true,
       "dark": true
     }
-  ]
+  }
 }

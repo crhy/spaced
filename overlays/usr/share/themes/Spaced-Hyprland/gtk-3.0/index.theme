@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Gtk
+Name=Spaced-Hyprland
+Comment=Spaced Linux violet Windows 7 Aero GTK3 theme
+
+[Settings]
+gtk-theme-name = "Spaced-Hyprland"

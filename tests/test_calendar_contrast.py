@@ -21,6 +21,7 @@ gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk
 root = Path(sys.argv[1]) / 'overlays/usr/share'
 themes = json.loads((root / 'spaced-themes/themes.json').read_text())['themes']
+if isinstance(themes, dict): themes = list(themes.values())
 def luminance(color):
     values = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4
               for v in (color.red, color.green, color.blue)]
