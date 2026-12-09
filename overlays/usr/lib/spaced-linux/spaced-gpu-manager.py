@@ -23,7 +23,8 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 gi.require_version('GdkPixbuf', '2.0')
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
-from spaced_gpu import (STATE, discover, display_connected, recommendation, boot_seconds, pcie_generation)
+from spaced_gpu import (STATE, discover, display_connected, memory_of, memory_text, recommendation,
+                        boot_seconds, pcie_generation)
 import spaced_family_style as family
 
 HELPER = '/usr/lib/spaced-linux/spaced-gpu-helper'
@@ -217,18 +218,7 @@ def pcie_fact(gpu):
 
 
 def vram_pair(gpu):
-    total, used = gpu.get('vram_total'), gpu.get('vram_used')
-    # Built-in graphics borrow system RAM: the small reserved slice (512 MB on a
-    # Ryzen) is not the card's memory, so no VRAM bar for them (#439).
-    if not total or gpu.get('integrated'):
-        return None
-    # vram values are MiB; show used/total in GB with one decimal on the used
-    # side (issue #426 review, G4): 300 MiB of 16 GiB is "0.3 / 16 GB", not
-    # "300 / 16 GB".
-    total_gb = round(total / 1024)
-    used_gb = round((used or 0) / 1024, 1)
-    fraction = min(1.0, max(0.0, (used or 0) / total)) if used is not None else 0
-    return f'{used_gb:.1f} / {total_gb:d} GB', fraction, total_gb
+    return memory_text(gpu)
 
 
 def trial_state():
@@ -380,7 +370,8 @@ class Card(Gtk.Box):
             right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
             right.set_valign(Gtk.Align.CENTER)
             vram_row = Gtk.Box(spacing=6)
-            vram_row.pack_start(label('VRAM', 'muted'), False, False, 0)
+            vram_row.pack_start(label('Shared' if memory_of(gpu)[2] else 'VRAM', 'muted'),
+                                False, False, 0)
             vram_row.pack_start(label(pair[0], 'value'), False, False, 0)
             right.pack_start(vram_row, False, False, 0)
             bar = Gtk.ProgressBar.new()

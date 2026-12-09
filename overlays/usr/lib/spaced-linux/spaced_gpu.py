@@ -86,6 +86,35 @@ def display_connected(gpu):
             any(c.get('status') == 'connected' for c in connectors))
 
 
+def memory_of(gpu):
+    """(total MiB, used MiB, shared?) - built-in graphics have a small reserved
+    slice plus the system RAM they borrow (GTT); rhY wants that use shown too."""
+    total, used = gpu.get('vram_total'), gpu.get('vram_used')
+    if gpu.get('integrated'):
+        if not total and not gpu.get('gtt_total'):
+            return None, None, True  # Intel i915 reports no memory figures
+        return ((total or 0) + (gpu.get('gtt_total') or 0),
+                (used or 0) + (gpu.get('gtt_used') or 0), True)
+    return total, used, False
+
+
+def memory_text(gpu):
+    """Card memory as (text, fraction used, total GB), or None when unknown."""
+    total, used, _shared = memory_of(gpu)
+    if not total:
+        return None
+    # vram values are MiB; show used/total in GB with one decimal on the used
+    # side (issue #426 review, G4): 300 MiB of 16 GiB is "0.3 / 16 GB", not
+    # "300 / 16 GB". Under 1 GB of use on shared memory reads in MB, so a
+    # built-in GPU's activity stays visible ("38 MB / 47 GB").
+    total_gb = round(total / 1024)
+    used_gb = round((used or 0) / 1024, 1)
+    fraction = min(1.0, max(0.0, (used or 0) / total)) if used is not None else 0
+    if _shared and (used or 0) < 1024:
+        return f'{int(used or 0)} MB / {total_gb:d} GB', fraction, total_gb
+    return f'{used_gb:.1f} / {total_gb:d} GB', fraction, total_gb
+
+
 def discover(sysroot=Path('/sys'), runner=command):
     names = {}
     for line in runner(['lspci', '-Dnn']).splitlines():
@@ -140,11 +169,13 @@ def discover(sysroot=Path('/sys'), runner=command):
                    name=friendly_name(names.get(device.name, ''), vendor),
                    driver=driver, driver_version=read(sysroot / 'module' / driver / 'version', 'Kernel driver'),
                    boot_vga=read(device / 'boot_vga') == '1', connectors=connectors,
-                   vram_total=None, vram_used=None, uuid=uuids.get(device.name),
+                   vram_total=None, vram_used=None, gtt_total=None, gtt_used=None,
+                   uuid=uuids.get(device.name),
                    link_speed=link_speed, link_speed_max=link_max,
                    link_width=link_width, link_width_max=link_width_max,
                    link=link_speed + ' × ' + link_width)
-        for field, attribute in [('vram_total', 'mem_info_vram_total'), ('vram_used', 'mem_info_vram_used')]:
+        for field, attribute in [('vram_total', 'mem_info_vram_total'), ('vram_used', 'mem_info_vram_used'),
+                                 ('gtt_total', 'mem_info_gtt_total'), ('gtt_used', 'mem_info_gtt_used')]:
             value = read(device / attribute)
             if value.isdigit():
                 gpu[field] = int(value) / (1024 * 1024)

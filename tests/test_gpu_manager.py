@@ -549,3 +549,20 @@ class IconTests(unittest.TestCase):
         self.assertIn('Icon=spaced-gpu-manager', desktop)
         self.assertIn("set_icon_name('spaced-gpu-manager')", (LIB / 'spaced-gpu-manager.py').read_text())
         self.assertTrue((ROOT / 'branding/gpu-manager/spaced-gpu-manager.svg').is_file())
+
+
+class SharedMemoryTests(unittest.TestCase):
+    """rhY: built-in graphics keep a memory bar - reserved slice plus borrowed RAM."""
+
+    def test_ryzen_radeon_shows_shared_use(self):
+        radeon = dict(integrated=True, vram_total=512, vram_used=24, gtt_total=47757, gtt_used=14)
+        self.assertEqual((48269, 38, True), gpu.memory_of(radeon))
+        text, fraction, _total = gpu.memory_text(radeon)
+        self.assertEqual('38 MB / 47 GB', text)
+        self.assertGreater(fraction, 0)
+
+    def test_intel_without_figures_keeps_the_text(self):
+        self.assertIsNone(gpu.memory_text(dict(integrated=True)))
+
+    def test_discrete_card_unchanged(self):
+        self.assertEqual('15.7 / 16 GB', gpu.memory_text(dict(vram_total=16376, vram_used=16077))[0])
