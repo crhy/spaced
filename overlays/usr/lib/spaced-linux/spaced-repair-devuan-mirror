@@ -1,0 +1,50 @@
+#!/bin/sh
+# Issue #451: installed systems may still point APT at the retired
+# mirror.hootsoftware.com mirror. Rewrite only that exact URI to Devuan's
+# official deb.devuan.org mirror, on deb/deb-src lines (including the
+# commented ones) and deb822 URIs lines, keeping every other byte.
+set -eu
+
+apt_dir=/etc/apt
+if [ "$#" -ne 0 ]; then
+    if [ "$#" -ne 2 ] || [ "$1" != "--apt-dir" ]; then
+        echo "Usage: $0 [--apt-dir DIRECTORY]" >&2
+        exit 2
+    fi
+    apt_dir=$2
+fi
+
+# The retired URI, http or https, with or without a trailing slash, must be
+# followed by whitespace or the end of the line, so longer paths and similar
+# hostnames are never touched. Only deb/deb-src lines and deb822 URIs lines
+# are scanned; every other line, including plain comments, is kept as it is.
+rewrite() {
+    sed -E '
+        /^[[:space:]]*#?[[:space:]]*deb(-src)?[[:space:]]/ {
+            s|https?://mirror\.hootsoftware\.com/devuan/merged/?$|http://deb.devuan.org/merged|
+            s|https?://mirror\.hootsoftware\.com/devuan/merged/?([[:space:]])|http://deb.devuan.org/merged\1|g
+        }
+        /^[[:space:]]*URIs:/ {
+            s|https?://mirror\.hootsoftware\.com/devuan/merged/?$|http://deb.devuan.org/merged|
+            s|https?://mirror\.hootsoftware\.com/devuan/merged/?([[:space:]])|http://deb.devuan.org/merged\1|g
+        }
+    ' "$1"
+}
+
+for file in "$apt_dir/sources.list" "$apt_dir"/sources.list.d/*.list "$apt_dir"/sources.list.d/*.sources; do
+    [ -f "$file" ] || continue
+    tmp=$(mktemp "$apt_dir/.spaced-repair-devuan-mirror.XXXXXX")
+    if ! rewrite "$file" > "$tmp"; then
+        rm -f -- "$tmp"
+        exit 1
+    fi
+    if cmp -s -- "$file" "$tmp"; then
+        rm -f -- "$tmp"
+        continue
+    fi
+    chmod "$(stat -c '%a' -- "$file")" "$tmp"
+    mv -- "$tmp" "$file"
+    echo "rewrote $file"
+done
+
+exit 0
