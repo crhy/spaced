@@ -14,4 +14,13 @@ dpkg-divert --package spaced-mate-default-settings \
     --divert /usr/share/system-config-printer/statereason.py.distrib \
     --rename --add /usr/share/system-config-printer/statereason.py
 
+# Issue #441: /usr/share/cups/data/default-testpage.pdf is a file owned by
+# Debian's cups-filters, and dpkg refuses to let this package ship the
+# Spaced-branded test page over it ("trying to overwrite ... which is also
+# in package"). Divert the Debian copy to default-testpage.pdf.distrib so
+# upgraded systems get the Spaced test page too.
+dpkg-divert --package spaced-mate-default-settings \
+    --divert /usr/share/cups/data/default-testpage.pdf.distrib \
+    --rename --add /usr/share/cups/data/default-testpage.pdf
+
 exit 0

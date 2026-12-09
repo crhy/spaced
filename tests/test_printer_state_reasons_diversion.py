@@ -8,6 +8,11 @@ therefore diverts the Debian file to statereason.py.distrib in preinst and
 removes the diversion in postrm.  This builds the package in a scratch
 directory and checks the maintainer script pair, the staged wrapper, and
 that no script mentions systemd.
+
+Issue #441 uses the same mechanism for the Spaced-branded printer test
+page: /usr/share/cups/data/default-testpage.pdf is owned by Debian's
+cups-filters, so preinst diverts it to default-testpage.pdf.distrib and
+postrm undiverts it.
 """
 import re
 import shutil
@@ -20,6 +25,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PKG = ROOT / 'packages/spaced-mate-default-settings'
 WRAPPER = 'usr/share/system-config-printer/statereason.py'
 DIVERTED = WRAPPER + '.distrib'
+TESTPAGE = 'usr/share/cups/data/default-testpage.pdf'
+TESTPAGE_DIVERTED = TESTPAGE + '.distrib'
 
 
 class PrinterStateReasonDiversionTests(unittest.TestCase):
@@ -32,10 +39,12 @@ class PrinterStateReasonDiversionTests(unittest.TestCase):
         tmp = Path(cls._tmp.name)
         stage = tmp / 'pkg'
         shutil.copytree(PKG, stage)
-        # The wrapper is staged from overlays/ by build-local-packages.sh;
-        # stage it the same way so the scratch build holds real package bytes.
-        subprocess.run(['cp', '-a', '--parents', WRAPPER, str(stage)],
-                       cwd=ROOT / 'overlays', check=True)
+        # The wrapper and test page are staged from overlays/ by
+        # build-local-packages.sh; stage them the same way so the scratch
+        # build holds real package bytes.
+        for staged in (WRAPPER, TESTPAGE):
+            subprocess.run(['cp', '-a', '--parents', staged, str(stage)],
+                           cwd=ROOT / 'overlays', check=True)
         cls.deb = str(tmp / 'pkg.deb')
         subprocess.run(['dpkg-deb', '--build', str(stage), cls.deb],
                        check=True, capture_output=True)
@@ -44,10 +53,11 @@ class PrinterStateReasonDiversionTests(unittest.TestCase):
     def tearDownClass(cls):
         cls._tmp.cleanup()
 
-    def assert_divert_pair(self, script, action):
+    def assert_divert_pair(self, script, action, path=WRAPPER, diverted=DIVERTED):
         self.assertIn('dpkg-divert', script)
         self.assertIn('--package spaced-mate-default-settings', script)
-        self.assertIn(f'--divert /{DIVERTED}', script)
+        self.assertIn(f'--divert /{diverted}', script)
+        self.assertIn(path, script)
         self.assertIn('--rename', script)
         self.assertIn(action, script)
         # Spaced is sysvinit-only (docs/notes/spaced-no-systemd.md).
@@ -57,22 +67,31 @@ class PrinterStateReasonDiversionTests(unittest.TestCase):
         self.assert_divert_pair((PKG / 'DEBIAN/preinst').read_text(), '--add')
         self.assert_divert_pair((PKG / 'DEBIAN/postrm').read_text(), '--remove')
 
+    def test_preinst_diverts_testpage_and_postrm_undiverts(self):
+        preinst = (PKG / 'DEBIAN/preinst').read_text()
+        postrm = (PKG / 'DEBIAN/postrm').read_text()
+        self.assert_divert_pair(preinst, '--add', TESTPAGE, TESTPAGE_DIVERTED)
+        self.assert_divert_pair(postrm, '--remove', TESTPAGE, TESTPAGE_DIVERTED)
+
     def test_maintainer_scripts_are_executable(self):
         for script in ('preinst', 'postrm'):
             mode = (PKG / 'DEBIAN' / script).stat().st_mode
             self.assertTrue(mode & 0o100, f'DEBIAN/{script} must be executable')
 
-    def test_build_settings_paths_stage_the_wrapper(self):
+    def test_build_settings_paths_stage_the_diverted_paths(self):
         script = (ROOT / 'scripts/iso/build-local-packages.sh').read_text()
         paths = re.search(r'SETTINGS_PATHS=\(([^)]*)\)', script, re.S).group(1)
         self.assertIn(WRAPPER, paths)
+        self.assertIn(TESTPAGE, paths)
 
     def test_built_package_ships_wrapper_and_scripts(self):
         listing = subprocess.run(['dpkg-deb', '-c', self.deb],
                                  check=True, capture_output=True,
                                  text=True).stdout
         self.assertIn('/' + WRAPPER, listing)
+        self.assertIn('/' + TESTPAGE, listing)
         self.assertNotIn(DIVERTED, listing)  # the .distrib name is dpkg's job
+        self.assertNotIn(TESTPAGE_DIVERTED, listing)
         ctrl = Path(self.deb).parent / 'ctrl'
         subprocess.run(['dpkg-deb', '-e', self.deb, str(ctrl)],
                        check=True, capture_output=True)

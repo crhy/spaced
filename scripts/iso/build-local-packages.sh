@@ -101,12 +101,16 @@ SETTINGS_PATHS=(
     usr/share/polkit-1/actions/com.spacedlinux.gpu.policy
     usr/share/polkit-1/actions/com.spacedlinux.sharing.policy
     usr/share/polkit-1/actions/com.spacedlinux.update.policy
-    # Issue #440: the one path here owned by a Debian package, not by Spaced.
+    # Issue #440: a path here owned by a Debian package, not by Spaced.
     # spaced-mate-default-settings' DEBIAN/preinst dpkg-diverts the Debian
     # file to statereason.py.distrib so dpkg accepts the install and future
     # system-config-printer-common upgrades land on the .distrib name;
     # DEBIAN/postrm removes the diversion again on removal.
     usr/share/system-config-printer/statereason.py
+    # Issue #441: the Spaced test page replaces cups-filters' file at the
+    # same path; DEBIAN/preinst dpkg-diverts the Debian copy to
+    # default-testpage.pdf.distrib, DEBIAN/postrm removes the diversion.
+    usr/share/cups/data/default-testpage.pdf
 )
 
 build() {

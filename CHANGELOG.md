@@ -30,7 +30,10 @@
   GTK2/GTK3/Metacity themes, violet-tinted folder icons, rhY's violet nebula
   wallpaper, its own panel layout, and a registry entry, and joins the theme
   gates, palette helpers, and docs counts.
-
+- Upgraded systems now also get the Spaced-branded printer test page
+  (issue #441): it ships in `spaced-mate-default-settings`, whose preinst
+  dpkg-diverts cups-filters' `/usr/share/cups/data/default-testpage.pdf` to
+  `default-testpage.pdf.distrib` (postrm removes the diversion on removal).
 
 ## 11.26.4-2 - 2026-12-02
 
