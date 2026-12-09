@@ -485,6 +485,12 @@ def run_plan(steps, invoker):
 # helper/pkexec code (0, 1, 2, 75, 126).
 CLEANUP_CACHE_ONLY_STATUS = 3
 
+# Exit code meaning "the restore point before the update could not be
+# created" (crhy/spaced#449). Must match RESTORE_POINT_FAILED_STATUS in
+# spaced-update-helper. The GUI offers "Update without a restore point"
+# and re-runs the plan with --no-restore-point.
+RESTORE_POINT_FAILED_STATUS = 4
+
 
 def cleanup_apply_outcome(returncode):
     """Classify a cleanup-apply exit status without needing a display.
@@ -1396,7 +1402,7 @@ class App(Gtk.Window):
             target=self._install_worker, args=(items,), daemon=True
         ).start()
 
-    def _install_worker(self, items):
+    def _install_worker(self, items, no_restore_point=False):
         self._update_warnings = []
         apt = [item.get("package", item["name"]) for item in items if item["kind"] == "apt"]
         flatpaks = {}
@@ -1405,12 +1411,17 @@ class App(Gtk.Window):
                 flatpaks.setdefault(item["scope"], []).append(item["ref"])
         # crhy/spacedupdate#19: the privileged steps of this run (system
         # packages plus every non-user Flatpak installation) share ONE
-        # authentication. Collect them into a single plan that one pkexec of the
-        # root helper runs in order; per-user Flatpaks are updated by this
+        # authentication. Collect them into a single plan that one pkexec of
+        # the root helper runs in order; per-user Flatpaks are updated by this
         # process, never as root.
         steps = []
         if apt:
-            steps.append(["apt-install"] + apt)
+            step = ["apt-install"] + apt
+            if no_restore_point:
+                # crhy/spaced#449: the user chose to continue without a
+                # restore point after one could not be created.
+                step.append("--no-restore-point")
+            steps.append(step)
         for scope, refs in flatpaks.items():
             if scope != "user":
                 steps.append(["flatpak-update", flatpak_scope(scope)] + refs)
@@ -1432,6 +1443,18 @@ class App(Gtk.Window):
                     (10, 88),
                     stdin=build_plan(steps),
                 )
+                if status == RESTORE_POINT_FAILED_STATUS and not no_restore_point:
+                    if self._restore_point_decision() == "skip":
+                        self._install_worker(items, no_restore_point=True)
+                        return
+                    GLib.idle_add(self.logline,
+                                  "The update did not run; nothing was installed.")
+                    GLib.idle_add(self.show_error, "Update not run")
+                    GLib.idle_add(self._set_status, "dialog-information-symbolic",
+                                  "Update not run",
+                                  "No packages were installed. You can retry, "
+                                  "or run without a restore point.")
+                    return
                 check_status(status)
             if flatpaks.get("user"):
                 GLib.idle_add(
@@ -1536,6 +1559,50 @@ class App(Gtk.Window):
                     self._update_warnings.append(line.split(":", 1)[1])
                 GLib.idle_add(log_callback, line)
         return process.wait()
+
+    def _restore_point_decision(self):
+        """Ask whether to update without a restore point (crhy/spaced#449).
+
+        Runs on the worker thread and blocks it while the question is open,
+        so the busy state and buttons stay put. The dialog runs on the GTK
+        main loop. Returns "skip" to continue without a restore point, or
+        "cancel" (also on timeout) to stop the update.
+        """
+        decision = {"value": "cancel"}
+        answered = threading.Event()
+
+        def show_dialog():
+            dialog = Gtk.MessageDialog(
+                transient_for=self,
+                flags=Gtk.DialogFlags.MODAL,
+                message_type=Gtk.MessageType.WARNING,
+                buttons=Gtk.ButtonsType.NONE,
+                text="No restore point was created",
+            )
+            dialog.format_secondary_text(
+                "Spaced could not create a restore point before updating, "
+                "so this update cannot be undone if something goes wrong. "
+                "Nothing has been installed yet. You can try again later, "
+                "or continue without a restore point."
+            )
+            dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+            dialog.add_button("Update without a restore point",
+                              Gtk.ResponseType.OK)
+            dialog.set_default_response(Gtk.ResponseType.CANCEL)
+
+            def respond(response_dialog, response):
+                if response == Gtk.ResponseType.OK:
+                    decision["value"] = "skip"
+                response_dialog.destroy()
+                answered.set()
+
+            dialog.connect("response", respond)
+            dialog.show_all()
+            return False
+
+        GLib.idle_add(show_dialog)
+        answered.wait(600)
+        return decision["value"]
 
     @staticmethod
     def _parse_cleanup_plan(output):
@@ -1819,7 +1886,7 @@ class App(Gtk.Window):
         tab.setstep(2, "Preparing the full system update…")
         threading.Thread(target=self._os_update_worker, daemon=True).start()
 
-    def _os_update_worker(self):
+    def _os_update_worker(self, no_restore_point=False):
         tab = self.os_tab
         try:
             self._update_warnings = []
@@ -1828,13 +1895,29 @@ class App(Gtk.Window):
             # One pkexec of the root helper runs the whole system-update plan
             # (the allow-listed "all" step: APT + system Flatpaks + GRUB repair),
             # authenticating once. crhy/spacedupdate#19.
+            plan_step = ["all"]
+            if no_restore_point:
+                # crhy/spaced#449: the user chose to continue without a
+                # restore point after one could not be created.
+                plan_step.append("--no-restore-point")
             status = self.run_cmd(
                 plan_command(),
                 tab.logline,
                 tab.setstep,
                 (0, 85),
-                stdin=build_plan([["all"]]),
+                stdin=build_plan([plan_step]),
             )
+            if status == RESTORE_POINT_FAILED_STATUS and not no_restore_point:
+                if self._restore_point_decision() == "skip":
+                    self._os_update_worker(no_restore_point=True)
+                    return
+                GLib.idle_add(tab.logline,
+                              "The update did not run; nothing was installed.")
+                GLib.idle_add(tab.set_message, "dialog-information-symbolic",
+                              "Update not run",
+                              "No packages were installed. You can retry, "
+                              "or run without a restore point.")
+                return
             check_status(status)
             if flatpak_available():
                 stage(self, "Installing updates",
