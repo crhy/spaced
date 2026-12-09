@@ -82,7 +82,10 @@ class HyprlandThemeTests(unittest.TestCase):
 
     def test_wallpaper_is_4k_and_catalogued(self):
         wallpaper = OVERLAY / "usr/share/backgrounds/spaced/hyprland.jpg"
-        self.assertEqual((3840, 2160), jpeg_size(wallpaper))
+        width, height = jpeg_size(wallpaper)
+        # rhY's own 1920x1080 wallpaper (2026-12-09); any 16:9 at least 1080p.
+        self.assertGreaterEqual(width, 1920)
+        self.assertEqual(width * 9, height * 16)
         catalog = (OVERLAY / "usr/share/mate-background-properties"
                    / "spaced-linux.xml").read_text(encoding="utf-8")
         self.assertIn("/usr/share/backgrounds/spaced/hyprland.jpg", catalog)
