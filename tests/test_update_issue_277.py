@@ -22,6 +22,10 @@ try:
     spaced_update = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(spaced_update)
 except Exception:
+    # Only a missing PyGObject skips these tests; any other error in
+    # spaced-update.py (even a typo) must fail them, never hide them.
+    if importlib.util.find_spec('gi') is not None:
+        raise
     spaced_update = None
 
 APT_GET = """#!/bin/bash
@@ -182,24 +186,41 @@ class OsUpdateFlatpakTests(unittest.TestCase):
             details=types.SimpleNamespace(set_expanded=lambda *_: None),
             finish_update=lambda installed, warnings: finished.append((installed, list(warnings))))
 
-        def run_cmd(command, *_):
+        def run_cmd(command, *_, stdin=None):
             calls.append(command)
             return 1 if command[0] == 'flatpak' else 0
         app = types.SimpleNamespace(os_tab=tab, run_cmd=run_cmd, _set_busy=lambda *_: None)
         patches = {'flatpak_available': lambda: True, 'enumerate_apt': lambda: [],
                    'read_installed_version': lambda: '10.26.3'}
-        originals = {name: getattr(spaced_update, name) for name in patches}
+        originals = {}
+        for name in patches:
+            if '.' in name:
+                obj, attr = name.split('.')
+                originals[name] = getattr(getattr(spaced_update, obj), attr)
+            else:
+                originals[name] = getattr(spaced_update, name)
         original_idle = spaced_update.GLib.idle_add
         try:
             for name, value in patches.items():
-                setattr(spaced_update, name, value)
+                if '.' in name:
+                    obj, attr = name.split('.')
+                    setattr(getattr(spaced_update, obj), attr, value)
+                else:
+                    setattr(spaced_update, name, value)
             spaced_update.GLib.idle_add = lambda function, *args: function(*args)
             spaced_update.App._os_update_worker(app)
         finally:
             for name, value in originals.items():
-                setattr(spaced_update, name, value)
+                if '.' in name:
+                    obj, attr = name.split('.')
+                    setattr(getattr(spaced_update, obj), attr, value)
+                else:
+                    setattr(spaced_update, name, value)
             spaced_update.GLib.idle_add = original_idle
+        # crhy/spacedupdate#19: the whole system update is ONE pkexec of the
+        # root helper's run-plan (no sudo); the per-user Flatpak update follows.
         self.assertEqual([command[0] for command in calls], ['pkexec', 'flatpak'])
+        self.assertEqual(calls[0], ['pkexec', spaced_update.HELPER, 'run-plan'])
         self.assertEqual(errors, [])
         self.assertEqual(len(finished), 1)
         installed, warnings = finished[0]
