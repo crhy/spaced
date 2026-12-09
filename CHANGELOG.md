@@ -34,6 +34,15 @@
   (issue #441): it ships in `spaced-mate-default-settings`, whose preinst
   dpkg-diverts cups-filters' `/usr/share/cups/data/default-testpage.pdf` to
   `default-testpage.pdf.distrib` (postrm removes the diversion on removal).
+- Spaced Update now takes a Timeshift restore point before every upgrade
+  (issue #449, part 1): once the upgrade plan is accepted and before anything
+  is downloaded, it creates an rsync-mode snapshot commented "Spaced update:
+  Before update <date>, <n> packages" and shows "Taking a restore point" in
+  its status. If the snapshot fails, the update stops before any package is
+  installed and offers "Update without a restore point", which re-runs the
+  update with that choice. After a successful snapshot, only marked update
+  snapshots beyond the newest three are deleted; "Fresh install" and
+  user-made snapshots are never touched.
 
 ## 11.26.4-2 - 2026-12-02
 
