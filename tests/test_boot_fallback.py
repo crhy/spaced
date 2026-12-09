@@ -334,8 +334,10 @@ class ScriptStyleTests(unittest.TestCase):
             result = subprocess.run(['bash', '-n', str(script)],
                                     text=True, capture_output=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stderr)
-        result = subprocess.run(['python3', '-m', 'py_compile', str(HELPER)],
-                                text=True, capture_output=True, timeout=30)
+        with tempfile.TemporaryDirectory() as pycache:
+            result = subprocess.run(['python3', '-m', 'py_compile', str(HELPER)],
+                                    text=True, capture_output=True, timeout=30,
+                                    env=dict(os.environ, PYTHONPYCACHEPREFIX=pycache))
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_init_script_has_a_valid_lsb_header(self):
