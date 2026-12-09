@@ -1,0 +1,234 @@
+#!/usr/bin/env bash
+# panel-tray-gap-probe.sh — measure the gap between the volume applet and the
+# notification-area (tray) on a headless mate-panel for a Spaced layout.
+#
+# Usage: panel-tray-gap-probe.sh <layout-name>
+#
+# Starts Xvfb, a private D-Bus session and an isolated dconf database, loads
+# the named Spaced layout into a fresh mate-panel profile, registers one tray
+# icon in the notification area, then prints the volume and tray slot geometry
+# and the gap between them:
+#
+#   SLOT volume x=<x> w=<w>
+#   SLOT tray x=<x> w=<w>
+#   GAP <n>      (horizontal distance between the two slot icons, whichever
+#                 order they sit in; 0 means the icons are flush)
+#
+# The layout file is taken from overlays/usr/share/mate-panel/layouts when it
+# exists there, otherwise from /usr/share/mate-panel/layouts. The probe never
+# touches the user's real dconf database or X session: everything runs under
+# Xvfb with XDG_CONFIG_HOME pointing at a throwaway directory.
+#
+# Exit status: 0 on a measurement, 2 with a SKIP line when the probe cannot
+# run (missing Xvfb, mate-panel, xwininfo, dbus-run-session, gsettings or
+# python3-gi), 1 when the panel came up but the slots could not be found.
+# Set PANEL_TRAY_GAP_DEBUG=1 to keep the throwaway work directory and logs.
+set -u
+
+layout_name=${1:-}
+if [ -z "$layout_name" ]; then
+    echo "usage: ${0##*/} <layout-name>" >&2
+    exit 2
+fi
+
+repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+
+layout_file="$repo_root/overlays/usr/share/mate-panel/layouts/$layout_name.layout"
+if [ ! -f "$layout_file" ]; then
+    layout_file="/usr/share/mate-panel/layouts/$layout_name.layout"
+fi
+if [ ! -f "$layout_file" ]; then
+    echo "SKIP: no layout file for '$layout_name'"
+    exit 2
+fi
+
+for tool in Xvfb mate-panel xwininfo dbus-run-session gsettings python3; do
+    command -v "$tool" >/dev/null 2>&1 || { echo "SKIP: $tool is not installed"; exit 2; }
+done
+if ! python3 -c 'import gi' >/dev/null 2>&1; then
+    echo "SKIP: python3-gi is not installed"
+    exit 2
+fi
+
+work=$(mktemp -d) || { echo "SKIP: cannot create a work directory"; exit 2; }
+
+cleanup() {
+    [ -n "${icon_pid:-}" ] && kill "$icon_pid" 2>/dev/null
+    [ -n "${panel_pid:-}" ] && kill "$panel_pid" 2>/dev/null
+    [ -n "${xvfb_pid:-}" ] && kill "$xvfb_pid" 2>/dev/null
+    if [ "${PANEL_TRAY_GAP_DEBUG:-0}" != 1 ]; then
+        rm -rf "$work"
+    else
+        echo "debug work dir kept: $work" >&2
+    fi
+}
+trap cleanup EXIT
+
+export XDG_CONFIG_HOME="$work/config"
+mkdir -p "$XDG_CONFIG_HOME"
+
+display=
+for n in 95 96 97 98 99; do
+    if ! xwininfo -display ":$n" -root >/dev/null 2>&1; then
+        display=":$n"
+        break
+    fi
+done
+if [ -z "$display" ]; then
+    echo "SKIP: no free X display (tried :95-:99)"
+    exit 2
+fi
+export DISPLAY="$display"
+
+Xvfb "$display" -screen 0 1920x1080x24 -nolisten tcp >"$work/xvfb.log" 2>&1 &
+xvfb_pid=$!
+
+cat >"$work/tray-icon.py" <<'PY'
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Gtk, GdkPixbuf
+
+# A solid 24x24 item so the notification area owns one 24 px tray child.
+w = h = 24
+pixels = bytes([0x7F, 0x7F, 0x86, 0xFF]) * w * h
+pixbuf = GdkPixbuf.Pixbuf.new_from_data(
+    pixels, GdkPixbuf.Colorspace.RGB, True, 8, w, h, w * 4)
+
+icon = Gtk.StatusIcon()
+icon.set_from_pixbuf(pixbuf)
+icon.set_tooltip_text("panel-tray-gap-probe")
+icon.set_visible(True)
+Gtk.main()
+PY
+
+dbus-run-session -- bash -s "$layout_file" "$work" <<'INNER'
+set -u
+layout_file=$1
+work=$2
+
+inner_cleanup() {
+    [ -n "${icon_pid:-}" ] && kill "$icon_pid" 2>/dev/null
+    [ -n "${panel_pid:-}" ] && kill "$panel_pid" 2>/dev/null
+}
+trap inner_cleanup EXIT
+
+get_tree() { xwininfo -root -tree 2>/dev/null; }
+
+# Capture only the descendants of the panel window. xwininfo indents every
+# top-level window by 5 spaces, so the panel line is identified by name and
+# its descendants are the following lines indented deeper than it. This
+# excludes the small top-level applet placeholder windows.
+panel_descendants() {
+    awk '
+        {
+            line = $0
+            match(line, /^ */); indent = RLENGTH
+            if (line ~ /"(Top|Bottom|Left|Right) Panel"/) { in_panel = 1; panel_indent = indent; next }
+            if (in_panel) {
+                if (indent > panel_indent) print
+                else in_panel = 0
+            }
+        }
+    ' <<<"$(get_tree)"
+}
+
+# Print "<abs-x> <width>" for the first descendant window whose name matches.
+slot_geom() {
+    local name=$1
+    grep "\"$name\"" <<<"$(panel_descendants)" | head -1 | awk '{
+        for (i = 1; i <= NF; i++) {
+            if ($i ~ /^[0-9]+x[0-9]+\+[0-9]+\+[0-9]+$/) {
+                split($i, g, /[x+]/); w = g[1]
+            }
+            if ($i ~ /^\+[0-9]+\+[0-9]+$/) {
+                split($i, p, /[+]/); x = p[2]
+            }
+        }
+        print x, w
+    }'
+}
+
+# A fresh profile is built from the layout when the dconf database is empty.
+gsettings set org.mate.panel default-layout "$layout_file"
+
+mate-panel >"$work/mate-panel.log" 2>&1 &
+panel_pid=$!
+
+# Wait for the panel window and for both applets to be embedded in it.
+for _ in $(seq 1 60); do
+    tree=$(get_tree)
+    if grep -qE '"(Top|Bottom|Left|Right) Panel"' <<<"$tree" &&
+       grep -q 'mate-volume-control-applet' <<<"$(panel_descendants)" &&
+       grep -q 'notification-area-applet' <<<"$(panel_descendants)"; then
+        break
+    fi
+    sleep 0.5
+done
+
+# Register one tray icon so the notification area owns a real 24 px item.
+python3 "$work/tray-icon.py" >"$work/tray-icon.log" 2>&1 &
+icon_pid=$!
+
+# Wait for the tray to actually show the icon (width grows past the 1 px empty
+# slot), then let the panel relayout settle.
+for _ in $(seq 1 40); do
+    tray_geom=$(slot_geom notification-area-applet)
+    tray_w=$(awk '{print $2}' <<<"$tray_geom")
+    if [ -n "$tray_w" ] && [ "$tray_w" -ge 20 ]; then
+        break
+    fi
+    sleep 0.5
+done
+sleep 2
+
+vol_geom=$(slot_geom mate-volume-control-applet)
+tray_geom=$(slot_geom notification-area-applet)
+
+if [ -z "$vol_geom" ] || [ -z "$tray_geom" ] ||
+   [ -z "$(awk '{print $1}' <<<"$vol_geom")" ] ||
+   [ -z "$(awk '{print $1}' <<<"$tray_geom")" ]; then
+    echo "ERROR: volume or tray slot not found under the panel window"
+    echo "--- xwininfo tree ---"
+    get_tree
+    echo "--- mate-panel.log ---"
+    cat "$work/mate-panel.log" 2>/dev/null
+    echo "--- tray-icon.log ---"
+    cat "$work/tray-icon.log" 2>/dev/null
+    exit 1
+fi
+
+read -r vol_x vol_w <<<"$vol_geom"
+read -r tray_x tray_w <<<"$tray_geom"
+
+# Distance between the two icons regardless of which sits left of the other;
+# negative when the slots overlap. 0 means flush.
+gap=$((tray_x - vol_x - vol_w))
+if [ "$gap" -lt 0 ]; then
+    gap=$((vol_x - tray_x - tray_w))
+fi
+
+if [ "${PANEL_TRAY_GAP_DEBUG:-0}" = 1 ]; then
+    echo "--- raw panel subtree (debug) ---" >&2
+    panel_descendants >&2
+    echo "--- all applet slots under the panel (debug) ---" >&2
+    panel_descendants | grep -o '"[A-Za-z-]*applet"' | tr -d '"' | sort -u |
+        while read -r name; do
+            g=$(slot_geom "$name")
+            [ -n "$(awk '{print $1}' <<<"$g")" ] && echo "  $name x=$(awk '{print $1}' <<<"$g") w=$(awk '{print $2}' <<<"$g")" >&2
+        done
+    echo "--- dconf object settings (debug) ---" >&2
+    for obj in notification-area volume-control-applet clock show-desktop window-list brisk-menu; do
+        path="org.mate.panel.object:/org/mate/panel/objects/$obj/"
+        echo "  $obj position=$(gsettings get "$path" position 2>/dev/null) rel=$(gsettings get "$path" relative-to-edge 2>/dev/null) stick=$(gsettings get "$path" panel-right-stick 2>/dev/null)" >&2
+    done
+fi
+
+echo "SLOT volume x=$vol_x w=$vol_w"
+echo "SLOT tray x=$tray_x w=$tray_w"
+echo "GAP $gap"
+
+kill "$icon_pid" 2>/dev/null
+kill "$panel_pid" 2>/dev/null
+INNER

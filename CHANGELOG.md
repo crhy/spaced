@@ -26,6 +26,14 @@ unchanged, so no new ISO is required.
   `spaced-mirrors set URL` rewrites only the Spaced source URI (http/https
   only), leaving customized sources and every other repository alone;
   documented in `docs/MIRRORS.md`.
+- Put the notification-area tray just left of the volume applet so the volume
+  icon sits flush against the tray icon. mate-panel reserves a 10 px drag
+  handle on the left edge of the tray slot (`HANDLE_SIZE` in
+  `panel-applet-frame.c`); with the volume applet on the left, that handle left
+  a 10 px empty strip between the two icons on every theme. Swapping the two
+  positions in all eleven layouts removes the strip;
+  `scripts/vm/panel-tray-gap-probe.sh` measures it headlessly and
+  `tests/test_panel_tray_gap.py` covers it. See `docs/matepanel.md`.
 
 ## 11.26.4-2 - 2026-12-02
 
