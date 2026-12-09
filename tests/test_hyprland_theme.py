@@ -1,6 +1,8 @@
 import importlib.machinery
 import importlib.util
 import json
+import subprocess
+import os
 import re
 import struct
 import unittest
@@ -41,10 +43,13 @@ def jpeg_size(path):
 class HyprlandThemeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        themes = json.loads(REGISTRY.read_text(encoding="utf-8"))["themes"]
-        if not isinstance(themes, dict):
-            themes = {theme["id"]: theme for theme in themes}
-        cls.themes = themes
+        cls.registry = json.loads(REGISTRY.read_text(encoding="utf-8"))["themes"]
+        cls.themes = {theme["id"]: theme for theme in cls.registry}
+
+    def test_registry_stays_a_list(self):
+        # Spaced Themer, Welcome and the session scripts read "themes" as a
+        # list; a keyed object would break every one of them.
+        self.assertIsInstance(self.registry, list)
 
     def test_registry_entry_describes_the_top_bar_theme(self):
         entry = self.themes["hyprland"]
@@ -112,6 +117,76 @@ class HyprlandThemeTests(unittest.TestCase):
         self.assertTrue(module.TRANSLUCENT_THEME_IDS
                         >= {"win7", "win7-aero-dark"})
 
+
+
+class PanelArrangeTests(unittest.TestCase):
+    """spaced-panel-arrange against a fake gsettings/dconf store (issue #445)."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = Path(tempfile.mkdtemp())
+        self.store = self.tmp / "store.json"
+        self.store.write_text(json.dumps({
+            "org.mate.panel|object-id-list": "['brisk-menu', 'window-list', 'notification-area', 'clock', 'show-desktop']",
+            "org.mate.panel|toplevel-id-list": "['bottom']",
+            "org.mate.panel.object:/org/mate/panel/objects/clock/|toplevel-id": "'bottom'",
+            "org.mate.panel.object:/org/mate/panel/objects/clock/|position": "66",
+            "org.mate.panel.object:/org/mate/panel/objects/clock/|panel-right-stick": "true",
+        }))
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir()
+        fake = (
+            "#!/usr/bin/python3\n"
+            "import json, sys\n"
+            f"p = {str(self.store)!r}\n"
+            "d = json.load(open(p))\n"
+            "a = sys.argv[1:]\n"
+            "if sys.argv[0].endswith('gsettings'):\n"
+            "    if a[0] == 'get': print(d.get(a[1] + '|' + a[2], ''))\n"
+            "    elif a[0] == 'set': d[a[1] + '|' + a[2]] = a[3]\n"
+            "else:\n"
+            "    key = 'dconf|' + a[-1]\n"
+            "    if a[0] == 'dump': print(d.get(key, '[/]\\nfake=1'))\n"
+            "    elif a[0] == 'load': d[key] = sys.stdin.read()\n"
+            "    elif a[0] == 'reset': d['reset|' + a[-1]] = 'yes'\n"
+            "json.dump(d, open(p, 'w'))\n"
+        )
+        for name in ("gsettings", "dconf"):
+            tool = bin_dir / name
+            tool.write_text(fake)
+            tool.chmod(0o755)
+        self.env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}",
+                        XDG_CONFIG_HOME=str(self.tmp / "config"))
+
+    def run_arrange(self, *args):
+        subprocess.run([str(OVERLAY / "usr/local/bin/spaced-panel-arrange"), *args],
+                       env=self.env, check=True)
+        return json.loads(self.store.read_text())
+
+    def test_hyprland_centres_the_clock_and_stashes_the_window_list(self):
+        d = self.run_arrange("hyprland", "26", "#0d0a14", "20000")
+        self.assertEqual("['brisk-menu', 'notification-area', 'clock']",
+                         d["org.mate.panel|object-id-list"])
+        self.assertIn("spaced-centre", d["org.mate.panel|toplevel-id-list"])
+        centre = "org.mate.panel.toplevel:/org/mate/panel/toplevels/spaced-centre/|"
+        self.assertEqual("true", d[centre + "x-centered"])
+        self.assertEqual("false", d[centre + "expand"])
+        self.assertEqual("spaced-centre",
+                         d["org.mate.panel.object:/org/mate/panel/objects/clock/|toplevel-id"])
+
+    def test_other_themes_put_everything_back_and_twice_is_harmless(self):
+        self.run_arrange("hyprland", "26", "", "")
+        self.run_arrange("hyprland", "26", "", "")
+        d = self.run_arrange("win7")
+        self.assertEqual(
+            sorted(['brisk-menu', 'window-list', 'notification-area', 'clock', 'show-desktop']),
+            sorted(__import__("ast").literal_eval(d["org.mate.panel|object-id-list"])))
+        self.assertEqual("['bottom']", d["org.mate.panel|toplevel-id-list"])
+        clock = "org.mate.panel.object:/org/mate/panel/objects/clock/|"
+        self.assertEqual("'bottom'", d[clock + "toplevel-id"])
+        self.assertEqual("66", d[clock + "position"])
+        self.assertEqual("true", d[clock + "panel-right-stick"])
+        self.assertIn("dconf|/org/mate/panel/objects/window-list/", d)
 
 if __name__ == "__main__":
     unittest.main()

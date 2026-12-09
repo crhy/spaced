@@ -89,8 +89,6 @@ def catalogue_entry(gtk_theme, themes_json):
     """Return the catalogue theme whose gtk_theme matches, or None."""
     try:
         themes = json.loads(Path(themes_json).read_text(encoding="utf-8"))["themes"]
-        if isinstance(themes, dict):
-            themes = list(themes.values())
     except (OSError, ValueError, KeyError):
         return None
     for theme in themes:

@@ -1,0 +1,144 @@
+#!/usr/bin/python3
+"""Per-theme panel arrangement on top of Spaced's one stable MATE panel (issue #445).
+
+Hyprland wants a bar with nothing but the menu button on the left, the clock in
+the middle and the tray on the right, with the dock (Cairo-Dock) doing the
+window list's job. MATE cannot centre an applet inside a panel, so the clock
+moves to a small extra panel that MATE itself keeps centred (x-centered).
+
+The window list and Show Desktop are not deleted: their settings are saved
+under ~/.config/spaced/panel-stash/ and every other theme puts them, and the
+clock, back exactly where they were. Running it twice is harmless.
+
+Usage: spaced-panel-arrange THEME_ID [PANEL_SIZE] [PANEL_COLOR] [PANEL_OPACITY]
+"""
+import ast
+import json
+import os
+import subprocess
+import sys
+
+CENTRE = 'spaced-centre'
+HIDDEN = ('window-list', 'show-desktop')
+OBJ = '/org/mate/panel/objects/'
+TOP = '/org/mate/panel/toplevels/'
+STASH = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'),
+                     'spaced', 'panel-stash')
+
+
+def gs(*args):
+    return subprocess.run(['gsettings', *args], capture_output=True, text=True,
+                          check=False).stdout.strip()
+
+
+def gset(schema, key, value):
+    subprocess.run(['gsettings', 'set', schema, key, value], check=False,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def get_list(key):
+    raw = gs('get', 'org.mate.panel', key)
+    raw = raw.replace('@as ', '')
+    try:
+        return list(ast.literal_eval(raw))
+    except (ValueError, SyntaxError):
+        return []
+
+
+def set_list(key, items):
+    gset('org.mate.panel', key, str(items) if items else '@as []')
+
+
+def obj_schema(oid):
+    return f'org.mate.panel.object:{OBJ}{oid}/'
+
+
+def arrange_hyprland(size, color, opacity):
+    os.makedirs(STASH, exist_ok=True)
+    objects = get_list('object-id-list')
+    for oid in HIDDEN:
+        path = os.path.join(STASH, oid + '.ini')
+        if oid in objects:
+            dump = subprocess.run(['dconf', 'dump', f'{OBJ}{oid}/'], capture_output=True,
+                                  text=True, check=False).stdout
+            if dump.strip():
+                with open(path, 'w', encoding='utf-8') as handle:
+                    handle.write(dump)
+            objects.remove(oid)
+    set_list('object-id-list', objects)
+
+    clock_state = os.path.join(STASH, 'clock.json')
+    if 'clock' in objects and not os.path.exists(clock_state):
+        schema = obj_schema('clock')
+        with open(clock_state, 'w', encoding='utf-8') as handle:
+            json.dump({key: gs('get', schema, key) for key in
+                       ('toplevel-id', 'position', 'panel-right-stick')}, handle)
+
+    toplevels = get_list('toplevel-id-list')
+    if CENTRE not in toplevels:
+        toplevels.append(CENTRE)
+        set_list('toplevel-id-list', toplevels)
+    schema = f'org.mate.panel.toplevel:{TOP}{CENTRE}/'
+    for key, value in (('orientation', 'top'), ('size', str(size)), ('expand', 'false'),
+                       ('x-centered', 'true'), ('y', '0'), ('y-bottom', '-1')):
+        gset(schema, key, value)
+    background = f'org.mate.panel.toplevel.background:{TOP}{CENTRE}/background/'
+    if color:
+        gset(background, 'type', 'color')
+        gset(background, 'color', color)
+        gset(background, 'opacity', str(opacity or 65535))
+    else:
+        gset(background, 'type', 'none')
+
+    if 'clock' in objects:
+        clock = obj_schema('clock')
+        gset(clock, 'toplevel-id', CENTRE)
+        gset(clock, 'panel-right-stick', 'false')
+        gset(clock, 'position', '0')
+
+
+def restore():
+    objects = get_list('object-id-list')
+    clock_state = os.path.join(STASH, 'clock.json')
+    if os.path.exists(clock_state):
+        with open(clock_state, encoding='utf-8') as handle:
+            saved = json.load(handle)
+        clock = obj_schema('clock')
+        for key, value in saved.items():
+            if value:
+                gset(clock, key, value)
+        os.remove(clock_state)
+    for oid in HIDDEN:
+        path = os.path.join(STASH, oid + '.ini')
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding='utf-8') as handle:
+            subprocess.run(['dconf', 'load', f'{OBJ}{oid}/'], stdin=handle, check=False)
+        if oid not in objects:
+            objects.append(oid)
+        os.remove(path)
+    set_list('object-id-list', objects)
+    toplevels = get_list('toplevel-id-list')
+    if CENTRE in toplevels:
+        toplevels.remove(CENTRE)
+        set_list('toplevel-id-list', toplevels)
+        subprocess.run(['dconf', 'reset', '-f', f'{TOP}{CENTRE}/'], check=False)
+
+
+def main(argv):
+    if len(argv) < 2:
+        print(__doc__.strip().splitlines()[-1], file=sys.stderr)
+        return 2
+    theme = argv[1]
+    if theme == 'hyprland':
+        size = argv[2] if len(argv) > 2 and argv[2] else '26'
+        color = argv[3] if len(argv) > 3 else ''
+        opacity = argv[4] if len(argv) > 4 else ''
+        arrange_hyprland(size, color, opacity)
+    else:
+        restore()
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

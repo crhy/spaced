@@ -276,8 +276,6 @@ import json
 from pathlib import Path
 
 themes = json.loads(Path("overlays/usr/share/spaced-themes/themes.json").read_text())["themes"]
-if isinstance(themes, dict):
-    themes = list(themes.values())
 for theme in themes:
     print(
         theme["id"],

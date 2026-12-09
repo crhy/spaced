@@ -75,8 +75,6 @@ class PanelAppletSurfaceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         themes = json.loads(REGISTRY.read_text(encoding="utf-8"))["themes"]
-        if isinstance(themes, dict):
-            themes = list(themes.values())
         cls.themes = themes
 
     def css_for(self, gtk_theme):

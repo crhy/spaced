@@ -26,8 +26,6 @@ import sys
 
 with open(sys.argv[1], encoding="utf-8") as source:
     themes = json.load(source)["themes"]
-    if isinstance(themes, dict):
-        themes = list(themes.values())
 
 for theme in themes:
     if theme["id"] == sys.argv[2]:
@@ -147,6 +145,10 @@ for id in bottom top; do
             ;;
     esac
 done
+
+# Hyprland centres the clock on its own small panel and hands the window list
+# to the dock; every other theme puts the saved applets back (issue #445).
+/usr/local/bin/spaced-panel-arrange "$THEME_ID" "$panel_size" "$panel_color" "${panel_opacity:-}" 2>/dev/null || true
 
 # GTK 4 / libadwaita ignores these metathemes and only follows color-scheme, so
 # publish the same palette as CSS the Flatpak apps can load themselves. It must

@@ -527,8 +527,6 @@ assert welcome["requirements"]["requiredStorage"] == 5, "Calamares storage minim
 
 with open(root / "usr/share/spaced-themes/themes.json", encoding="utf-8") as source:
     themes = json.load(source)["themes"]
-    if isinstance(themes, dict):
-        themes = list(themes.values())
 
 assert len(themes) == 14, f"expected 14 supported themes, found {len(themes)}"
 assert len({t['id'] for t in themes}) == len(themes), "duplicate theme id"

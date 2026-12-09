@@ -32,8 +32,6 @@ class ThemeQualityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         themes = json.loads(REGISTRY.read_text(encoding="utf-8"))["themes"]
-        if isinstance(themes, dict):
-            themes = list(themes.values())
         cls.themes = themes
 
     def test_registry_is_unique_and_complete(self):

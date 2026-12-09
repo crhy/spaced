@@ -79,8 +79,6 @@ processes = [subprocess.Popen(['caja', '--no-desktop', account.pw_dir], stdout=s
 settle(3)
 
 themes = json.loads(Path('/usr/share/spaced-themes/themes.json').read_text())['themes']
-if isinstance(themes, dict):
-    themes = list(themes.values())
 
 for theme in themes:
     report = {'id': theme['id'], 'errors': []}

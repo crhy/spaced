@@ -87,8 +87,6 @@ try:
 except Exception:
     sys.exit(0)
 themes=d.get('themes',[])
-if isinstance(themes,dict):
-    themes=list(themes.values())
 for t in themes:
     gtk=t.get('gtk_theme')
     if gtk and t.get('id'):
