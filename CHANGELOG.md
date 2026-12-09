@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Desktop homes are opened for traversal only when a Samba usershare exists
+  (non-empty `/var/lib/samba/usershares`); a machine that never shared a
+  folder keeps its private 0700 homes closed (ROADMAP a08-04).
+
 ## 11.26.4-2 - 2026-12-02
 
 Delivered to installed systems through the `11.26.4-2` APT packages
