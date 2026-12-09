@@ -1,0 +1,5 @@
+#!/bin/sh
+# Launch a game with the Games card's render-offload environment.
+# Used by steam.desktop and other game launchers; never the whole session.
+eval "$(/usr/lib/spaced-linux/spaced-gpu-env --game 2>/dev/null)" || true
+exec "$@"

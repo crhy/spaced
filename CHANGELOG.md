@@ -2,6 +2,13 @@
 
 ## 12.26 - not yet released
 
+- GPU Manager roles now apply at login (issue #426/#439): cards ticked for
+  AI & compute are exported as `CUDA_VISIBLE_DEVICES` (UUID, PCI order) so AI
+  programs see only those NVIDIA cards; the Games card gets render offload for
+  Steam/Lutris/Bottles/Wine launches (PRIME for single NVIDIA, DRI_PRIME for
+  Mesa, DXVK/VKD3D device name for Windows games). Off cards are excluded.
+  Roles apply at the next login; the GPU Manager shows what will apply after
+  saving. See `tests/test_gpu_roles_apply.py`.
 - Repair the Audacious Flatpak's chosen audio output at login. A fresh
   `org.atheme.audacious` (4.6.2) probes output plugins and always accepts
   its PipeWire plugin - that plugin's `init()` never connects to a server,

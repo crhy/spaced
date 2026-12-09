@@ -1,0 +1,10 @@
+# Apply GPU roles at session start: export CUDA environment for AI & compute
+# cards so AI programs see only the ticked NVIDIA cards. If the helper is
+# missing or broken, nothing changes and the session starts normally.
+if [ -x /usr/lib/spaced-linux/spaced-gpu-env ]; then
+    _spaced_gpu_env=$(/usr/lib/spaced-linux/spaced-gpu-env --session 2>/dev/null) || true
+    if [ -n "${_spaced_gpu_env:-}" ]; then
+        eval "${_spaced_gpu_env}"
+    fi
+    unset _spaced_gpu_env
+fi

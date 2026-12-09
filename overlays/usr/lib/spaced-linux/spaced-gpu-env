@@ -1,0 +1,76 @@
+#!/usr/bin/python3 -I
+"""Print shell export lines for GPU roles at session start or game launch.
+
+--session  rule 1: CUDA env for AI & compute cards (Xsession.d)
+--game     rule 2: render-offload env for the Games card (game launcher)
+--explain  plain-language lines for the GPU Manager UI
+
+Never fails the login: errors produce no export lines and one log line.
+"""
+import json
+import os
+import shlex
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import spaced_gpu as gpu
+
+
+LOG = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'spaced' / 'gpu-roles.log'
+ROLES_FILE = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local' / 'share') / 'spaced-linux' / 'gpu-roles.json'
+
+
+def log(reason):
+    try:
+        LOG.parent.mkdir(parents=True, exist_ok=True)
+        with open(LOG, 'a') as handle:
+            handle.write(reason + '\n')
+    except OSError:
+        pass
+
+
+def exports(env):
+    for key, value in sorted(env.items()):
+        if key.startswith('_'):
+            continue
+        print(f'export {key}={shlex.quote(str(value))}')
+
+
+def main():
+    mode = sys.argv[1] if len(sys.argv) > 1 else '--session'
+    try:
+        gpus = gpu.discover()
+    except Exception as error:
+        log(f'gpu-env discover failed: {error}')
+        return
+    if not gpus:
+        return
+    roles = gpu.load_roles(ROLES_FILE)
+    if not roles:
+        return
+    desktop = gpu.desktop_gpu(gpus)
+
+    if mode == '--session':
+        env = gpu.session_environment(gpus, roles)
+        for reason in env.get('_reasons', []):
+            log(reason)
+        exports(env)
+    elif mode == '--game':
+        env = gpu.game_environment(gpus, roles, desktop)
+        for reason in env.get('_reasons', []):
+            log(reason)
+        exports(env)
+    elif mode == '--explain':
+        for line in gpu.explain_roles(gpus, roles, desktop):
+            print(line)
+    else:
+        print(f'usage: {sys.argv[0]} [--session|--game|--explain]', file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception as error:
+        log(f'gpu-env error: {error}')

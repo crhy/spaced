@@ -33,6 +33,7 @@ SETTINGS_PATHS=(
     etc/X11/Xsession.d/26spaced-portal-db-repair
     etc/X11/Xsession.d/27spaced-portal-guard
     etc/X11/Xsession.d/28spaced-audacious-pipewire-fallback
+    etc/X11/Xsession.d/35spaced-gpu-roles
     etc/X11/Xsession.d/40spaced-application-theming
     etc/X11/xorg.conf.d/20-spaced-amdgpu.conf
     etc/apt/apt.conf.d
@@ -75,6 +76,7 @@ SETTINGS_PATHS=(
     usr/local/share/applications/mate-system-info.desktop
     usr/local/share/applications/mate-window-properties.desktop
     usr/local/share/applications/spaced-help.desktop
+    usr/local/share/applications/steam.desktop
     usr/share/applications/mimeapps.list
     usr/share/applications/spaced-gpu-driver-manager.desktop
     usr/share/applications/spaced-sound-manager.desktop

@@ -32,3 +32,6 @@ spaced-apt/
 
 # Independently maintained component worktrees
 /components/
+
+# Scratch space for tasks and probes (downloaded sources, copied settings); never committed.
+out/

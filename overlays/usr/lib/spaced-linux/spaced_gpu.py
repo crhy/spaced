@@ -216,16 +216,177 @@ def offload_environment(gpu, gpus):
     raise ValueError('Render offload is unavailable for this driver.')
 
 
+UUID_RE = re.compile(r'GPU-[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}')
+
+
+def valid_uuid(uuid):
+    """True when the string is a real NVIDIA GPU UUID; never guess."""
+    return bool(UUID_RE.fullmatch(uuid or ''))
+
+
 def compute_environment(gpu):
     """Select one physical CUDA device without relying on unstable GPU indices."""
     uuid = gpu.get('uuid') or ''
     if gpu['driver'] != 'nvidia':
         raise ValueError('This device does not use the NVIDIA CUDA driver. Select it inside your '
-                         'ROCm, OpenCL or other compute application; those device indices are not PCI indices.')
-    if not re.fullmatch(r'GPU-[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', uuid):
+                          'ROCm, OpenCL or other compute application; those device indices are not PCI indices.')
+    if not valid_uuid(uuid):
         raise ValueError('A verified NVIDIA GPU UUID is unavailable. Refresh after repairing the driver; '
-                         'GPU Manager will not guess a compute device index.')
+                          'GPU Manager will not guess a compute device index.')
     return {'CUDA_VISIBLE_DEVICES': uuid}
+
+
+ROLES = ('Desktop', 'AI & compute', 'Games', 'Off')
+
+
+def desktop_gpu(gpus):
+    """The card that draws the desktop: enabled port, connected port, boot_vga."""
+    for rank in (0, 1):
+        found = next((g for g in gpus if display_connected(g)[rank]), None)
+        if found:
+            return found
+    return next((g for g in gpus if g.get('boot_vga')), None)
+
+
+def load_roles(path):
+    """Read the roles JSON file. Old string form is normalised to a list.
+    Bad or missing file -> {} (the caller logs the reason)."""
+    try:
+        data = json.loads(Path(path).read_text())
+    except (OSError, ValueError, UnicodeError):
+        return {}
+    if not isinstance(data, dict) or not isinstance(data.get('roles'), dict):
+        return {}
+    roles = {}
+    for pci, value in data['roles'].items():
+        if isinstance(value, str):
+            value = [value]
+        if isinstance(value, list):
+            roles[pci] = value
+    return roles
+
+
+def session_environment(gpus, roles):
+    """Rule 1: CUDA environment for AI & compute cards.
+
+    Returns a dict with env vars and a '_reasons' list for anything skipped.
+    If no card has the AI role, returns only the reasons (nothing to export).
+    """
+    reasons = []
+    env = {}
+    ai_cards = [g for g in gpus
+                if 'AI & compute' in (roles.get(g['pci']) or [])
+                and 'Off' not in (roles.get(g['pci']) or [])]
+    if not ai_cards:
+        env['_reasons'] = ['No card has the AI & compute role; nothing changes.']
+        return env
+
+    nvidia_ai = sorted([g for g in ai_cards if g.get('driver') == 'nvidia'],
+                       key=lambda g: g['pci'])
+    non_nvidia_ai = [g for g in ai_cards if g.get('driver') != 'nvidia']
+
+    for g in non_nvidia_ai:
+        reasons.append(
+            f"{g['name']} ({g['pci']}) is not NVIDIA; CUDA does not apply to it. "
+            "ROCm and OpenCL pick their own device.")
+
+    uuids = []
+    for g in nvidia_ai:
+        uuid = g.get('uuid') or ''
+        if valid_uuid(uuid):
+            uuids.append(uuid)
+        else:
+            reasons.append(
+                f"{g['name']} ({g['pci']}) has no valid GPU UUID; "
+                "it is hidden from CUDA programs until the driver is repaired.")
+
+    if uuids:
+        env['CUDA_DEVICE_ORDER'] = 'PCI_BUS_ID'
+        env['CUDA_VISIBLE_DEVICES'] = ','.join(uuids)
+
+    env['_reasons'] = reasons
+    return env
+
+
+def game_environment(gpus, roles, desktop):
+    """Rule 2: Game launch environment for the Games card.
+
+    Returns a dict with env vars and a '_reasons' list for anything skipped.
+    If no card has the Games role, or the Games card is the desktop card,
+    returns only the reasons (nothing to export).
+    """
+    reasons = []
+    env = {}
+    games_cards = [g for g in gpus
+                   if 'Games' in (roles.get(g['pci']) or [])
+                   and 'Off' not in (roles.get(g['pci']) or [])]
+    if not games_cards:
+        env['_reasons'] = ['No card has the Games role; nothing changes.']
+        return env
+
+    games_cards.sort(key=lambda g: g.get('vram_total') or 0, reverse=True)
+    game_card = games_cards[0]
+
+    if desktop and game_card['pci'] == desktop['pci']:
+        env['_reasons'] = ['The Games card is the desktop card; nothing to change.']
+        return env
+
+    nvidia_count = sum(1 for g in gpus if g.get('driver') == 'nvidia')
+
+    if game_card.get('driver') == 'nvidia':
+        if nvidia_count == 1:
+            try:
+                env.update(offload_environment(game_card, gpus))
+            except ValueError as error:
+                reasons.append(f'PRIME offload skipped: {error}')
+        else:
+            reasons.append(
+                'Two NVIDIA cards: the PRIME provider is not guessed. '
+                'DXVK and VKD3D select the card by name instead.')
+        env['DXVK_FILTER_DEVICE_NAME'] = game_card['name']
+        env['VKD3D_FILTER_DEVICE_NAME'] = game_card['name']
+    elif game_card.get('driver') in ('amdgpu', 'radeon', 'i915', 'xe', 'nouveau'):
+        try:
+            env.update(offload_environment(game_card, gpus))
+        except ValueError as error:
+            reasons.append(f'DRI_PRIME skipped: {error}')
+    else:
+        reasons.append(
+            f"Game card {game_card['name']} uses driver "
+            f"'{game_card.get('driver', 'unknown')}'; no render offload is available.")
+
+    env['_reasons'] = reasons
+    return env
+
+
+def explain_roles(gpus, roles, desktop):
+    """Plain-language lines for the GPU Manager UI after saving roles."""
+    lines = []
+    session = session_environment(gpus, roles)
+    game = game_environment(gpus, roles, desktop)
+    for reason in session.get('_reasons', []):
+        lines.append(reason)
+    for reason in game.get('_reasons', []):
+        lines.append(reason)
+    if session.get('CUDA_VISIBLE_DEVICES'):
+        uuids = session['CUDA_VISIBLE_DEVICES'].split(',')
+        names = [g['name'] for g in gpus
+                 if g.get('uuid') in uuids]
+        lines.append('AI programs see: ' + ', '.join(names)
+                     + '. Cards not ticked for AI are hidden from them.')
+    if game and not any(k.startswith('_') for k in game) or \
+       (game and any(k in ('DRI_PRIME', '__NV_PRIME_RENDER_OFFLOAD') for k in game)):
+        game_card = None
+        games_cards = [g for g in gpus
+                       if 'Games' in (roles.get(g['pci']) or [])
+                       and 'Off' not in (roles.get(g['pci']) or [])]
+        if games_cards:
+            games_cards.sort(key=lambda g: g.get('vram_total') or 0, reverse=True)
+            game_card = games_cards[0]
+        if game_card and desktop and game_card['pci'] != desktop['pci']:
+            lines.append(f"Games launch on {game_card['name']}.")
+    lines.append('Roles apply at your next login.')
+    return lines
 
 
 def xorg_config(gpu):

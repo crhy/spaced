@@ -44,16 +44,18 @@ ROLE_ICON = {'Desktop': 'role-desktop', 'AI & compute': 'role-ai',
 ROLE_COST = {
     'Desktop': 'Draws your screen. Everything you see runs on this card. Your screen '
                'must be plugged into this card first; only one card can have it.',
-    'AI & compute': 'Saves this card for your AI work. Spaced gives your AI programs '
-                    'this card by its real name, so they can\'t end up on the wrong one. '
-                    'Two AI programs cannot both own one card exclusively; your program '
-                    'decides. Flatpak and container programs must allow GPU access.',
-    'Games': 'Games start on this card automatically; your screen stays on the other '
-             'one. Games run a few percent slower when a different card draws the '
-             'screen, and some NVIDIA features (G-Sync) don\'t work across cards.',
+    'AI & compute': 'Every card ticked for AI is available to AI programs; cards not '
+                    'ticked are hidden from them (NVIDIA/CUDA). Your program decides '
+                    'which of the visible cards to use. Flatpak and container programs '
+                    'must allow GPU access. Applies from your next login.',
+    'Games': 'Steam, Lutris, Bottles and Wine launches use this card automatically '
+             '(render offload for NVIDIA, DRI_PRIME for Mesa, DXVK/VKD3D device name '
+             'for Windows games). Games run a few percent slower when a different card '
+             'draws the screen, and some NVIDIA features (G-Sync) don\'t work across '
+             'cards. Applies from your next login.',
     'Off': 'Leave it alone. Nothing starts here unless you say so. The card can still '
-           'be used for your screen. Spaced 11.26.4 cannot switch a graphics card off '
-           'to save power.',
+           'be used for your screen. Spaced cannot switch a graphics card off to '
+           'save power.',
 }
 
 
@@ -1060,6 +1062,21 @@ class Manager(Gtk.Window):
         self.role_data.setdefault('undo', {})[pci] = previous
         self.backend.save_roles(self.role_data)
         self.render_pages()
+        self.show_role_explanation()
+
+    def show_role_explanation(self):
+        """Show what will apply at next login after saving roles."""
+        env_helper = '/usr/lib/spaced-linux/spaced-gpu-env'
+        if not Path(env_helper).is_file():
+            return
+        try:
+            result = subprocess.run([env_helper, '--explain'],
+                                    capture_output=True, text=True, timeout=10)
+            text = result.stdout.strip()
+            if text:
+                self.message('Roles saved', text)
+        except (OSError, subprocess.SubprocessError):
+            pass
 
     def undo_role(self, gpu):
         previous = self.role_data.get('undo', {}).get(gpu['pci'])
