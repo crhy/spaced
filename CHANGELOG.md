@@ -2,6 +2,19 @@
 
 ## 12.26 - not yet released
 
+- The GPU Manager's "Move my screen" can no longer leave a black screen
+  (issue #439): the Move page offers one button - "Prepare and shut down"
+  (or "Prepare and restart" when the screen is already plugged into the
+  target card) - that stages the trial and powers the PC off, so the cable
+  is only ever moved while it is off; no card's outputs are enabled on a
+  running X. The three-minute keep window starts at the login, not the boot,
+  a generous boot cap reverts the trial when nobody logs in, and a hard
+  reset does not burn the window. The revert says which socket the cable
+  must return to, and the window manager forces one full repaint once
+  Compiz is up after a move. After a confirmed move onto a 4K-or-wider
+  screen that still runs 1x scaling, GPU Manager asks once to make
+  everything twice as big (window-scaling-factor 2) and remembers the
+  answer. See `tests/test_gpu_manager.py`.
 - GPU Manager roles now apply at login (issue #426/#439): cards ticked for
   AI & compute are exported as `CUDA_VISIBLE_DEVICES` (UUID, PCI order) so AI
   programs see only those NVIDIA cards; the Games card gets render offload for
