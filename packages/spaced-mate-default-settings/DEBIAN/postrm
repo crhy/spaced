@@ -1,14 +1,17 @@
 #!/bin/sh
 set -e
 
-# Undo only the statereason.py diversion that DEBIAN/preinst added, and only
-# when this package is removed or purged: dpkg then renames the diverted
-# Debian file back to its real path so Debian upgrades can own it again.
+# Undo only the diversions that DEBIAN/preinst added, and only when this
+# package is removed or purged: dpkg then renames the diverted Debian files
+# back to their real paths so Debian upgrades can own them again.
 case "${1:-}" in
     remove|purge)
         dpkg-divert --package spaced-mate-default-settings \
             --divert /usr/share/system-config-printer/statereason.py.distrib \
             --rename --remove /usr/share/system-config-printer/statereason.py
+        dpkg-divert --package spaced-mate-default-settings \
+            --divert /usr/share/cups/data/default-testpage.pdf.distrib \
+            --rename --remove /usr/share/cups/data/default-testpage.pdf
         ;;
 esac
 

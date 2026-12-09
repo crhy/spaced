@@ -26,6 +26,10 @@ unchanged, so no new ISO is required.
   `spaced-mirrors set URL` rewrites only the Spaced source URI (http/https
   only), leaving customized sources and every other repository alone;
   documented in `docs/MIRRORS.md`.
+- Upgraded systems now also get the Spaced-branded printer test page
+  (issue #441): it ships in `spaced-mate-default-settings`, whose preinst
+  dpkg-diverts cups-filters' `/usr/share/cups/data/default-testpage.pdf` to
+  `default-testpage.pdf.distrib` (postrm removes the diversion on removal).
 
 ## 11.26.4-2 - 2026-12-02
 
