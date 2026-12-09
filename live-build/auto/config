@@ -16,13 +16,13 @@ lb config noauto \
     --linux-flavours amd64 \
     --linux-packages linux-image \
     --memtest none \
-    --mirror-bootstrap "http://mirror.hootsoftware.com/devuan/merged" \
-    --mirror-chroot "http://mirror.hootsoftware.com/devuan/merged" \
-    --mirror-binary "http://mirror.hootsoftware.com/devuan/merged" \
+    --mirror-bootstrap "http://deb.devuan.org/merged" \
+    --mirror-chroot "http://deb.devuan.org/merged" \
+    --mirror-binary "http://deb.devuan.org/merged" \
     --parent-distribution ceres \
-    --parent-mirror-bootstrap "http://mirror.hootsoftware.com/devuan/merged" \
-    --parent-mirror-chroot "http://mirror.hootsoftware.com/devuan/merged" \
-    --parent-mirror-binary "http://mirror.hootsoftware.com/devuan/merged" \
+    --parent-mirror-bootstrap "http://deb.devuan.org/merged" \
+    --parent-mirror-chroot "http://deb.devuan.org/merged" \
+    --parent-mirror-binary "http://deb.devuan.org/merged" \
     --security false \
     --updates false \
     --backports false \
