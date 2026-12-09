@@ -2,6 +2,15 @@
 
 ## 12.26 - not yet released
 
+- A machine that does not boot after a kernel update comes back up on its own
+  (issue #449 item 3): the GRUB default is now `saved`, the kernel install hook
+  `zz-spaced-boot-once` records the previously good entry and boots the new top
+  entry once (`grub-reboot`), and the late sysvinit script `spaced-boot-good`
+  marks that boot good. When the update did not boot, the next boot uses the
+  previous saved entry by itself and the desktop shows "Spaced started the
+  previous system because the update did not boot. Open Spaced Update to undo
+  it." sysvinit only; `tests/test_boot_fallback.py` covers the hook, the init
+  script and the notice with fakes.
 - Repair the Audacious Flatpak's chosen audio output at login. A fresh
   `org.atheme.audacious` (4.6.2) probes output plugins and always accepts
   its PipeWire plugin - that plugin's `init()` never connects to a server,

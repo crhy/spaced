@@ -1,0 +1,49 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          spaced-boot-good
+# Required-Start:    $all
+# Required-Stop:
+# Default-Start:     2 3 4 5
+# Default-Stop:
+# Short-Description: Confirm a one-shot kernel boot or announce the fallback
+# Description:       crhy/spaced#449 item 3. After a kernel update the new
+#                    GRUB entry booted once (grub-reboot). This late script
+#                    saves that boot as the default; if the machine is running
+#                    the previous entry while the fallback is still pending,
+#                    the update did not boot and the desktop shows the notice.
+### END INIT INFO
+
+# Required-Start: $all orders this late in the runlevel, after the display
+# manager has started. It runs as root, so it can write the GRUB environment.
+STATE="${SPACED_BOOT_FALLBACK_DIR:-/var/lib/spaced/boot-fallback}"
+
+case "${1:-}" in
+    start)
+        [ -e "$STATE/pending" ] || exit 0
+        new_kernel=$(cat "$STATE/pending")
+        if [ "$(uname -r)" = "$new_kernel" ]; then
+            # The new entry came up: make it the saved default for good.
+            grub-set-default 0
+        else
+            # The one-shot boot never reached this script; GRUB fell back to
+            # the saved (previous) entry. Announce it once on the desktop.
+            printf '%s\n' "$new_kernel" > "$STATE/notice"
+        fi
+        rm -f "$STATE/pending"
+        ;;
+    stop) : ;;
+    restart|force-reload) "$0" start ;;
+    status)
+        if [ -e "$STATE/pending" ]; then
+            echo "spaced-boot-good: a boot fallback is pending"
+        else
+            echo "spaced-boot-good: no boot fallback pending"
+            exit 3
+        fi
+        ;;
+    *)
+        echo "Usage: $0 {start|stop|restart|force-reload|status}" >&2
+        exit 1
+        ;;
+esac
+exit 0
