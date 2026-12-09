@@ -293,13 +293,22 @@ FLATPAK_REFS=()
 # BEFORE any step runs, so an unknown step rejects the whole plan with no effect.
 validate_mode_args() {
   local mode=$1; shift
-  local package scope ref
+  local package scope ref arg
   case "$mode" in
-    apt-refresh|all) [ "$#" -eq 0 ] || { log 'Unexpected update arguments.'; return 2; } ;;
-    cleanup-plan|cleanup-apply) [ "$#" -eq 0 ] || { log 'Unexpected update arguments.'; return 2; } ;;
+    apt-refresh|cleanup-plan|cleanup-apply) [ "$#" -eq 0 ] || { log 'Unexpected update arguments.'; return 2; } ;;
+    all)
+      # crhy/spaced#449: the only extra argument is the user's explicit
+      # choice to update without a restore point.
+      for arg in "$@"; do
+        [[ $arg == --no-restore-point ]] || { log 'Unexpected update arguments.'; return 2; }
+      done ;;
     apt-install)
-      [ "$#" -gt 0 ] || { log 'No APT packages were selected.'; return 2; }
-      for package in "$@"; do
+      local -a packages=()
+      for arg in "$@"; do
+        [[ $arg == --no-restore-point ]] || packages+=("$arg")
+      done
+      [ "${#packages[@]}" -gt 0 ] || { log 'No APT packages were selected.'; return 2; }
+      for package in "${packages[@]}"; do
         # A trailing +/- is an APT install/remove instruction, not a selection.
         if [[ ! $package =~ ^[a-z0-9][a-z0-9.+-]*[a-z0-9](:[a-z0-9][a-z0-9-]*)?$ ]] ||
            [[ $(dpkg-query -W -f='${db:Status-Status}' "$package") != installed ]]; then
@@ -389,6 +398,21 @@ run_plan() {
 
 MODE=${1:-all}
 if [ "$#" -gt 0 ]; then shift; fi
+# crhy/spaced#449: --no-restore-point is the user's explicit choice to update
+# without a restore point. Strip it here so package selection, the transaction
+# and every mode below only ever see their own arguments.
+NO_RESTORE_POINT=0
+if [ "$#" -gt 0 ]; then
+  ARGS=()
+  for arg in "$@"; do
+    if [[ $arg == --no-restore-point ]]; then
+      NO_RESTORE_POINT=1
+    else
+      ARGS+=("$arg")
+    fi
+  done
+  set -- "${ARGS[@]}"
+fi
 if [[ $MODE == run-plan ]]; then
   run_plan "$@"
   exit $?
@@ -465,6 +489,68 @@ verify_package_health() {
 apt_run_status() {
   apt-get "${APT_OPTIONS[@]}" -o APT::Status-Fd=3 "$@" 3>&1 |
     sed -u -e 's/^\(dlstatus\|pmstatus\):/STATUS &/'
+}
+
+# crhy/spaced#449 item 1: a Timeshift restore point before every upgrade, so
+# the upgrade can be undone. It is taken after the upgrade plan is accepted
+# (step 15, where the package count is known) and before anything is
+# downloaded (step 20). The comment carries a marker so the retention below
+# can tell update snapshots apart from "Fresh install" and user-made ones.
+RESTORE_POINT_STATUS=4
+SNAPSHOT_MARKER='Spaced update:'
+SNAPSHOT_KEEP=3
+
+# Take one restore point covering $1 packages, in rsync mode like the
+# first-boot snapshot; home folders are never part of it (Timeshift's own
+# defaults exclude them). Returns non-zero when no snapshot was taken.
+take_restore_point() {
+  local count=$1 device comment status
+  device=$(findmnt -n -o SOURCE / 2>/dev/null | sed 's/\[.*\]$//')
+  if [[ -z $device || ! -b $device ]]; then
+    # Test hook only: an isolated test may name any device it likes; the
+    # production path still demands a real block device.
+    [[ ${SPACED_UPDATE_TEST:-} == 1 ]] || {
+      log 'Spaced Update cannot identify the system disk; no restore point was taken.'
+      return 1
+    }
+  fi
+  comment="$SNAPSHOT_MARKER Before update $(date '+%Y-%m-%d %H:%M'), $count packages"
+  if timeout --signal=TERM --kill-after=30 7200 \
+      timeshift --create --comments "$comment" --tags O \
+      --snapshot-device "$device" --rsync --yes --scripted --quiet; then
+    log 'A restore point was taken before the update.'
+  else
+    # Inside else, $? is the failed snapshot's own status, as in the
+    # first-boot snapshot script.
+    status=$?
+    log "The restore point could not be taken (status $status); nothing was installed."
+    return 1
+  fi
+  prune_restore_points "$device"
+}
+
+# Keep the newest SNAPSHOT_KEEP update snapshots and delete older marked
+# ones. Never touches "Fresh install", user-made snapshots or anything
+# unmarked; a failed deletion is reported but does not fail the update.
+prune_restore_points() {
+  local device=$1 line index
+  local -a names=()
+  while IFS= read -r line; do
+    if [[ $line == *"$SNAPSHOT_MARKER"* ]] &&
+       [[ $line =~ [0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2} ]]; then
+      names+=("${BASH_REMATCH[0]}")
+    fi
+  done < <(timeshift --list --snapshot-device "$device" 2>/dev/null || true)
+  if (( ${#names[@]} <= SNAPSHOT_KEEP )); then
+    return 0
+  fi
+  mapfile -t names < <(printf '%s\n' "${names[@]}" | sort -r)
+  for (( index = SNAPSHOT_KEEP; index < ${#names[@]}; index++ )); do
+    if ! timeshift --delete --snapshot "${names[index]}" \
+        --snapshot-device "$device" --yes --scripted; then
+      log "An older restore point (${names[index]}) could not be deleted; it was kept."
+    fi
+  done
 }
 
 if [[ $MODE == all || $MODE == apt-install || $MODE == cleanup-apply ]]; then
@@ -585,6 +671,8 @@ else
   exit "$PLAN_STATUS"
 fi
 log "$PLAN"
+PLAN_PACKAGES=0
+declare -A PLAN_SEEN=()
 while read -r ACTION PACKAGE _; do
   PACKAGE=${PACKAGE%%:*}
   case "$ACTION:$PACKAGE" in
@@ -593,7 +681,30 @@ while read -r ACTION PACKAGE _; do
     Remv:sysvinit-core|Remv:sysvinit-utils|Remv:initscripts|Remv:spaced-meta|Remv:spaced-mate-default-settings|Remv:mate-session-manager|Remv:mate-panel|Remv:caja|Remv:compiz|Remv:lightdm|Remv:network-manager|Remv:apt|Remv:dpkg|Remv:flatpak)
       log "Refusing removal of a core Spaced Linux package: $PACKAGE"; exit 1 ;;
   esac
+  if [[ $ACTION == Inst && -z ${PLAN_SEEN[$PACKAGE]:-} ]]; then
+    PLAN_SEEN[$PACKAGE]=1
+    PLAN_PACKAGES=$((PLAN_PACKAGES + 1))
+  fi
 done <<< "$PLAN"
+
+# crhy/spaced#449 item 1: the restore point belongs here, after the plan is
+# accepted (the package count is known) and before anything is downloaded.
+# Skip silently when there is nothing to snapshot; stop the update with its
+# own status when the snapshot fails, unless the user chose --no-restore-point.
+if (( NO_RESTORE_POINT )); then
+  log 'Updating without a restore point, as you chose.'
+elif [[ ${SPACED_UPDATE_TEST:-} == 1 && ${SPACED_UPDATE_TEST_RESTORE_POINT:-} != 1 ]]; then
+  log 'Restore point skipped (test mode).'
+elif ! command -v timeshift >/dev/null 2>&1; then
+  log 'Timeshift is not installed; no restore point will be taken.'
+elif (( PLAN_PACKAGES == 0 )); then
+  log 'Nothing will be installed; no restore point is needed.'
+elif [[ $(findmnt -n -o FSTYPE / 2>/dev/null || true) == overlay ]]; then
+  log 'The live session is disposable; no restore point was taken.'
+else
+  step 17 'Taking a restore point'
+  take_restore_point "$PLAN_PACKAGES" || exit "$RESTORE_POINT_STATUS"
+fi
 
 step 20 'Downloading package upgrades'
 apt_run_status -y --download-only "${TRANSACTION[@]}"
