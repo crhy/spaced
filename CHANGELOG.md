@@ -23,6 +23,14 @@
   previous system because the update did not boot. Open Spaced Update to undo
   it." sysvinit only; `tests/test_boot_fallback.py` covers the hook, the init
   script and the notice with fakes.
+- Spaced Update takes a Timeshift restore point before every upgrade (issue
+  #449 item 1): a `Spaced update:` snapshot is taken after the plan is accepted
+  and before anything is downloaded, only the three newest update snapshots are
+  kept, and a failed snapshot stops the update before any install with an offer
+  to update anyway ("Update without a restore point", or the helper's
+  `--no-restore-point`). Timeshift excludes `/home` by default, so only system
+  files are snapshotted; a machine without Timeshift updates without asking.
+  See `tests/test_update_restore_point.py`.
 - Repair the Audacious Flatpak's chosen audio output at login. A fresh
   `org.atheme.audacious` (4.6.2) probes output plugins and always accepts
   its PipeWire plugin - that plugin's `init()` never connects to a server,
