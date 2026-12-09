@@ -1,0 +1,39 @@
+#!/bin/sh
+# Point the printer test page at the Letter or A4 Spaced page (issue #441).
+# Paper size: /etc/papersize when an administrator set one, otherwise the
+# paper height of the system locale's LC_PAPER (glibc: 279 mm = Letter),
+# otherwise A4. Run by spaced-mate-default-settings' postinst and by the
+# installer after the locale is chosen.
+# Usage: spaced-testpage-select [--root DIRECTORY]
+set -eu
+root=
+if [ "$#" -eq 2 ] && [ "$1" = --root ]; then
+    root=$2
+elif [ "$#" -ne 0 ]; then
+    echo "Usage: $0 [--root DIRECTORY]" >&2
+    exit 2
+fi
+
+pages=/usr/share/spaced-linux/print-test
+size=
+if [ -s "$root/etc/papersize" ]; then
+    size=$(sed -n 's/^[[:space:]]*\([A-Za-z0-9]*\).*/\1/p' "$root/etc/papersize" | head -n 1 | tr 'A-Z' 'a-z')
+fi
+if [ -z "$size" ]; then
+    paper_locale=
+    if [ -f "$root/etc/default/locale" ]; then
+        paper_locale=$(sed -n 's/^LC_PAPER="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$root/etc/default/locale" | head -n 1)
+        [ -n "$paper_locale" ] || paper_locale=$(sed -n 's/^LANG="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$root/etc/default/locale" | head -n 1)
+    fi
+    if [ -n "$paper_locale" ] && [ "$(LC_ALL=$paper_locale locale height 2>/dev/null)" = 279 ]; then
+        size=letter
+    fi
+fi
+case $size in
+    letter|legal) page=$pages/spaced-testpage-letter.pdf ;;
+    *) page=$pages/spaced-testpage-a4.pdf ;;
+esac
+
+mkdir -p "$root/var/lib/spaced-linux"
+ln -sfn "$page" "$root/var/lib/spaced-linux/default-testpage.pdf"
+echo "Printer test page: ${page##*/}"

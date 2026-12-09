@@ -57,6 +57,12 @@ if [ -x /usr/lib/spaced-linux/spaced-repair-devuan-mirror ]; then
     /usr/lib/spaced-linux/spaced-repair-devuan-mirror || true
 fi
 
+# Issue #441: the printer test page links to the Letter or A4 Spaced page for
+# this system's paper size (the installer runs it again after the locale).
+if [ -x /usr/lib/spaced-linux/spaced-testpage-select ]; then
+    /usr/lib/spaced-linux/spaced-testpage-select || true
+fi
+
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database -q /usr/share/applications || true
     update-desktop-database -q /usr/local/share/applications || true

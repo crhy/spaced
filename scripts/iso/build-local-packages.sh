@@ -111,6 +111,7 @@ SETTINGS_PATHS=(
     # same path; DEBIAN/preinst dpkg-diverts the Debian copy to
     # default-testpage.pdf.distrib, DEBIAN/postrm removes the diversion.
     usr/share/cups/data/default-testpage.pdf
+    usr/share/spaced-linux/print-test
 )
 
 build() {
