@@ -316,3 +316,32 @@ class DockLauncherTests(unittest.TestCase):
         script = (OVERLAY / "usr/local/bin/spaced-switch-theme").read_text(encoding="utf-8")
         block = script[script.index(".spaced-launchers-v2\" ]"):]
         self.assertIn('cp -n "$launcher"', block[:600])
+
+
+class ThemeDockPresetTests(unittest.TestCase):
+    """Each Cairo-Dock theme has its own look (#445; rhY: the Mac dock was not Mac-like)."""
+    DOCK = OVERLAY / "usr/share/spaced-themes/cairo-dock"
+
+    def preset(self, theme):
+        sections, current = {}, None
+        for line in (self.DOCK / f"{theme}.conf").read_text().splitlines():
+            if line.startswith("[") and line.endswith("]"):
+                current = sections.setdefault(line[1:-1], {})
+            elif "=" in line and not line.startswith("#"):
+                key, value = line.split("=", 1)
+                current[key] = value
+        return sections
+
+    def test_every_dock_theme_has_a_preset_with_a_real_indicator(self):
+        themes = json.loads(REGISTRY.read_text(encoding="utf-8"))["themes"]
+        for theme in (t["id"] for t in themes if t.get("cairo_dock")):
+            with self.subTest(theme=theme):
+                indicator = self.preset(theme)["Indicators"]["indicator image"]
+                self.assertTrue((OVERLAY / indicator.lstrip("/")).is_file(), indicator)
+                # A zero reflection height draws with a non-invertible matrix.
+                self.assertGreater(float(self.preset(theme)["Icons"]["field depth"]), 0)
+
+    def test_mac_magnifies_and_android_does_not(self):
+        self.assertGreater(float(self.preset("macos")["Icons"]["zoom max"]), 1.5)
+        self.assertEqual("48;48;", self.preset("macos")["Icons"]["launcher size"])
+        self.assertEqual("1", self.preset("android")["Icons"]["zoom max"])
