@@ -2,6 +2,11 @@
 
 ## 12.26 - not yet released
 
+- The release is one command now: `make release VERSION=<month.year[.n]>`
+  runs every build step and gate the per-release scripts used to hard-code
+  (the previous release is derived from the newest `v*` tag), with
+  `DRY_RUN=1` to list the steps without building and `VDI=1` for the
+  try-out image; the per-release scripts are stubs that point at it (#450).
 - Repair the Audacious Flatpak's chosen audio output at login. A fresh
   `org.atheme.audacious` (4.6.2) probes output plugins and always accepts
   its PipeWire plugin - that plugin's `init()` never connects to a server,
