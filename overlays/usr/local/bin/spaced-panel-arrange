@@ -23,8 +23,10 @@ CENTRE = 'spaced-centre'
 HIDDEN = ('window-list', 'show-desktop')
 OBJ = '/org/mate/panel/objects/'
 TOP = '/org/mate/panel/toplevels/'
-STASH = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'),
-                     'spaced', 'panel-stash')
+CONFIG_DIR = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'),
+                          'spaced')
+STASH = os.path.join(CONFIG_DIR, 'panel-stash')
+TRAY_ORDER_MARKER = os.path.join(CONFIG_DIR, 'panel-tray-order-v1')
 
 
 def gs(*args):
@@ -75,6 +77,50 @@ def reload_object(oid, settings):
     subprocess.run(['dconf', 'load', f'{OBJ}{oid}/'], input='[/]\n' + body,
                    text=True, check=False)
     set_list('object-id-list', objects)
+
+
+def migrate_tray_order():
+    """One-time fix for panels that already exist: the tray must sit left of
+    the volume applet. mate-panel draws a 10 px drag handle on the tray's
+    leading edge, so with the volume applet left of the tray the handle leaves
+    an empty strip between the two icons. Layout files only apply to a new or
+    reset profile, so existing panels keep the old order until this runs once
+    per theme switch; the marker stops it afterwards. Both applets are
+    reloaded through reload_object because MATE reads an applet's position
+    only when it loads it. A panel is left alone when either applet is
+    missing, either is not end-relative, they sit on different toplevels, or
+    the tray is already left of the volume (or in the same slot)."""
+    if os.path.exists(TRAY_ORDER_MARKER):
+        return
+    objects = get_list('object-id-list')
+    if 'notification-area' not in objects or 'volume-control-applet' not in objects:
+        return
+    tray_schema = obj_schema('notification-area')
+    vol_schema = obj_schema('volume-control-applet')
+    if gs('get', tray_schema, 'relative-to-edge') != "'end'" \
+            or gs('get', vol_schema, 'relative-to-edge') != "'end'":
+        return
+    toplevel = gs('get', tray_schema, 'toplevel-id')
+    if not toplevel or toplevel != gs('get', vol_schema, 'toplevel-id'):
+        return
+    try:
+        tray_pos = int(gs('get', tray_schema, 'position'))
+        vol_pos = int(gs('get', vol_schema, 'position'))
+    except ValueError:
+        return
+    if tray_pos >= vol_pos:
+        return
+    reload_object('notification-area', {'position': str(vol_pos)})
+    reload_object('volume-control-applet', {'position': str(tray_pos)})
+    try:
+        new_tray = int(gs('get', tray_schema, 'position'))
+        new_vol = int(gs('get', vol_schema, 'position'))
+    except ValueError:
+        return
+    if new_tray > new_vol:
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        with open(TRAY_ORDER_MARKER, 'w', encoding='utf-8') as handle:
+            handle.write('tray moved left of the volume applet\n')
 
 
 def drop_centre_panel():
@@ -144,6 +190,7 @@ def main(argv):
         print(__doc__.strip().splitlines()[-1], file=sys.stderr)
         return 2
     theme = argv[1]
+    migrate_tray_order()
     if theme == 'hyprland':
         size = argv[2] if len(argv) > 2 and argv[2] else '26'
         color = argv[3] if len(argv) > 3 else ''

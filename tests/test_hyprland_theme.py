@@ -214,7 +214,93 @@ class PanelArrangeTests(unittest.TestCase):
         self.assertEqual("true", d[clock + "panel-right-stick"])
         self.assertEqual("'end'", d[clock + "relative-to-edge"])
         self.assertEqual("'WnckletFactory::WindowListApplet'",
-                         d["org.mate.panel.object:/org/mate/panel/objects/window-list/|applet-iid"])
+                          d["org.mate.panel.object:/org/mate/panel/objects/window-list/|applet-iid"])
+
+
+class TrayOrderMigrationTests(unittest.TestCase):
+    """The one-time tray-order migration of spaced-panel-arrange against a
+    fake gsettings/dconf store: a panel that already exists with the volume
+    applet left of the tray is swapped once, marked done, and never touched
+    again."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = Path(tempfile.mkdtemp())
+        self.store = self.tmp / "store.json"
+        self.obj = "org.mate.panel.object:/org/mate/panel/objects/"
+        self.store.write_text(json.dumps({
+            "org.mate.panel|object-id-list": "['brisk-menu', 'window-list', 'notification-area', 'volume-control-applet', 'clock', 'show-desktop']",
+            "org.mate.panel|toplevel-id-list": "['bottom']",
+            self.obj + "notification-area/|applet-iid": "'NotificationAreaAppletFactory::NotificationArea'",
+            self.obj + "notification-area/|toplevel-id": "'bottom'",
+            self.obj + "notification-area/|position": "0",
+            self.obj + "notification-area/|relative-to-edge": "'end'",
+            self.obj + "notification-area/|locked": "true",
+            self.obj + "volume-control-applet/|applet-iid": "'GvcAppletFactory::GvcApplet'",
+            self.obj + "volume-control-applet/|toplevel-id": "'bottom'",
+            self.obj + "volume-control-applet/|position": "1",
+            self.obj + "volume-control-applet/|relative-to-edge": "'end'",
+            self.obj + "volume-control-applet/|locked": "true",
+        }))
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir()
+        fake = (
+            "#!/usr/bin/python3\n"
+            "import json, sys\n"
+            f"p = {str(self.store)!r}\n"
+            "d = json.load(open(p))\n"
+            "a = sys.argv[1:]\n"
+            "obj = 'org.mate.panel.object:'\n"
+            "if sys.argv[0].endswith('gsettings'):\n"
+            "    if a[0] == 'get': print(d.get(a[1] + '|' + a[2], ''))\n"
+            "    elif a[0] == 'set': d[a[1] + '|' + a[2]] = a[3]\n"
+            "else:\n"
+            "    path = a[-1]\n"
+            "    if a[0] == 'dump':\n"
+            "        keys = [k.split('|', 1)[1] + '=' + v for k, v in d.items() if k.startswith(obj + path + '|')]\n"
+            "        print('[/]\\n' + '\\n'.join(keys) if keys else '')\n"
+            "    elif a[0] == 'load':\n"
+            "        for line in sys.stdin.read().splitlines():\n"
+            "            if '=' in line: k, v = line.split('=', 1); d[obj + path + '|' + k] = v\n"
+            "    elif a[0] == 'reset': d['reset|' + path] = 'yes'\n"
+            "json.dump(d, open(p, 'w'))\n"
+        )
+        for name in ("gsettings", "dconf"):
+            tool = bin_dir / name
+            tool.write_text(fake)
+            tool.chmod(0o755)
+        self.env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}",
+                        XDG_CONFIG_HOME=str(self.tmp / "config"))
+        self.marker = self.tmp / "config" / "spaced" / "panel-tray-order-v1"
+
+    def run_arrange(self, *args):
+        subprocess.run([str(OVERLAY / "usr/local/bin/spaced-panel-arrange"), *args],
+                       env=self.env, check=True)
+        return json.loads(self.store.read_text())
+
+    def test_old_order_is_swapped_once_and_the_marker_is_written(self):
+        # rhY's panel before the fix: tray end-position 0, volume end-position 1.
+        d = self.run_arrange("win7")
+        self.assertEqual("1", d[self.obj + "notification-area/|position"])
+        self.assertEqual("0", d[self.obj + "volume-control-applet/|position"])
+        self.assertTrue(self.marker.is_file())
+
+    def test_second_run_does_nothing(self):
+        self.run_arrange("win7")
+        settled = json.loads(self.store.read_text())
+        d = self.run_arrange("win7")
+        self.assertEqual(settled, d)
+        self.assertTrue(self.marker.is_file())
+
+    def test_missing_applet_is_untouched(self):
+        store = json.loads(self.store.read_text())
+        store["org.mate.panel|object-id-list"] = \
+            "['brisk-menu', 'window-list', 'notification-area', 'clock', 'show-desktop']"
+        self.store.write_text(json.dumps(store))
+        d = self.run_arrange("win7")
+        self.assertEqual("0", d[self.obj + "notification-area/|position"])
+        self.assertFalse(self.marker.is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

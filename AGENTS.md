@@ -18,7 +18,7 @@ Single panel, 30 px at the bottom by default. Mac OS X and Android move it to
 the top and also enable the cairo-dock at the bottom; Ubuntu uses a 72 px panel
 at the left. Default arrangement:
 ```
-[Brisk Menu] [Window List] ........ [Volume] [Notification Area] [Clock] [Show Desktop]
+[Brisk Menu] [Window List] ........ [Notification Area] [Volume] [Clock] [Show Desktop]
 ```
 The panel applet set is identical for every theme (see `docs/matepanel.md`).
 
