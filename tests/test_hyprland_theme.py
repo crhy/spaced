@@ -444,3 +444,32 @@ class DockHiDpiTests(unittest.TestCase):
         # dock was placed below the screen (7680x140 at y=4160 on 3840x2160).
         script = (OVERLAY / "usr/lib/spaced-linux/spaced-dock-supervise").read_text()
         self.assertIn("GDK_SCALE=1 GDK_DPI_SCALE=1 cairo-dock", script)
+
+
+class DockScaleTests(unittest.TestCase):
+    PRESET = OVERLAY / "usr/share/spaced-themes/cairo-dock/hyprland.conf"
+    TOOL = OVERLAY / "usr/lib/spaced-linux/spaced-dock-preset"
+
+    def apply(self, *args):
+        import tempfile
+        conf = Path(tempfile.mkdtemp()) / "cairo-dock.conf"
+        conf.write_text("[Position]\ny gap=0\n[Background]\ncorner radius=10\n"
+                        "[Icons]\nlauncher size=40;40;\nzoom max=1.75\n")
+        for _ in range(2):  # applying twice must not compound
+            subprocess.run([str(self.TOOL), *args, str(self.PRESET), str(conf)], check=True)
+        return conf.read_text()
+
+    def test_scale_two_doubles_pixel_sizes_only(self):
+        text = self.apply("--scale", "2")
+        self.assertIn("launcher size=64;64;", text)
+        self.assertIn("y gap=20", text)
+        self.assertIn("corner radius=44", text)
+        self.assertIn("zoom max=1.2", text)
+
+    def test_no_scale_keeps_the_preset(self):
+        self.assertIn("launcher size=32;32;", self.apply())
+
+    def test_supervisor_reapplies_the_preset_at_the_desktop_scale(self):
+        script = (OVERLAY / "usr/lib/spaced-linux/spaced-dock-supervise").read_text()
+        self.assertIn('spaced-dock-preset --scale "$(scale_factor)"', script)
+        self.assertIn("window-scaling-factor", script)

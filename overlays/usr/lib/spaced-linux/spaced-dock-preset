@@ -3,9 +3,35 @@
 
 Only `key=value` lines of the sections named in the preset change; comments,
 order and every other key stay as Cairo-Dock wrote them. A key the dock file
-lacks is added at the end of its section. Usage: spaced-dock-preset PRESET CONF
+lacks is added at the end of its section. With --scale N (HiDPI, rhY's 4K desktop at
+2x) every pixel size in the preset is multiplied by N; the preset keeps the 1x values,
+so applying it again never compounds.
+Usage: spaced-dock-preset [--scale N] PRESET CONF
 """
 import sys
+
+# Pixel-valued keys (section, key); everything else (colours, ratios, zoom) is unitless.
+PIXEL_KEYS = {
+    ("Position", "y gap"), ("Position", "x gap"),
+    ("Background", "corner radius"), ("Background", "line width"), ("Background", "frame margin"),
+    ("Icons", "launcher size"), ("Icons", "icon gap"), ("Icons", "sinusoid width"),
+    ("Icons", "separator size"),
+}
+
+
+def scaled(preset, factor):
+    if factor == 1:
+        return preset
+    out = {}
+    for section, keys in preset.items():
+        out[section] = {}
+        for key, value in keys.items():
+            if (section, key) in PIXEL_KEYS:
+                parts = value.split(';')
+                value = ';'.join(str(int(round(float(part) * factor))) if part.strip() else part
+                                 for part in parts)
+            out[section][key] = value
+    return out
 
 
 def parse(path):
@@ -55,7 +81,15 @@ def apply(preset, conf_path):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 3:
-        print('Usage: spaced-dock-preset PRESET CONF', file=sys.stderr)
+    args = sys.argv[1:]
+    factor = 1
+    if len(args) >= 2 and args[0] == '--scale':
+        try:
+            factor = max(1, int(args[1]))
+        except ValueError:
+            factor = 1
+        args = args[2:]
+    if len(args) != 2:
+        print('Usage: spaced-dock-preset [--scale N] PRESET CONF', file=sys.stderr)
         sys.exit(2)
-    apply(parse(sys.argv[1]), sys.argv[2])
+    apply(scaled(parse(args[0]), factor), args[1])

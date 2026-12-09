@@ -10,8 +10,27 @@ wanted=$1
 log=$2
 restarts=0
 window_start=$(date +%s)
+
+# The desktop's HiDPI factor: MATE's window-scaling-factor, or Xft.dpi/96 when it is 0 (auto).
+scale_factor() {
+    f=$(gsettings get org.mate.interface window-scaling-factor 2>/dev/null | awk '{print $NF}')
+    case $f in ''|0|*[!0-9]*)
+        dpi=$(xrdb -query 2>/dev/null | awk '/^Xft.dpi:/{print int($2)}')
+        f=$(( ${dpi:-96} / 96 )) ;;
+    esac
+    [ "$f" -ge 1 ] 2>/dev/null || f=1
+    echo "$f"
+}
 while [ -s "$wanted" ]; do
     profile=$(cat "$wanted")
+    # Re-apply the theme's dock preset at the desktop's scale on every start, so a 2x
+    # desktop gets a 2x dock (the preset keeps 1x values, so this never compounds).
+    theme=${profile##*/cairo-dock-}
+    preset=/usr/share/spaced-themes/cairo-dock/$theme.conf
+    if [ "$theme" != "$profile" ] && [ -f "$preset" ] && [ -f "$profile/current_theme/cairo-dock.conf" ]; then
+        /usr/lib/spaced-linux/spaced-dock-preset --scale "$(scale_factor)" "$preset" \
+            "$profile/current_theme/cairo-dock.conf" >>"$log" 2>&1 || true
+    fi
     # GDK_SCALE=1: with MATE's 2x HiDPI scaling Cairo-Dock doubled its own geometry
     # (a 7680x140 window at y=4160 on a 3840x2160 screen: the dock vanished).
     GDK_SCALE=1 GDK_DPI_SCALE=1 cairo-dock -c -f -a -d "$profile" >>"$log" 2>&1
