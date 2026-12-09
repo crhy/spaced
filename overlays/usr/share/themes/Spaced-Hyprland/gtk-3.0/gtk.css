@@ -59,10 +59,12 @@
 .mate-panel menubar, .mate-panel menubar > menuitem,
 .mate-panel-menu-bar, .gnome-panel-menu-bar,
 #MatePanelWidget, #MatePanelPopupWindow {
-    background-color: rgba(13,10,20,0.62);
-    background-image: linear-gradient(to bottom, rgba(137,97,194,0.38), rgba(63,35,96,0.42) 52%, rgba(13,10,20,0.66));
+    /* Hyprland bar: a faint flat tint, no Aero gradient or rim. */
+    background-color: rgba(13,10,20,0.30);
+    background-image: none;
     color: #ffffff;
-    border-color: rgba(203,181,229,0.70);
+    border-color: transparent;
+    box-shadow: none;
 }
 
 .mate-panel-menu-bar #PanelApplet,
@@ -83,18 +85,21 @@ PanelApplet, MatePanelApplet, NaTrayApplet,
 #PanelApplet togglebutton:not(.brisk-button),
 #PanelApplet button, #showdesktop-button,
 button.brisk-button, button.brisk-button-vertical {
-    background-color: rgba(255,255,255,0.06);
-    background-image: linear-gradient(to bottom, rgba(255,255,255,0.22), rgba(49,41,157,0.12));
+    /* Flat Hyprland bar buttons: no outline, no bevel. */
+    background-color: transparent;
+    background-image: none;
     color: #ffffff;
-    border-color: rgba(229,210,255,0.42);
-    border-radius: 5px;
-    box-shadow: inset 0 1px rgba(255,255,255,0.34);
+    border-color: transparent;
+    border-width: 0;
+    border-radius: 8px;
+    box-shadow: none;
+    outline: none;
 }
 
 #PanelApplet button:hover, #showdesktop-button:hover,
 button.brisk-button:hover, button.brisk-button:checked {
-    background-color: rgba(155,88,242,0.52);
-    border-color: rgba(235,224,255,0.85);
+    background-color: rgba(255,255,255,0.10);
+    border-color: transparent;
 }
 
 window.background.brisk-menu, window.brisk-menu, .brisk-menu {

@@ -53,6 +53,45 @@ def obj_schema(oid):
     return f'org.mate.panel.object:{OBJ}{oid}/'
 
 
+def clock_width():
+    """Width the clock applet will take: its current text in the panel font plus button padding."""
+    import time
+    fmt = '%H:%M' if gs('get', 'org.mate.panel.applet.clock', 'format').strip("'") == '24-hour' else '%l:%M %p'
+    try:
+        import gi
+        gi.require_version('Gtk', '3.0')
+        from gi.repository import Gtk
+        label = Gtk.Label(label=time.strftime(fmt).strip())
+        text = label.get_preferred_width()[1]
+    except Exception:
+        text = 0
+    # No display or no font yet measures 0: use a typical "12:59 PM" width.
+    return text + 16 if text > 0 else 80
+
+
+def screen_width():
+    if os.environ.get('SPACED_PANEL_SCREEN_WIDTH', '').isdigit():  # tests run without a display
+        return int(os.environ['SPACED_PANEL_SCREEN_WIDTH'])
+    try:
+        import gi
+        gi.require_version('Gdk', '3.0')
+        from gi.repository import Gdk
+        display = Gdk.Display.get_default()
+        monitor = display.get_primary_monitor() or display.get_monitor(0)
+        return monitor.get_geometry().width
+    except Exception:
+        return 0
+
+
+def drop_centre_panel():
+    """Remove the separate centre panel an earlier 12.26 build created (MATE stacked it under the bar)."""
+    toplevels = get_list('toplevel-id-list')
+    if CENTRE in toplevels:
+        toplevels.remove(CENTRE)
+        set_list('toplevel-id-list', toplevels)
+        subprocess.run(['dconf', 'reset', '-f', f'{TOP}{CENTRE}/'], check=False)
+
+
 def arrange_hyprland(size, color, opacity):
     os.makedirs(STASH, exist_ok=True)
     objects = get_list('object-id-list')
@@ -74,27 +113,16 @@ def arrange_hyprland(size, color, opacity):
             json.dump({key: gs('get', schema, key) for key in
                        ('toplevel-id', 'position', 'panel-right-stick')}, handle)
 
-    toplevels = get_list('toplevel-id-list')
-    if CENTRE not in toplevels:
-        toplevels.append(CENTRE)
-        set_list('toplevel-id-list', toplevels)
-    schema = f'org.mate.panel.toplevel:{TOP}{CENTRE}/'
-    for key, value in (('orientation', 'top'), ('size', str(size)), ('expand', 'false'),
-                       ('x-centered', 'true'), ('y', '0'), ('y-bottom', '-1')):
-        gset(schema, key, value)
-    background = f'org.mate.panel.toplevel.background:{TOP}{CENTRE}/background/'
-    if color:
-        gset(background, 'type', 'color')
-        gset(background, 'color', color)
-        gset(background, 'opacity', str(opacity or 65535))
-    else:
-        gset(background, 'type', 'none')
-
-    if 'clock' in objects:
+    # MATE cannot centre an applet and pushes a second panel on the same edge
+    # below the first, so the clock stays on the bar at the computed centre.
+    drop_centre_panel()
+    width = screen_width()
+    if 'clock' in objects and width:
+        main_panel = get_list('toplevel-id-list')[:1] or ['bottom']
         clock = obj_schema('clock')
-        gset(clock, 'toplevel-id', CENTRE)
+        gset(clock, 'toplevel-id', f"'{main_panel[0]}'")
         gset(clock, 'panel-right-stick', 'false')
-        gset(clock, 'position', '0')
+        gset(clock, 'position', str(max(0, (width - clock_width()) // 2)))
 
 
 def restore():
@@ -118,11 +146,7 @@ def restore():
             objects.append(oid)
         os.remove(path)
     set_list('object-id-list', objects)
-    toplevels = get_list('toplevel-id-list')
-    if CENTRE in toplevels:
-        toplevels.remove(CENTRE)
-        set_list('toplevel-id-list', toplevels)
-        subprocess.run(['dconf', 'reset', '-f', f'{TOP}{CENTRE}/'], check=False)
+    drop_centre_panel()
 
 
 def main(argv):

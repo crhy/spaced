@@ -161,8 +161,23 @@ done
 /usr/local/bin/spaced-theme-opacity "$THEME_ID" 2>/dev/null || true
 
 if [ "$cairo_dock" = True ]; then
+    # A theme with its own dock preset (Hyprland, #445) gets its own dock
+    # profile, so its look never leaks into the Mac OS X / Android dock.
+    dock_config=${XDG_CONFIG_HOME:-$HOME/.config}/cairo-dock
+    dock_preset=/usr/share/spaced-themes/cairo-dock/$THEME_ID.conf
+    if [ -f "$dock_preset" ]; then
+        dock_config=$dock_config-$THEME_ID
+    fi
+    # A dock still running another theme's profile is restarted with this one.
+    if pgrep -u "$(id -u)" -x cairo-dock >/dev/null && \
+       ! pgrep -u "$(id -u)" -a -x cairo-dock | grep -qF -- "-d $dock_config"; then
+        pkill -u "$(id -u)" -x cairo-dock 2>/dev/null || true
+        for _ in 1 2 3 4 5 6 7 8 9 10; do
+            pgrep -u "$(id -u)" -x cairo-dock >/dev/null || break
+            sleep 0.2
+        done
+    fi
     if command -v cairo-dock >/dev/null 2>&1 && ! pgrep -u "$(id -u)" -x cairo-dock >/dev/null; then
-        dock_config=${XDG_CONFIG_HOME:-$HOME/.config}/cairo-dock
         default_theme=/usr/share/cairo-dock/themes/Default-Single
         if [ ! -d "$dock_config/current_theme" ] && [ -d "$default_theme" ]; then
             rm -f "$dock_config/current_theme"
@@ -181,6 +196,10 @@ if [ "$cairo_dock" = True ]; then
             sed -i -e 's/^modules=.*/modules=/' \
                 -e 's/^visibility=.*/visibility=0/' \
                 "$dock_config/current_theme/cairo-dock.conf"
+            if [ -f "$dock_preset" ]; then
+                /usr/lib/spaced-linux/spaced-dock-preset "$dock_preset" \
+                    "$dock_config/current_theme/cairo-dock.conf" || true
+            fi
         fi
         # The software backend avoids the black/error overlay seen with forced
         # OpenGL under QEMU while remaining lighter than a full dock plug-in set.
@@ -190,7 +209,10 @@ if [ "$cairo_dock" = True ]; then
         # later switch then blocked on `flock 7` before reaching the panel
         # move or the pkill below, which is why Cairo never closed and the
         # panel never moved back until Cairo was killed by hand.
-        setsid cairo-dock -c -f -a -d "$dock_config" >/dev/null 2>&1 7>&- 8>&- &
+        # Keep the dock's own output: a dock that dies must leave a reason.
+        dock_log=${XDG_CACHE_HOME:-$HOME/.cache}/spaced/cairo-dock.log
+        mkdir -p "${dock_log%/*}"
+        setsid cairo-dock -c -f -a -d "$dock_config" >"$dock_log" 2>&1 7>&- 8>&- &
     fi
 else
     pkill -u "$(id -u)" -x cairo-dock 2>/dev/null || true

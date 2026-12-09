@@ -156,7 +156,8 @@ class PanelArrangeTests(unittest.TestCase):
             tool.write_text(fake)
             tool.chmod(0o755)
         self.env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}",
-                        XDG_CONFIG_HOME=str(self.tmp / "config"))
+                        XDG_CONFIG_HOME=str(self.tmp / "config"),
+                        SPACED_PANEL_SCREEN_WIDTH="1920")
 
     def run_arrange(self, *args):
         subprocess.run([str(OVERLAY / "usr/local/bin/spaced-panel-arrange"), *args],
@@ -167,12 +168,20 @@ class PanelArrangeTests(unittest.TestCase):
         d = self.run_arrange("hyprland", "26", "#0d0a14", "20000")
         self.assertEqual("['brisk-menu', 'notification-area', 'clock']",
                          d["org.mate.panel|object-id-list"])
-        self.assertIn("spaced-centre", d["org.mate.panel|toplevel-id-list"])
-        centre = "org.mate.panel.toplevel:/org/mate/panel/toplevels/spaced-centre/|"
-        self.assertEqual("true", d[centre + "x-centered"])
-        self.assertEqual("false", d[centre + "expand"])
-        self.assertEqual("spaced-centre",
-                         d["org.mate.panel.object:/org/mate/panel/objects/clock/|toplevel-id"])
+        # One bar only: MATE pushes a second top panel below the first.
+        self.assertEqual("['bottom']", d["org.mate.panel|toplevel-id-list"])
+        clock = "org.mate.panel.object:/org/mate/panel/objects/clock/|"
+        self.assertEqual("'bottom'", d[clock + "toplevel-id"])
+        self.assertEqual("false", d[clock + "panel-right-stick"])
+        self.assertTrue(800 <= int(d[clock + "position"]) <= 940, d[clock + "position"])
+
+    def test_the_old_separate_centre_panel_is_removed(self):
+        store = json.loads(self.store.read_text())
+        store["org.mate.panel|toplevel-id-list"] = "['bottom', 'spaced-centre']"
+        self.store.write_text(json.dumps(store))
+        d = self.run_arrange("hyprland", "26", "", "")
+        self.assertEqual("['bottom']", d["org.mate.panel|toplevel-id-list"])
+        self.assertEqual("yes", d["reset|/org/mate/panel/toplevels/spaced-centre/"])
 
     def test_other_themes_put_everything_back_and_twice_is_harmless(self):
         self.run_arrange("hyprland", "26", "", "")
@@ -190,3 +199,25 @@ class PanelArrangeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class DockPresetTests(unittest.TestCase):
+    def test_preset_changes_only_its_keys_and_keeps_comments(self):
+        import tempfile
+        conf = Path(tempfile.mkdtemp()) / "cairo-dock.conf"
+        conf.write_text("[Background]\n#i+ Corner radius\ncorner radius=10\nline width=2\n"
+                        "[Icons]\nlauncher size=40;40;\nzoom max=1.75\n[Labels]\nstyle=0\n")
+        subprocess.run([str(OVERLAY / "usr/lib/spaced-linux/spaced-dock-preset"),
+                        str(OVERLAY / "usr/share/spaced-themes/cairo-dock/hyprland.conf"),
+                        str(conf)], check=True)
+        text = conf.read_text()
+        self.assertIn("#i+ Corner radius\ncorner radius=16\n", text)
+        self.assertIn("launcher size=32;32;", text)
+        self.assertIn("zoom max=1.2", text)
+        self.assertIn("[Labels]\nstyle=0", text)
+        self.assertIn("y gap=10", Path(OVERLAY / "usr/share/spaced-themes/cairo-dock/hyprland.conf").read_text())
+
+    def test_switcher_gives_hyprland_its_own_dock_profile_and_keeps_its_log(self):
+        script = (OVERLAY / "usr/local/bin/spaced-switch-theme").read_text(encoding="utf-8")
+        self.assertIn('dock_config=$dock_config-$THEME_ID', script)
+        self.assertIn('spaced-dock-preset', script)
+        self.assertNotIn('cairo-dock -c -f -a -d "$dock_config" >/dev/null', script)

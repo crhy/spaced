@@ -1,0 +1,61 @@
+#!/usr/bin/python3
+"""Copy the keys of a Spaced dock preset into a cairo-dock.conf in place (issue #445).
+
+Only `key=value` lines of the sections named in the preset change; comments,
+order and every other key stay as Cairo-Dock wrote them. A key the dock file
+lacks is added at the end of its section. Usage: spaced-dock-preset PRESET CONF
+"""
+import sys
+
+
+def parse(path):
+    sections, current = {}, None
+    with open(path, encoding='utf-8') as handle:
+        for raw in handle:
+            line = raw.strip()
+            if not line or line.startswith('#'):
+                continue
+            if line.startswith('[') and line.endswith(']'):
+                current = line[1:-1]
+                sections.setdefault(current, {})
+            elif '=' in line and current:
+                key, value = line.split('=', 1)
+                sections[current][key.strip()] = value.strip()
+    return sections
+
+
+def apply(preset, conf_path):
+    with open(conf_path, encoding='utf-8') as handle:
+        lines = handle.read().split('\n')
+    out, current, pending = [], None, {}
+
+    def flush():
+        for key, value in pending.items():
+            out.append(f'{key}={value}')
+        pending.clear()
+
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith('[') and stripped.endswith(']'):
+            flush()
+            current = stripped[1:-1]
+            pending.update(preset.get(current, {}))
+            out.append(line)
+            continue
+        if current in preset and '=' in line and not stripped.startswith('#'):
+            key = line.split('=', 1)[0].strip()
+            if key in preset[current]:
+                out.append(f'{key}={preset[current][key]}')
+                pending.pop(key, None)
+                continue
+        out.append(line)
+    flush()
+    with open(conf_path, 'w', encoding='utf-8') as handle:
+        handle.write('\n'.join(out))
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 3:
+        print('Usage: spaced-dock-preset PRESET CONF', file=sys.stderr)
+        sys.exit(2)
+    apply(parse(sys.argv[1]), sys.argv[2])

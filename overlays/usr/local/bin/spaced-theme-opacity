@@ -1,18 +1,44 @@
 #!/usr/bin/python3
 """Apply the compositor opacity rules owned by Spaced desktop themes."""
 
+import os
 import sys
 
 
-OWNED_MATCHES = {"class=Brisk-menu", "type=Dock", "class=Mate-panel"}
+HYPRLAND_WINDOWS = "(type=Normal | type=Dialog) & !state=fullscreen"
+OWNED_MATCHES = {"class=Brisk-menu", "type=Dock", "class=Mate-panel", HYPRLAND_WINDOWS}
 # Brisk is exposed to Compiz as one surface, so its two CSS panes cannot have
 # independent compositor opacity.  A light fade lets the blue pane read as
 # glass without washing out the deliberately solid-looking white pane.
 WIN7_RULES = (("class=Brisk-menu", 90), ("type=Dock", 78))
+# Hyprland (#445) frosts whole windows, not only their frames: 88 % windows
+# over Compiz blur, so stacked windows read as glass instead of a muddle.
+HYPRLAND_RULES = (("class=Brisk-menu", 85), ("type=Dock", 78), (HYPRLAND_WINDOWS, 88))
 TRANSLUCENT_THEME_IDS = frozenset({"win7", "win7-aero-dark", "hyprland"})
+BLUR_MARKER = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+                           "spaced", "hyprland-enabled-blur")
 
 
-def set_decorator_opacity(translucent):
+def set_blur(context, wanted):
+    """Hyprland turns Compiz blur on; leaving it turns blur off only if Spaced did it."""
+    plugin = context.Plugins.get("blur") if hasattr(context.Plugins, "get") else None
+    if plugin is None:
+        return
+    if wanted and not plugin.Enabled:
+        plugin.Enabled = True
+        os.makedirs(os.path.dirname(BLUR_MARKER), exist_ok=True)
+        open(BLUR_MARKER, "w", encoding="utf-8").close()
+    elif not wanted and os.path.exists(BLUR_MARKER):
+        plugin.Enabled = False
+        os.remove(BLUR_MARKER)
+    if wanted:
+        try:
+            plugin.Screens[0]["alpha_blur"].Value = True
+        except (KeyError, IndexError, TypeError):
+            pass
+
+
+def set_decorator_opacity(translucent, frosted=False):
     """Use GWD's decoration-only opacity; application contents stay opaque."""
     try:
         from gi.repository import Gio
@@ -21,7 +47,11 @@ def set_decorator_opacity(translucent):
     except Exception:
         return
 
-    if translucent:
+    if frosted:
+        # Hyprland's frames are clearer still; Compiz blur keeps them legible.
+        settings.set_double("marco-theme-active-opacity", 0.45)
+        settings.set_double("marco-theme-opacity", 0.35)
+    elif translucent:
         # Windows 7 Aero kept the active frame clearer than background frames.
         settings.set_double("marco-theme-active-opacity", 0.64)
         settings.set_double("marco-theme-opacity", 0.54)
@@ -37,7 +67,8 @@ def main():
     theme_id = sys.argv[1] if len(sys.argv) > 1 else ""
 
     translucent = theme_id in TRANSLUCENT_THEME_IDS
-    set_decorator_opacity(translucent)
+    frosted = theme_id == "hyprland"
+    set_decorator_opacity(translucent, frosted)
 
     try:
         import compizconfig
@@ -54,11 +85,14 @@ def main():
     existing = zip(list(matches_setting.Value), list(values_setting.Value))
     rules = [(match, value) for match, value in existing
              if match not in OWNED_MATCHES]
-    if translucent:
+    if frosted:
+        rules.extend(HYPRLAND_RULES)
+    elif translucent:
         rules.extend(WIN7_RULES)
 
     matches_setting.Value = [match for match, _value in rules]
     values_setting.Value = [value for _match, value in rules]
+    set_blur(context, frosted)
     context.Write()
     return 0
 
