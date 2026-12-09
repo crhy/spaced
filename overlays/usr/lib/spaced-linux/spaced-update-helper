@@ -340,6 +340,95 @@ retain_update_snapshots() {
   return 0
 }
 
+# crhy/spaced#449 part 2: "Undo last update". undo-plan is read-only and
+# prints the newest marked update snapshot; undo-apply restores one snapshot
+# through Timeshift in rsync mode. Rsync-mode snapshots never include home
+# folders (the default exclude list covers /home/*/**), so a restore cannot
+# touch them. UNDO_NO_SNAPSHOT_STATUS is mode-specific like
+# CLEANUP_CACHE_ONLY_STATUS: undo-plan returns it only when no marked update
+# snapshot exists, and no other mode returns 3 for that meaning.
+UNDO_NO_SNAPSHOT_STATUS=3
+
+# Prints the newest marked update snapshot as machine-readable lines:
+# UNDO_SNAPSHOT <name>, UNDO_DATE <date>, UNDO_PACKAGES <count> and
+# UNDO_COMMENT <comment>. DATE and PACKAGES come from the standard
+# "Before update <date>, <n> packages" comment wording; a comment that does
+# not carry it leaves those two lines out. Exits with
+# UNDO_NO_SNAPSHOT_STATUS when no marked snapshot exists.
+undo_plan() {
+  local listing line name comment='' date='' packages=''
+  local -a marked=()
+  listing=$(timeshift --list 2>/dev/null) || {
+    log 'Timeshift could not list its snapshots.'
+    return 1
+  }
+  while read -r line; do
+    [[ $line == *"$UPDATE_SNAPSHOT_MARKER"* ]] || continue
+    name=${line%%[[:space:]]*}
+    [[ $name =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || continue
+    marked+=("$name")
+  done <<< "$listing"
+  (( ${#marked[@]} > 0 )) || exit "$UNDO_NO_SNAPSHOT_STATUS"
+  # Snapshot names are timestamps, so sorted order is oldest first.
+  mapfile -t marked < <(printf '%s\n' "${marked[@]}" | sort)
+  name=${marked[${#marked[@]}-1]}
+  local re='^ Before update ([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}), ([0-9]+) packages'
+  date=''
+  packages=''
+  while read -r line; do
+    read -r first _rest <<< "$line"
+    [[ $first == "$name" ]] || continue
+    comment=${line#*"$UPDATE_SNAPSHOT_MARKER"}
+    if [[ $comment =~ $re ]]; then
+      date=${BASH_REMATCH[1]}
+      packages=${BASH_REMATCH[2]}
+    fi
+    break
+  done <<< "$listing"
+  log "UNDO_SNAPSHOT $name"
+  if [[ -n $date ]]; then log "UNDO_DATE $date"; fi
+  if [[ -n $packages ]]; then log "UNDO_PACKAGES $packages"; fi
+  log "UNDO_COMMENT $UPDATE_SNAPSHOT_MARKER${comment}"
+}
+
+# Restores one update snapshot. Never trusts the caller's name: it must be a
+# timestamped name that exists and carries the update marker, so a plan line
+# cannot restore "Fresh install", a user-made snapshot or anything else.
+# Takes the same transaction lock as updates (the default lock path below).
+undo_apply() {
+  local name=$1 listing line found=0 status=0
+  listing=$(timeshift --list 2>/dev/null) || {
+    log 'Timeshift could not list its snapshots; nothing was restored.'
+    return 1
+  }
+  while read -r line; do
+    read -r first _rest <<< "$line"
+    [[ $first == "$name" ]] || continue
+    if [[ $line != *"$UPDATE_SNAPSHOT_MARKER"* ]]; then
+      log "$name is not a Spaced update snapshot; refusing to restore it."
+      return 1
+    fi
+    found=1
+    break
+  done <<< "$listing"
+  if (( ! found )); then
+    log "The update snapshot $name no longer exists; nothing was restored."
+    return 1
+  fi
+  step 10 'Preparing to undo the update'
+  step 20 "Restoring $name"
+  # Rsync mode (the mode every update snapshot is taken in) keeps home
+  # folders out of snapshots, so the restore never touches them. GRUB is
+  # reinstalled by default so the restored system boots.
+  timeshift --restore --snapshot "$name" --rsync --scripted --yes --quiet || status=$?
+  if (( status != 0 )); then
+    log "The update snapshot could not be restored (status $status). Review the message above before retrying."
+    return 1
+  fi
+  step 100 'Update undone'
+  log 'The update was undone. Restart the computer to use the restored system.'
+}
+
 # crhy/spacedupdate#19: one authentication per update run, done the only way a
 # GUI can actually do it. The GUI collects the whole plan first (which
 # allow-listed sub-steps to run, in order) and authenticates exactly once by
@@ -368,6 +457,18 @@ validate_mode_args() {
         [[ $arg == --no-restore-point ]] || { log 'Unexpected update arguments.'; return 2; }
       done ;;
     cleanup-plan|cleanup-apply) [ "$#" -eq 0 ] || { log 'Unexpected update arguments.'; return 2; } ;;
+    # crhy/spaced#449 part 2: read-only undo planning takes no arguments;
+    # undo-apply takes exactly one timestamped snapshot name, and the restore
+    # itself re-checks that the name exists and carries the update marker.
+    undo-plan) [ "$#" -eq 0 ] || { log 'Unexpected undo arguments.'; return 2; } ;;
+    undo-apply)
+      [ "$#" -eq 1 ] || { log 'Unexpected undo arguments.'; return 2; }
+      [[ $1 =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || {
+        log 'Invalid update snapshot name.'; return 2; } ;;
+    # "Restart now" after an undo. The com.spacedlinux.update polkit action
+    # covers every mode of this helper (exec.path annotation), so this needs
+    # no policy change and grants no broader rule than the update itself.
+    reboot) [ "$#" -eq 0 ] || { log 'Unexpected reboot arguments.'; return 2; } ;;
     apt-install)
       local -a packages=()
       for arg in "$@"; do
@@ -517,8 +618,9 @@ fi
 
 # Serialize privileged operations across windows and the native/Flatpak app.
 # APT also takes its own locks, including against unrelated package managers.
-# The read-only cleanup plan takes no lock; cleanup-apply serializes like updates.
-if [[ $MODE != cleanup-plan ]]; then
+# The read-only cleanup plan and undo plan take no lock; cleanup-apply and
+# undo-apply serialize like updates.
+if [[ $MODE != cleanup-plan && $MODE != undo-plan ]]; then
   if [[ ${SPACED_UPDATE_TEST:-} == 1 ]]; then
     : # Tests run the helper directly without the system transaction lock.
   else
@@ -643,6 +745,23 @@ if [[ $MODE == cleanup-apply ]]; then
   apt_run -y autoremove
   step 100 'Cleanup complete'
   exit 0
+fi
+
+# crhy/spaced#449 part 2: "Undo last update". Read-only planning exits
+# before any APT work; the restore runs through Timeshift only, never APT.
+if [[ $MODE == undo-plan ]]; then
+  undo_plan
+  exit 0
+fi
+
+if [[ $MODE == undo-apply ]]; then
+  undo_apply "$1"
+  exit 0
+fi
+
+if [[ $MODE == reboot ]]; then
+  step 5 'Restarting the computer'
+  exec /sbin/reboot
 fi
 
 step 5 'Refreshing APT package lists'

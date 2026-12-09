@@ -43,6 +43,13 @@
   update with that choice. After a successful snapshot, only marked update
   snapshots beyond the newest three are deleted; "Fresh install" and
   user-made snapshots are never touched.
+- Spaced Update can undo the last update (issue #449, part 2): "Undo Last
+  Update…" finds the newest "Spaced update:" restore point, explains in
+  plain words what will be undone (the update of its date and package count)
+  and that home folders are never touched, restores it through Timeshift in
+  rsync mode behind the same transaction lock, and then offers "Restart now"
+  or "Later". Only marked update snapshots can be restored; "Fresh install"
+  and user-made snapshots are refused.
 
 ## 11.26.4-2 - 2026-12-02
 

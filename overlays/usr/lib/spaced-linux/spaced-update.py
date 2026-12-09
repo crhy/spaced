@@ -491,6 +491,62 @@ CLEANUP_CACHE_ONLY_STATUS = 3
 # and re-runs the plan with --no-restore-point.
 RESTORE_POINT_FAILED_STATUS = 4
 
+# Exit code meaning "no update snapshot to undo" (crhy/spaced#449 part 2).
+# Must match UNDO_NO_SNAPSHOT_STATUS in spaced-update-helper. Mode-specific
+# like CLEANUP_CACHE_ONLY_STATUS: only undo-plan returns it, and only when
+# no marked update snapshot exists.
+UNDO_NO_SNAPSHOT_STATUS = 3
+
+
+def parse_undo_plan(output):
+    """Parse undo-plan output into {"name", "date", "packages", "comment"}.
+
+    Returns None when the output names no snapshot. "date" and "packages"
+    are present only when the snapshot comment carries the standard
+    "Before update <date>, <n> packages" wording, which the helper parsed
+    from the comment it wrote before the update.
+    """
+    plan = {}
+    for line in (output or "").splitlines():
+        parts = line.split(None, 2)
+        if not parts:
+            continue
+        if parts[0] == "UNDO_SNAPSHOT" and len(parts) >= 2:
+            plan["name"] = parts[1]
+        elif parts[0] == "UNDO_DATE" and len(parts) >= 3:
+            plan["date"] = parts[1] + " " + parts[2]
+        elif parts[0] == "UNDO_PACKAGES" and len(parts) == 2:
+            try:
+                plan["packages"] = int(parts[1])
+            except ValueError:
+                pass
+        elif parts[0] == "UNDO_COMMENT" and len(parts) >= 2:
+            plan["comment"] = line.split(None, 1)[1]
+    return plan or None
+
+
+def undo_confirm_text(plan):
+    """Plain-words confirmation text for undoing the newest update (#449).
+
+    Names what will be undone (the update of <date>, <n> packages) and what
+    is kept (home folders are never touched). A snapshot whose comment
+    carries no date or count falls back to plain "the last Spaced Update"
+    wording; the helper still refuses to restore anything unmarked.
+    """
+    plan = plan or {}
+    if plan.get("date"):
+        what = f"the update of {plan['date']}"
+        packages = plan.get("packages")
+        if packages is not None:
+            what += f" ({packages} package{'s' if packages != 1 else ''})"
+    else:
+        what = "the last Spaced Update"
+    return (
+        f"Undo {what}?\n\n"
+        "Everything outside your home folders goes back to how it was "
+        "before that update. Your home folders are never touched."
+    )
+
 
 def cleanup_apply_outcome(returncode):
     """Classify a cleanup-apply exit status without needing a display.
@@ -1037,6 +1093,16 @@ class App(Gtk.Window):
             "Remove unused packages and clean the package cache"
         )
         self.cleanupbtn.connect("clicked", self.do_cleanup)
+        # crhy/spaced#449 part 2: undo the last update. The button is always
+        # available like Clean Up…; whether an undo can proceed is decided by
+        # undo-plan when it is clicked (a startup probe would ask for the
+        # administrator password on every launch), and the helper itself
+        # refuses to restore anything that is not a marked update snapshot.
+        self.undobtn = add_style(Gtk.Button(label="Undo Last Update…"), "spaced-action")
+        self.undobtn.set_tooltip_text(
+            "Restore the system to how it was before the most recent Spaced Update"
+        )
+        self.undobtn.connect("clicked", self.do_undo)
         self.runbtn = add_style(
             Gtk.Button(label="Install Selected"),
             "spaced-action",
@@ -1145,6 +1211,7 @@ class App(Gtk.Window):
         self._busy = busy
         self.checkbtn.set_sensitive(not busy)
         self.cleanupbtn.set_sensitive(not busy)
+        self.undobtn.set_sensitive(not busy)
         self.header_refresh.set_sensitive(not busy)
         self.os_tab.checkbtn.set_sensitive(not busy)
         self.os_tab.updatebtn.set_sensitive(not busy)
@@ -1874,6 +1941,213 @@ class App(Gtk.Window):
             dialog.format_secondary_text(message)
         dialog.connect("response", lambda response_dialog, _r: response_dialog.destroy())
         dialog.show_all()
+
+    # crhy/spaced#449 part 2: "Undo last update". Clicking runs the read-only
+    # undo-plan (one pkexec, like cleanup-plan); the restore only proceeds
+    # after the user confirms what will be undone, and the helper re-checks
+    # that the snapshot exists and carries the update marker.
+    def do_undo(self, *_):
+        if self._busy:
+            return
+        self._set_busy(True)
+        threading.Thread(target=self._undo_plan_worker, daemon=True).start()
+
+    def _undo_plan_worker(self):
+        try:
+            stage(self, "Checking for an update to undo",
+                  "Waiting for your password, then looking for the newest "
+                  "update snapshot.")
+            # No GUI timeout: the helper bounds its own work, and a timeout
+            # here could only orphan the root helper (f620).
+            result = subprocess.run(
+                host(["pkexec", HELPER, "undo-plan"]),
+                capture_output=True, text=True, timeout=None, check=False,
+                env={**os.environ, "LC_ALL": "C"},
+            )
+        except OSError as error:
+            GLib.idle_add(self._undo_plan_failed, str(error))
+            return
+        if result.returncode == UNDO_NO_SNAPSHOT_STATUS:
+            GLib.idle_add(self._undo_no_snapshot)
+            return
+        if result.returncode == 126:
+            GLib.idle_add(self._undo_plan_failed,
+                          "Authentication was cancelled. Nothing was changed.")
+            return
+        if result.returncode:
+            detail = ((result.stdout or "") + (result.stderr or "")).strip()
+            GLib.idle_add(self._undo_plan_failed,
+                          detail or f"undo-plan exited with status {result.returncode}")
+            return
+        plan = parse_undo_plan(result.stdout)
+        if not plan or not plan.get("name"):
+            GLib.idle_add(self._undo_plan_failed,
+                          "The update snapshot could not be read.")
+            return
+        GLib.idle_add(self._show_undo_dialog, plan)
+
+    def _undo_plan_failed(self, detail):
+        self._set_busy(False)
+        notify_desktop(self, "Undo check failed",
+                       shorten(detail or "The undo check did not complete.", 200))
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.CLOSE,
+            text="Could not check for updates to undo",
+        )
+        dialog.format_secondary_text(
+            detail or "The undo check did not complete."
+        )
+        dialog.connect("response", lambda response_dialog, _r: response_dialog.destroy())
+        dialog.show_all()
+
+    def _undo_no_snapshot(self):
+        self._set_busy(False)
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.INFO,
+            buttons=Gtk.ButtonsType.CLOSE,
+            text="No updates to undo",
+        )
+        dialog.format_secondary_text(
+            "Spaced has no update restore points on this computer. "
+            "A restore point is created before every update."
+        )
+        dialog.connect("response", lambda response_dialog, _r: response_dialog.destroy())
+        dialog.show_all()
+
+    def _show_undo_dialog(self, plan):
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.NONE,
+            text="Undo last update",
+        )
+        dialog.format_secondary_text(undo_confirm_text(plan))
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Undo Update", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        dialog.connect("response", self._on_undo_response, plan)
+        dialog.show_all()
+
+    def _on_undo_response(self, dialog, response, plan):
+        dialog.destroy()
+        if response != Gtk.ResponseType.OK:
+            self._set_busy(False)
+            return
+        # The helper re-checks the snapshot (exists and marked); the name
+        # from the plan is not trusted, exactly like cleanup-apply.
+        self.details.clear()
+        self.details.set_expanded(False)
+        self.back_button.hide()
+        self.setstep(0, "Preparing to undo the update…")
+        self.content_stack.set_visible_child_name("progress")
+        stage(self, "Undoing the update",
+              "Restoring the snapshot taken before the update…")
+        threading.Thread(
+            target=self._undo_apply_worker, args=(plan["name"],), daemon=True
+        ).start()
+
+    def _undo_apply_worker(self, name):
+        try:
+            status = self.run_cmd(
+                plan_command(),
+                self.logline,
+                self.setstep,
+                (5, 95),
+                stdin=build_plan([["undo-apply", name]]),
+            )
+            check_status(status)
+            GLib.idle_add(self.setstep, 100, "Update undone")
+            GLib.idle_add(self.logline, "The update was undone.")
+            stage(self, "Update undone",
+                  "The system was restored to how it was before the update.",
+                  "emblem-ok-symbolic")
+            GLib.idle_add(notify_desktop, self, "Update undone",
+                          "Restart the computer to use the restored system.")
+            GLib.idle_add(self._offer_restart)
+        except UpdateCancelled as error:
+            GLib.idle_add(self.logline, str(error))
+            GLib.idle_add(self.show_error, str(error))
+            GLib.idle_add(self._set_status, "dialog-information-symbolic",
+                          "Authentication cancelled",
+                          "Nothing was restored. You can retry.")
+            GLib.idle_add(notify_desktop, self, "Authentication cancelled",
+                          "Nothing was restored. You can retry.")
+        except Exception as error:
+            GLib.idle_add(self.logline, f"ERROR: {error}")
+            GLib.idle_add(self.show_error, "The undo needs attention")
+            stage(self, f"Failed: {shorten(error, 120)}",
+                  "Expand Technical details for the command output.",
+                  "dialog-error-symbolic")
+            GLib.idle_add(
+                notify_desktop, self, f"Failed: {shorten(error, 120)}",
+                "Expand Technical details for the command output.",
+            )
+        finally:
+            GLib.idle_add(self.back_button.show)
+            GLib.idle_add(self._set_busy, False)
+
+    def _offer_restart(self):
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.NONE,
+            text="Restart now?",
+        )
+        dialog.format_secondary_text(
+            "The update was undone. Restart the computer to use the "
+            "restored system, or restart later."
+        )
+        dialog.add_button("Later", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Restart now", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        dialog.connect("response", self._on_restart_response)
+        dialog.show_all()
+
+    def _on_restart_response(self, dialog, response):
+        dialog.destroy()
+        if response != Gtk.ResponseType.OK:
+            return
+        threading.Thread(target=self._restart_now, daemon=True).start()
+
+    def _restart_now(self):
+        # The com.spacedlinux.update polkit action covers every mode of the
+        # helper, so the restart needs no new policy, and it takes the
+        # transaction lock like any update mode, so it cannot interrupt a
+        # running update.
+        try:
+            result = subprocess.run(
+                host(["pkexec", HELPER, "reboot"]),
+                capture_output=True, text=True, timeout=60, check=False,
+                env={**os.environ, "LC_ALL": "C"},
+            )
+        except Exception as error:
+            GLib.idle_add(self._restart_failed, str(error))
+            return
+        if result.returncode == 0:
+            return  # The machine is restarting; no message matters.
+        if result.returncode == 126:
+            detail = "Authentication was cancelled."
+        elif result.returncode == 75:
+            detail = ("Another Spaced Update transaction is running; "
+                      "wait for it to finish and try again.")
+        else:
+            detail = ((result.stdout or "") + (result.stderr or "")).strip() \
+                or f"status {result.returncode}"
+        GLib.idle_add(self._restart_failed, detail)
+
+    def _restart_failed(self, detail):
+        notify_desktop(self, "Restart did not start", shorten(detail, 200))
+        self._set_status(
+            "dialog-warning-symbolic", "Restart did not start",
+            f"{detail} Restart from your desktop menu, or run reboot in a terminal.",
+        )
 
     def do_os_update(self, *_):
         if self._busy:
