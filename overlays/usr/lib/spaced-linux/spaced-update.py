@@ -26,7 +26,7 @@ ELOGIND_REBOOT_NOTICE = (
     "(the login/session service), save your work and restart the computer after "
     "the update finishes to activate the new service. If apps lose network or "
     "audio, or session controls stop working after an update, restart the computer. "
-    "If the desktop Restart button does not work, run sudo reboot in a terminal. "
+    "If the desktop Restart button does not work, reboot from a terminal. "
     "Always wait until package installation has stopped before restarting."
 )
 APT_RE = re.compile(
@@ -311,9 +311,10 @@ def host(command):
     return command
 
 
-def run_capture(command, timeout=60):
+def run_capture(command, timeout=60, input_text=None):
     result = subprocess.run(
         host(command),
+        input=input_text,
         capture_output=True,
         text=True,
         timeout=timeout,
@@ -443,6 +444,41 @@ def notify_desktop(app, title, body):
         _note_channel_lost(app)
 
 
+# crhy/spacedupdate#19: one authentication per update run, done the only way a
+# GUI can actually authenticate. Instead of a sudo "session" (which cannot work
+# without a TTY or NOPASSWD sudo), the GUI collects the whole plan first - which
+# allow-listed sub-steps to run, in order - and authenticates exactly once by
+# running a single `pkexec spaced-update-helper run-plan`, feeding the plan on
+# stdin. The root helper validates every step against its allow-list before
+# running any, then runs them in order and streams the usual SPACED_STEP: lines.
+# There is no sudo anywhere. The read-only refresh stays a separate,
+# password-free pkexec so checking never prompts (issue #277).
+
+
+def build_plan(steps):
+    # steps: a list of argv lists WITHOUT the helper path, e.g.
+    # [["apt-install", "curl"], ["flatpak-update", "--system", "app/x/y/z"]].
+    # One allow-listed sub-step per line; every token is space-free, and the
+    # helper re-validates each token before running anything.
+    return "".join(
+        " ".join(str(token) for token in step) + "\n"
+        for step in steps
+        if step
+    )
+
+
+def plan_command():
+    return ["pkexec", HELPER, "run-plan"]
+
+
+def run_plan(steps, invoker):
+    # invoker(command, plan_text) runs the single pkexec once and returns its
+    # exit status (or captured output). Every admin operation of a run shares
+    # that one pkexec; check_status() turns a cancelled dialog (126) into
+    # UpdateCancelled at the caller.
+    return invoker(plan_command(), build_plan(steps))
+
+
 # cleanup-apply exit code meaning "package cache cleaned; autoremove
 # refused for safety". Must match CLEANUP_CACHE_ONLY_STATUS in
 # spaced-update-helper; it is unused by check_status() and every other
@@ -531,6 +567,71 @@ def flatpak_scope(scope):
     return f"--installation={scope}"
 
 
+def remote_versions(scope, remote):
+    """Ask one remote which version it carries for each application.
+
+    The remote is listed without Flatpak's own update filter on purpose: that
+    filter compares an installed ref only against the remote recorded as its
+    origin, so an application installed from a per-app remote is never reported
+    by the shared remote that carries the newer build (crhy/spacedupdate#16).
+    """
+    output = run_capture(
+        [
+            "flatpak",
+            "remote-ls",
+            remote,
+            flatpak_scope(scope),
+            "--columns=application,branch,version",
+        ],
+        timeout=90,
+    )
+    versions = {}
+    for line in output.splitlines():
+        parts = line.split("\t")
+        if len(parts) < 2:
+            continue
+        application, branch = parts[0].strip(), parts[1].strip()
+        version = parts[2].strip() if len(parts) > 2 else ""
+        if application and branch:
+            versions[(application, branch)] = version
+    return versions
+
+
+def installed_versions(scope):
+    """Read the version installed for each application and branch.
+
+    One listing per installation rather than one per application. The display
+    rows still come from enumerate_flatpak's single all-installations listing.
+    """
+    output = run_capture(
+        [
+            "flatpak",
+            "list",
+            "--all",
+            flatpak_scope(scope),
+            "--columns=application,branch,version",
+        ]
+    )
+    versions = {}
+    for line in output.splitlines():
+        parts = line.split("\t")
+        if len(parts) < 2:
+            continue
+        application, branch = parts[0].strip(), parts[1].strip()
+        version = parts[2].strip() if len(parts) > 2 else ""
+        if application and branch:
+            versions[(application, branch)] = version
+    return versions
+
+
+def ref_branch(ref):
+    # Installed refs read as app/<id>/<architecture>/<branch> (or runtime/...),
+    # and some listings drop the leading type, so the branch is the last
+    # component as long as the architecture is present.
+    parts = ref.strip().split("/")
+    return parts[-1] if len(parts) >= 3 else ""
+
+
 def enumerate_flatpak(warnings=None, stats=None):
     """List Flatpak updates.
 
@@ -549,9 +650,16 @@ def enumerate_flatpak(warnings=None, stats=None):
         ["flatpak", "list", "--all", "--columns=application,installation,ref,name"]
     )
     installed = [line.split("\t", 3) for line in listed.splitlines()]
-    update_refs = {row[1]: set() for row in installed if len(row) >= 3}
+    scopes = {row[1] for row in installed if len(row) >= 3}
     errors = []
-    for scope in update_refs:
+    local_versions = {}
+    newest = {}
+    for scope in scopes:
+        try:
+            local_versions[scope] = installed_versions(scope)
+        except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+            errors.append(f"{scope}: {error}")
+            continue
         try:
             remote_rows = run_capture(
                 ["flatpak", "remotes", flatpak_scope(scope), "--columns=name,options"]
@@ -570,6 +678,7 @@ def enumerate_flatpak(warnings=None, stats=None):
             if "disabled" not in options:
                 remotes.append(parts[0].strip())
 
+        scope_newest = {}
         for remote in remotes:
             if stats is not None:
                 stats["remotes_total"] += 1
@@ -592,28 +701,17 @@ def enumerate_flatpak(warnings=None, stats=None):
             except (OSError, RuntimeError, subprocess.TimeoutExpired):
                 pass
             try:
-                updates = run_capture(
-                    [
-                        "flatpak",
-                        "remote-ls",
-                        "--updates",
-                        "--all",
-                        flatpak_scope(scope),
-                        remote,
-                        "--columns=ref",
-                    ],
-                    timeout=90,
-                )
+                versions = remote_versions(scope, remote)
             except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
                 errors.append(f"{scope}/{remote}: {error}")
                 if stats is not None:
                     stats["remotes_failed"] += 1
                 continue
-            for line in updates.splitlines():
-                ref = line.strip().split()[0] if line.strip() else ""
-                ref = ref.removeprefix("app/").removeprefix("runtime/")
-                if ref:
-                    update_refs[scope].add(ref)
+            for key, version in versions.items():
+                best = scope_newest.get(key)
+                if best is None or version_key(version) > version_key(best):
+                    scope_newest[key] = version
+        newest[scope] = scope_newest
 
     if errors:
         if warnings is None:
@@ -625,7 +723,16 @@ def enumerate_flatpak(warnings=None, stats=None):
         if len(parts) < 3:
             continue
         app_id, scope, ref = parts[:3]
-        if ref.removeprefix("app/").removeprefix("runtime/") not in update_refs[scope]:
+        branch = ref_branch(ref)
+        if not branch:
+            continue
+        current = local_versions.get(scope, {}).get((app_id, branch), "")
+        wanted = newest.get(scope, {}).get((app_id, branch), "")
+        # Offer the update only when a remote of that installation carries the
+        # same application and branch with a strictly newer version. An equal
+        # or older build is not an update, and neither side can be trusted when
+        # it cannot name a version (crhy/spacedupdate#16).
+        if not current or not wanted or version_key(wanted) <= version_key(current):
             continue
         items.append(
             {
@@ -835,7 +942,7 @@ class App(Gtk.Window):
         self.tabs.add_titled(self.os_tab, "os", "OS Release")
         self.tabs.set_visible_child_name("os")
 
-        self.connect("destroy", Gtk.main_quit)
+        self.connect("destroy", self._on_destroy)
         self.connect("delete-event", self._on_close)
 
     def _build_updates_page(self):
@@ -1084,7 +1191,14 @@ class App(Gtk.Window):
             self.os_tab.message.set_text(
                 "Wait for the update operation to finish before closing Spaced Update."
             )
+        else:
+            # There is no cached-credential session to tear down: a run is one
+            # pkexec of the root helper, which ends with its own process.
+            pass
         return self._busy
+
+    def _on_destroy(self, *_):
+        Gtk.main_quit()
 
     def schedule_autocheck(self):
         if os.environ.get("SPACED_UPDATE_NO_AUTOCHECK") == "1":
@@ -1289,55 +1403,43 @@ class App(Gtk.Window):
         for item in items:
             if item["kind"] == "flatpak":
                 flatpaks.setdefault(item["scope"], []).append(item["ref"])
-        jobs = []
+        # crhy/spacedupdate#19: the privileged steps of this run (system
+        # packages plus every non-user Flatpak installation) share ONE
+        # authentication. Collect them into a single plan that one pkexec of the
+        # root helper runs in order; per-user Flatpaks are updated by this
+        # process, never as root.
+        steps = []
         if apt:
-            jobs.append(("apt", apt))
-        jobs.extend((scope, refs) for scope, refs in flatpaks.items())
+            steps.append(["apt-install"] + apt)
+        for scope, refs in flatpaks.items():
+            if scope != "user":
+                steps.append(["flatpak-update", flatpak_scope(scope)] + refs)
 
         try:
             stage(self, "Installing updates",
                   "Your selected updates are being installed…")
             GLib.idle_add(self.setstep, 5, "Preparing selected updates…")
-            for index, (kind, values) in enumerate(jobs):
-                start = 10 + round(index * 78 / len(jobs))
-                end = 10 + round((index + 1) * 78 / len(jobs))
-                if kind == "apt":
+            if steps:
+                if apt:
                     GLib.idle_add(
                         self.logline,
-                        f"Installing {len(values)} selected system package(s)",
+                        f"Installing {len(apt)} selected system package(s)",
                     )
-                    status = self.run_cmd(
-                        [
-                            "pkexec",
-                            HELPER,
-                            "apt-install",
-                        ]
-                        + values,
-                        self.logline,
-                        self.setstep,
-                        (start, end),
-                    )
-                elif kind == "user":
-                    GLib.idle_add(
-                        self.setstep, start, "Updating your Flatpak applications…"
-                    )
-                    status = self.run_flatpak_update("--user", values)
-                    if not status:
-                        GLib.idle_add(self.setstep, end, "Flatpak applications updated")
-                else:
-                    status = self.run_cmd(
-                        [
-                            "pkexec",
-                            HELPER,
-                            "flatpak-update",
-                            flatpak_scope(kind),
-                        ]
-                        + values,
-                        self.logline,
-                        self.setstep,
-                        (start, end),
-                    )
+                status = self.run_cmd(
+                    plan_command(),
+                    self.logline,
+                    self.setstep,
+                    (10, 88),
+                    stdin=build_plan(steps),
+                )
                 check_status(status)
+            if flatpaks.get("user"):
+                GLib.idle_add(
+                    self.setstep, 88, "Updating your Flatpak applications…"
+                )
+                status = self.run_flatpak_update("--user", flatpaks["user"])
+                if not status:
+                    GLib.idle_add(self.setstep, 94, "Flatpak applications updated")
 
             GLib.idle_add(self.setstep, 94, "Finishing and refreshing menus…")
             GLib.idle_add(self.setstep, 100, "Updates installed successfully")
@@ -1400,15 +1502,21 @@ class App(Gtk.Window):
                 GLib.idle_add(self.setpulse, f"Updating {match.group(1).split('.')[-1]}")
         return process.wait()
 
-    def run_cmd(self, command, log_callback, step_callback, progress_range=(0, 100)):
+    def run_cmd(self, command, log_callback, step_callback, progress_range=(0, 100), stdin=None):
         process = subprocess.Popen(
             host(command),
+            stdin=(subprocess.PIPE if stdin is not None else None),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
             bufsize=1,
             env={**os.environ, "LC_ALL": "C"},
         )
+        if stdin is not None:
+            # The plan is small and the helper reads it all before producing any
+            # output, so writing and closing it up front cannot deadlock.
+            process.stdin.write(stdin)
+            process.stdin.close()
         start, end = progress_range
         for line in process.stdout:
             line = line.rstrip()
@@ -1468,7 +1576,10 @@ class App(Gtk.Window):
             stage(self, "Working out what can be cleaned up",
                   "Waiting for your password, then planning what can be cleaned.")
             # No GUI timeout: the plan helper bounds its own APT wait, and a
-            # timeout here could only orphan the root helper (f620).
+            # timeout here could only orphan the root helper (f620). Cleanup is
+            # its own single-step action, so its own pkexec is that action's one
+            # authentication (crhy/spacedupdate#19); the helper allow-lists
+            # cleanup-plan directly, so no plan and no sudo are involved.
             output = run_capture(["pkexec", HELPER, "cleanup-plan"], timeout=None)
         except Exception as error:
             GLib.idle_add(self._cleanup_plan_failed, str(error))
@@ -1588,13 +1699,17 @@ class App(Gtk.Window):
     def _cleanup_apply_worker(self):
         try:
             result = subprocess.run(
-                host(["pkexec", HELPER, "cleanup-apply"]),
+                host(plan_command()),
+                input=build_plan([["cleanup-apply"]]),
                 capture_output=True,
                 text=True,
                 timeout=900,
                 check=False,
                 env={**os.environ, "LC_ALL": "C"},
             )
+        except UpdateCancelled as error:
+            GLib.idle_add(self._cleanup_apply_done, False, "failed", str(error))
+            return
         except (OSError, subprocess.TimeoutExpired) as error:
             GLib.idle_add(self._cleanup_apply_done, False, "failed", str(error))
             return
@@ -1710,11 +1825,15 @@ class App(Gtk.Window):
             self._update_warnings = []
             stage(self, "Waiting for your password",
                   "Approve the update, then the system packages install.")
+            # One pkexec of the root helper runs the whole system-update plan
+            # (the allow-listed "all" step: APT + system Flatpaks + GRUB repair),
+            # authenticating once. crhy/spacedupdate#19.
             status = self.run_cmd(
-                ["pkexec", HELPER],
+                plan_command(),
                 tab.logline,
                 tab.setstep,
                 (0, 85),
+                stdin=build_plan([["all"]]),
             )
             check_status(status)
             if flatpak_available():

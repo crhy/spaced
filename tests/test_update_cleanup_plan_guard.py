@@ -31,6 +31,10 @@ try:
     spaced_update = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(spaced_update)
 except Exception:
+    # Only a missing PyGObject skips these tests; any other error in
+    # spaced-update.py (even a typo) must fail them, never hide them.
+    if importlib.util.find_spec('gi') is not None:
+        raise
     spaced_update = None
 
 
