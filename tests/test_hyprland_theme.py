@@ -132,6 +132,10 @@ class PanelArrangeTests(unittest.TestCase):
             "org.mate.panel.object:/org/mate/panel/objects/clock/|toplevel-id": "'bottom'",
             "org.mate.panel.object:/org/mate/panel/objects/clock/|position": "66",
             "org.mate.panel.object:/org/mate/panel/objects/clock/|panel-right-stick": "true",
+            "org.mate.panel.object:/org/mate/panel/objects/clock/|relative-to-edge": "'end'",
+            "org.mate.panel.object:/org/mate/panel/objects/clock/|applet-iid": "'ClockAppletFactory::ClockApplet'",
+            "org.mate.panel.object:/org/mate/panel/objects/window-list/|applet-iid": "'WnckletFactory::WindowListApplet'",
+            "org.mate.panel.object:/org/mate/panel/objects/show-desktop/|applet-iid": "'WnckletFactory::ShowDesktopApplet'",
         }))
         bin_dir = self.tmp / "bin"
         bin_dir.mkdir()
@@ -141,14 +145,19 @@ class PanelArrangeTests(unittest.TestCase):
             f"p = {str(self.store)!r}\n"
             "d = json.load(open(p))\n"
             "a = sys.argv[1:]\n"
+            "obj = 'org.mate.panel.object:'\n"
             "if sys.argv[0].endswith('gsettings'):\n"
             "    if a[0] == 'get': print(d.get(a[1] + '|' + a[2], ''))\n"
             "    elif a[0] == 'set': d[a[1] + '|' + a[2]] = a[3]\n"
             "else:\n"
-            "    key = 'dconf|' + a[-1]\n"
-            "    if a[0] == 'dump': print(d.get(key, '[/]\\nfake=1'))\n"
-            "    elif a[0] == 'load': d[key] = sys.stdin.read()\n"
-            "    elif a[0] == 'reset': d['reset|' + a[-1]] = 'yes'\n"
+            "    path = a[-1]\n"
+            "    if a[0] == 'dump':\n"
+            "        keys = [k.split('|', 1)[1] + '=' + v for k, v in d.items() if k.startswith(obj + path + '|')]\n"
+            "        print('[/]\\n' + '\\n'.join(keys) if keys else '')\n"
+            "    elif a[0] == 'load':\n"
+            "        for line in sys.stdin.read().splitlines():\n"
+            "            if '=' in line: k, v = line.split('=', 1); d[obj + path + '|' + k] = v\n"
+            "    elif a[0] == 'reset': d['reset|' + path] = 'yes'\n"
             "json.dump(d, open(p, 'w'))\n"
         )
         for name in ("gsettings", "dconf"):
@@ -156,8 +165,7 @@ class PanelArrangeTests(unittest.TestCase):
             tool.write_text(fake)
             tool.chmod(0o755)
         self.env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}",
-                        XDG_CONFIG_HOME=str(self.tmp / "config"),
-                        SPACED_PANEL_SCREEN_WIDTH="1920")
+                        XDG_CONFIG_HOME=str(self.tmp / "config"))
 
     def run_arrange(self, *args):
         subprocess.run([str(OVERLAY / "usr/local/bin/spaced-panel-arrange"), *args],
@@ -173,7 +181,16 @@ class PanelArrangeTests(unittest.TestCase):
         clock = "org.mate.panel.object:/org/mate/panel/objects/clock/|"
         self.assertEqual("'bottom'", d[clock + "toplevel-id"])
         self.assertEqual("false", d[clock + "panel-right-stick"])
-        self.assertTrue(800 <= int(d[clock + "position"]) <= 940, d[clock + "position"])
+        # MATE centres it itself; a pixel position would drift with resolution.
+        self.assertEqual("'center'", d[clock + "relative-to-edge"])
+        self.assertEqual("0", d[clock + "position"])
+
+    def test_an_applet_whose_settings_cannot_be_saved_stays_on_the_bar(self):
+        store = json.loads(self.store.read_text())
+        del store["org.mate.panel.object:/org/mate/panel/objects/show-desktop/|applet-iid"]
+        self.store.write_text(json.dumps(store))
+        d = self.run_arrange("hyprland", "26", "", "")
+        self.assertIn("show-desktop", d["org.mate.panel|object-id-list"])
 
     def test_the_old_separate_centre_panel_is_removed(self):
         store = json.loads(self.store.read_text())
@@ -195,7 +212,9 @@ class PanelArrangeTests(unittest.TestCase):
         self.assertEqual("'bottom'", d[clock + "toplevel-id"])
         self.assertEqual("66", d[clock + "position"])
         self.assertEqual("true", d[clock + "panel-right-stick"])
-        self.assertIn("dconf|/org/mate/panel/objects/window-list/", d)
+        self.assertEqual("'end'", d[clock + "relative-to-edge"])
+        self.assertEqual("'WnckletFactory::WindowListApplet'",
+                         d["org.mate.panel.object:/org/mate/panel/objects/window-list/|applet-iid"])
 
 if __name__ == "__main__":
     unittest.main()
@@ -210,10 +229,11 @@ class DockPresetTests(unittest.TestCase):
                         str(OVERLAY / "usr/share/spaced-themes/cairo-dock/hyprland.conf"),
                         str(conf)], check=True)
         text = conf.read_text()
-        self.assertIn("#i+ Corner radius\ncorner radius=16\n", text)
+        self.assertIn("#i+ Corner radius\ncorner radius=22\n", text)
         self.assertIn("launcher size=32;32;", text)
         self.assertIn("zoom max=1.2", text)
         self.assertIn("[Labels]\nstyle=0", text)
+        self.assertIn("corner radius=22", Path(OVERLAY / "usr/share/spaced-themes/cairo-dock/hyprland.conf").read_text())
         self.assertIn("y gap=10", Path(OVERLAY / "usr/share/spaced-themes/cairo-dock/hyprland.conf").read_text())
 
     def test_switcher_gives_hyprland_its_own_dock_profile_and_keeps_its_log(self):
@@ -221,3 +241,30 @@ class DockPresetTests(unittest.TestCase):
         self.assertIn('dock_config=$dock_config-$THEME_ID', script)
         self.assertIn('spaced-dock-preset', script)
         self.assertNotIn('cairo-dock -c -f -a -d "$dock_config" >/dev/null', script)
+
+
+class DockSuperviseTests(unittest.TestCase):
+    def test_dock_is_restarted_while_wanted_and_stops_when_not(self):
+        import tempfile
+        tmp = Path(tempfile.mkdtemp())
+        wanted, log, runs = tmp / "dock-wanted", tmp / "dock.log", tmp / "runs"
+        wanted.write_text(str(tmp / "profile") + "\n")
+        bin_dir = tmp / "bin"
+        bin_dir.mkdir()
+        fake = bin_dir / "cairo-dock"
+        # Quits at once like the real dock did; the third run stands for the
+        # user leaving the dock theme (the switcher removes dock-wanted).
+        fake.write_text(f"#!/bin/sh\necho run >> {runs}\n"
+                        f"[ $(wc -l < {runs}) -ge 3 ] && rm -f {wanted}\nexit 0\n")
+        fake.chmod(0o755)
+        env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}")
+        subprocess.run([str(OVERLAY / "usr/lib/spaced-linux/spaced-dock-supervise"),
+                        str(wanted), str(log)], env=env, check=True, timeout=30)
+        self.assertEqual(3, len(runs.read_text().splitlines()))
+        self.assertEqual(3, log.read_text().count("dock exited with status 0"))
+
+    def test_switcher_starts_the_supervisor_and_clears_the_wish_first(self):
+        script = (OVERLAY / "usr/local/bin/spaced-switch-theme").read_text(encoding="utf-8")
+        self.assertIn("/usr/lib/spaced-linux/spaced-dock-supervise", script)
+        stop = script.index('rm -f "${XDG_CACHE_HOME:-$HOME/.cache}/spaced/dock-wanted"')
+        self.assertLess(stop, script.index('pkill -u "$(id -u)" -x cairo-dock', stop))

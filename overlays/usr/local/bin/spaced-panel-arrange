@@ -17,6 +17,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 CENTRE = 'spaced-centre'
 HIDDEN = ('window-list', 'show-desktop')
@@ -53,34 +54,27 @@ def obj_schema(oid):
     return f'org.mate.panel.object:{OBJ}{oid}/'
 
 
-def clock_width():
-    """Width the clock applet will take: its current text in the panel font plus button padding."""
-    import time
-    fmt = '%H:%M' if gs('get', 'org.mate.panel.applet.clock', 'format').strip("'") == '24-hour' else '%l:%M %p'
-    try:
-        import gi
-        gi.require_version('Gtk', '3.0')
-        from gi.repository import Gtk
-        label = Gtk.Label(label=time.strftime(fmt).strip())
-        text = label.get_preferred_width()[1]
-    except Exception:
-        text = 0
-    # No display or no font yet measures 0: use a typical "12:59 PM" width.
-    return text + 16 if text > 0 else 80
-
-
-def screen_width():
-    if os.environ.get('SPACED_PANEL_SCREEN_WIDTH', '').isdigit():  # tests run without a display
-        return int(os.environ['SPACED_PANEL_SCREEN_WIDTH'])
-    try:
-        import gi
-        gi.require_version('Gdk', '3.0')
-        from gi.repository import Gdk
-        display = Gdk.Display.get_default()
-        monitor = display.get_primary_monitor() or display.get_monitor(0)
-        return monitor.get_geometry().width
-    except Exception:
-        return 0
+def reload_object(oid, settings):
+    """MATE reads an applet's placement only when it loads the applet. Removing
+    an id makes MATE wipe that applet's keys, so save them, apply the new
+    values, take the id off the list, write the keys back and add it again."""
+    dump = subprocess.run(['dconf', 'dump', f'{OBJ}{oid}/'], capture_output=True,
+                          text=True, check=False).stdout
+    keys = {}
+    for line in dump.splitlines():
+        if '=' in line and not line.startswith('['):
+            key, value = line.split('=', 1)
+            keys[key] = value
+    keys.update(settings)
+    objects = get_list('object-id-list')
+    if oid not in objects or not keys.get('applet-iid'):
+        return
+    set_list('object-id-list', [item for item in objects if item != oid])
+    time.sleep(1)
+    body = ''.join(f'{key}={value}\n' for key, value in keys.items())
+    subprocess.run(['dconf', 'load', f'{OBJ}{oid}/'], input='[/]\n' + body,
+                   text=True, check=False)
+    set_list('object-id-list', objects)
 
 
 def drop_centre_panel():
@@ -100,9 +94,10 @@ def arrange_hyprland(size, color, opacity):
         if oid in objects:
             dump = subprocess.run(['dconf', 'dump', f'{OBJ}{oid}/'], capture_output=True,
                                   text=True, check=False).stdout
-            if dump.strip():
-                with open(path, 'w', encoding='utf-8') as handle:
-                    handle.write(dump)
+            if not dump.strip():
+                continue  # nothing saved means nothing to restore: leave it on the bar
+            with open(path, 'w', encoding='utf-8') as handle:
+                handle.write(dump)
             objects.remove(oid)
     set_list('object-id-list', objects)
 
@@ -111,18 +106,15 @@ def arrange_hyprland(size, color, opacity):
         schema = obj_schema('clock')
         with open(clock_state, 'w', encoding='utf-8') as handle:
             json.dump({key: gs('get', schema, key) for key in
-                       ('toplevel-id', 'position', 'panel-right-stick')}, handle)
+                       ('toplevel-id', 'position', 'panel-right-stick', 'relative-to-edge')}, handle)
 
-    # MATE cannot centre an applet and pushes a second panel on the same edge
-    # below the first, so the clock stays on the bar at the computed centre.
+    # MATE pushes a second panel on the same edge below the first, so the clock
+    # stays on the bar and MATE centres it itself (relative-to-edge 'center').
     drop_centre_panel()
-    width = screen_width()
-    if 'clock' in objects and width:
-        main_panel = get_list('toplevel-id-list')[:1] or ['bottom']
-        clock = obj_schema('clock')
-        gset(clock, 'toplevel-id', f"'{main_panel[0]}'")
-        gset(clock, 'panel-right-stick', 'false')
-        gset(clock, 'position', str(max(0, (width - clock_width()) // 2)))
+    if 'clock' in objects:
+        main_panel = (get_list('toplevel-id-list') or ['bottom'])[0]
+        reload_object('clock', {'toplevel-id': f"'{main_panel}'", 'panel-right-stick': 'false',
+                                'relative-to-edge': "'center'", 'position': '0'})
 
 
 def restore():
@@ -130,12 +122,10 @@ def restore():
     clock_state = os.path.join(STASH, 'clock.json')
     if os.path.exists(clock_state):
         with open(clock_state, encoding='utf-8') as handle:
-            saved = json.load(handle)
-        clock = obj_schema('clock')
-        for key, value in saved.items():
-            if value:
-                gset(clock, key, value)
+            saved = {key: value for key, value in json.load(handle).items() if value}
+        reload_object('clock', saved)
         os.remove(clock_state)
+        objects = get_list('object-id-list')
     for oid in HIDDEN:
         path = os.path.join(STASH, oid + '.ini')
         if not os.path.exists(path):

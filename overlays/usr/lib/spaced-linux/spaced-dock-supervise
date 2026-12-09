@@ -1,0 +1,31 @@
+#!/bin/sh
+# Keep the theme's Cairo-Dock running (issue #445): the dock has quit on its own
+# with status 0 and no message while the theme still wanted it. While the
+# "wanted" file names a dock profile, restart the dock when it exits, logging
+# every exit. spaced-switch-theme removes the file before it stops the dock,
+# so leaving a dock theme ends this loop instead of restarting anything.
+# Usage: spaced-dock-supervise WANTED_FILE LOG_FILE
+set -u
+wanted=$1
+log=$2
+restarts=0
+window_start=$(date +%s)
+while [ -s "$wanted" ]; do
+    profile=$(cat "$wanted")
+    cairo-dock -c -f -a -d "$profile" >>"$log" 2>&1
+    status=$?
+    echo "spaced-dock-supervise: dock exited with status $status at $(date '+%F %T')" >>"$log"
+    [ -s "$wanted" ] || break
+    now=$(date +%s)
+    if [ $((now - window_start)) -gt 60 ]; then
+        window_start=$now
+        restarts=0
+    fi
+    restarts=$((restarts + 1))
+    if [ "$restarts" -gt 5 ]; then
+        echo "spaced-dock-supervise: more than 5 exits in a minute, giving up" >>"$log"
+        logger -t spaced-dock-supervise "Cairo-Dock keeps exiting; see $log" 2>/dev/null || true
+        break
+    fi
+    sleep 2
+done

@@ -168,16 +168,15 @@ if [ "$cairo_dock" = True ]; then
     if [ -f "$dock_preset" ]; then
         dock_config=$dock_config-$THEME_ID
     fi
-    # A dock still running another theme's profile is restarted with this one.
-    if pgrep -u "$(id -u)" -x cairo-dock >/dev/null && \
-       ! pgrep -u "$(id -u)" -a -x cairo-dock | grep -qF -- "-d $dock_config"; then
-        pkill -u "$(id -u)" -x cairo-dock 2>/dev/null || true
-        for _ in 1 2 3 4 5 6 7 8 9 10; do
-            pgrep -u "$(id -u)" -x cairo-dock >/dev/null || break
-            sleep 0.2
-        done
+    dock_state=${XDG_CACHE_HOME:-$HOME/.cache}/spaced
+    dock_wanted=$dock_state/dock-wanted
+    dock_log=$dock_state/cairo-dock.log
+    mkdir -p "$dock_state"
+    dock_running_here=false
+    if pgrep -u "$(id -u)" -a -x cairo-dock | grep -qF -- "-d $dock_config"; then
+        dock_running_here=true
     fi
-    if command -v cairo-dock >/dev/null 2>&1 && ! pgrep -u "$(id -u)" -x cairo-dock >/dev/null; then
+    if command -v cairo-dock >/dev/null 2>&1 && [ "$dock_running_here" = false ]; then
         default_theme=/usr/share/cairo-dock/themes/Default-Single
         if [ ! -d "$dock_config/current_theme" ] && [ -d "$default_theme" ]; then
             rm -f "$dock_config/current_theme"
@@ -201,20 +200,28 @@ if [ "$cairo_dock" = True ]; then
                     "$dock_config/current_theme/cairo-dock.conf" || true
             fi
         fi
-        # The software backend avoids the black/error overlay seen with forced
-        # OpenGL under QEMU while remaining lighter than a full dock plug-in set.
-        # Issue #213: the background dock must not inherit the per-user switch
-        # lock (fd 7). flock is released only when every fd for the lock file
-        # is closed, so an inheriting dock kept the lock held forever. Every
-        # later switch then blocked on `flock 7` before reaching the panel
-        # move or the pkill below, which is why Cairo never closed and the
-        # panel never moved back until Cairo was killed by hand.
-        # Keep the dock's own output: a dock that dies must leave a reason.
-        dock_log=${XDG_CACHE_HOME:-$HOME/.cache}/spaced/cairo-dock.log
-        mkdir -p "${dock_log%/*}"
-        setsid cairo-dock -c -f -a -d "$dock_config" >"$dock_log" 2>&1 7>&- 8>&- &
+        # The supervisor runs whichever profile dock-wanted names and restarts
+        # the dock if it quits on its own (#445). A dock still running another
+        # theme's profile is stopped; the supervisor brings it back with this one.
+        printf '%s\n' "$dock_config" > "$dock_wanted"
+        pkill -u "$(id -u)" -x cairo-dock 2>/dev/null || true
+        if ! pgrep -u "$(id -u)" -f /usr/lib/spaced-linux/spaced-dock-supervise >/dev/null; then
+            # The software backend avoids the black/error overlay seen with forced
+            # OpenGL under QEMU while remaining lighter than a full dock plug-in set.
+            # Issue #213: the background dock must not inherit the per-user switch
+            # lock (fd 7). flock is released only when every fd for the lock file
+            # is closed, so an inheriting dock kept the lock held forever. Every
+            # later switch then blocked on `flock 7` before reaching the panel
+            # move or the pkill below, which is why Cairo never closed and the
+            # panel never moved back until Cairo was killed by hand.
+            : > "$dock_log"
+            setsid /usr/lib/spaced-linux/spaced-dock-supervise "$dock_wanted" "$dock_log" \
+                >/dev/null 2>&1 7>&- 8>&- < /dev/null &
+        fi
     fi
 else
+    # Stop the supervisor first (no wanted profile), then the dock itself.
+    rm -f "${XDG_CACHE_HOME:-$HOME/.cache}/spaced/dock-wanted"
     pkill -u "$(id -u)" -x cairo-dock 2>/dev/null || true
 fi
 

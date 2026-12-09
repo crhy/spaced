@@ -1655,7 +1655,9 @@ assert ".apps-list row:selected" in win7_gtk \
     and "row:selected:not(:hover)" in win7_gtk \
     and "transition: none" in win7_gtk, \
     "Windows 7 Brisk menu does not isolate launcher-button hover paint"
-assert "cairo-dock -c -f" in switcher, "Cairo-Dock must use its QEMU-safe plug-in-free mode"
+dock_supervisor = Path("overlays/usr/lib/spaced-linux/spaced-dock-supervise").read_text(encoding="utf-8")
+assert "cairo-dock -c -f" in dock_supervisor and "spaced-dock-supervise" in switcher, \
+    "Cairo-Dock must use its QEMU-safe plug-in-free mode (started through spaced-dock-supervise)"
 assert "current_theme" in switcher, "Cairo-Dock runtime config repair is missing"
 assert "spaced-launchers-v1" in switcher, "Cairo-Dock launcher migration is missing"
 assert "org.mate.terminal.profile:/org/mate/terminal/profiles/default/" in switcher, \
