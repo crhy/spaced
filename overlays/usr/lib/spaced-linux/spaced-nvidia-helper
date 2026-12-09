@@ -10,6 +10,7 @@ RUNS_DIR="$STATE_DIR/runs"
 CURRENT_RUN_FILE="$STATE_DIR/current-run"
 PENDING_FILE="$STATE_DIR/reboot-required"
 RECOVERED_FILE="$STATE_DIR/recovery-reboot-required"
+STARTED_FILE="$STATE_DIR/install-started"
 LOG_FILE=/var/log/spaced-nvidia-installer.log
 KERNEL="$(uname -r)"
 ARCH="$(dpkg --print-architecture)"
@@ -653,6 +654,16 @@ verify_userspace_and_grub() {
     update-grub || fatal 47 "GRUB could not be rebuilt; the installation is not verified."
 }
 
+write_started_marker() {
+    cat > "$STARTED_FILE" <<EOF_MARKER
+run_dir=$RUN_DIR
+kernel=$KERNEL
+desktop_user=$DESKTOP_USER
+started_at=$(date --iso-8601=seconds)
+EOF_MARKER
+    chmod 0644 "$STARTED_FILE"
+}
+
 write_pending_marker() {
     local gpu="$1"
     cat > "$PENDING_FILE" <<EOF_MARKER
@@ -707,6 +718,7 @@ install_system() {
     backup_configuration
     rm -f "$RECOVERED_FILE"
     TRANSACTION_ACTIVE=1
+    write_started_marker
     trap 'unexpected_failure $? $LINENO' ERR
     install_official_repository
     install_driver_packages
@@ -721,6 +733,7 @@ install_system() {
     verify_userspace_and_grub
     record_configuration_changes
     write_pending_marker "$gpu"
+    rm -f "$STARTED_FILE"
     TRANSACTION_ACTIVE=0
     trap - ERR
     status "NVIDIA driver and Compiz configuration verified"

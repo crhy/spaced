@@ -2,6 +2,20 @@
 
 ## 12.26 - not yet released
 
+- Offer graphics recovery at login after an interrupted NVIDIA install
+  (docs/ROADMAP.md graphics row): a transaction killed halfway or cut by power
+  loss never wrote the pending marker, so the login check returned silently and
+  left the machine with a black screen. The helper now writes an
+  `install-started` marker exactly where the transaction opens and clears it
+  once the pending marker is written, so a killed install leaves it behind; at
+  the next login `spaced-nvidia-postboot` offers the existing recovery dialog
+  ("Restore Graphics and Reboot", or "Keep System Running", acknowledged so the
+  prompt is not repeated) whenever that marker has no pending or recovered
+  counterpart, and never prompts while a transaction holds its lock. The
+  roadmap row's root boot-job variant cannot be gated offline on this machine
+  and is not shipped here. `tests/test_nvidia_postboot_interrupt.py` covers
+  the prompt, the unchanged verify flow, the silent cases, and the marker
+  lifecycle.
 - Repair the Audacious Flatpak's chosen audio output at login. A fresh
   `org.atheme.audacious` (4.6.2) probes output plugins and always accepts
   its PipeWire plugin - that plugin's `init()` never connects to a server,

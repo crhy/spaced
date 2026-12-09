@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+import fcntl
 import os
 import pwd
 import subprocess
@@ -9,6 +10,9 @@ from spaced_nvidia_state import PENDING, ack_path, awaiting_reboot, marker_id
 
 HELPER = "/usr/lib/spaced-linux/spaced-nvidia-helper"
 LOG_FILE = "/var/log/spaced-nvidia-installer.log"
+INTERRUPTED = PENDING.with_name("install-started")
+RECOVERED = PENDING.with_name("recovery-reboot-required")
+TRANSACTION_LOCK = PENDING.with_name("transaction.lock")
 FULL_TIMEOUT = 15
 QUICK_TIMEOUT = 3
 SESSION_DEADLINE = 60
@@ -205,6 +209,65 @@ def recovery_message(result):
     return f"Graphics recovery stopped with status {result.returncode}. Review {LOG_FILE}."
 
 
+def interrupted_ack_path():
+    """A declined interrupted-install prompt is acknowledged like a failed verification."""
+    return Path.home() / ".cache" / "spaced-nvidia-installer" / f"interrupted-declined-{marker_id(INTERRUPTED)}"
+
+
+def graphics_operation_active():
+    """A running driver transaction holds the shared lock; never prompt during it."""
+    try:
+        lock = open(TRANSACTION_LOCK, "r")
+    except OSError:
+        return False
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return False
+    except OSError:
+        return True
+    finally:
+        lock.close()
+
+
+def interrupted_install():
+    """True when a transaction started and never wrote its pending marker."""
+    if not INTERRUPTED.is_file():
+        return False
+    if PENDING.is_file() or RECOVERED.is_file():
+        return False
+    if interrupted_ack_path().exists():
+        return False
+    if graphics_operation_active():
+        return False
+    return True
+
+
+def show_interrupted():
+    Gtk = load_gtk()
+    dialog = Gtk.MessageDialog(
+        message_type=Gtk.MessageType.ERROR,
+        buttons=Gtk.ButtonsType.NONE,
+        text="NVIDIA driver installation was interrupted",
+    )
+    dialog.format_secondary_text(
+        "The installation did not finish, so the graphics configuration may be incomplete. "
+        "Restore the saved graphics configuration and reboot, or keep the system running as it is."
+    )
+    dialog.add_button("Keep System Running", Gtk.ResponseType.CANCEL)
+    dialog.add_button("Restore Graphics and Reboot", Gtk.ResponseType.OK)
+    response = dialog.run()
+    dialog.destroy()
+    if response == Gtk.ResponseType.OK:
+        user = pwd.getpwuid(os.getuid()).pw_name
+        run_recovery(user)
+    elif response == Gtk.ResponseType.CANCEL:
+        # The user declined recovery: acknowledge it so the modal is not
+        # repeated at every later login, like a declined failed verification.
+        acknowledgement = interrupted_ack_path()
+        acknowledgement.parent.mkdir(parents=True, exist_ok=True)
+        acknowledgement.write_text(INTERRUPTED.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+
+
 def run_recovery(user):
     """Ask the helper to restore graphics and report the result to the user."""
     try:
@@ -245,6 +308,8 @@ def show_recovery_error(message):
 
 def main():
     if not PENDING.is_file():
+        if interrupted_install():
+            show_interrupted()
         return
     if ack_path(PENDING).exists() or awaiting_reboot(PENDING):
         return
