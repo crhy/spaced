@@ -1,9 +1,9 @@
 #!/bin/sh
-# Show and set the mirror Spaced Linux downloads its own packages from
-# (issue #451). Reading needs no administrator rights; setting rewrites only
-# the URI of the Spaced apt source and needs root to write /etc/apt. Every
-# other repository file, and any customization of the Spaced source, is
-# preserved. No apt is ever run here.
+# Show and set the mirror Spaced Linux downloads its own packages from, and
+# the Devuan mirror the base system uses (issue #451). Reading needs no
+# administrator rights; setting rewrites only the URIs of the apt sources and
+# needs root to write /etc/apt. Every other repository file, and any
+# customization of the Spaced source, is preserved. No apt is ever run here.
 set -eu
 
 keyring=/usr/share/keyrings/spaced-archive-keyring.gpg
@@ -12,6 +12,7 @@ sources_dir=/etc/apt/sources.list.d
 usage() {
     echo "Usage: spaced-mirrors [--sources-dir DIRECTORY] show" >&2
     echo "       spaced-mirrors [--sources-dir DIRECTORY] set URL" >&2
+    echo "       spaced-mirrors [--sources-dir DIRECTORY] set-devuan URL" >&2
     exit 2
 }
 
@@ -24,14 +25,18 @@ while [ "$#" -gt 0 ]; do
             sources_dir=$2
             shift 2
             ;;
-        show|set)
+        show|set|set-devuan)
             [ -z "$cmd" ] || usage
             cmd=$1
             shift
             ;;
         *)
-            [ "$cmd" = "set" ] && [ -z "$url" ] || usage
-            url=$1
+            if [ "$cmd" = "set" ] || [ "$cmd" = "set-devuan" ]; then
+                [ -z "$url" ] || usage
+                url=$1
+            else
+                usage
+            fi
             shift
             ;;
     esac
@@ -39,15 +44,17 @@ done
 
 list=$sources_dir/spaced-apt.list
 deb822=$sources_dir/spaced-apt.sources
+# The main sources.list sits next to the sources directory (e.g. /etc/apt next
+# to /etc/apt/sources.list); computed after --sources-dir is parsed.
+apt_root=$(dirname "$sources_dir")
 
 [ -n "$cmd" ] || usage
 
-if [ "$cmd" = "set" ] && [ -z "$url" ]; then
-    echo "set needs a mirror address, for example https://mirror.example/spaced-apt" >&2
-    exit 2
-fi
-
-if [ "$cmd" = "set" ]; then
+if [ "$cmd" = "set" ] || [ "$cmd" = "set-devuan" ]; then
+    if [ -z "$url" ]; then
+        echo "$cmd needs a mirror address, for example https://mirror.example/spaced-apt" >&2
+        exit 2
+    fi
     case $url in
         http://*|https://*) ;;
         *)
@@ -66,6 +73,71 @@ if [ "$cmd" = "set" ]; then
         exit 2
     fi
 fi
+
+if [ "$cmd" = "set-devuan" ]; then
+    case $url in
+        */merged) ;;
+        *)
+            echo "'$url' must end in /merged, for example http://deb.devuan.org/merged" >&2
+            exit 2
+            ;;
+    esac
+fi
+
+# The first active Devuan merged URI on a one-line source file, if any.
+devuan_uri_one_line() {
+    awk '
+        /^[[:space:]]*#/ { next }
+        /^[[:space:]]*$/ { next }
+        /^[[:space:]]*(deb|deb-src)([[:space:]]|$)/ {
+            for (i = 2; i <= NF; i++) {
+                if ($i ~ /^\[/) continue
+                if ($i ~ /^https?:\/\/.*\/merged\/?$/ && $(i + 1) == "ceres") {
+                    print $i
+                    exit
+                }
+            }
+        }
+    ' "$1"
+}
+
+# The first Devuan merged URI of a deb822 stanza whose suite is ceres, if any.
+devuan_uri_deb822() {
+    awk '
+        BEGIN { nf = 0; printed = 0 }
+        function flush(    i, c, name, val, suites, uris, n, j, line) {
+            if (nf == 0) return
+            suites = ""
+            uris = ""
+            for (i = 1; i <= nf; i++) {
+                line = buf[i]
+                if (line ~ /^[[:space:]]*#/ || line ~ /^[[:space:]]*$/) continue
+                c = index(line, ":")
+                if (!c) continue
+                name = tolower(substr(line, 1, c - 1))
+                val = substr(line, c + 1)
+                sub(/^[[:space:]]+/, "", val)
+                sub(/[[:space:]]+$/, "", val)
+                if (name == "suites") suites = val
+                else if (name == "uris" && uris == "") uris = val
+            }
+            n = split(suites, s, /[[:space:]]+/)
+            for (j = 1; j <= n; j++) {
+                if (s[j] == "ceres" && !printed && uris ~ /^https?:\/\/.*\/merged\/?$/) {
+                    print uris
+                    printed = 1
+                }
+            }
+            nf = 0
+        }
+        {
+            if ($0 ~ /^[[:space:]]*$/) { flush(); next }
+            nf++
+            buf[nf] = $0
+        }
+        END { flush() }
+    ' "$1"
+}
 
 show_mirrors() {
     found=0
@@ -110,12 +182,34 @@ show_mirrors() {
     fi
     if [ "$found" -eq 0 ]; then
         echo "No Spaced apt source file was found in $sources_dir."
+    fi
+
+    devuan_found=0
+    for file in "$sources_dir"/*.list "$sources_dir"/*.sources "$apt_root/sources.list"; do
+        [ -f "$file" ] || continue
+        case $file in
+            *.sources) uri=$(devuan_uri_deb822 "$file") ;;
+            *) uri=$(devuan_uri_one_line "$file") ;;
+        esac
+        if [ -n "$uri" ]; then
+            devuan_found=1
+            echo ""
+            echo "Devuan source file: $file"
+            echo "Devuan mirror in use: $uri"
+        fi
+    done
+    if [ "$devuan_found" -eq 0 ]; then
+        echo ""
+        echo "No Devuan source with a /merged mirror was found."
+    fi
+    if [ "$found" -eq 0 ] && [ "$devuan_found" -eq 0 ]; then
         echo "There is nothing to show or change here."
-        return 0
     fi
     echo ""
     echo "To download from a different mirror, run:"
     echo "  spaced-mirrors set https://your-mirror.example/spaced-apt"
+    echo "To change the Devuan mirror, run:"
+    echo "  spaced-mirrors set-devuan http://your-mirror/merged"
     echo "A mirror must be an http or https address. Setting the mirror changes"
     echo "only the Spaced source; every other repository and any customization"
     echo "of the Spaced source is left alone."
@@ -258,8 +352,83 @@ set_mirror() {
     fi
 }
 
+set_devuan_mirror() {
+    changed_any=0
+    for file in "$sources_dir"/*.list "$sources_dir"/*.sources "$apt_root/sources.list"; do
+        [ -f "$file" ] || continue
+        tmp=$(mktemp)
+        case $file in
+            *.sources)
+                awk -v newuri="$url" '
+                    BEGIN { nf = 0; changed = 0 }
+                    function flush(    i, c, name, val, suites, n, j, line, old, has) {
+                        if (nf == 0) return
+                        suites = ""
+                        for (i = 1; i <= nf; i++) {
+                            line = buf[i]
+                            if (line ~ /^[[:space:]]*#/ || line ~ /^[[:space:]]*$/) continue
+                            c = index(line, ":")
+                            if (!c) continue
+                            name = tolower(substr(line, 1, c - 1))
+                            val = substr(line, c + 1)
+                            sub(/^[[:space:]]+/, "", val)
+                            sub(/[[:space:]]+$/, "", val)
+                            if (name == "suites") suites = val
+                        }
+                        has = 0
+                        n = split(suites, s, /[[:space:]]+/)
+                        for (j = 1; j <= n; j++)
+                            if (s[j] == "ceres") has = 1
+                        for (i = 1; i <= nf; i++) {
+                            line = buf[i]
+                            if (has) {
+                                c = index(line, ":")
+                                if (c && tolower(substr(line, 1, c - 1)) == "uris") {
+                                    old = line
+                                    gsub(/https?:\/\/[^[:space:]]*\/merged\/?/, newuri, line)
+                                    if (line != old) changed = 1
+                                }
+                            }
+                            print line
+                        }
+                        nf = 0
+                    }
+                    {
+                        if ($0 ~ /^[[:space:]]*$/) { flush(); print ""; next }
+                        nf++
+                        buf[nf] = $0
+                    }
+                    END { flush() }
+                ' "$file" > "$tmp"
+                ;;
+            *)
+                awk -v newuri="$url" '
+                    /^[[:space:]]*#?[[:space:]]*(deb|deb-src)([[:space:]]|$)/ {
+                        if ($0 ~ /(https?:\/\/[^[:space:]]*\/merged)\/?[[:space:]]+ceres([[:space:]]|$)/)
+                            gsub(/https?:\/\/[^[:space:]]*\/merged\/?/, newuri)
+                    }
+                    { print }
+                ' "$file" > "$tmp"
+                ;;
+        esac
+        if ! cmp -s -- "$file" "$tmp"; then
+            cat -- "$tmp" > "$file"
+            echo "Updated $file"
+            changed_any=1
+        fi
+        rm -f -- "$tmp"
+    done
+    if [ "$changed_any" -eq 1 ]; then
+        echo "Devuan mirror set to: $url"
+    else
+        echo "No Devuan ceres source was changed."
+    fi
+}
+
 if [ "$cmd" = "show" ]; then
     show_mirrors
-else
+elif [ "$cmd" = "set" ]; then
     set_mirror
+else
+    set_devuan_mirror
 fi
