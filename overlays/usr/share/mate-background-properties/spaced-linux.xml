@@ -98,6 +98,14 @@
     <shade_type>solid</shade_type>
   </wallpaper>
   <wallpaper deleted="false">
+    <name>Hyprland</name>
+    <filename>/usr/share/backgrounds/spaced/hyprland.jpg</filename>
+    <options>zoom</options>
+    <pcolor>#0d0a14</pcolor>
+    <scolor>#0d0a14</scolor>
+    <shade_type>solid</shade_type>
+  </wallpaper>
+  <wallpaper deleted="false">
     <name>Ubuntu</name>
     <filename>/usr/share/backgrounds/spaced/ubuntu.jpg</filename>
     <options>zoom</options>

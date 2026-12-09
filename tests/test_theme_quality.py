@@ -31,10 +31,13 @@ def contrast(first, second):
 class ThemeQualityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.themes = json.loads(REGISTRY.read_text(encoding="utf-8"))["themes"]
+        themes = json.loads(REGISTRY.read_text(encoding="utf-8"))["themes"]
+        if isinstance(themes, dict):
+            themes = list(themes.values())
+        cls.themes = themes
 
     def test_registry_is_unique_and_complete(self):
-        self.assertEqual(13, len(self.themes))
+        self.assertEqual(14, len(self.themes))
         for key in ("id", "name", "gtk_theme"):
             values = [theme[key] for theme in self.themes]
             self.assertEqual(len(values), len(set(values)), f"duplicate {key}")

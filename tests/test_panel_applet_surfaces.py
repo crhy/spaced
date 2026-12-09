@@ -74,7 +74,10 @@ def normalize_hex(color):
 class PanelAppletSurfaceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.themes = json.loads(REGISTRY.read_text(encoding="utf-8"))["themes"]
+        themes = json.loads(REGISTRY.read_text(encoding="utf-8"))["themes"]
+        if isinstance(themes, dict):
+            themes = list(themes.values())
+        cls.themes = themes
 
     def css_for(self, gtk_theme):
         return (THEME_ROOT / gtk_theme / "gtk-3.0/gtk.css").read_text(
@@ -171,9 +174,9 @@ class PanelAppletSurfaceTests(unittest.TestCase):
                 self.assertTrue(list(host_rules(self.css_for(gtk_theme))))
                 self.assertIn("#PanelPlug", self.css_for(gtk_theme))
 
-    def test_registry_covers_thirteen_themes(self):
-        self.assertEqual(13, len(self.themes))
-        self.assertEqual(13, len({theme["gtk_theme"] for theme in self.themes}))
+    def test_registry_covers_fourteen_themes(self):
+        self.assertEqual(14, len(self.themes))
+        self.assertEqual(14, len({theme["gtk_theme"] for theme in self.themes}))
 
 
 if __name__ == "__main__":

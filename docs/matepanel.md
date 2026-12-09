@@ -72,7 +72,7 @@ All objects are locked. Theme changes do not add, remove, or reorder applets.
 
 ## Layout files
 
-Eleven layout files serve thirteen selectable themes:
+Twelve layout files serve fourteen selectable themes:
 
 ```text
 spaced-linux.layout
@@ -81,6 +81,7 @@ spaced-android.layout
 spaced-win311.layout
 spaced-winxp.layout
 spaced-win7.layout
+spaced-hyprland.layout
 spaced-ubuntu.layout
 spaced-mint.layout
 spaced-win11-light.layout
@@ -88,7 +89,7 @@ spaced-win11-dark.layout
 spaced-geoworks.layout
 ```
 
-Linux Dark and Linux Light both use `spaced-linux.layout`; Windows 7 Aero and Win7Aero Dark both use `spaced-win7.layout`. Every file keeps the same applets in the same order. macOS and Android start at the top, Ubuntu starts with a 72 px left panel, both Windows 7 variants start with a 40 px bottom panel, and the others start with a 30 px bottom panel.
+Linux Dark and Linux Light both use `spaced-linux.layout`; Windows 7 Aero and Win7Aero Dark both use `spaced-win7.layout`. Every file keeps the same applets in the same order. macOS, Android, and Hyprland start at the top (Hyprland uses a thin 26 px bar), Ubuntu starts with a 72 px left panel, both Windows 7 variants start with a 40 px bottom panel, and the others start with a 30 px bottom panel.
 
 The layouts establish a new profile. Normal theme switching does not reload or replace the layout. Instead, `spaced-switch-theme` moves and resizes the existing panel.
 
@@ -103,6 +104,7 @@ The layouts establish a new profile. Normal theme switching does not reload or r
 | Windows XP | `spaced-winxp` | bottom | 30 | off |
 | Windows 7 Aero | `spaced-win7` | bottom | 40 | off |
 | Spaced Win7Aero Dark | `spaced-win7` | bottom | 40 | off |
+| Hyprland | `spaced-hyprland` | top | 26 | on |
 | Ubuntu | `spaced-ubuntu` | left | 72 | off |
 | Linux Mint | `spaced-mint` | bottom | 30 | off |
 | Windows 11 Light | `spaced-win11-light` | bottom | 30 | off |
@@ -273,7 +275,10 @@ python3 - <<'PY'
 import json
 from pathlib import Path
 
-for theme in json.loads(Path("overlays/usr/share/spaced-themes/themes.json").read_text())["themes"]:
+themes = json.loads(Path("overlays/usr/share/spaced-themes/themes.json").read_text())["themes"]
+if isinstance(themes, dict):
+    themes = list(themes.values())
+for theme in themes:
     print(
         theme["id"],
         theme["panel_layout"],

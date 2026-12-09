@@ -125,8 +125,10 @@ def measure(path):
 @unittest.skipIf(not THEMES_JSON.is_file(), 'needs themes.json')
 class HeaderSubtitleContrastTests(unittest.TestCase):
     def _themes(self):
-        return [entry['gtk_theme']
-                for entry in json.loads(THEMES_JSON.read_text())['themes']]
+        themes = json.loads(THEMES_JSON.read_text())['themes']
+        if isinstance(themes, dict):
+            themes = list(themes.values())
+        return [entry['gtk_theme'] for entry in themes]
 
     def _capture(self, gtk_theme, workdir):
         script = workdir / 'capture_header.py'

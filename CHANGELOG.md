@@ -26,6 +26,11 @@ unchanged, so no new ISO is required.
   `spaced-mirrors set URL` rewrites only the Spaced source URI (http/https
   only), leaving customized sources and every other repository alone;
   documented in `docs/MIRRORS.md`.
+- Add the Hyprland theme (issue #445): a Windows 7 Aero Dark remix with a
+  violet palette, a thin 26 px translucent top panel, and Cairo Dock. It ships
+  GTK2/GTK3/Metacity themes, violet-tinted folder icons, a deterministic 4K
+  wallpaper, its own panel layout, and a registry entry, and joins the theme
+  gates, palette helpers, and docs counts.
 
 ## 11.26.4-2 - 2026-12-02
 
