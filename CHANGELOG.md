@@ -1,5 +1,10 @@
 # Changelog
 
+## 11.26.4-3 - 2026-12-09
+
+- APT now uses Devuan's official deb.devuan.org mirror; updates repair
+  systems that pointed at the retired mirror.hootsoftware.com (#451).
+
 ## 11.26.4-2 - 2026-12-02
 
 Delivered to installed systems through the `11.26.4-2` APT packages
