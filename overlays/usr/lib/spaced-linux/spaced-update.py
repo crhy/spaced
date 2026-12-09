@@ -5,13 +5,14 @@ import re
 import shutil
 import subprocess
 import threading
+import time
 import urllib.request
 
 import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GLib, Gtk, Pango
+from gi.repository import Gdk, GLib, Gio, Gtk, Pango
 
 
 GITHUB_API = "https://api.github.com/repos/crhy/spaced/releases/latest"
@@ -334,6 +335,112 @@ def check_status(status):
         raise UpdateCancelled("Authentication was cancelled. The update did not complete.")
     if status:
         raise RuntimeError(f"Update command exited with status {status}")
+
+
+# f620: the GUI never times out a root helper. pkexec execv()s the helper as
+# root, so a user-level timeout could only orphan it (and subprocess.run then
+# raises PermissionError trying to kill it); every helper run is awaited, and
+# the helpers' own APT options (DPkg::Lock::Timeout, Acquire timeouts and
+# retries) bound the wait. The status card always shows the current stage.
+SLOW_STAGE_NOTICE = (
+    "Still working: a slow download server can take a few minutes. "
+    "Spaced Update stops on its own if a server does not answer."
+)
+
+
+def format_elapsed(seconds):
+    """Whole seconds as m:ss, so 75 reads "1:15"."""
+    seconds = int(max(0, seconds))
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def shorten(text, limit=160):
+    """One line of at most `limit` characters for a status title or notice."""
+    text = " ".join(str(text).split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def stage(app, title, detail, icon="content-loading-symbolic"):
+    """Announce one background step; the status card is the one source of truth.
+
+    Workers run on their own thread, so the visible update is marshalled onto
+    the GTK main loop with GLib.idle_add. The bookkeeping is plain attributes,
+    safe to write from any thread; an app without the status card (a test
+    double) keeps the bookkeeping and skips the visible update.
+    """
+    app._stage_title = title
+    app._stage_detail = detail
+    app._stage_icon = icon
+    app._stage_started = time.monotonic()
+    app._stage_slow = False
+    if hasattr(app, "_render_stage"):
+        GLib.idle_add(_render_stage, app)
+
+
+def _render_stage(app):
+    app._set_status(app._stage_icon, app._stage_title, app._stage_detail)
+    return False
+
+
+NOTIFY_APP_NAME = "Spaced Update"
+# The icon name spaced-update.desktop uses
+# (overlays/usr/share/applications/spaced-update.desktop).
+NOTIFY_ICON = "org.spacedlinux.SpacedUpdate"
+
+_notification_channel_lost = False
+
+
+def _note_channel_lost(app):
+    global _notification_channel_lost
+    if _notification_channel_lost:
+        return
+    _notification_channel_lost = True
+    logline = getattr(app, "logline", None)
+    if logline is None:
+        return
+    try:
+        logline("Desktop notification unavailable.")
+    except Exception:
+        pass
+
+
+def notify_desktop(app, title, body):
+    """Tell the desktop when an operation ended while its window is not active.
+
+    The call goes straight to the session bus's org.freedesktop.Notifications
+    (the MATE notification daemon): Spaced Update never creates a
+    Gtk.Application, and Spaced ships no notification CLI tool, so neither of
+    those channels could ever fire. The 2 s timeout keeps a missing or wedged
+    daemon from stalling the UI, and any failure is logged once and dropped:
+    with no notification channel the in-window status stays the only report.
+    One notification per operation; the callers sit on mutually exclusive
+    completion paths.
+    """
+    is_active = getattr(app, "is_active", None)
+    if is_active is None:
+        return  # a bare double (tests) has no window to compare against
+    try:
+        if is_active():
+            return  # the user is already looking at Spaced Update
+    except Exception:
+        pass
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        bus.call_sync(
+            "org.freedesktop.Notifications",
+            "/org/freedesktop/Notifications",
+            "org.freedesktop.Notifications",
+            "Notify",
+            GLib.Variant("(susssasa{sv}i)",
+                         (NOTIFY_APP_NAME, 0, NOTIFY_ICON, title, body,
+                          [], {}, -1)),
+            None,
+            Gio.DBusCallFlags.NONE,
+            2000,
+            None,
+        )
+    except Exception:
+        _note_channel_lost(app)
 
 
 # cleanup-apply exit code meaning "package cache cleaned; autoremove
@@ -668,6 +775,12 @@ class App(Gtk.Window):
         self._update_warnings = []
         self._autocheck_scheduled = False
         self._release_check_ran = False
+        self._stage_title = ""
+        self._stage_detail = ""
+        self._stage_icon = "content-loading-symbolic"
+        self._stage_started = None
+        self._stage_slow = False
+        self._elapsed_source = None
 
         provider = Gtk.CssProvider()
         provider.load_from_data(APP_CSS)
@@ -745,6 +858,9 @@ class App(Gtk.Window):
         )
         status_text.pack_start(self.status_title, False, False, 0)
         status_text.pack_start(self.status, False, False, 0)
+        self.elapsed_label = make_label("", "spaced-muted")
+        self.elapsed_label.set_no_show_all(True)
+        status_text.pack_start(self.elapsed_label, False, False, 0)
         status_card = add_style(Gtk.Box(spacing=14), "spaced-card")
         status_card.pack_start(self.status_icon, False, False, 0)
         status_card.pack_start(status_text, True, True, 0)
@@ -923,6 +1039,41 @@ class App(Gtk.Window):
         self.runbtn.set_sensitive(not busy and bool(self.selected_items()))
         for row in self._apt_rows + self._fp_rows:
             row.check.set_sensitive(not busy)
+        if busy:
+            self._stage_title = ""
+            self._stage_started = time.monotonic()
+            self._stage_slow = False
+            self.elapsed_label.set_text(format_elapsed(0))
+            self.elapsed_label.show()
+            self._start_elapsed_timer()
+        else:
+            self._stop_elapsed_timer()
+
+    def _start_elapsed_timer(self):
+        if self._elapsed_source is None:
+            self._elapsed_source = GLib.timeout_add_seconds(1, self._tick_elapsed)
+
+    def _stop_elapsed_timer(self):
+        if self._elapsed_source is not None:
+            GLib.source_remove(self._elapsed_source)
+            self._elapsed_source = None
+        self.elapsed_label.hide()
+
+    def _tick_elapsed(self):
+        if not self._busy:
+            self._stop_elapsed_timer()
+            return False
+        if self._stage_started is not None:
+            elapsed = time.monotonic() - self._stage_started
+            self.elapsed_label.set_text(format_elapsed(elapsed))
+            if elapsed >= 60 and not self._stage_slow and self._stage_title:
+                self._stage_slow = True
+                self._set_status(
+                    self._stage_icon,
+                    self._stage_title,
+                    f"{self._stage_detail}\n{SLOW_STAGE_NOTICE}",
+                )
+        return True
 
     def _on_close(self, *_):
         if self._busy:
@@ -986,14 +1137,20 @@ class App(Gtk.Window):
         apt_checked = False
         flatpak_checked = False
         try:
+            stage(self, "Refreshing package lists",
+                  "Fetching the latest package information…")
             # A successful check must use freshly fetched indexes; an offline
             # APT update must not fall back to stale lists and claim success.
-            run_capture(["pkexec", REFRESH_HELPER], timeout=300)
+            # No GUI timeout: the refresh helper bounds its own APT wait, and
+            # a timeout here could only orphan the root helper (f620).
+            run_capture(["pkexec", REFRESH_HELPER], timeout=None)
             apt = enumerate_apt()
             apt_checked = True
         except Exception as error:
             errors.append(f"System packages: {error}")
         try:
+            stage(self, "Checking Flatpak apps",
+                  "Comparing installed apps with Flathub…")
             flatpak = enumerate_flatpak(errors, stats)
             # A remote that never answered has told us nothing. Only count the
             # Flatpak side as checked when at least one remote responded, so an
@@ -1011,6 +1168,15 @@ class App(Gtk.Window):
 
     def _check_done(self, apt, flatpak, error, checked=True):
         self._set_busy(False)
+        if error and not checked:
+            notify_desktop(self, "Update check failed", shorten(error, 200))
+        else:
+            found = len(apt) + len(flatpak)
+            notify_desktop(
+                self, "Update check finished",
+                f"{found} update{'s' if found != 1 else ''} available."
+                if found else "No updates to install.",
+            )
         self.empty_spinner.stop()
         self.empty_spinner.hide()
         self.empty_icon.show()
@@ -1129,6 +1295,8 @@ class App(Gtk.Window):
         jobs.extend((scope, refs) for scope, refs in flatpaks.items())
 
         try:
+            stage(self, "Installing updates",
+                  "Your selected updates are being installed…")
             GLib.idle_add(self.setstep, 5, "Preparing selected updates…")
             for index, (kind, values) in enumerate(jobs):
                 start = 10 + round(index * 78 / len(jobs))
@@ -1183,11 +1351,15 @@ class App(Gtk.Window):
                     "Update finished with warnings",
                     " ".join(self._update_warnings),
                 )
-            else:
                 GLib.idle_add(
-                    self._set_status,
-                    "emblem-ok-symbolic",
-                    "Updates installed",
+                    notify_desktop, self, "Update finished with warnings",
+                    shorten(" ".join(self._update_warnings), 200),
+                )
+            else:
+                stage(self, "Done", "Your selected updates completed successfully.",
+                      "emblem-ok-symbolic")
+                GLib.idle_add(
+                    notify_desktop, self, "Done",
                     "Your selected updates completed successfully.",
                 )
         except UpdateCancelled as error:
@@ -1195,13 +1367,16 @@ class App(Gtk.Window):
             GLib.idle_add(self.show_error, str(error))
             GLib.idle_add(self._set_status, "dialog-information-symbolic",
                           "Authentication cancelled", "Completed updates are preserved. You can retry.")
+            GLib.idle_add(notify_desktop, self, "Authentication cancelled",
+                          "Completed updates are preserved. You can retry.")
         except Exception as error:
             GLib.idle_add(self.logline, f"ERROR: {error}")
             GLib.idle_add(self.show_error, "The update needs attention")
+            stage(self, f"Failed: {shorten(error, 120)}",
+                  "Expand Technical details for the command output.",
+                  "dialog-error-symbolic")
             GLib.idle_add(
-                self._set_status,
-                "dialog-error-symbolic",
-                "Update failed",
+                notify_desktop, self, f"Failed: {shorten(error, 120)}",
                 "Expand Technical details for the command output.",
             )
         finally:
@@ -1290,7 +1465,11 @@ class App(Gtk.Window):
 
     def _cleanup_plan_worker(self):
         try:
-            output = run_capture(["pkexec", HELPER, "cleanup-plan"], timeout=300)
+            stage(self, "Working out what can be cleaned up",
+                  "Waiting for your password, then planning what can be cleaned.")
+            # No GUI timeout: the plan helper bounds its own APT wait, and a
+            # timeout here could only orphan the root helper (f620).
+            output = run_capture(["pkexec", HELPER, "cleanup-plan"], timeout=None)
         except Exception as error:
             GLib.idle_add(self._cleanup_plan_failed, str(error))
             return
@@ -1299,6 +1478,7 @@ class App(Gtk.Window):
 
     def _cleanup_plan_failed(self, detail):
         self._set_busy(False)
+        notify_desktop(self, "Cleanup check failed", shorten(detail or "The cleanup check did not complete.", 200))
         dialog = Gtk.MessageDialog(
             transient_for=self,
             flags=Gtk.DialogFlags.MODAL,
@@ -1399,14 +1579,10 @@ class App(Gtk.Window):
             return
         # The helper re-plans internally; nothing selected here is trusted.
         if cache_only:
-            detail = "Cleaning the package cache\u2026"
+            detail = "Cleaning the package cache…"
         else:
-            detail = "Removing unused packages and cleaning the package cache\u2026"
-        self._set_status(
-            "content-loading-symbolic",
-            "Cleaning up",
-            detail,
-        )
+            detail = "Removing unused packages and cleaning the package cache…"
+        stage(self, "Cleaning up", detail)
         threading.Thread(target=self._cleanup_apply_worker, daemon=True).start()
 
     def _cleanup_apply_worker(self):
@@ -1451,6 +1627,10 @@ class App(Gtk.Window):
 
     def _cleanup_apply_done(self, succeeded, kind, message):
         self._set_busy(False)
+        notify_desktop(
+            self, "Cleanup complete" if succeeded else "Cleanup did not complete",
+            shorten(message, 200),
+        )
         if len(message) > 3000:
             message = message[:3000] + "…"
         if succeeded and kind == "cache-only":
@@ -1528,6 +1708,8 @@ class App(Gtk.Window):
         tab = self.os_tab
         try:
             self._update_warnings = []
+            stage(self, "Waiting for your password",
+                  "Approve the update, then the system packages install.")
             status = self.run_cmd(
                 ["pkexec", HELPER],
                 tab.logline,
@@ -1536,6 +1718,8 @@ class App(Gtk.Window):
             )
             check_status(status)
             if flatpak_available():
+                stage(self, "Installing updates",
+                      "Updating your Flatpak apps and runtimes…")
                 GLib.idle_add(tab.setstep, 87, "Updating your Flatpak apps and runtimes…")
                 status = self.run_cmd(
                     ["flatpak", "update", "--noninteractive", "-y", "--user"],
@@ -1558,17 +1742,31 @@ class App(Gtk.Window):
             installed_after_update = read_installed_version()
             GLib.idle_add(tab.finish_update, installed_after_update, self._update_warnings)
             GLib.idle_add(tab.logline, "Finished successfully.")
+            if self._update_warnings:
+                GLib.idle_add(
+                    notify_desktop, self, "Update finished with warnings",
+                    shorten(" ".join(self._update_warnings), 200),
+                )
+            else:
+                GLib.idle_add(notify_desktop, self, "Done",
+                              "The system update finished.")
         except UpdateCancelled as error:
             GLib.idle_add(tab.logline, str(error))
             GLib.idle_add(tab.set_message, "dialog-information-symbolic",
                           "Authentication cancelled", "You can retry the system update.")
+            GLib.idle_add(notify_desktop, self, "Authentication cancelled",
+                          "You can retry the system update.")
         except Exception as error:
             GLib.idle_add(tab.logline, f"ERROR: {error}")
             GLib.idle_add(tab.details.set_expanded, True)
             GLib.idle_add(
                 tab.set_message,
                 "dialog-error-symbolic",
-                "System update failed",
+                f"Failed: {shorten(error, 120)}",
+                "Review Technical details, then try again when the problem is resolved.",
+            )
+            GLib.idle_add(
+                notify_desktop, self, f"Failed: {shorten(error, 120)}",
                 "Review Technical details, then try again when the problem is resolved.",
             )
         finally:

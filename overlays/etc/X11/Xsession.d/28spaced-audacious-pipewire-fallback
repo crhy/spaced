@@ -1,0 +1,8 @@
+# sp01: repair an Audacious Flatpak that chose the PipeWire output it cannot
+# use on this PulseAudio-only system: a one-shot, self-skipping edit of that
+# app's plugin registry (see usr/lib/spaced-linux/spaced-audacious-pipewire-fallback
+# and docs/fixes/audacious-pipewire.md). Run detached so login never waits
+# on it; it changes nothing when PipeWire is present or the registry is fine.
+if [ -x /usr/lib/spaced-linux/spaced-audacious-pipewire-fallback ]; then
+    /usr/lib/spaced-linux/spaced-audacious-pipewire-fallback &
+fi
