@@ -51,6 +51,12 @@ if [ -x /usr/lib/spaced-linux/spaced-clean-duplicate-apt-source ]; then
     /usr/lib/spaced-linux/spaced-clean-duplicate-apt-source || true
 fi
 
+# Issue #451: installed systems may still point APT at the retired
+# mirror.hootsoftware.com mirror; rewrite only that URI to deb.devuan.org.
+if [ -x /usr/lib/spaced-linux/spaced-repair-devuan-mirror ]; then
+    /usr/lib/spaced-linux/spaced-repair-devuan-mirror || true
+fi
+
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database -q /usr/share/applications || true
     update-desktop-database -q /usr/local/share/applications || true

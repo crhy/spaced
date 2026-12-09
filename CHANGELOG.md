@@ -2,13 +2,6 @@
 
 ## 12.26 - not yet released
 
-- 2026-12-05
-
-Delivered to installed systems through the `11.26.4-3` APT packages
-(`spaced-meta`, `spaced-mate-default-settings`, `spaced-themes`,
-`spaced-nm-focus`). The 11.26.4 ISO and the reported release version are
-unchanged, so no new ISO is required.
-
 - Repair the Audacious Flatpak's chosen audio output at login. A fresh
   `org.atheme.audacious` (4.6.2) probes output plugins and always accepts
   its PipeWire plugin - that plugin's `init()` never connects to a server,
@@ -30,6 +23,9 @@ unchanged, so no new ISO is required.
   switches: guest-probe.sh sleeps once inside the idle window instead of polling
   every second, and release-measure.sh takes its io and interrupts snapshots
   outside the /proc/stat window (#424).
+- APT now uses Devuan's official deb.devuan.org mirror; updates repair
+  systems that pointed at the retired mirror.hootsoftware.com (#451).
+
 
 ## 11.26.4-2 - 2026-12-02
 
