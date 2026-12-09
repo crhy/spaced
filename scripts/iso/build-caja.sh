@@ -22,7 +22,7 @@ while read -r digest filename; do
     target="$OUTPUT/downloads/$filename"
     if ! { [ -f "$target" ] && printf '%s  %s\n' "$digest" "$target" | sha256sum --check --status; }; then
         curl --fail --silent --show-error --location --retry 3 --connect-timeout 30 --max-time 600 \
-            "https://mirror.hootsoftware.com/devuan/merged/pool/DEBIAN/main/c/caja/$filename" -o "$target.part"
+            "https://pkgmaster.devuan.org/merged/pool/DEBIAN/main/c/caja/$filename" -o "$target.part"
         printf '%s  %s\n' "$digest" "$target.part" | sha256sum --check --status
         mv "$target.part" "$target"
     fi

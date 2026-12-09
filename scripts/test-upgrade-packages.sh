@@ -23,7 +23,7 @@ trap 'rm -rf "$workspace"' EXIT
 mkdir -p "$workspace/lists/partial" "$workspace/archives/partial" "$workspace/empty"
 : > "$workspace/status"
 cat > "$workspace/sources.list" <<EOF
-deb [signed-by=$ROOT/config/keyrings/devuan-archive-keyring.pgp] http://mirror.hootsoftware.com/devuan/merged ceres main contrib non-free non-free-firmware
+deb [signed-by=$ROOT/config/keyrings/devuan-archive-keyring.pgp] http://deb.devuan.org/merged ceres main contrib non-free non-free-firmware
 deb [signed-by=$ROOT/overlays/usr/share/keyrings/spaced-archive-keyring.gpg] file:$REPO $SUITE main
 EOF
 cat > "$workspace/apt.conf" <<EOF

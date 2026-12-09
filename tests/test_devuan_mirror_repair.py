@@ -152,6 +152,11 @@ class RepositoryTests(unittest.TestCase):
         self.assertNotIn('hootsoftware', config)
         self.assertIn(NEW, config)
 
+    def test_no_build_script_uses_the_retired_mirror(self):
+        # Issue #451: the package-build chroot defaulted to the dead mirror too.
+        for path in sorted(str(p.relative_to(ROOT)) for p in (ROOT / 'scripts').rglob('*.sh')) + ['live-build/auto/config']:
+            self.assertNotIn('hootsoftware', (ROOT / path).read_text(encoding='utf-8'), path)
+
     def test_postinst_calls_the_repair_helper(self):
         postinst = (ROOT / 'packages' / 'spaced-mate-default-settings'
                     / 'DEBIAN' / 'postinst').read_text(encoding='utf-8')

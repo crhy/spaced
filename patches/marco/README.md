@@ -13,7 +13,7 @@ belong to unrelated root processes. These changes repair PID lookup instead
 of hiding the “as superuser” annotation in compiled libraries.
 
 Source archives and Debian packaging come from
-`https://mirror.hootsoftware.com/devuan/merged/pool/DEBIAN/main/m/marco/`; their SHA-256 hashes are
+`https://pkgmaster.devuan.org/merged/pool/DEBIAN/main/m/marco/`; their SHA-256 hashes are
 pinned in `sources.sha256`, using the source descriptor's archive hashes.
 Build with `scripts/iso/build-marco.sh` in a disposable Debian/Devuan build
 environment containing the build dependencies in the source descriptor.

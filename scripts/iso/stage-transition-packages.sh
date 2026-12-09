@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 OUTPUT="${LOCAL_PACKAGE_OUTPUT:-$ROOT/build/local-packages}"
-MIRROR="${SPACED_DEVUAN_MIRROR:-http://mirror.hootsoftware.com/devuan/merged}"
+MIRROR="${SPACED_DEVUAN_MIRROR:-http://pkgmaster.devuan.org/merged}"
 
 # Ceres briefly published xkb-data 2.48 while keyboard-configuration 1.248
 # still requires xkb-data >= 2.47~ and << 2.47A. Keep the compatible package

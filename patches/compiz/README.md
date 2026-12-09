@@ -46,7 +46,7 @@ The capture is a `glReadPixels` taken after the whole paint chain, and Compiz
 renders into the root window, so the fire is inside the saved image.
 
 Source archives and Debian packaging come from
-`https://mirror.hootsoftware.com/devuan/merged/pool/DEBIAN/main/c/compiz/`;
+`https://pkgmaster.devuan.org/merged/pool/DEBIAN/main/c/compiz/`;
 their SHA-256 hashes are pinned in `sources.sha256`. Build with
 `scripts/iso/build-compiz.sh` inside the same disposable chroot as Marco
 (`make marco` runs both). `--prepare-only` verifies, unpacks, applies the

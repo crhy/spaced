@@ -12,7 +12,7 @@ if [[ -L "$ROOT/build" ]]; then
         exit 1
     }
 fi
-MIRROR=${SPACED_DEVUAN_MIRROR:-http://mirror.hootsoftware.com/devuan/merged}
+MIRROR=${SPACED_DEVUAN_MIRROR:-http://pkgmaster.devuan.org/merged}
 KEYRING=/usr/share/keyrings/devuan-archive-keyring.pgp
 [ -f "$KEYRING" ] || KEYRING="$ROOT/config/keyrings/devuan-archive-keyring.pgp"
 if [ "$(id -u)" -ne 0 ]; then

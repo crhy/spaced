@@ -397,7 +397,15 @@ assert "plymouth" not in package_config and "plymouthcfg" not in calamares_setti
 assert not Path("live-build/config/includes.chroot/usr/share/plymouth").exists(), \
     "obsolete Plymouth artwork remains in the ISO source tree"
 mirror_urls = [line.split(chr(34))[1] for line in live_build_config.splitlines() if "--mirror-" in line or "--parent-mirror-" in line]
-assert len(mirror_urls) == 6 and len(set(mirror_urls)) == 1 and mirror_urls[0].endswith("/merged") and mirror_urls[0] != "http://deb.devuan.org/merged", "build mirrors must use one fixed Devuan /merged endpoint"
+build_mirrors = [line.split(chr(34))[1] for line in live_build_config.splitlines() if "-mirror-bootstrap" in line or "-mirror-chroot" in line]
+binary_mirrors = [line.split(chr(34))[1] for line in live_build_config.splitlines() if "-mirror-binary" in line]
+# Issue #451: the build pulls from ONE fixed endpoint (a round-robin redirector could mix mirror states within one build),
+# while installed systems get Devuan's redirector so one dead mirror can never cut every install off again.
+assert len(mirror_urls) == 6 and len(build_mirrors) == 4 and len(set(build_mirrors)) == 1 \
+    and build_mirrors[0].endswith("/merged") and build_mirrors[0] != "http://deb.devuan.org/merged", \
+    "build mirrors must use one fixed Devuan /merged endpoint"
+assert binary_mirrors == ["http://deb.devuan.org/merged"] * 2, \
+    "installed systems must use Devuan's deb.devuan.org redirector (issue #451)"
 
 # Real-hardware boot must never depend on the QEMU/KVM virtual display name
 # (video=Virtual-1) or a forced early GPU modeset; both freeze boot on real
