@@ -403,6 +403,7 @@ class DockLauncherTests(unittest.TestCase):
         # Cairo-Dock reads a dotted name like org.spacedlinux.Monitor as a file name and
         # shows "?" (rhY's dock): Spaced Monitor's launcher names the icon file itself.
         self.assertIn("Icon=/usr/share/icons/hicolor/scalable/apps/org.spacedlinux.Monitor.svg", launcher)
+        self.assertIn("StartupWMClass=org.spacedlinux.Monitor", launcher)
 
     def test_no_dock_launcher_uses_a_dotted_icon_name(self):
         for launcher in (OVERLAY / "usr/share/spaced-themes/cairo-dock/launchers").glob("*.desktop"):
@@ -410,7 +411,6 @@ class DockLauncherTests(unittest.TestCase):
                          if line.startswith("Icon=")), "")
             with self.subTest(launcher=launcher.name):
                 self.assertTrue(icon.startswith("/") or "." not in icon, icon)
-        self.assertIn("StartupWMClass=org.spacedlinux.Monitor", launcher)
 
     def test_existing_docks_get_new_launchers_without_losing_their_own(self):
         script = (OVERLAY / "usr/local/bin/spaced-switch-theme").read_text(encoding="utf-8")
