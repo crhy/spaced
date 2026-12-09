@@ -218,7 +218,9 @@ def pcie_fact(gpu):
 
 def vram_pair(gpu):
     total, used = gpu.get('vram_total'), gpu.get('vram_used')
-    if not total:
+    # Built-in graphics borrow system RAM: the small reserved slice (512 MB on a
+    # Ryzen) is not the card's memory, so no VRAM bar for them (#439).
+    if not total or gpu.get('integrated'):
         return None
     # vram values are MiB; show used/total in GB with one decimal on the used
     # side (issue #426 review, G4): 300 MiB of 16 GiB is "0.3 / 16 GB", not
@@ -388,8 +390,7 @@ class Card(Gtk.Box):
             right.pack_start(bar, False, False, 0)
             head.pack_start(right, False, False, 0)
         elif gpu.get('integrated'):
-            shared = label('Shared with your PC \u00b7 about 2 GB available to '
-                           'graphics', 'muted')
+            shared = label("Shared with your PC's memory", 'muted')
             shared.set_valign(Gtk.Align.CENTER)
             head.pack_start(shared, False, False, 0)
         self.pack_start(head, False, False, 0)
@@ -727,6 +728,7 @@ class Manager(Gtk.Window):
 
     # ----------------------------------------------------------- navigation
     def go(self, page):
+        self.page = page
         self.stack.set_visible_child_name(page)
         for name, (button, underline) in self.tabs.items():
             style = button.get_style_context()
@@ -893,6 +895,11 @@ class Manager(Gtk.Window):
         if self.is_first_run_state() and not self.capture:
             self.stack.set_visible_child_name('first-run')
         self.show_all()
+        # GTK ignores a switch to a page that was not shown yet: re-apply it
+        # now that every page is shown (the first page set in __init__ and
+        # --capture landed on Overview).
+        if self.stack.get_visible_child_name() != 'first-run' and getattr(self, 'page', None):
+            self.go(self.page)
         self.trial_bar.hide() if not self.trial_bar.get_children() else self.trial_bar.show()
 
     # ------------------------------------------------------------------ roles

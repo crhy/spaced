@@ -143,6 +143,17 @@ class DiscoveryTests(unittest.TestCase):
             self.assertEqual((False, True), gpu.display_connected(found['0000:01:00.0']))
             self.assertEqual('0000:01:00.0', ordered[0]['pci'])
 
+    def test_writeback_output_is_not_listed_as_a_socket(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.ryzen_tree(root)
+            writeback = root / 'class/drm/card0-Writeback-1'
+            writeback.mkdir()
+            (writeback / 'status').write_text('unknown')
+            names = [c['name'] for g in gpu.discover(root, lambda _: '') for c in g['connectors']]
+            self.assertNotIn('Writeback-1', names)
+            self.assertIn('HDMI-A-1', names)
+
     def test_friendly_names(self):
         self.assertEqual('Intel UHD Graphics 630', gpu.friendly_name(
             'VGA compatible controller [0300]: Intel Corporation CoffeeLake-S GT2 [UHD Graphics 630] [8086:3e92]', 'Intel'))

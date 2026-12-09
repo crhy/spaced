@@ -125,6 +125,8 @@ def discover(sysroot=Path('/sys'), runner=command):
             if not re.fullmatch(r'card\d+', card.name):
                 continue
             for connector in sorted((sysroot / 'class/drm').glob(card.name + '-*')):
+                if connector.name[len(card.name)+1:].startswith('Writeback'):
+                    continue  # a KMS writeback output is internal, not a socket
                 connectors.append({'name': connector.name[len(card.name)+1:],
                                    'status': read(connector / 'status', 'unknown'),
                                    'enabled': read(connector / 'enabled', 'unknown'),
