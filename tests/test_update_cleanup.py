@@ -15,6 +15,8 @@ import tempfile
 import types
 import unittest
 
+from spaced_update_payload import session_payload
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
 HELPER = ROOT / 'overlays/usr/lib/spaced-linux/spaced-update-helper'
@@ -84,10 +86,11 @@ class CleanupHelperTests(unittest.TestCase):
         self.guard = self.state / 'spaced-update-apt-guard'
         self.guard.write_text('#!/bin/bash\nexit 0\n')
         self.guard.chmod(0o755)
+        self.payload = session_payload(self.state)
         self.env = dict(os.environ,
                         PATH=str(self.fakebin) + os.pathsep + os.environ['PATH'],
                         SPACED_UPDATE_TEST='1',
-                        SPACED_UPDATE_TEST_SESSION_PAYLOAD=str(ROOT / 'overlays/usr/lib/spaced-linux/spaced-policy-rc.d'),
+                        SPACED_UPDATE_TEST_SESSION_PAYLOAD=self.payload,
                         SPACED_UPDATE_TEST_SESSION_POLICY=str(self.state / 'policy-rc.d'),
                         SPACED_UPDATE_TEST_CACHE_DIR=str(self.cache),
                         SPACED_UPDATE_TEST_GUARD=str(self.guard),
