@@ -29,6 +29,7 @@ FAKE_PATHS = (
     '/etc/default/rcS', '/etc/sysctl.d/60-spaced-coredump.conf',
     '/etc/init.d/spaced-first-boot-snapshot', '/etc/init.d/spaced-wsdd',
     '/usr/lib/spaced-linux/spaced-clean-duplicate-apt-source',
+    '/usr/lib/spaced-linux/spaced-repair-devuan-mirror',
     '/usr/lib/spaced-linux/spaced-policy-rc.d', '/usr/sbin/policy-rc.d',
     '/usr/share/glib-2.0/schemas', '/usr/share/applications',
     '/usr/local/share/applications', '/usr/share/flatpak', '/usr/bin/flatpak',
