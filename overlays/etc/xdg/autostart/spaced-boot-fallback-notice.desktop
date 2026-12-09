@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Spaced Boot Fallback Notice
+Comment=Announce that an update did not boot and the previous system started
+Exec=/usr/bin/python3 /usr/lib/spaced-linux/spaced-boot-fallback-notice.py
+Terminal=false
+NoDisplay=true
+X-MATE-Autostart-enabled=true
+OnlyShowIn=MATE;

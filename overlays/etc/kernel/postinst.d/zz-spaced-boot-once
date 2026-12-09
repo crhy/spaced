@@ -1,0 +1,28 @@
+#!/bin/sh
+# zz-spaced-boot-once: kernel postinst hook for crhy/spaced#449 item 3.
+# The kernel package's postinst passes the new kernel version as $1. Record
+# the previously good saved entry, boot the new top entry once (grub-reboot),
+# and write pending. The late spaced-boot-good init script marks that boot
+# good; if the new kernel never gets that far, the next boot falls back to the
+# saved (previous) entry on its own.
+set -e
+
+# grub2-common provides grub-reboot, grub-set-default and grub-editenv;
+# without them there is nothing to arm and a kernel install must not fail.
+command -v grub-reboot >/dev/null 2>&1 || exit 0
+
+STATE="${SPACED_BOOT_FALLBACK_DIR:-/var/lib/spaced/boot-fallback}"
+
+# grub-editenv lists nothing while no saved entry exists (first install).
+saved=$(grub-editenv list 2>/dev/null | sed -n 's/^saved_entry=//p')
+
+if [ -z "$saved" ]; then
+    # First kernel install: the normal top entry is the saved entry.
+    grub-set-default 0
+    exit 0
+fi
+
+mkdir -p "$STATE"
+printf '%s\n' "$saved" > "$STATE/previous"
+grub-reboot 0
+printf '%s\n' "${1:-unknown}" > "$STATE/pending"

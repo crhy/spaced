@@ -27,7 +27,7 @@ RCS = 'PATH=/sbin:/bin\n'
 FAKE_PATHS = (
     '/etc/lightdm/lightdm.conf', '/etc/lightdm/lightdm-gtk-greeter.conf',
     '/etc/default/rcS', '/etc/sysctl.d/60-spaced-coredump.conf',
-    '/etc/init.d/spaced-first-boot-snapshot', '/etc/init.d/spaced-wsdd',
+    '/etc/init.d/spaced-boot-good', '/etc/init.d/spaced-first-boot-snapshot', '/etc/init.d/spaced-wsdd',
     '/usr/lib/spaced-linux/spaced-clean-duplicate-apt-source',
     '/usr/lib/spaced-linux/spaced-repair-devuan-mirror',
     '/usr/lib/spaced-linux/spaced-policy-rc.d', '/usr/sbin/policy-rc.d',
