@@ -39,7 +39,7 @@ locked=true
 object-type=applet
 applet-iid=NotificationAreaAppletFactory::NotificationArea
 toplevel-id=bottom
-position=60
+position=63
 relative-to-edge=end
 locked=true
 
@@ -47,7 +47,7 @@ locked=true
 object-type=applet
 applet-iid=GvcAppletFactory::GvcApplet
 toplevel-id=bottom
-position=63
+position=60
 relative-to-edge=end
 locked=true
 
@@ -69,6 +69,20 @@ locked=true
 ```
 
 All objects are locked. Theme changes do not add, remove, or reorder applets.
+
+The notification area sits just left of the volume applet (position 63 vs 60).
+mate-panel gives the notification-area applet a 10 px drag handle on its left
+edge (`HANDLE_SIZE` in `panel-applet-frame.c`), so the tray icon starts 10 px
+inside its own slot. With the volume applet left of the tray that handle leaves
+a 10 px empty strip between the two icons; with the tray left of the volume the
+volume icon sits flush against the tray icon.
+
+Panels that already exist keep the old order, because a layout only applies to
+a new or reset profile. The next theme switch migrates them once:
+`spaced-panel-arrange` reloads both applets with the tray left of the volume
+and records the one-time marker `~/.config/spaced/panel-tray-order-v1`. A
+panel is left alone when either applet is missing, when either is not
+end-relative, or when the tray already sits left of the volume.
 
 ## Layout files
 

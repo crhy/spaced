@@ -62,6 +62,16 @@
   commit-based update query for refs whose version is unknown on either side,
   and still never offers an equal or older build. See
   `tests/test_flatpak_versionless_updates.py`.
+- The tray sits left of the volume icon, so no empty strip between them.
+  mate-panel reserves a 10 px drag handle on the left edge of the tray slot
+  (`HANDLE_SIZE` in `panel-applet-frame.c`); with the volume applet on the
+  left, that handle left a 10 px empty strip between the two icons on every
+  theme. The two positions are swapped in every layout file (twelve,
+  including Hyprland), and a one-time migration in `spaced-panel-arrange`
+  reloads both applets on the next theme switch on desktops that already
+  exist, so upgraded systems lose the strip too.
+  `scripts/vm/panel-tray-gap-probe.sh` measures the gap headlessly and
+  `tests/test_panel_tray_gap.py` covers it. See `docs/matepanel.md`.
 
 ## 11.26.4-2 - 2026-12-02
 

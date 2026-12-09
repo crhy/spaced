@@ -42,11 +42,13 @@ if command -v gsettings >/dev/null 2>&1 && gsettings list-schemas | grep -qx org
     *) panel=bottom ;;
   esac
 
+  # Same order as the panel layouts: the tray sits left of the volume so
+  # mate-panel's 10 px drag handle leaves no strip between the two icons.
   canonical_applets=(
     'brisk-menu|BriskMenuFactory::BriskMenu|0|false'
     'window-list|WnckletFactory::WindowListApplet|20|false'
-    'notification-area|NotificationAreaAppletFactory::NotificationArea|60|true'
-    'volume-control-applet|GvcAppletFactory::GvcApplet|63|true'
+    'notification-area|NotificationAreaAppletFactory::NotificationArea|63|true'
+    'volume-control-applet|GvcAppletFactory::GvcApplet|60|true'
     'clock|ClockAppletFactory::ClockApplet|66|true'
     'show-desktop|WnckletFactory::ShowDesktopApplet|0|true'
   )
