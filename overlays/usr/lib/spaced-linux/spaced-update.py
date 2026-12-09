@@ -713,6 +713,46 @@ def enumerate_flatpak(warnings=None, stats=None):
                     scope_newest[key] = version
         newest[scope] = scope_newest
 
+    # Refs flatpak itself calls updatable. Flatpak carries no version for many
+    # runtimes - Locale, Codecs and GL extension runtimes have none at all -
+    # so the version comparison above can never decide them, and refusing to
+    # offer what cannot be compared would leave security fixes uninstalled.
+    # flatpak's own update query is commit-based, so it answers for those refs;
+    # it runs once per installation that has a ref the comparison cannot
+    # decide, and a failing query is reported like the per-remote queries.
+    update_refs = {}
+    for scope in scopes:
+        undecided = any(
+            not local_versions.get(scope, {}).get((row[0], ref_branch(row[2])), "")
+            or not newest.get(scope, {}).get((row[0], ref_branch(row[2])), "")
+            for row in installed
+            if len(row) >= 3 and row[1] == scope and ref_branch(row[2])
+        )
+        if not undecided:
+            continue
+        try:
+            updates = run_capture(
+                [
+                    "flatpak",
+                    "remote-ls",
+                    "--updates",
+                    "--all",
+                    flatpak_scope(scope),
+                    "--columns=ref",
+                ],
+                timeout=90,
+            )
+        except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+            errors.append(f"{scope}: {error}")
+            continue
+        refs = set()
+        for line in updates.splitlines():
+            ref = line.strip().split()[0] if line.strip() else ""
+            ref = ref.removeprefix("app/").removeprefix("runtime/")
+            if ref:
+                refs.add(ref)
+        update_refs[scope] = refs
+
     if errors:
         if warnings is None:
             raise RuntimeError("; ".join(errors))
@@ -728,11 +768,15 @@ def enumerate_flatpak(warnings=None, stats=None):
             continue
         current = local_versions.get(scope, {}).get((app_id, branch), "")
         wanted = newest.get(scope, {}).get((app_id, branch), "")
-        # Offer the update only when a remote of that installation carries the
-        # same application and branch with a strictly newer version. An equal
-        # or older build is not an update, and neither side can be trusted when
-        # it cannot name a version (crhy/spacedupdate#16).
-        if not current or not wanted or version_key(wanted) <= version_key(current):
+        # Offer the update when a remote of that installation carries the same
+        # application and branch with a strictly newer version; an equal or
+        # older build is never an update (crhy/spacedupdate#16). A ref whose
+        # version is unknown on either side cannot be compared, so it is
+        # offered when flatpak itself lists the ref as updatable.
+        if current and wanted:
+            if version_key(wanted) <= version_key(current):
+                continue
+        elif ref.removeprefix("app/").removeprefix("runtime/") not in update_refs.get(scope, set()):
             continue
         items.append(
             {

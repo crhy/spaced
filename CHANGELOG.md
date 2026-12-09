@@ -55,6 +55,13 @@
   (issue #441): it ships in `spaced-mate-default-settings`, whose preinst
   dpkg-diverts cups-filters' `/usr/share/cups/data/default-testpage.pdf` to
   `default-testpage.pdf.distrib` (postrm removes the diversion on removal).
+- Flatpak apps and runtimes without a version number are updated again.
+  Locale, Codecs and GL extension runtimes carry no version at all, so the
+  version comparison of crhy/spacedupdate#16 could never decide them and they
+  were never offered; Spaced Update now falls back to flatpak's own
+  commit-based update query for refs whose version is unknown on either side,
+  and still never offers an equal or older build. See
+  `tests/test_flatpak_versionless_updates.py`.
 
 ## 11.26.4-2 - 2026-12-02
 
