@@ -52,7 +52,8 @@ MOCK
         --bind "$fixture" / --ro-bind "$ROOT" /project --ro-bind "$WORK/bin" /test-bin \
         --ro-bind /usr/bin /usr/bin --ro-bind /usr/lib/x86_64-linux-gnu /usr/lib/x86_64-linux-gnu \
         --ro-bind /lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp \
-        --setenv PATH /test-bin:/usr/bin:/bin --unsetenv SUDO_UID --unsetenv PKEXEC_UID \
+        --setenv PATH /test-bin:/usr/bin:/bin --setenv TMPDIR /tmp \
+        --unsetenv SUDO_UID --unsetenv PKEXEC_UID \
         "${extra_env[@]}" /bin/bash /project/scripts/spaced-upgrade-testing.sh --apply \
         --repository http://test.invalid "${extra[@]}" > "$WORK/$scenario.log" 2>&1 || status=$?
     extra_env=()
