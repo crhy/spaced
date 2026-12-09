@@ -1,5 +1,13 @@
 # Changelog
 
+## 11.26.4-3 - not yet released
+
+- Add `spaced-mirrors` so the Spaced apt mirror can be seen and set (issue
+  #451): `spaced-mirrors show` prints the Spaced source and its mirror, and
+  `spaced-mirrors set URL` rewrites only the Spaced source URI (http/https
+  only), leaving customized sources and every other repository alone;
+  documented in `docs/MIRRORS.md`.
+
 ## 11.26.4-2 - 2026-12-02
 
 Delivered to installed systems through the `11.26.4-2` APT packages
