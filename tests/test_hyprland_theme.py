@@ -268,3 +268,38 @@ class DockSuperviseTests(unittest.TestCase):
         self.assertIn("/usr/lib/spaced-linux/spaced-dock-supervise", script)
         stop = script.index('rm -f "${XDG_CACHE_HOME:-$HOME/.cache}/spaced/dock-wanted"')
         self.assertLess(stop, script.index('pkill -u "$(id -u)" -x cairo-dock', stop))
+
+
+class SkydomeTests(unittest.TestCase):
+    """Every theme colours the Compiz cube's skydome from its own palette."""
+
+    @staticmethod
+    def luminance(hex_colour):
+        r, g, b = (int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5))
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    def test_every_theme_has_a_matching_gradient(self):
+        for theme in json.loads(REGISTRY.read_text(encoding="utf-8"))["themes"]:
+            with self.subTest(theme=theme["id"]):
+                top, bottom = theme["skydome"]
+                self.assertRegex(top, r"^#[0-9a-f]{6}$")
+                self.assertRegex(bottom, r"^#[0-9a-f]{6}$")
+                if theme["dark"]:
+                    self.assertLess(self.luminance(bottom), 0.08)
+                else:
+                    self.assertGreater(self.luminance(bottom), 0.6)
+                    self.assertGreater(self.luminance(top), 0.35)
+
+    def test_hyprland_is_violet_to_black(self):
+        theme = {t["id"]: t for t in json.loads(REGISTRY.read_text(encoding="utf-8"))["themes"]}["hyprland"]
+        self.assertEqual(["#5b2d91", "#000000"], theme["skydome"])
+
+    def test_helper_converts_to_compiz_colours(self):
+        loader = importlib.machinery.SourceFileLoader(
+            "spaced_theme_opacity_sky", str(OVERLAY / "usr/local/bin/spaced-theme-opacity"))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        self.assertEqual([[0x5b * 257, 0x2d * 257, 0x91 * 257, 65535], [0, 0, 0, 65535]],
+                         module.skydome_colors("hyprland", str(REGISTRY)))
+        self.assertIsNone(module.skydome_colors("no-such-theme", str(REGISTRY)))

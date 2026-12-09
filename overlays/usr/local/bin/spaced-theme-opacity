@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Apply the compositor opacity rules owned by Spaced desktop themes."""
 
+import json
 import os
 import sys
 
@@ -17,6 +18,43 @@ HYPRLAND_RULES = (("class=Brisk-menu", 85), ("type=Dock", 78), (HYPRLAND_WINDOWS
 TRANSLUCENT_THEME_IDS = frozenset({"win7", "win7-aero-dark", "hyprland"})
 BLUR_MARKER = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
                            "spaced", "hyprland-enabled-blur")
+
+
+THEMES_JSON = "/usr/share/spaced-themes/themes.json"
+
+
+def skydome_colors(theme_id, path=THEMES_JSON):
+    """The theme's cube skydome gradient as two Compiz colours (16-bit RGBA)."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            themes = json.load(handle)["themes"]
+    except (OSError, ValueError, KeyError):
+        return None
+    for theme in themes:
+        if theme.get("id") == theme_id and len(theme.get("skydome", [])) == 2:
+            colors = []
+            for value in theme["skydome"]:
+                value = value.lstrip("#")
+                colors.append([int(value[i:i + 2], 16) * 257 for i in (0, 2, 4)] + [65535])
+            return colors
+    return None
+
+
+def set_skydome(context, theme_id):
+    """Colour the cube's background to match the theme (a user's skydome image wins)."""
+    colors = skydome_colors(theme_id)
+    plugin = context.Plugins.get("cube")
+    if not colors or plugin is None:
+        return
+    try:
+        screen = plugin.Screens[0]
+        if screen["skydome_image"].Value:
+            return
+        screen["skydome"].Value = True
+        screen["skydome_gradient_start_color"].Value = colors[0]
+        screen["skydome_gradient_end_color"].Value = colors[1]
+    except (KeyError, IndexError, TypeError):
+        pass
 
 
 def set_blur(context, wanted):
@@ -93,6 +131,7 @@ def main():
     matches_setting.Value = [match for match, _value in rules]
     values_setting.Value = [value for _match, value in rules]
     set_blur(context, frosted)
+    set_skydome(context, theme_id)
     context.Write()
     return 0
 

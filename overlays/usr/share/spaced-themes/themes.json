@@ -10,7 +10,11 @@
       "panel_size": 30,
       "panel_color": "#2f2f2f",
       "cairo_dock": false,
-      "dark": true
+      "dark": true,
+      "skydome": [
+        "#4a4a4a",
+        "#0d0d0d"
+      ]
     },
     {
       "id": "linux-light",
@@ -21,7 +25,11 @@
       "panel_position": "bottom",
       "panel_size": 30,
       "cairo_dock": false,
-      "dark": false
+      "dark": false,
+      "skydome": [
+        "#ffffff",
+        "#c9c9c9"
+      ]
     },
     {
       "id": "macos",
@@ -32,7 +40,11 @@
       "panel_position": "top",
       "panel_size": 30,
       "cairo_dock": true,
-      "dark": false
+      "dark": false,
+      "skydome": [
+        "#dbe9ff",
+        "#f5f5f7"
+      ]
     },
     {
       "id": "win311",
@@ -43,7 +55,11 @@
       "panel_position": "bottom",
       "panel_size": 30,
       "cairo_dock": false,
-      "dark": false
+      "dark": false,
+      "skydome": [
+        "#7fb2d9",
+        "#c0c0c0"
+      ]
     },
     {
       "id": "winxp",
@@ -55,7 +71,11 @@
       "panel_size": 30,
       "panel_dark": true,
       "cairo_dock": false,
-      "dark": false
+      "dark": false,
+      "skydome": [
+        "#6fa8ff",
+        "#ece9d8"
+      ]
     },
     {
       "id": "win7",
@@ -69,7 +89,11 @@
       "panel_opacity": 44500,
       "panel_dark": true,
       "cairo_dock": false,
-      "dark": false
+      "dark": false,
+      "skydome": [
+        "#a8d4ff",
+        "#edf4fa"
+      ]
     },
     {
       "id": "win7-aero-dark",
@@ -83,7 +107,11 @@
       "panel_opacity": 44500,
       "panel_dark": true,
       "cairo_dock": false,
-      "dark": true
+      "dark": true,
+      "skydome": [
+        "#1f4f7a",
+        "#05080c"
+      ]
     },
     {
       "id": "ubuntu",
@@ -97,7 +125,11 @@
       "panel_opacity": 56000,
       "panel_dark": true,
       "cairo_dock": false,
-      "dark": false
+      "dark": false,
+      "skydome": [
+        "#f4b393",
+        "#f4f1ee"
+      ]
     },
     {
       "id": "mint",
@@ -108,7 +140,11 @@
       "panel_position": "bottom",
       "panel_size": 30,
       "cairo_dock": false,
-      "dark": true
+      "dark": true,
+      "skydome": [
+        "#5d7a2f",
+        "#101210"
+      ]
     },
     {
       "id": "win11-light",
@@ -119,7 +155,11 @@
       "panel_position": "bottom",
       "panel_size": 30,
       "cairo_dock": false,
-      "dark": false
+      "dark": false,
+      "skydome": [
+        "#9cc8f0",
+        "#f3f3f3"
+      ]
     },
     {
       "id": "win11-dark",
@@ -131,7 +171,11 @@
       "panel_size": 30,
       "panel_color": "#17243b",
       "cairo_dock": false,
-      "dark": true
+      "dark": true,
+      "skydome": [
+        "#1d4f8a",
+        "#060a12"
+      ]
     },
     {
       "id": "geoworks",
@@ -143,7 +187,11 @@
       "panel_size": 30,
       "panel_dark": true,
       "cairo_dock": false,
-      "dark": false
+      "dark": false,
+      "skydome": [
+        "#7fbfbf",
+        "#d6d6c6"
+      ]
     },
     {
       "id": "android",
@@ -155,7 +203,11 @@
       "panel_size": 30,
       "panel_color": "#263238",
       "cairo_dock": true,
-      "dark": true
+      "dark": true,
+      "skydome": [
+        "#2f5f66",
+        "#0b1013"
+      ]
     },
     {
       "id": "hyprland",
@@ -169,7 +221,11 @@
       "panel_opacity": 20000,
       "panel_dark": true,
       "cairo_dock": true,
-      "dark": true
+      "dark": true,
+      "skydome": [
+        "#5b2d91",
+        "#000000"
+      ]
     }
   ]
 }
