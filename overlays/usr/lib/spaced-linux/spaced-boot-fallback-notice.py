@@ -39,14 +39,33 @@ def show_notice(Gtk):
         subprocess.Popen(['spaced-update'], start_new_session=True)
 
 
+def notice_pending():
+    """Only an empty notice counts as consumed.
+
+    The state directory is root-owned 0755, so the session user cannot unlink
+    inside it; the init script writes the notice 0666 so it can be emptied.
+    """
+    return NOTICE.exists() and NOTICE.stat().st_size > 0
+
+
+def consume_notice():
+    try:
+        NOTICE.unlink()
+    except OSError:
+        try:
+            NOTICE.write_text('')
+        except OSError:
+            pass
+
+
 def main():
-    if not NOTICE.exists():
+    if not notice_pending():
         return 0
     Gtk = load_gtk()
     try:
         show_notice(Gtk)
     finally:
-        NOTICE.unlink(missing_ok=True)
+        consume_notice()
     return 0
 
 

@@ -219,6 +219,9 @@ class BootGoodInitScriptTests(unittest.TestCase):
         result = self.fake.run(INIT, ('start',), env)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.fake.state / 'notice').read_text(), NEW_KERNEL + '\n')
+        # 0666 so the session user, who cannot write inside this root-owned
+        # directory, can empty the file instead of unlinking it.
+        self.assertEqual((self.fake.state / 'notice').stat().st_mode & 0o777, 0o666)
         self.assertFalse((self.fake.state / 'pending').exists())
         self.assertEqual(self.fake.commands(), [])
 
@@ -295,6 +298,29 @@ class NoticeHelperTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertFalse((self.fake.state / 'notice').exists())
         self.assertFalse(self.fake.wait_for_command('spaced-update'))
+
+    def test_an_already_emptied_notice_never_shows_again(self):
+        self.fake.state.mkdir(parents=True)
+        (self.fake.state / 'notice').write_text('')
+        result = self.run_helper()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.fake.gtk_log.exists())
+        self.assertEqual(self.fake.commands(), [])
+
+    def test_a_state_directory_it_cannot_write_empties_the_notice(self):
+        """The real case: /var/lib/spaced is root-owned, so unlink fails."""
+        self.fake.state.mkdir(parents=True)
+        notice = self.fake.state / 'notice'
+        notice.write_text(NEW_KERNEL + '\n')
+        notice.chmod(0o666)
+        self.fake.state.chmod(0o555)
+        self.addCleanup(self.fake.state.chmod, 0o755)
+        result = self.run_helper(FAKE_GTK_RESPONSE='-5')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(self.helper.HEADLINE, self.fake.gtk_log.read_text())
+        self.assertTrue(self.fake.wait_for_command('spaced-update'))
+        if notice.exists():
+            self.assertEqual(notice.stat().st_size, 0)
 
 
 class ScriptStyleTests(unittest.TestCase):

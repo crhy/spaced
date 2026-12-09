@@ -27,7 +27,12 @@ case "${1:-}" in
         else
             # The one-shot boot never reached this script; GRUB fell back to
             # the saved (previous) entry. Announce it once on the desktop.
+            # Mode 0666: the notice helper runs as the session user inside this
+            # root-owned directory, so it cannot unlink the file (unlink needs a
+            # directory write it lacks); it empties the file instead, which a
+            # 0666 file allows. The shown text is fixed, never read from here.
             printf '%s\n' "$new_kernel" > "$STATE/notice"
+            chmod 0666 "$STATE/notice"
         fi
         rm -f "$STATE/pending"
         ;;
