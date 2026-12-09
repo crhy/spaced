@@ -362,7 +362,7 @@ class Card(Gtk.Box):
         name_row = Gtk.Box(spacing=8)
         name_row.pack_start(label(gpu.get('name', 'Graphics card'), 'name'),
                             False, False, 0)
-        name_row.pack_start(app.pill(app.role_of(gpu)), False, False, 0)
+        name_row.pack_start(app.pills(gpu), False, False, 0)
         middle.pack_start(name_row, False, False, 0)
         pair = vram_pair(gpu)
         if gpu.get('integrated'):
@@ -417,12 +417,12 @@ class Card(Gtk.Box):
         app.insensitive_if_preview(configure)
         configure.connect('clicked', lambda *_: app.role_picker(self.gpu))
         buttons.pack_start(configure, False, False, 0)
-        role = app.role_of(self.gpu)
-        if role == 'Desktop':
+        roles = app.roles_of(self.gpu)
+        if 'Desktop' in roles:
             button = Gtk.Button(label='Display settings')
             button.set_tooltip_text('Open the desktop display settings.')
             button.connect('clicked', lambda *_: app.display_settings())
-        elif role == 'Off':
+        elif 'Off' in roles:
             button = Gtk.Button(label='Enable GPU')
             button.set_tooltip_text('Let programs use this card again; nothing starts '
                                     'here until you choose a role for it.')
@@ -501,6 +501,7 @@ class Manager(Gtk.Window):
     def __init__(self, preview=False, backend=None, capture=None, out=None,
                  self_check=False, palette=None):
         super().__init__(title='Spaced GPU Manager')
+        self.set_icon_name('spaced-gpu-manager')  # rhY's icon in Alt+Tab and the window list
         self.preview = preview
         self.backend = backend or Backend()
         self.capture, self.out, self.self_check = capture, out, self_check
@@ -755,6 +756,12 @@ class Manager(Gtk.Window):
             widget.set_tooltip_text('Read-only: this copy of GPU Manager cannot change '
                                     'anything.')
 
+    def pills(self, gpu):
+        box = Gtk.Box(spacing=4)
+        for role in self.roles_of(gpu) or [None]:
+            box.pack_start(self.pill(role), False, False, 0)
+        return box
+
     def pill(self, role):
         box = Gtk.Box(spacing=5)
         box.get_style_context().add_class('pill')
@@ -804,17 +811,30 @@ class Manager(Gtk.Window):
                 GLib.idle_add(self.render, [], str(error))
         threading.Thread(target=work, daemon=True).start()
 
-    def role_of(self, gpu):
+    def chosen_roles(self, gpu):
+        """The roles the user ticked; an older single-role file stores a string."""
+        stored = self.role_data['roles'].get(gpu['pci'])
+        if isinstance(stored, str):
+            stored = [stored]
+        return [role for role in ROLES if role in (stored or []) and role != 'Desktop']
+
+    def is_desktop(self, gpu):
         state = self.backend.trial()
-        if state.get('phase') in ('staged', 'trial', 'confirmed') and \
-                state.get('pci') == gpu['pci']:
-            return 'Desktop'
-        role = self.role_data['roles'].get(gpu['pci'])
-        if role:
-            return role
-        if any(c['enabled'] == 'enabled' for c in gpu.get('connectors', [])):
-            return 'Desktop'
-        return None
+        if state.get('phase') in ('staged', 'trial', 'confirmed'):
+            return state.get('pci') == gpu['pci']
+        return self.desktop_gpu() is gpu
+
+    def roles_of(self, gpu):
+        """Every role of a card, in ROLES order (rhY: a card can have several)."""
+        roles = (['Desktop'] if self.is_desktop(gpu) else []) + self.chosen_roles(gpu)
+        if 'Off' in roles and len(roles) > 1:
+            roles = [role for role in roles if role != 'Off']
+        return roles
+
+    def role_of(self, gpu):
+        """The main role (Desktop first), for places that show one."""
+        roles = self.roles_of(gpu)
+        return roles[0] if roles else None
 
     def desktop_gpu(self):
         # Enabled port first; NVIDIA without kernel modesetting only reports
@@ -909,16 +929,19 @@ class Manager(Gtk.Window):
             card.get_style_context().add_class('card')
             head = Gtk.Box(spacing=8)
             head.pack_start(label(gpu['name'], 'name'), False, False, 0)
-            head.pack_end(self.pill(self.role_of(gpu)), False, False, 0)
+            head.pack_end(self.pills(gpu), False, False, 0)
             card.pack_start(head, False, False, 0)
-            role = self.role_of(gpu)
-            card.pack_start(label(
-                ROLE_COST.get(role, 'No role chosen yet. Choose one; nothing about your '
-                                    'other cards changes.'), 'value'), False, False, 0)
+            roles = self.roles_of(gpu)
+            if not roles:
+                card.pack_start(label('No role chosen yet. Choose one or more; nothing '
+                                      'about your other cards changes.', 'value'),
+                                False, False, 0)
+            for role in roles:
+                card.pack_start(label(f'{role}: {ROLE_COST[role]}', 'value'), False, False, 0)
             buttons = Gtk.Box(spacing=8)
-            change = Gtk.Button(label='Change role\u2026')
-            change.set_tooltip_text('Choose what this card does; costs are stated '
-                                    'before you apply.')
+            change = Gtk.Button(label='Change roles\u2026')
+            change.set_tooltip_text('Choose what this card does (one or more roles); '
+                                    'costs are stated before you apply.')
             self.insensitive_if_preview(change)
             change.connect('clicked', lambda _, g=gpu: self.role_picker(g))
             buttons.pack_start(change, False, False, 0)
@@ -962,11 +985,13 @@ class Manager(Gtk.Window):
                                  for c in g.get('connectors', []))), None)
 
     def role_picker(self, gpu):
-        current = self.role_of(gpu)
+        current = self.chosen_roles(gpu)
+        desktop = self.is_desktop(gpu)
         dialog = Gtk.Dialog(title='What should this card do?', transient_for=self,
                             modal=True)
         dialog.add_button('Cancel', Gtk.ResponseType.CANCEL)
-        confirm = dialog.add_button('Set this role', Gtk.ResponseType.OK)
+        confirm = dialog.add_button('Set these roles', Gtk.ResponseType.OK)
+        confirm.set_sensitive(False)
         area = dialog.get_content_area()
         area.set_spacing(6)
         # GTK 3 has no set_margin(): role_picker crashed here on every click, so
@@ -976,44 +1001,56 @@ class Manager(Gtk.Window):
             margin(12)
         area.pack_start(label(f"{gpu['name']} \u00b7 {gpu['pci']}", 'value'),
                         False, False, 0)
-        radios, chosen = [], {'role': current}
-        group = None
+        area.pack_start(label('Tick every role this card should have.', 'muted'),
+                        False, False, 0)
+        boxes = {}
         for role in ROLES:
-            radio = Gtk.RadioButton.new_with_label_from_widget(group, role)
-            if group is None:
-                group = radio
-            radios.append(radio)
-            radio.set_active(role == current)
+            box = Gtk.CheckButton.new_with_label(role)
+            boxes[role] = box
             row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-            row.pack_start(radio, False, False, 0)
-            row.pack_start(label(ROLE_COST[role], 'muted'), False, False, 0)
+            row.pack_start(box, False, False, 0)
+            note = ROLE_COST[role]
+            if role == 'Desktop':
+                # Desktop follows the cable: it changes on the Move monitor page.
+                box.set_active(desktop)
+                box.set_sensitive(False)
+                note += (' This card draws your screen now.' if desktop else
+                         ' To give it this role, use the Move monitor page.')
+            else:
+                box.set_active(role in current)
+            row.pack_start(label(note, 'muted'), False, False, 0)
             area.pack_start(row, False, False, 0)
-        def sync(*_):
-            for radio, role in zip(radios, ROLES):
-                if radio.get_active():
-                    chosen['role'] = role
-                    confirm.set_sensitive(role != current and not self.preview)
-        for radio in radios:
-            radio.connect('toggled', sync)
+        updating = {'busy': False}
+
+        def picked():
+            return [role for role in ROLES if role != 'Desktop' and boxes[role].get_active()]
+
+        def sync(changed):
+            if updating['busy']:
+                return
+            updating['busy'] = True
+            # Off means "leave this card alone", so it cannot sit with a working role.
+            if changed is boxes['Off'] and changed.get_active():
+                for role in ('AI & compute', 'Games'):
+                    boxes[role].set_active(False)
+            elif changed is not boxes['Off'] and changed.get_active():
+                boxes['Off'].set_active(False)
+            updating['busy'] = False
+            confirm.set_sensitive(picked() != current and not self.preview)
+
+        for role, box in boxes.items():
+            if role != 'Desktop':
+                box.connect('toggled', sync)
         if self.preview:
-            for radio in radios:
-                radio.set_sensitive(False)
-            confirm.set_sensitive(False)
+            for box in boxes.values():
+                box.set_sensitive(False)
         dialog.show_all()
         response = dialog.run()
+        roles = picked()
         dialog.destroy()
         if response != Gtk.ResponseType.OK:
             return
-        role = chosen['role']
-        if role == 'Desktop':
-            self.message('Desktop is set by moving your display',
-                         'Desktop means "the card drawing your screen right now". You '
-                         'cannot set it from here: your screen must be plugged into '
-                         'this card first. Use the Move monitor page and follow the '
-                         'three steps.')
-            self.go('move')
-            return
-        if len(self.gpus) == 1:
+        if len(self.gpus) == 1 and roles:
             # issue #439: on an Intel-only PC there is no second card to take a
             # role; say so in plain words instead of quietly saving a nonsense one.
             self.message('Only one graphics card',
@@ -1021,11 +1058,14 @@ class Manager(Gtk.Window):
                          'draws your screen and runs your programs; there is no '
                          'second card to give a different role to. Nothing changed.')
             return
-        self.set_role(gpu['pci'], role)
+        self.set_role(gpu['pci'], roles)
 
-    def set_role(self, pci, role):
+    def set_role(self, pci, roles):
         previous = self.role_data['roles'].get(pci)
-        self.role_data['roles'][pci] = role
+        if roles:
+            self.role_data['roles'][pci] = list(roles)
+        else:
+            self.role_data['roles'].pop(pci, None)
         self.role_data.setdefault('undo', {})[pci] = previous
         self.backend.save_roles(self.role_data)
         self.render_pages()

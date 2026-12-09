@@ -3,6 +3,6 @@ Type=Application
 Name=Spaced GPU Manager
 Comment=Inspect GPUs, assign the desktop and repair graphics drivers
 Exec=spaced-gpu-manager
-Icon=video-display
+Icon=spaced-gpu-manager
 Terminal=false
 Categories=Settings;HardwareSettings;

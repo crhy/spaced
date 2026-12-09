@@ -88,11 +88,13 @@ def fake_dialog_run(self, *args):
     texts = labels_of(self)
     Fake.dialogs.append(texts)
     if Fake.pick:
-        wanted = Fake.pick
+        wanted = [Fake.pick] if isinstance(Fake.pick, str) else list(Fake.pick)
         Fake.pick = None
 
         def pick(widget):
-            if isinstance(widget, Gtk.RadioButton) and widget.get_label() == wanted:
+            # Roles are check boxes (rhY: several roles per card); tick each wanted one.
+            if isinstance(widget, Gtk.CheckButton) and widget.get_label() in wanted \
+                    and widget.get_sensitive():
                 widget.set_active(True)
             if isinstance(widget, Gtk.Container):
                 for child in widget.get_children():
@@ -194,7 +196,7 @@ def shared_checks(window):
     pump(0.5)
     check('Overview "Configure" opens the role dialog for the desktop card',
           len(Fake.dialogs) > dialogs and
-          any('Set this role' in texts and window.gpus and 'Cancel' in texts
+          any('Set these roles' in texts and window.gpus and 'Cancel' in texts
               for texts in Fake.dialogs[dialogs:]),
           Fake.dialogs[dialogs:])
     launched = len(Fake.popens)
@@ -313,7 +315,7 @@ def multi_checks(window):
     pump(0.5)
     applied = window.backend.fake['roles']
     check('a different role on a second card is applied',
-          applied.get('0000:01:00.0') == 'AI & compute' and
+          applied.get('0000:01:00.0') == ['AI & compute'] and
           not any('Only one graphics card' in ' '.join(texts)
                   for texts in Fake.dialogs[dialogs:]),
           f'roles={applied} dialogs={Fake.dialogs[dialogs:]}')
@@ -326,6 +328,22 @@ def multi_checks(window):
         check('Undo puts the old role back',
               window.backend.fake['roles'].get('0000:01:00.0') == 'Desktop',
               window.backend.fake['roles'])
+    window.go('roles')
+    pump(0.5)
+    Fake.response = 'ok'
+    Fake.pick = ['AI & compute', 'Games']
+    find_button(window, 'Change role', prefix=True).emit('clicked')
+    pump(0.5)
+    check('one card can take several roles at once',
+          window.backend.fake['roles'].get('0000:01:00.0') == ['AI & compute', 'Games'],
+          window.backend.fake['roles'])
+    Fake.response = 'ok'
+    Fake.pick = ['Off']
+    find_button(window, 'Change role', prefix=True).emit('clicked')
+    pump(0.5)
+    check('ticking Off clears the working roles',
+          window.backend.fake['roles'].get('0000:01:00.0') == ['Off'],
+          window.backend.fake['roles'])
     window.go('move')
     pump(0.5)
     step_buttons = [widget for widget in all_widgets(window.move_box)

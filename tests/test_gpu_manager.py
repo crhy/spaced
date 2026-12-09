@@ -538,3 +538,14 @@ class IntelOnlyClickTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class IconTests(unittest.TestCase):
+    def test_new_icon_ships_at_every_size_and_is_used(self):
+        for size in (16, 22, 24, 32, 48, 64, 128, 256, 512):
+            png = ROOT / f'overlays/usr/share/icons/hicolor/{size}x{size}/apps/spaced-gpu-manager.png'
+            self.assertTrue(png.read_bytes().startswith(b'\x89PNG'), size)
+        desktop = (ROOT / 'overlays/usr/share/applications/spaced-gpu-driver-manager.desktop').read_text()
+        self.assertIn('Icon=spaced-gpu-manager', desktop)
+        self.assertIn("set_icon_name('spaced-gpu-manager')", (LIB / 'spaced-gpu-manager.py').read_text())
+        self.assertTrue((ROOT / 'branding/gpu-manager/spaced-gpu-manager.svg').is_file())
