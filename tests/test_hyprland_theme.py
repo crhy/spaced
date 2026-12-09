@@ -5,9 +5,14 @@ import subprocess
 import os
 import re
 import struct
+import sys
 import unittest
 from pathlib import Path
 
+# The helper scripts have no .py suffix and are loaded with SourceFileLoader;
+# dont_write_bytecode keeps overlays free of __pycache__ pollution, which
+# check.sh rejects as bytecode leaking into the image.
+sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parents[1]
 OVERLAY = ROOT / "overlays"
