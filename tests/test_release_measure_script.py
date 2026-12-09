@@ -128,6 +128,23 @@ class ReleaseMeasureScriptTests(unittest.TestCase):
         self.assertIn('/proc/diskstats', text)
         self.assertIn('/proc/$p/sched', text)
 
+    def test_idle_window_stat_reads_bracket_only_the_sleep(self):
+        # The per-process io sweep and the interrupts snapshot fork many
+        # processes; if they run between the two /proc/stat reads their context
+        # switches are counted as the guest's idle ones (issue #424). They are
+        # taken outside the window, so only the sleep sits between the reads.
+        text = SCRIPT.read_text(encoding='utf-8')
+        stat0 = text.index('===MARK stat0===')
+        stat1 = text.index('===MARK stat1===')
+        between = text[stat0:stat1]
+        self.assertNotIn('/proc/[0-9]*/io', between)
+        self.assertNotIn('cat /proc/interrupts', between)
+        self.assertIn('sleep "$IDLE_SECONDS"', between)
+        self.assertLess(text.index('===MARK io0==='), stat0)
+        self.assertLess(text.index('===MARK interrupts0==='), stat0)
+        self.assertGreater(text.index('===MARK io1==='), stat1)
+        self.assertGreater(text.index('===MARK interrupts1==='), stat1)
+
     def test_measurement_never_changes_the_guest(self):
         text = SCRIPT.read_text(encoding='utf-8')
         for forbidden in ('apt-get install', 'apt-get update', 'dpkg -i', 'rm -rf',

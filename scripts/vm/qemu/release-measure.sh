@@ -270,10 +270,10 @@ if [ "$DESKTOP_READY" = yes ]; then
 fi
 
 # The idle window runs inside one SSH session: both /proc snapshots are taken in
-# the guest with the guest clock, so SSH round trips never widen the window.
+# the guest with the guest clock, so SSH round trips never widen the window. The
+# io and interrupts snapshots bracket the window from outside it, so the many
+# processes they fork are not counted as the guest's idle context switches (#424).
 cat > "$OUT/guest-idle-window.sh" <<'GUEST'
-echo "===MARK stat0==="
-grep -E '^(cpu |ctxt |intr )' /proc/stat
 echo "===MARK interrupts0==="
 cat /proc/interrupts
 echo "===MARK io0==="
@@ -285,6 +285,8 @@ for io in /proc/[0-9]*/io; do
     read_bytes=$(awk '/^read_bytes:/ { print $2 }' "$io" 2>/dev/null)
     echo "$pid ${comm:-?} ${rchar:-0} ${read_bytes:-0}"
 done
+echo "===MARK stat0==="
+grep -E '^(cpu |ctxt |intr )' /proc/stat
 echo "===MARK t0==="
 date +%s%N
 sleep "$IDLE_SECONDS"
