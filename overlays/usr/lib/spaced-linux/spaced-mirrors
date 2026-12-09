@@ -1,0 +1,265 @@
+#!/bin/sh
+# Show and set the mirror Spaced Linux downloads its own packages from
+# (issue #451). Reading needs no administrator rights; setting rewrites only
+# the URI of the Spaced apt source and needs root to write /etc/apt. Every
+# other repository file, and any customization of the Spaced source, is
+# preserved. No apt is ever run here.
+set -eu
+
+keyring=/usr/share/keyrings/spaced-archive-keyring.gpg
+sources_dir=/etc/apt/sources.list.d
+
+usage() {
+    echo "Usage: spaced-mirrors [--sources-dir DIRECTORY] show" >&2
+    echo "       spaced-mirrors [--sources-dir DIRECTORY] set URL" >&2
+    exit 2
+}
+
+cmd=""
+url=""
+while [ "$#" -gt 0 ]; do
+    case $1 in
+        --sources-dir)
+            [ "$#" -ge 2 ] || usage
+            sources_dir=$2
+            shift 2
+            ;;
+        show|set)
+            [ -z "$cmd" ] || usage
+            cmd=$1
+            shift
+            ;;
+        *)
+            [ "$cmd" = "set" ] && [ -z "$url" ] || usage
+            url=$1
+            shift
+            ;;
+    esac
+done
+
+list=$sources_dir/spaced-apt.list
+deb822=$sources_dir/spaced-apt.sources
+
+[ -n "$cmd" ] || usage
+
+if [ "$cmd" = "set" ] && [ -z "$url" ]; then
+    echo "set needs a mirror address, for example https://mirror.example/spaced-apt" >&2
+    exit 2
+fi
+
+if [ "$cmd" = "set" ]; then
+    case $url in
+        http://*|https://*) ;;
+        *)
+            echo "'$url' is not a mirror address. A mirror is an http or https address." >&2
+            exit 2
+            ;;
+    esac
+    host=${url#*://}
+    host=${host%%/*}
+    if [ -z "$host" ]; then
+        echo "'$url' is not a mirror address. A mirror is an http or https address." >&2
+        exit 2
+    fi
+    if printf '%s' "$url" | grep -q '[[:space:]]'; then
+        echo "'$url' is not a mirror address. A mirror is an http or https address." >&2
+        exit 2
+    fi
+fi
+
+show_mirrors() {
+    found=0
+    if [ -f "$list" ]; then
+        found=1
+        echo "Spaced source file: $list"
+        uri=$(awk '
+            /^[[:space:]]*#/ { next }
+            /^[[:space:]]*$/ { next }
+            $1 == "deb" {
+                for (i = 2; i <= NF; i++)
+                    if ($i !~ /^\[/) { print $i; exit }
+            }
+        ' "$list")
+        if [ -n "$uri" ]; then
+            echo "Mirror in use: $uri"
+        else
+            echo "No active source line is set in this file."
+        fi
+    fi
+    if [ -f "$deb822" ]; then
+        found=1
+        echo ""
+        echo "Spaced source file: $deb822"
+        uri=$(awk '
+            {
+                c = index($0, ":")
+                if (c && tolower(substr($0, 1, c - 1)) == "uris") {
+                    v = substr($0, c + 1)
+                    sub(/^[[:space:]]+/, "", v)
+                    sub(/[[:space:]]+$/, "", v)
+                    print v
+                    exit
+                }
+            }
+        ' "$deb822")
+        if [ -n "$uri" ]; then
+            echo "Mirror in use: $uri"
+        else
+            echo "No active source entry is set in this file."
+        fi
+    fi
+    if [ "$found" -eq 0 ]; then
+        echo "No Spaced apt source file was found in $sources_dir."
+        echo "There is nothing to show or change here."
+        return 0
+    fi
+    echo ""
+    echo "To download from a different mirror, run:"
+    echo "  spaced-mirrors set https://your-mirror.example/spaced-apt"
+    echo "A mirror must be an http or https address. Setting the mirror changes"
+    echo "only the Spaced source; every other repository and any customization"
+    echo "of the Spaced source is left alone."
+}
+
+set_mirror() {
+    if [ ! -f "$list" ] && [ ! -f "$deb822" ]; then
+        # No Spaced source file here: nothing to change, and nothing to say.
+        return 0
+    fi
+    changed_any=0
+    if [ -f "$list" ]; then
+        tmp=$(mktemp)
+        rc=0
+        awk -v newuri="$url" -v keyring="$keyring" '
+            BEGIN { changed = 0; custom = 0 }
+            {
+                if ($0 ~ /^[[:space:]]*#/ || $0 ~ /^[[:space:]]*$/) { print; next }
+                if ($1 != "deb") {
+                    if ($1 == "deb-src") custom = 1
+                    print
+                    next
+                }
+                opts = ""
+                uri = ""
+                suite = ""
+                comp = ""
+                for (i = 2; i <= NF; i++) {
+                    if ($i ~ /^\[/) { if (opts == "") opts = $i; continue }
+                    if (uri == "") { uri = $i; suite = $(i + 1); comp = $(i + 2); break }
+                }
+                if (uri == "" || suite == "") { print; next }
+                if (opts == "[signed-by=" keyring "]" && suite == "spaced" && comp == "main" && NF == 5) {
+                    print "deb " opts " " newuri " " suite " " comp
+                    changed = 1
+                    next
+                }
+                custom = 1
+                print
+            }
+            END {
+                if (changed) exit 0
+                if (custom) exit 1
+                exit 2
+            }
+        ' "$list" > "$tmp" || rc=$?
+        case $rc in
+            0)
+                cat -- "$tmp" > "$list"
+                echo "Updated $list"
+                changed_any=1
+                ;;
+            1)
+                echo "$list has been customized and was left alone."
+                ;;
+            *)
+                echo "No active Spaced source line was found in $list."
+                ;;
+        esac
+        rm -f -- "$tmp"
+    fi
+    if [ -f "$deb822" ]; then
+        tmp=$(mktemp)
+        rc=0
+        awk -v newuri="$url" -v keyring="$keyring" '
+            BEGIN { nf = 0; changed = 0; custom = 0 }
+            function flush(    i, c, name, val, types, uris, suites, comps, sb, extra, key, line) {
+                if (nf == 0) return
+                types = ""; uris = ""; suites = ""; comps = ""; sb = ""; extra = 0
+                for (i = 1; i <= nf; i++) {
+                    line = buf[i]
+                    if (line ~ /^[[:space:]]*#/ || line ~ /^[[:space:]]*$/) continue
+                    c = index(line, ":")
+                    if (!c) continue
+                    name = tolower(substr(line, 1, c - 1))
+                    val = substr(line, c + 1)
+                    sub(/^[[:space:]]+/, "", val)
+                    sub(/[[:space:]]+$/, "", val)
+                    if (name == "types") types = val
+                    else if (name == "uris") uris = val
+                    else if (name == "suites") suites = val
+                    else if (name == "components") comps = val
+                    else if (name == "signed-by") sb = val
+                    else if (name == "enabled") { }
+                    else extra = 1
+                }
+                if (types != "deb") {
+                    for (i = 1; i <= nf; i++) print buf[i]
+                    nf = 0
+                    return
+                }
+                if (!extra && types == "deb" && suites == "spaced" && comps == "main" &&
+                    sb == keyring && uris != "" && uris !~ / /) {
+                    changed = 1
+                    for (i = 1; i <= nf; i++) {
+                        line = buf[i]
+                        c = index(line, ":")
+                        if (c && tolower(substr(line, 1, c - 1)) == "uris") {
+                            key = substr(line, 1, c)
+                            print key " " newuri
+                        } else {
+                            print line
+                        }
+                    }
+                } else {
+                    custom = 1
+                    for (i = 1; i <= nf; i++) print buf[i]
+                }
+                nf = 0
+            }
+            {
+                if ($0 ~ /^[[:space:]]*$/) { flush(); print ""; next }
+                nf++
+                buf[nf] = $0
+            }
+            END {
+                flush()
+                if (changed) exit 0
+                if (custom) exit 1
+                exit 2
+            }
+        ' "$deb822" > "$tmp" || rc=$?
+        case $rc in
+            0)
+                cat -- "$tmp" > "$deb822"
+                echo "Updated $deb822"
+                changed_any=1
+                ;;
+            1)
+                echo "$deb822 has been customized and was left alone."
+                ;;
+            *)
+                echo "No Spaced source entry was found in $deb822."
+                ;;
+        esac
+        rm -f -- "$tmp"
+    fi
+    if [ "$changed_any" -eq 1 ]; then
+        echo "Mirror set to: $url"
+    fi
+}
+
+if [ "$cmd" = "show" ]; then
+    show_mirrors
+else
+    set_mirror
+fi
