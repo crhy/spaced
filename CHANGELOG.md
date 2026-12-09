@@ -26,6 +26,10 @@ unchanged, so no new ISO is required.
   `spaced-mirrors set URL` rewrites only the Spaced source URI (http/https
   only), leaving customized sources and every other repository alone;
   documented in `docs/MIRRORS.md`.
+- The idle benchmark no longer counts its own sampling as the guest's context
+  switches: guest-probe.sh sleeps once inside the idle window instead of polling
+  every second, and release-measure.sh takes its io and interrupts snapshots
+  outside the /proc/stat window (#424).
 
 ## 11.26.4-2 - 2026-12-02
 

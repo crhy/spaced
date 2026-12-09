@@ -222,7 +222,6 @@ else
     target_start=$IDLE_START_UPTIME
     idle_status=ok
 fi
-target_end=$(LC_ALL=C awk -v s="$target_start" -v w="$IDLE_SECONDS" 'BEGIN { printf "%.1f", s + w }')
 
 # From desktop-ready, poll /proc/stat every 1 s to find settle_time_s (the first
 # uptime at which CPU in use stays < 1% for 10 s in a row). The same poll waits
@@ -269,21 +268,25 @@ while : ; do
         win0_intr=$intr
         win0_cpu=$cpu
         win0_t=$(now_ns)
+        break
     fi
     prev_cpu=$cpu
     prev_uptime=$u
-    if [ -n "$win_start" ] && LC_ALL=C awk -v u="$u" -v t="$target_end" 'BEGIN { exit !(u >= t) }'; then
-        win_end=$u
-        win1_ctxt=$ctxt
-        win1_intr=$intr
-        win1_cpu=$cpu
-        win1_t=$(now_ns)
-        break
-    fi
     poll_i=$((poll_i + 1))
     [ "$poll_i" -ge "$poll_max" ] && break
     sleep 1
 done
+
+# One `sleep` and nothing else inside the window: the observer's own forks were
+# being counted as the guest's context switches and interrupts (#424).
+if [ -n "$win_start" ]; then
+    sleep "$IDLE_SECONDS"
+    win_end=$(uptime_f)
+    win1_ctxt=$(read_stat ctxt)
+    win1_intr=$(read_stat intr)
+    win1_cpu=$(cpu_line)
+    win1_t=$(now_ns)
+fi
 
 # The three fixed-idle columns always exist, even when the machine is late or
 # never settles, so one row lands in every TSV column.
