@@ -43,6 +43,12 @@ def in_fake_root(script, root):
     return pattern.sub(lambda match: f'{root}{match.group(0)}', script)
 
 
+def write_stub(bin_dir, name, body):
+    stub = bin_dir / name
+    stub.write_text(f'#!/bin/sh\n{body}\n')
+    stub.chmod(0o755)
+
+
 class FakeRootConfigureTests(unittest.TestCase):
     def configure(self, temp, *, fail_sed_for=None, fail_cat=False, crash_is_file=False,
                   foreign_policy=None):
@@ -59,8 +65,9 @@ class FakeRootConfigureTests(unittest.TestCase):
             (root / 'var/crash').write_text('not a directory\n')
         bin_dir = temp / 'bin'
         bin_dir.mkdir(exist_ok=True)
+        write_stub(bin_dir, 'update-rc.d', 'exit 0')
         if fail_sed_for:
-            self.write_stub(bin_dir, 'sed', (
+            write_stub(bin_dir, 'sed', (
                 'for arg in "$@"; do\n'
                 f'    case "$arg" in *{fail_sed_for}) '
                 'echo "sed: cannot rename $arg: Read-only file system" >&2; exit 4;;\n'
@@ -68,19 +75,13 @@ class FakeRootConfigureTests(unittest.TestCase):
                 'done\n'
                 f'exec "{REAL_SED}" "$@"'))
         if fail_cat:
-            self.write_stub(bin_dir, 'cat',
-                            'echo "cat: cannot write: Read-only file system" >&2; exit 1')
+            write_stub(bin_dir, 'cat',
+                        'echo "cat: cannot write: Read-only file system" >&2; exit 1')
         env = dict(os.environ, PATH=f'{bin_dir}{os.pathsep}{os.environ["PATH"]}',
                    TMPDIR=str(temp))
         result = subprocess.run(['sh', '-c', in_fake_root(POSTINST, root), 'sh', 'configure'],
                                 env=env, capture_output=True, text=True)
         return result, root
-
-    @staticmethod
-    def write_stub(bin_dir, name, body):
-        stub = bin_dir / name
-        stub.write_text(f'#!/bin/sh\n{body}\n')
-        stub.chmod(0o755)
 
     def assert_reached_the_end(self, result, root):
         """The steps after the injected failure must still have run."""
@@ -183,8 +184,12 @@ class SessionGuardTests(unittest.TestCase):
             root = Path(temp) / 'root'
             (root / 'etc/default').mkdir(parents=True)
             (root / 'etc/default/rcS').write_text(RCS)
+            bin_dir = Path(temp) / 'bin'
+            bin_dir.mkdir()
+            write_stub(bin_dir, 'update-rc.d', 'exit 0')
+            env = dict(os.environ, PATH=f'{bin_dir}{os.pathsep}{os.environ["PATH"]}')
             result = subprocess.run(['sh', '-c', in_fake_root(POSTINST, root), 'sh', 'configure'],
-                                    capture_output=True, text=True)
+                                    env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn('ulimit -c 1048576', (root / 'etc/default/rcS').read_text())
 
