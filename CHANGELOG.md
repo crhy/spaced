@@ -1,6 +1,8 @@
 # Changelog
 
-## 11.26.4-3 - 2026-12-05
+## 12.26 - not yet released
+
+- 2026-12-05
 
 Delivered to installed systems through the `11.26.4-3` APT packages
 (`spaced-meta`, `spaced-mate-default-settings`, `spaced-themes`,
@@ -19,8 +21,6 @@ unchanged, so no new ISO is required.
   `docs/fixes/audacious-pipewire.md` for the measured confirmation and a
   drafted upstream report; `tests/test_audacious_pipewire_fallback.py`
   covers the four cases.
-## 11.26.4-3 - not yet released
-
 - Add `spaced-mirrors` so the Spaced apt mirror can be seen and set (issue
   #451): `spaced-mirrors show` prints the Spaced source and its mirror, and
   `spaced-mirrors set URL` rewrites only the Spaced source URI (http/https
