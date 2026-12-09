@@ -78,6 +78,12 @@ if [ -x /etc/init.d/spaced-gpu-guard ]; then
     update-rc.d spaced-gpu-guard defaults >/dev/null
 fi
 
+# Issue #449 item 3: confirm a one-shot kernel boot late in every boot, or
+# announce the automatic fallback to the previous entry on the desktop.
+if [ -x /etc/init.d/spaced-boot-good ]; then
+    update-rc.d spaced-boot-good defaults >/dev/null 2>&1 || true
+fi
+
 # Announce this computer to Windows Network browsing (issue #297).
 # Respect policy-rc.d, including image builds.
 if [ "$1" = configure ] && [ -x /etc/init.d/spaced-wsdd ]; then
