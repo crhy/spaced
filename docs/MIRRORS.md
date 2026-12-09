@@ -20,8 +20,9 @@ the ISO and is not what an installed system reads.
 
     spaced-mirrors show
 
-This prints the Spaced source file(s) and the mirror in use, and says how to
-change it. Reading needs no administrator rights.
+This prints the Spaced source file(s) and the mirror in use, the Devuan source
+file(s) and the Devuan mirror in use, and says how to change both. Reading needs
+no administrator rights.
 
 ## Changing the mirror
 
@@ -36,6 +37,21 @@ signing key, suite and components. Rules:
 - No other file in `/etc/apt/sources.list.d` is ever touched.
 - A Spaced source that has been customized (a different suite, component,
   key, or extra options) is left alone, and the command says so.
+
+## Change the Devuan mirror
+
+The base system's Devuan packages come from a Devuan mirror, usually
+`http://deb.devuan.org/merged`, set in `/etc/apt/sources.list` (or a deb822
+`.sources` file). To point them at a different mirror:
+
+    sudo spaced-mirrors set-devuan http://<mirror>/merged
+    sudo apt update
+
+The address must be http or https and must end in `/merged`. The command
+rewrites only the Devuan `ceres` source URI, on `deb`, `deb-src` and commented
+`#deb` lines and deb822 `URIs:` lines, keeping the suite, components, options
+and comments, and leaves every other repository byte-identical. A mirror list
+is at https://www.devuan.org/get-devuan.
 
 ## Broken mirrors
 

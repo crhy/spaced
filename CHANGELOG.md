@@ -26,6 +26,11 @@ unchanged, so no new ISO is required.
   `spaced-mirrors set URL` rewrites only the Spaced source URI (http/https
   only), leaving customized sources and every other repository alone;
   documented in `docs/MIRRORS.md`.
+- `spaced-mirrors` can now show and change the Devuan mirror too (issue #451):
+  `show` prints the Devuan source and its mirror, and `set-devuan URL`
+  rewrites only the Devuan `ceres` source URI (http/https, ending in
+  `/merged`), leaving every other repository alone; documented in
+  `docs/MIRRORS.md`.
 
 ## 11.26.4-2 - 2026-12-02
 
