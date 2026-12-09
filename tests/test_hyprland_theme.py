@@ -436,3 +436,11 @@ class ThemeDockPresetTests(unittest.TestCase):
         self.assertGreater(float(self.preset("macos")["Icons"]["zoom max"]), 1.5)
         self.assertEqual("48;48;", self.preset("macos")["Icons"]["launcher size"])
         self.assertEqual("1", self.preset("android")["Icons"]["zoom max"])
+
+
+class DockHiDpiTests(unittest.TestCase):
+    def test_dock_runs_without_gtk_scaling(self):
+        # rhY, 4K + window-scaling-factor 2: GTK doubled Cairo-Dock's geometry and the
+        # dock was placed below the screen (7680x140 at y=4160 on 3840x2160).
+        script = (OVERLAY / "usr/lib/spaced-linux/spaced-dock-supervise").read_text()
+        self.assertIn("GDK_SCALE=1 GDK_DPI_SCALE=1 cairo-dock", script)

@@ -12,7 +12,9 @@ restarts=0
 window_start=$(date +%s)
 while [ -s "$wanted" ]; do
     profile=$(cat "$wanted")
-    cairo-dock -c -f -a -d "$profile" >>"$log" 2>&1
+    # GDK_SCALE=1: with MATE's 2x HiDPI scaling Cairo-Dock doubled its own geometry
+    # (a 7680x140 window at y=4160 on a 3840x2160 screen: the dock vanished).
+    GDK_SCALE=1 GDK_DPI_SCALE=1 cairo-dock -c -f -a -d "$profile" >>"$log" 2>&1
     status=$?
     echo "spaced-dock-supervise: dock exited with status $status at $(date '+%F %T')" >>"$log"
     [ -s "$wanted" ] || break
