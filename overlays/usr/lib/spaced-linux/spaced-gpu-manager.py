@@ -23,7 +23,7 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 gi.require_version('GdkPixbuf', '2.0')
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
-from spaced_gpu import (STATE, discover, recommendation, boot_seconds, pcie_generation)
+from spaced_gpu import (STATE, discover, display_connected, recommendation, boot_seconds, pcie_generation)
 import spaced_family_style as family
 
 HELPER = '/usr/lib/spaced-linux/spaced-gpu-helper'
@@ -815,8 +815,14 @@ class Manager(Gtk.Window):
         return None
 
     def desktop_gpu(self):
-        return next((g for g in self.gpus if any(
-            c['enabled'] == 'enabled' for c in g.get('connectors', []))), None)
+        # Enabled port first; NVIDIA without kernel modesetting only reports
+        # "connected" (#439: Move monitor said no card had a signal); last,
+        # the card the machine booted its display on.
+        for rank in (0, 1):
+            found = next((g for g in self.gpus if display_connected(g)[rank]), None)
+            if found:
+                return found
+        return next((g for g in self.gpus if g.get('boot_vga')), None)
 
     def render(self, gpus, error):
         self.busy = False

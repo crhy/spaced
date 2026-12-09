@@ -100,6 +100,54 @@ class DiscoveryTests(unittest.TestCase):
             self.assertTrue(found['0000:00:02.0']['integrated'])
             self.assertFalse(found['0000:03:00.0']['integrated'])
 
+    def ryzen_tree(self, root):
+        """A 7800X3D desktop: RTX on a GPP bridge, Radeon behind the Internal GPP Bridge."""
+        layout = {'0000:01:00.0': ('0000:00:01.1', '0x10de'), '0000:10:00.0': ('0000:00:08.1', '0x1002')}
+        for address, (bridge, vendor) in layout.items():
+            real = root / 'devices/pci0000:00' / bridge / address
+            real.mkdir(parents=True)
+            (real / 'class').write_text('0x030000')
+            (real / 'vendor').write_text(vendor)
+            link = root / 'bus/pci/devices' / address
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(real)
+            card = real / 'drm/card1' if vendor == '0x10de' else real / 'drm/card0'
+            card.mkdir(parents=True)
+            port = root / 'class/drm' / (card.name + ('-HDMI-A-2' if vendor == '0x10de' else '-HDMI-A-1'))
+            port.mkdir(parents=True)
+            # NVIDIA without kernel modesetting: connected but "disabled" (#439).
+            (port / 'status').write_text('connected' if vendor == '0x10de' else 'disconnected')
+            (port / 'enabled').write_text('disabled')
+
+        def run(args):
+            if args[0] == 'lspci':
+                return ('0000:00:01.1 PCI bridge [0604]: Advanced Micro Devices, Inc. [AMD] Raphael/Granite Ridge GPP Bridge [1022:14db]\n'
+                        '0000:00:08.1 PCI bridge [0604]: Advanced Micro Devices, Inc. [AMD] Raphael/Granite Ridge Internal GPP Bridge to Bus [C:A] [1022:14dd]\n'
+                        '0000:01:00.0 VGA compatible controller [0300]: NVIDIA Corporation AD103 [GeForce RTX 4070 Ti SUPER] [10de:2705] (rev a1)\n'
+                        '0000:10:00.0 VGA compatible controller [0300]: Advanced Micro Devices, Inc. [AMD/ATI] Raphael [Radeon 610M] [1002:164e] (rev cb)\n')
+            return ''
+        return {g['pci']: g for g in gpu.discover(root, run)}, gpu.discover(root, run)
+
+    def test_ryzen_built_in_radeon_is_onboard_and_named(self):
+        with tempfile.TemporaryDirectory() as directory:
+            found, _ = self.ryzen_tree(Path(directory))
+            radeon, rtx = found['0000:10:00.0'], found['0000:01:00.0']
+            self.assertTrue(radeon['integrated'])
+            self.assertFalse(rtx['integrated'])
+            self.assertEqual('AMD Radeon 610M', radeon['name'])
+            self.assertEqual('NVIDIA GeForce RTX 4070 Ti SUPER', rtx['name'])
+
+    def test_connected_nvidia_port_counts_as_the_desktop_card(self):
+        with tempfile.TemporaryDirectory() as directory:
+            found, ordered = self.ryzen_tree(Path(directory))
+            self.assertEqual((False, True), gpu.display_connected(found['0000:01:00.0']))
+            self.assertEqual('0000:01:00.0', ordered[0]['pci'])
+
+    def test_friendly_names(self):
+        self.assertEqual('Intel UHD Graphics 630', gpu.friendly_name(
+            'VGA compatible controller [0300]: Intel Corporation CoffeeLake-S GT2 [UHD Graphics 630] [8086:3e92]', 'Intel'))
+        self.assertEqual('AMD graphics', gpu.friendly_name('', 'AMD'))
+
     def test_3d_controller_is_discrete_whatever_the_bus(self):
         # class 0x0302 (3D controller, no display engine) is never on-board.
         with tempfile.TemporaryDirectory() as directory:

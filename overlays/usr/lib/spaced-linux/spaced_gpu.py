@@ -64,6 +64,28 @@ def normalize_pci(value):
     return value if PCI.fullmatch(value) else None
 
 
+def friendly_name(description, vendor):
+    """'VGA compatible controller [0300]: Advanced Micro Devices, Inc. [AMD/ATI]
+    Raphael [Radeon 610M] [1002:164e] (rev cb)' -> 'AMD Radeon 610M'."""
+    text = description.split(': ', 1)[-1]
+    text = re.sub(r'\s*\(rev [^)]*\)', '', text)
+    text = re.sub(r'\s*\[[0-9a-fA-F]{4}:[0-9a-fA-F]{4}\]', '', text).strip()
+    brackets = [b for b in re.findall(r'\[([^\]]+)\]', text) if b not in ('AMD/ATI', 'AMD')]
+    if brackets:
+        name = brackets[-1]
+        family = FAMILIES.get(vendor, vendor)
+        return name if name.lower().startswith(family.lower()) else f'{family} {name}'
+    return text or f'{vendor} graphics'
+
+
+def display_connected(gpu):
+    """Drives a screen: an enabled port (KMS drivers), else a connected one
+    (NVIDIA without kernel modesetting reports enabled=disabled, #439)."""
+    connectors = gpu.get('connectors', [])
+    return (any(c.get('enabled') == 'enabled' for c in connectors),
+            any(c.get('status') == 'connected' for c in connectors))
+
+
 def discover(sysroot=Path('/sys'), runner=command):
     names = {}
     for line in runner(['lspci', '-Dnn']).splitlines():
@@ -92,7 +114,10 @@ def discover(sysroot=Path('/sys'), runner=command):
         # enumerates on the root bus (00:xx.0) is on the CPU/board itself; one
         # behind a PCIe bridge (bus 01 and up) is an add-in or offload card.
         # A 3D controller (class 0x0302) has no display engine at all: discrete.
-        integrated = vendor in ONBOARD_VENDORS or (
+        # A Ryzen's built-in Radeon sits behind the CPU's "Internal GPP Bridge"
+        # on a bus of its own (10:00.0 on a 7800X3D), not on the root bus.
+        parent = device.resolve().parent.name
+        integrated = vendor in ONBOARD_VENDORS or 'Internal GPP Bridge' in names.get(parent, '') or (
             int(device.name.split(':')[1], 16) == 0 and not class_code.startswith('0x0302'))
         driver = (device / 'driver').resolve().name if (device / 'driver').exists() else 'Not bound'
         connectors = []
@@ -110,7 +135,7 @@ def discover(sysroot=Path('/sys'), runner=command):
         link_width_max = read(device / 'max_link_width', '') or link_width
         gpu = dict(pci=device.name, vendor=vendor, family=FAMILIES.get(vendor, 'Other'),
                    integrated=integrated, class_code=class_code,
-                   name=names.get(device.name, vendor + ' graphics'),
+                   name=friendly_name(names.get(device.name, ''), vendor),
                    driver=driver, driver_version=read(sysroot / 'module' / driver / 'version', 'Kernel driver'),
                    boot_vga=read(device / 'boot_vga') == '1', connectors=connectors,
                    vram_total=None, vram_used=None, uuid=uuids.get(device.name),
@@ -129,7 +154,7 @@ def discover(sysroot=Path('/sys'), runner=command):
                 except ValueError:
                     pass
         result.append(gpu)
-    return sorted(result, key=lambda gpu: (not any(c['enabled'] == 'enabled' for c in gpu['connectors']),
+    return sorted(result, key=lambda gpu: (not display_connected(gpu)[0], not display_connected(gpu)[1],
                                             not gpu['boot_vga'], gpu['pci']))
 
 
