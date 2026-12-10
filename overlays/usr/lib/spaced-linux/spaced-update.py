@@ -485,6 +485,13 @@ def run_plan(steps, invoker):
 # helper/pkexec code (0, 1, 2, 75, 126).
 CLEANUP_CACHE_ONLY_STATUS = 3
 
+# The restore-point failure status of the root helper (issue #449 item 1).
+# Must match RESTORE_POINT_STATUS in spaced-update-helper: when an upgrade
+# could not take its restore point, the GUI offers "Update without a restore
+# point" instead of reporting a plain failure. Nothing was installed in that
+# case, so retrying is always safe.
+RESTORE_POINT_STATUS = 4
+
 
 def cleanup_apply_outcome(returncode):
     """Classify a cleanup-apply exit status without needing a display.
@@ -923,6 +930,9 @@ class App(Gtk.Window):
         self._apt_rows = []
         self._fp_rows = []
         self._busy = False
+        # Set when the user chose "Update without a restore point" after a
+        # failed restore point (issue #449 item 1); consumed by the next run.
+        self._pending_no_restore_point = False
         self._update_warnings = []
         self._autocheck_scheduled = False
         self._release_check_ran = False
@@ -1436,11 +1446,14 @@ class App(Gtk.Window):
         self.back_button.hide()
         self.setstep(0, "Preparing selected updates…")
         self.content_stack.set_visible_child_name("progress")
+        no_restore_point = getattr(self, "_pending_no_restore_point", False)
+        self._pending_no_restore_point = False
         threading.Thread(
-            target=self._install_worker, args=(items,), daemon=True
+            target=self._install_worker, args=(items, no_restore_point),
+            daemon=True
         ).start()
 
-    def _install_worker(self, items):
+    def _install_worker(self, items, no_restore_point=False):
         self._update_warnings = []
         apt = [item.get("package", item["name"]) for item in items if item["kind"] == "apt"]
         flatpaks = {}
@@ -1454,7 +1467,11 @@ class App(Gtk.Window):
         # process, never as root.
         steps = []
         if apt:
-            steps.append(["apt-install"] + apt)
+            step = ["apt-install"] + apt
+            if no_restore_point:
+                # issue #449 item 1: the user chose to update without one.
+                step.append("--no-restore-point")
+            steps.append(step)
         for scope, refs in flatpaks.items():
             if scope != "user":
                 steps.append(["flatpak-update", flatpak_scope(scope)] + refs)
@@ -1476,6 +1493,11 @@ class App(Gtk.Window):
                     (10, 88),
                     stdin=build_plan(steps),
                 )
+                if status == RESTORE_POINT_STATUS:
+                    # issue #449 item 1: nothing was installed; offer the
+                    # user's choice to update without a restore point.
+                    GLib.idle_add(self._restore_point_offer, "install")
+                    return
                 check_status(status)
             if flatpaks.get("user"):
                 GLib.idle_add(
@@ -1528,6 +1550,41 @@ class App(Gtk.Window):
         finally:
             GLib.idle_add(self.back_button.show)
             GLib.idle_add(self._set_busy, False)
+
+    def _restore_point_offer(self, kind):
+        """Offer the user's choice after a failed restore point (#449 item 1).
+
+        The update stopped before anything was installed, so retrying is
+        always safe. "Update without a restore point" re-runs the same plan
+        with the helper's --no-restore-point option.
+        """
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.NONE,
+            text="Spaced Update could not take a restore point",
+        )
+        dialog.format_secondary_text(
+            "Nothing was installed. You can try the update again, or update "
+            "without a restore point."
+        )
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Update without a restore point", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+
+        def respond(response_dialog, response):
+            response_dialog.destroy()
+            if response != Gtk.ResponseType.OK:
+                return
+            self._pending_no_restore_point = True
+            if kind == "system":
+                self.do_os_update()
+            else:
+                self.do_install()
+
+        dialog.connect("response", respond)
+        dialog.show_all()
 
     def run_flatpak_update(self, scope, refs):
         process = subprocess.Popen(
@@ -1861,9 +1918,13 @@ class App(Gtk.Window):
         tab.details.clear()
         tab.details.set_expanded(False)
         tab.setstep(2, "Preparing the full system update…")
-        threading.Thread(target=self._os_update_worker, daemon=True).start()
+        no_restore_point = getattr(self, "_pending_no_restore_point", False)
+        self._pending_no_restore_point = False
+        threading.Thread(
+            target=self._os_update_worker, args=(no_restore_point,),
+            daemon=True).start()
 
-    def _os_update_worker(self):
+    def _os_update_worker(self, no_restore_point=False):
         tab = self.os_tab
         try:
             self._update_warnings = []
@@ -1872,13 +1933,22 @@ class App(Gtk.Window):
             # One pkexec of the root helper runs the whole system-update plan
             # (the allow-listed "all" step: APT + system Flatpaks + GRUB repair),
             # authenticating once. crhy/spacedupdate#19.
+            step = ["all"]
+            if no_restore_point:
+                # issue #449 item 1: the user chose to update without one.
+                step.append("--no-restore-point")
             status = self.run_cmd(
                 plan_command(),
                 tab.logline,
                 tab.setstep,
                 (0, 85),
-                stdin=build_plan([["all"]]),
+                stdin=build_plan([step]),
             )
+            if status == RESTORE_POINT_STATUS:
+                # issue #449 item 1: nothing was installed; offer the
+                # user's choice to update without a restore point.
+                GLib.idle_add(self._restore_point_offer, "system")
+                return
             check_status(status)
             if flatpak_available():
                 stage(self, "Installing updates",
