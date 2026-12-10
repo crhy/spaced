@@ -11,6 +11,11 @@ display_key=${DISPLAY//[^a-zA-Z0-9_.-]/_}
 exec 9>"$state_dir/spaced-window-decorator-$display_key.lock" || exit 1
 flock -n 9 || exit 0
 
+# Issue #445: Marco reads ~/.themes before the system theme directories, so
+# refresh the HiDPI frame variants for the desktop scale before the decorator
+# starts. A scale change applies at the next start, like the dock preset.
+/usr/lib/spaced-linux/spaced-window-frame-scale 9>&- >/dev/null 2>&1 || true
+
 child=''
 cleanup() {
     if [ -n "$child" ]; then

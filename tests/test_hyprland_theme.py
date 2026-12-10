@@ -482,3 +482,71 @@ class DockScaleTests(unittest.TestCase):
         script = (OVERLAY / "usr/lib/spaced-linux/spaced-dock-supervise").read_text()
         self.assertIn('spaced-dock-preset --scale "$(scale_factor)"', script)
         self.assertIn("window-scaling-factor", script)
+
+
+class WindowFrameScaleTests(unittest.TestCase):
+    """HiDPI window frames (issue #445): gtk-window-decorator forces GDK's
+    window scale to 1, so Marco draws the frame from the metacity XML alone.
+    The decorator refreshes scaled variants under ~/.themes, which Marco
+    searches before the system theme directories."""
+
+    TOOL = OVERLAY / "usr/lib/spaced-linux/spaced-window-frame-scale"
+    ASSETS = OVERLAY / "usr/share/spaced-themes/hidpi-2x"
+
+    def setUp(self):
+        import tempfile
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def run_tool(self, *args):
+        subprocess.run([str(self.TOOL), "--home", str(self.tmp),
+                        "--themes", str(THEME_ROOT), "--assets", str(self.ASSETS),
+                        *args], check=True)
+
+    def test_scale_two_doubles_the_geometry_and_centers_the_glyphs(self):
+        self.run_tool("--scale", "2")
+        variant = self.tmp / ".themes/Spaced-Hyprland/metacity-1"
+        text = (variant / "metacity-theme-3.xml").read_text()
+        self.assertIn('<distance name="button_width" value="64"/>', text)
+        self.assertIn('<distance name="button_height" value="54"/>', text)
+        self.assertIn('<distance name="title_vertical_pad" value="12"/>', text)
+        self.assertIn('<border name="title_border" left="4" right="4" top="10" bottom="0"/>', text)
+        # The glyph centres itself at any scale instead of the fixed y="4".
+        self.assertEqual(24, text.count('y="(height - object_height) / 2"'))
+        self.assertNotIn('y="4"', text)
+        # gtk-window-decorator multiplies the corner radii by the scale itself.
+        self.assertIn('rounded_top_left="5"', text)
+        # The version-1 fallback scales the same way.
+        self.assertIn('<distance name="button_width" value="64"/>',
+                      (variant / "metacity-theme-1.xml").read_text())
+        glyph = variant / "close_focused_normal.png"
+        self.assertTrue(glyph.is_symlink())
+        self.assertEqual(glyph.resolve(), (self.ASSETS / "close_focused_normal.png").resolve())
+
+    def test_scale_one_removes_the_variants_again(self):
+        self.run_tool("--scale", "2")
+        self.assertTrue((self.tmp / ".themes/Spaced-Hyprland/metacity-1"
+                         / "metacity-theme-3.xml").is_file())
+        self.run_tool("--scale", "1")
+        self.assertFalse(list((self.tmp / ".themes").glob("Spaced-*")))
+
+    def test_a_user_theme_directory_is_never_touched(self):
+        own = self.tmp / ".themes/Spaced-Hyprland/metacity-1"
+        own.mkdir(parents=True)
+        (own / "metacity-theme-3.xml").write_text("<metacity_theme/>")
+        self.run_tool("--scale", "2")
+        self.assertEqual("<metacity_theme/>", (own / "metacity-theme-3.xml").read_text())
+        self.assertFalse((own / ".spaced-frame-scale").exists())
+        self.assertEqual([], list(own.glob("*.png")))
+
+    def test_the_shipped_glyph_assets_are_twice_the_installed_size(self):
+        # PNG IHDR: width and height are big-endian uint32 at offsets 16 and 20.
+        installed = THEME_ROOT / "Spaced-Hyprland/metacity-1"
+        for glyph in sorted(self.ASSETS.glob("*.png")):
+            width, height = struct.unpack(">II", glyph.read_bytes()[16:24])
+            with self.subTest(glyph=glyph.name):
+                self.assertEqual((38, 38), (width, height))
+                self.assertTrue((installed / glyph.name).is_file())
+
+    def test_decorator_refreshes_the_variants_before_it_starts(self):
+        script = (BIN / "spaced-window-decorator").read_text()
+        self.assertIn("spaced-window-frame-scale", script)

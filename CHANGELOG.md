@@ -72,6 +72,19 @@
   exist, so upgraded systems lose the strip too.
   `scripts/vm/panel-tray-gap-probe.sh` measures the gap headlessly and
   `tests/test_panel_tray_gap.py` covers it. See `docs/matepanel.md`.
+- Window frames follow the desktop HiDPI scale on every theme (issue #445).
+  gtk-window-decorator forces GDK's window scale to 1, so Marco drew the
+  title-bar glyphs at their 19x19 PNG size and the buttons at their XML size
+  while a 2x desktop already doubled the title text and corner radii: tiny
+  glyphs in a tall bar. `spaced-window-frame-scale` now regenerates scaled
+  frame variants under `~/.themes` (which Marco searches before the system
+  theme directories, so the decorator's command line and Marco's live theme
+  reload stay untouched) before the decorator starts: the frame geometry
+  doubles, the glyphs draw from shared 38x38 artwork and centre themselves at
+  any scale, and a user's own `~/.themes` directory is never touched. A scale
+  change applies at the next decorator start, like the dock preset.
+  `tests/test_hyprland_theme.py` covers the variant, the cleanup and the
+  user-directory guard.
 
 ## 11.26.4-2 - 2026-12-02
 

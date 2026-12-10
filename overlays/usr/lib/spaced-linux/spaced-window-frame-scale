@@ -1,0 +1,152 @@
+#!/usr/bin/python3
+"""Scale Spaced window frames to the desktop HiDPI factor (issue #445).
+
+gtk-window-decorator forces GDK's window scale to 1, so Marco draws the
+title-bar glyphs at their PNG size and takes the frame geometry from the
+metacity XML alone. On a 2x desktop the title text and the corner radii
+already double, but the 19x19 glyphs and the 27px buttons stay tiny. Marco
+searches ~/.themes before the system theme directories, so a same-name
+variant there overrides the installed theme without putting --marco-theme on
+the decorator's command line (that argument freezes Marco's live theme
+reload). The variant doubles the frame distances and borders, centres the
+glyphs with the object_height expression, and symlinks the 2x artwork from
+/usr/share/spaced-themes/hidpi-2x. A scale change applies at the next
+decorator start, like the dock preset.
+"""
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+MARKER = ".spaced-frame-scale"
+DEFAULT_THEMES = Path("/usr/share/themes")
+DEFAULT_ASSETS = Path("/usr/share/spaced-themes/hidpi-2x")
+
+DISTANCE_RE = re.compile(r'(<distance\b[^>]*\bvalue=")(\d+)(")')
+BORDER_RE = re.compile(r'<border\b[^>]*>')
+BORDER_ATTR_RE = re.compile(r'\b(left|right|top|bottom)="(\d+)"')
+IMAGE_Y_RE = re.compile(r'(<image\b[^>]*?\sy=")(\d+)(")')
+CENTERED_GLYPH = "(height - object_height) / 2"
+
+
+def detect_scale():
+    """The desktop scale: MATE's window-scaling-factor, else Xft.dpi/96.
+    The same detection spaced-dock-supervise uses."""
+    try:
+        words = subprocess.run(
+            ["gsettings", "get", "org.mate.interface", "window-scaling-factor"],
+            capture_output=True, text=True, timeout=10).stdout.split()
+        if words and words[-1].isdigit() and int(words[-1]) > 0:
+            return int(words[-1])
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        query = subprocess.run(["xrdb", "-query"], capture_output=True,
+                               text=True, timeout=10).stdout
+        dpi = re.search(r"^Xft\.dpi:\s+(\d+)", query, re.M)
+        if dpi:
+            return max(1, int(dpi.group(1)) // 96)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return 1
+
+
+def scale_xml(text, scale):
+    """Double the frame geometry and centre the glyphs. The corner radii are
+    already multiplied by the scale inside gtk-window-decorator, and every
+    other draw op positions itself from width/height expressions."""
+    def doubled(match):
+        return match.group(1) + str(int(match.group(2)) * scale) + match.group(3)
+
+    text = DISTANCE_RE.sub(doubled, text)
+    text = BORDER_RE.sub(
+        lambda element: BORDER_ATTR_RE.sub(
+            lambda attr: f'{attr.group(1)}="{int(attr.group(2)) * scale}"',
+            element.group(0)),
+        text)
+    return IMAGE_Y_RE.sub(lambda m: m.group(1) + CENTERED_GLYPH + m.group(3), text)
+
+
+def frame_dirs(themes_root):
+    """Every installed Spaced metacity theme directory."""
+    for theme in sorted(themes_root.glob("Spaced-*")):
+        metacity = theme / "metacity-1"
+        if metacity.is_dir():
+            yield theme.name, metacity
+
+
+def write_variant(theme_name, base_dir, assets_dir, out_root, scale):
+    """(Re)create ~/.themes/<name>/metacity-1 as a marker-managed variant.
+    A directory the user owns is never touched."""
+    variant = out_root / ".themes" / theme_name / "metacity-1"
+    marker = variant / MARKER
+    if variant.exists() and not marker.is_file():
+        return
+    variant.mkdir(parents=True, exist_ok=True)
+    for name in ("metacity-theme-1.xml", "metacity-theme-3.xml"):
+        base = base_dir / name
+        if base.is_file():
+            (variant / name).write_text(scale_xml(base.read_text(encoding="utf-8"),
+                                             scale))
+    for glyph in sorted(base_dir.glob("*.png")):
+        # The shared 2x artwork keeps the glyphs crisp; anything it does not
+        # cover falls back to the installed 1x artwork.
+        scaled = assets_dir / glyph.name
+        link = variant / glyph.name
+        if link.is_symlink() or link.exists():
+            link.unlink()
+        link.symlink_to(scaled if scaled.is_file() else glyph)
+    marker.write_text(f"scale={scale}\n")
+
+
+def clear_variant(theme_name, out_root):
+    """Remove a marker-managed variant so the installed theme shows again."""
+    variant = out_root / ".themes" / theme_name / "metacity-1"
+    if variant.is_dir() and (variant / MARKER).is_file():
+        shutil.rmtree(variant)
+        try:
+            variant.parent.rmdir()
+        except OSError:
+            pass
+
+
+def apply(themes_root, assets_dir, out_root, scale):
+    for theme_name, base_dir in frame_dirs(themes_root):
+        if scale >= 2:
+            write_variant(theme_name, base_dir, assets_dir, out_root, scale)
+        else:
+            clear_variant(theme_name, out_root)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--scale", type=int,
+                        help="use this scale instead of detecting it")
+    parser.add_argument("--themes", type=Path, default=DEFAULT_THEMES,
+                        help="installed theme root (default %(default)s)")
+    parser.add_argument("--assets", type=Path, default=DEFAULT_ASSETS,
+                        help="2x glyph artwork (default %(default)s)")
+    parser.add_argument("--home", type=Path,
+                        default=Path(os.environ.get("HOME", "/")),
+                        help="write the variants under HOME/.themes")
+    args = parser.parse_args(argv)
+    scale = args.scale if args.scale is not None else detect_scale()
+    scale = max(1, scale)
+    try:
+        apply(args.themes, args.assets, args.home, scale)
+    except OSError as exc:
+        # The decorator must start even when the variants cannot be written.
+        try:
+            subprocess.run(["logger", "-t", "spaced-window-frame-scale",
+                            f"frame variant update failed: {exc}"],
+                           timeout=10, check=False)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
