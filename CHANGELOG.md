@@ -2,6 +2,13 @@
 
 ## 12.26 - not yet released
 
+- The automatic kernel fallback really falls back (12.26 release review):
+  GRUB's default is saved by the kernel's own menu entry ID
+  (`/usr/lib/spaced-linux/spaced-grub-entry-id`), not menu position 0, which
+  after update-grub is the NEW kernel and would have booted a failing kernel
+  again. Upgraded systems still on Spaced's old `GRUB_DEFAULT=0` move to
+  `GRUB_DEFAULT=saved` (the menu is regenerated); any other value, such as a
+  pinned kernel, is left alone and the fallback stays off on that machine.
 - Release review fixes (2026-12-10):
   - A failed update of your own Flatpak apps is reported as a failure, never as
     "Updates installed successfully".

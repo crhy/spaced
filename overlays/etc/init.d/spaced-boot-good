@@ -22,8 +22,12 @@ case "${1:-}" in
         [ -e "$STATE/pending" ] || exit 0
         new_kernel=$(cat "$STATE/pending")
         if [ "$(uname -r)" = "$new_kernel" ]; then
-            # The new entry came up: make it the saved default for good.
-            grub-set-default 0
+            # The new kernel came up: make it the saved default for good, by its
+            # stable entry ID (a position would drift with the next update-grub).
+            # Without an ID, entry 0 is the newest kernel, which is this one.
+            entry=$("${SPACED_GRUB_ENTRY_ID:-/usr/lib/spaced-linux/spaced-grub-entry-id}" \
+                "$new_kernel" 2>/dev/null) || entry=0
+            grub-set-default "${entry:-0}"
         else
             # The one-shot boot never reached this script; GRUB fell back to
             # the saved (previous) entry. Announce it once on the desktop.

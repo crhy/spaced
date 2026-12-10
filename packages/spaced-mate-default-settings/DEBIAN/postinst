@@ -84,6 +84,20 @@ if [ -x /etc/init.d/spaced-boot-good ]; then
     update-rc.d spaced-boot-good defaults >/dev/null 2>&1 || true
 fi
 
+# 12.26 release review: the boot fallback needs GRUB_DEFAULT=saved, which only
+# new installs had (the ISO's /etc/default/grub). Move systems still on
+# Spaced's old stock value, GRUB_DEFAULT=0, to saved and regenerate the menu.
+# Any other value is the administrator's own choice (a pinned kernel, say) and
+# stays exactly as it is; the kernel hook then leaves the fallback off.
+if [ "$1" = configure ] && [ -f /etc/default/grub ] \
+        && grep -Eq '^GRUB_DEFAULT="?0"?[[:space:]]*$' /etc/default/grub; then
+    sed -i -E 's/^GRUB_DEFAULT="?0"?[[:space:]]*$/GRUB_DEFAULT=saved/' /etc/default/grub
+    if [ -d /boot/grub ] && command -v update-grub >/dev/null 2>&1; then
+        update-grub >/dev/null 2>&1 \
+            || echo "spaced-mate-default-settings: update-grub failed; GRUB_DEFAULT=saved applies after the next update-grub" >&2
+    fi
+fi
+
 # Announce this computer to Windows Network browsing (issue #297).
 # Respect policy-rc.d, including image builds.
 if [ "$1" = configure ] && [ -x /etc/init.d/spaced-wsdd ]; then

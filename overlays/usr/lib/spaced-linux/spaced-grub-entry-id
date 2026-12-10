@@ -1,0 +1,40 @@
+#!/bin/sh
+# spaced-grub-entry-id: print the stable GRUB menu entry ID of one installed
+# kernel, for grub-set-default / grub-reboot (crhy/spaced#449 item 3).
+#
+# A menu POSITION is not stable: update-grub puts the newest kernel at entry 0,
+# so "0" saved before a kernel update means the NEW kernel afterwards (12.26
+# release review). The entry ID is built from the kernel version and the root
+# filesystem UUID, so it keeps naming the same kernel after every update-grub.
+#
+# Usage: spaced-grub-entry-id KERNEL_VERSION [GRUB_CFG]
+# Prints "SUBMENU_ID>ENTRY_ID" for an entry inside the "Advanced options"
+# submenu, or "ENTRY_ID" when the menu has no submenu. Exits 1 (prints
+# nothing) when the kernel's normal (non-recovery) entry is not in the menu.
+set -eu
+
+version=${1:?usage: spaced-grub-entry-id KERNEL_VERSION [GRUB_CFG]}
+cfg=${2:-/boot/grub/grub.cfg}
+[ -r "$cfg" ] || exit 1
+
+awk -v want="gnulinux-$version-advanced-" '
+    function id_of(line,   rest) {
+        # The ID is the quoted word after $menuentry_id_option.
+        if (match(line, /\$menuentry_id_option +'\''[^'\'']+'\''/) == 0) return ""
+        rest = substr(line, RSTART, RLENGTH)
+        sub(/^\$menuentry_id_option +'\''/, "", rest)
+        sub(/'\''$/, "", rest)
+        return rest
+    }
+    /^[ \t]*submenu / { submenu = id_of($0); next }
+    /^}/ { submenu = "" }
+    /^[ \t]*menuentry / {
+        id = id_of($0)
+        if (index(id, want) == 1) {
+            print (submenu != "" ? submenu ">" id : id)
+            found = 1
+            exit
+        }
+    }
+    END { exit found ? 0 : 1 }
+' "$cfg"

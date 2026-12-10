@@ -158,43 +158,139 @@ class FakeEnvironment:
         return False
 
 
+ENTRY_ID_HELPER = ROOT / 'overlays' / 'usr' / 'lib' / 'spaced-linux' / 'spaced-grub-entry-id'
+ROOT_UUID = 'd5713ccd-e5de-4e08-a3aa-b07f2484a9a6'
+SUBMENU_ID = f'gnulinux-advanced-{ROOT_UUID}'
+
+
+def entry_id(kernel):
+    return f'{SUBMENU_ID}>gnulinux-{kernel}-advanced-{ROOT_UUID}'
+
+
+def grub_cfg(*kernels):
+    """A grub.cfg in update-grub's layout: the newest kernel's simple entry on
+    top (position 0), every kernel inside the Advanced options submenu."""
+    lines = [f"menuentry 'Spaced Linux GNU/Linux' --class gnu-linux $menuentry_id_option "
+             f"'gnulinux-simple-{ROOT_UUID}' {{", '}',
+             f"submenu 'Advanced options for Spaced Linux GNU/Linux' $menuentry_id_option '{SUBMENU_ID}' {{"]
+    for kernel in kernels:
+        for kind in ('advanced', 'recovery'):
+            lines += [f"\tmenuentry 'Spaced Linux GNU/Linux, with Linux {kernel}' --class gnu-linux "
+                      f"$menuentry_id_option 'gnulinux-{kernel}-{kind}-{ROOT_UUID}' {{", '\t}']
+    lines.append('}')
+    return '\n'.join(lines) + '\n'
+
+
 class KernelHookTests(unittest.TestCase):
+    """12.26 review: the previous kernel is saved by its stable entry ID; the
+    first version saved position 0, which update-grub then gives to the NEW
+    kernel, so a kernel that did not boot was picked again."""
+
     def setUp(self):
         self.fake = FakeEnvironment(self)
+        base = self.fake.bin.parent
+        self.cfg = base / 'grub.cfg'
+        self.cfg.write_text(grub_cfg(OLD_KERNEL))
+        self.defaults = base / 'default-grub'
+        self.defaults.write_text('GRUB_TIMEOUT=5\nGRUB_DEFAULT=saved\n')
+        self.fake.command('spaced-grub-entry-id-test',
+                          f'exec sh "{ENTRY_ID_HELPER}" "$1" "{self.cfg}"')
 
-    def test_hook_records_previous_and_reboots_the_new_top_entry(self):
-        env = self.fake.env(FAKE_SAVED_ENTRY='0')
-        result = self.fake.run(HOOK, (NEW_KERNEL,), env)
+    def env(self, **extra):
+        return self.fake.env(FAKE_UNAME_R=OLD_KERNEL, SPACED_GRUB_DEFAULTS=self.defaults,
+                             SPACED_GRUB_ENTRY_ID=self.fake.bin / 'spaced-grub-entry-id-test', **extra)
+
+    def test_saves_the_running_kernel_by_id_and_boots_the_new_one_once(self):
+        result = self.fake.run(HOOK, (NEW_KERNEL,), self.env())
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual((self.fake.state / 'previous').read_text(), '0\n')
+        self.assertEqual(self.fake.commands(), [f'grub-set-default {entry_id(OLD_KERNEL)}',
+                                                f'grub-reboot {entry_id(NEW_KERNEL)}'])
+        self.assertEqual((self.fake.state / 'previous').read_text(), entry_id(OLD_KERNEL) + '\n')
         self.assertEqual((self.fake.state / 'pending').read_text(), NEW_KERNEL + '\n')
-        self.assertEqual(self.fake.commands(), ['grub-reboot 0'])
         self.assertFalse((self.fake.state / 'notice').exists())
 
-    def test_hook_keeps_a_menu_id_saved_entry(self):
-        entry_id = 'gnulinux-7.3.4+deb14-amd64-advanced-d5713ccd'
-        env = self.fake.env(FAKE_SAVED_ENTRY=entry_id)
-        result = self.fake.run(HOOK, (NEW_KERNEL,), env)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual((self.fake.state / 'previous').read_text(), entry_id + '\n')
+    def test_never_saves_a_menu_position(self):
+        self.fake.run(HOOK, (NEW_KERNEL,), self.env())
+        for command in self.fake.commands():
+            self.assertNotRegex(command, r' [0-9]+$')
 
-    def test_first_install_saves_the_top_entry_without_pending(self):
-        env = self.fake.env()
-        result = self.fake.run(HOOK, (NEW_KERNEL,), env)
+    def test_the_saved_id_still_names_the_old_kernel_after_update_grub(self):
+        self.fake.run(HOOK, (NEW_KERNEL,), self.env())
+        saved = (self.fake.state / 'previous').read_text().strip()
+        # update-grub now lists the new kernel first; the saved ID is unchanged.
+        self.cfg.write_text(grub_cfg(NEW_KERNEL, OLD_KERNEL))
+        found = subprocess.run(['sh', str(ENTRY_ID_HELPER), OLD_KERNEL, str(self.cfg)],
+                               capture_output=True, text=True)
+        self.assertEqual(found.stdout.strip(), saved)
+
+    def test_stock_position_default_leaves_the_fallback_off(self):
+        self.defaults.write_text('GRUB_DEFAULT=0\n')
+        result = self.fake.run(HOOK, (NEW_KERNEL,), self.env())
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.fake.commands(), ['grub-set-default 0'])
+        self.assertEqual(self.fake.commands(), [])
         self.assertFalse((self.fake.state / 'pending').exists())
-        self.assertFalse((self.fake.state / 'previous').exists())
+
+    def test_an_administrators_pinned_kernel_is_left_alone(self):
+        self.defaults.write_text(f'GRUB_DEFAULT="{entry_id("6.10.0-spaced")}"\n')
+        result = self.fake.run(HOOK, (NEW_KERNEL,), self.env())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.fake.commands(), [])
+
+    def test_no_menu_entry_for_the_running_kernel_does_not_arm(self):
+        self.cfg.write_text(grub_cfg('6.9.0-other'))
+        result = self.fake.run(HOOK, (NEW_KERNEL,), self.env())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.fake.commands(), [])
+        self.assertIn('not armed', result.stderr)
+        self.assertFalse((self.fake.state / 'pending').exists())
+
+    def test_reinstalling_the_running_kernel_does_not_arm(self):
+        result = self.fake.run(HOOK, (OLD_KERNEL,), self.env())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.fake.commands(), [])
 
     def test_rerun_after_the_same_update_is_idempotent(self):
-        env = self.fake.env(FAKE_SAVED_ENTRY='0')
-        first = self.fake.run(HOOK, (NEW_KERNEL,), env)
-        second = self.fake.run(HOOK, (NEW_KERNEL,), env)
+        first = self.fake.run(HOOK, (NEW_KERNEL,), self.env())
+        second = self.fake.run(HOOK, (NEW_KERNEL,), self.env())
         self.assertEqual(first.returncode, 0, first.stderr)
         self.assertEqual(second.returncode, 0, second.stderr)
-        self.assertEqual((self.fake.state / 'previous').read_text(), '0\n')
-        self.assertEqual((self.fake.state / 'pending').read_text(), NEW_KERNEL + '\n')
-        self.assertEqual(self.fake.commands(), ['grub-reboot 0', 'grub-reboot 0'])
+        self.assertEqual((self.fake.state / 'previous').read_text(), entry_id(OLD_KERNEL) + '\n')
+        self.assertEqual(self.fake.commands(), [f'grub-set-default {entry_id(OLD_KERNEL)}',
+                                                f'grub-reboot {entry_id(NEW_KERNEL)}'] * 2)
+
+
+class GrubDefaultMigrationTests(unittest.TestCase):
+    """12.26 review: upgraded systems must get GRUB_DEFAULT=saved too, but only
+    when they still carry Spaced's old stock value."""
+
+    POSTINST = ROOT / 'packages' / 'spaced-mate-default-settings' / 'DEBIAN' / 'postinst'
+
+    def migrate(self, content):
+        text = self.POSTINST.read_text(encoding='utf-8')
+        start = text.index('# 12.26 release review: the boot fallback needs GRUB_DEFAULT=saved')
+        block = text[start:text.index('\nfi\n', text.index('update-grub >/dev/null', start)) + 4]
+        with tempfile.TemporaryDirectory() as temp:
+            grub = Path(temp) / 'grub'
+            grub.write_text(content)
+            script = 'set -- configure\n' + block.replace('/etc/default/grub', str(grub)) \
+                .replace('[ -d /boot/grub ]', '[ -d /nonexistent ]')
+            subprocess.run(['sh', '-c', script], check=True, capture_output=True)
+            return grub.read_text()
+
+    def test_stock_zero_becomes_saved(self):
+        self.assertEqual(self.migrate('GRUB_TIMEOUT=5\nGRUB_DEFAULT=0\n'),
+                         'GRUB_TIMEOUT=5\nGRUB_DEFAULT=saved\n')
+
+    def test_quoted_zero_becomes_saved(self):
+        self.assertEqual(self.migrate('GRUB_DEFAULT="0"\n'), 'GRUB_DEFAULT=saved\n')
+
+    def test_a_pinned_kernel_is_kept(self):
+        pinned = f'GRUB_DEFAULT="{entry_id("7.3.4+deb14-amd64")}"\n'
+        self.assertEqual(self.migrate(pinned), pinned)
+
+    def test_other_positions_and_saved_are_kept(self):
+        for value in ('GRUB_DEFAULT=2\n', 'GRUB_DEFAULT=saved\n', 'GRUB_DEFAULT=10\n'):
+            self.assertEqual(self.migrate(value), value)
 
 
 class BootGoodInitScriptTests(unittest.TestCase):
@@ -207,10 +303,14 @@ class BootGoodInitScriptTests(unittest.TestCase):
 
     def test_booted_on_the_new_entry_marks_the_boot_good(self):
         self.pending()
-        env = self.fake.env(FAKE_UNAME_R=NEW_KERNEL)
+        cfg = self.fake.bin.parent / 'grub.cfg'
+        cfg.write_text(grub_cfg(NEW_KERNEL, OLD_KERNEL))
+        self.fake.command('spaced-grub-entry-id-test', f'exec sh "{ENTRY_ID_HELPER}" "$1" "{cfg}"')
+        env = self.fake.env(FAKE_UNAME_R=NEW_KERNEL,
+                            SPACED_GRUB_ENTRY_ID=self.fake.bin / 'spaced-grub-entry-id-test')
         result = self.fake.run(INIT, ('start',), env)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.fake.commands(), ['grub-set-default 0'])
+        self.assertEqual(self.fake.commands(), [f'grub-set-default {entry_id(NEW_KERNEL)}'])
         self.assertFalse((self.fake.state / 'pending').exists())
         self.assertFalse((self.fake.state / 'notice').exists())
 
