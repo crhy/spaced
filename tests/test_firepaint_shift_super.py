@@ -9,6 +9,7 @@ keep that grab from covering a press on a button that is not a wheel button.
 from pathlib import Path
 import importlib.util
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -97,7 +98,12 @@ class PatchQueueTests(unittest.TestCase):
             self.assertIsNotNone(match, script)
             versions.add(match.group(1))
         self.assertEqual(len(versions), 1, versions)
-        self.assertIn("spaced11.26", versions.pop())
+        # The Shift+Super patch first shipped in 2:0.8.18-8+spaced11.26.3; any later
+        # rebuild must sort at or above it (dpkg rules, not a string match).
+        version = versions.pop()
+        self.assertIn("+spaced", version)
+        self.assertEqual(0, subprocess.run(
+            ["dpkg", "--compare-versions", version, "ge", "2:0.8.18-8+spaced11.26.3"]).returncode, version)
 
 
 class MigrationTests(unittest.TestCase):

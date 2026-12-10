@@ -3,7 +3,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 ARTIFACTS=${SPACED_MARCO_ARTIFACT_DIR:-$ROOT/build/marco/artifacts}
 OUTPUT=${LOCAL_PACKAGE_OUTPUT:-$ROOT/build/local-packages}
-VERSION=1.26.2-6+spaced9.26.1
+VERSION=1.26.2-6+spaced12.26
 for package in libmarco-private2 marco marco-common; do
     arch=amd64
     [[ "$package" != marco-common ]] || arch=all

@@ -11,7 +11,7 @@ OUTPUT=${2:-$ROOT/build/marco}
 mkdir -p "$OUTPUT"
 OUTPUT=$(cd "$OUTPUT" && pwd)
 PATCHES="$ROOT/patches/marco"
-VERSION=1.26.2-6+spaced9.26.1
+VERSION=1.26.2-6+spaced12.26
 for tool in curl sha256sum dpkg-source patch; do
     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
 done

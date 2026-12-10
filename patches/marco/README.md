@@ -3,7 +3,7 @@
 Spaced 9.26 backports the two upstream fixes from
 [MATE Marco PR #786](https://github.com/mate-desktop/marco/pull/786) onto
 Debian/Ceres `1.26.2-6`. The original upstream patches are stored unchanged.
-The resulting package version is `1.26.2-6+spaced9.26.1` so an upstream
+The resulting package version is `1.26.2-6+spaced12.26` so an upstream
 version that includes the fixes can supersede it normally.
 
 XRes returns `Success` (zero), not a Boolean; the old inverted test discarded
