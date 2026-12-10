@@ -17,13 +17,15 @@ RELEASE_SCRIPT = ROOT / "scripts" / "release.sh"
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
 
 # Every gate of the previous release sequence (Facts steps 3-6), in order.
+# apt-repo runs first, right after the ISO build, so a package whose rebuilt
+# bytes clash with the published version stops the run before the VM gates.
 GATES = [
+    "apt-repo",
     "iso-smoke-kvm",
     "iso-smoke-kvm-efi",
     "network-services-gate",
     "vbox-smoke",
     "vbox-smoke-default",
-    "apt-repo",
     "published-upgrade-network-gate",
     "install-encrypted",
     "install-reuse-home",

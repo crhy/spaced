@@ -210,6 +210,10 @@ main() {
     # Step 2: clean and build the ISO and its checksum.
     run_gate "clean" make clean ROOT_RUN='sudo -A'
     run_build "lb-build" make lb-build ROOT_RUN='sudo -A'
+    # The APT candidate right after the ISO: a rebuilt package whose bytes differ
+    # from the published package of the same version stops the run here, in
+    # minutes, not after every VM gate.
+    run_build "apt-repo" make apt-repo ROOT_RUN='sudo -A'
     if [ "$DRY" = 0 ]; then
         say "ISO: $(ls -la "$ISO" 2>&1)"
         say "sha256: $(cat "$ISO.sha256" 2>&1)"
@@ -224,10 +228,9 @@ main() {
     run_gate "vbox-smoke" make vbox-smoke ROOT_RUN='sudo -A'
     run_vbox_default
 
-    # Step 5: the APT candidate, then the published-upgrade network gate from
-    # the previous release. 6144 MiB: the 2 GB live overlay cannot hold the new
-    # kernel's initramfs.
-    run_gate "apt-repo" make apt-repo ROOT_RUN='sudo -A'
+    # Step 5: the published-upgrade network gate from the previous release,
+    # against the APT candidate built in step 2. 6144 MiB: the 2 GB live
+    # overlay cannot hold the new kernel's initramfs.
     # The gate script directly: its make target depends on apt-repo again, which
     # refuses the spaced-apt checkout the first apt-repo run just left changed.
     run_gate "published-upgrade-network-gate" env SPACED_NETWORK_VM_RAM=6144 \

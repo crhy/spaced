@@ -2,6 +2,9 @@
 
 ## 12.26 - not yet released
 
+- `spaced-wallpapers` is now `2026.12-1`: it adds the Hyprland and Sun
+  wallpapers, so it needs a new version (the APT repository refused to
+  replace the published `2026.10-2` bytes).
 - Security: the X server on the ISO is rebuilt from Devuan's 21.1.26, which
   fixes eight X server CVEs (CVE-2026-109091 to -109096, -109903, -109904).
   Devuan removed the 21.1.25 source, so the 12.26 build could not fetch it.
