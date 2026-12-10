@@ -82,8 +82,14 @@
   keeps 78 % and the Brisk menu 85 %; a leftover catch-all from an
   unreleased dev build is removed on the next theme apply. The shipped
   Compiz 0.8.18 evaluates type/state/xid/rgba matches only, so the class
-  rules take effect once the compositor learns class matching. See
-  `tests/test_hyprland_theme.py`.
+   rules take effect once the compositor learns class matching. See
+   `tests/test_hyprland_theme.py`.
+- Hyprland blur follows the desktop's graphics (issue #445): when the card
+  driving the screen is built-in — or has under 2 GB of dedicated VRAM —
+  and the screen is wider than 2560 px, Compiz blur stays off while the
+  dock and menu keep their translucency, and a plain-words notice says why
+  once. A `~/.config/spaced/hyprland-force-blur` marker forces blur back
+  on. See `tests/test_hyprland_theme.py`.
 
 ## 11.26.4-2 - 2026-12-02
 
