@@ -251,8 +251,12 @@ main() {
     run_gate "reboot-loop" env SPACED_REBOOT_TRIGGER=desktop bash scripts/vm/qemu/reboot-loop.sh "$ISO" 5
     # Issue #424 / task r1262d: boot the built ISO twice and fail when any
     # singleton daemon in config/singleton-processes.txt runs more than once,
-    # so a duplicate background process cannot ship again.
+    # so a duplicate background process can never ship again.
     run_gate "idle-duplicates-gate" bash scripts/vm/qemu/idle-duplicates-gate.sh "$ISO"
+    # crhy/spaced#449 items 2-3: update -> undo must restore the exact package
+    # set, and a kernel that does not boot must fall back on its own.
+    run_gate "undo-update-gate" bash scripts/vm/qemu/undo-update-gate.sh "$ISO"
+    run_gate "boot-fallback-gate" bash scripts/vm/qemu/boot-fallback-gate.sh "$ISO"
 
     run_vdi
 
