@@ -128,6 +128,11 @@
   dock and menu keep their translucency, and a plain-words notice says why
   once. A `~/.config/spaced/hyprland-force-blur` marker forces blur back
   on. See `tests/test_hyprland_theme.py`.
+- NVIDIA's repository is disabled again once the driver install is verified
+  (docs/ROADMAP.md a05-3): `spaced-nvidia-helper` enables it only inside the
+  guarded transaction, so a later `apt full-upgrade` cannot replace a working
+  driver with a newer, unchecked branch. The GTX 10-series legacy lock and the
+  recovery path are unchanged. See `tests/test_nvidia_repo_disable.py`.
 
 ## 11.26.4-2 - 2026-12-02
 
