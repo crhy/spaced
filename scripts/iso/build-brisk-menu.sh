@@ -11,7 +11,7 @@ OUTPUT=${2:-$ROOT/build/brisk-menu}
 mkdir -p "$OUTPUT"
 OUTPUT=$(cd "$OUTPUT" && pwd)
 PATCHES="$ROOT/patches/brisk-menu"
-VERSION=0.6.2-2+spaced11.26
+VERSION=0.6.2-2+spaced12.26
 for tool in curl sha256sum dpkg-source patch; do
     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
 done

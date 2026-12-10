@@ -23,7 +23,7 @@ copy cancellation hangs or SMB performance reports.
 `sources.sha256` pins the Devuan/Debian 1.26.4-3 source archives. Build with
 `make marco`; `scripts/iso/build-caja.sh --prepare-only` can also prepare the
 patched source without compiling. The package version is
-`1.26.4-3+spaced11.26`.
+`1.26.4-3+spaced12.26`.
 
 The ISO and APT builders stage Caja, caja-common, libcaja-extension1 and
 gir1.2-caja-2.0 together. The APT builder also includes the corresponding

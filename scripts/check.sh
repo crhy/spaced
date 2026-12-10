@@ -1854,8 +1854,8 @@ assert caja_overflow_patch.index("caja_icon_container_update_icon (container, ic
     "Caja must measure new icons before assigning their desktop positions (issue #389)"
 caja_build = Path("scripts/iso/build-caja.sh").read_text(encoding="utf-8")
 caja_stage = Path("scripts/iso/stage-caja.sh").read_text(encoding="utf-8")
-assert "VERSION=1.26.4-3+spaced11.26" in caja_build \
-    and "VERSION=1.26.4-3+spaced11.26" in caja_stage, \
+assert "VERSION=1.26.4-3+spaced12.26" in caja_build \
+    and "VERSION=1.26.4-3+spaced12.26" in caja_stage, \
     "the Caja desktop icon fix is not versioned consistently for 11.26 (issue #389)"
 
 brave_profile = root / "etc/skel/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser/Default"

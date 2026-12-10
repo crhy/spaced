@@ -19,4 +19,4 @@ do not expose custom dialog buttons.
 `sources.sha256` pins the Devuan source archives. Build with `make marco`, or
 prepare the patched source without compiling with
 `scripts/iso/build-brisk-menu.sh --prepare-only`. The package version is
-`0.6.2-2+spaced11.26`.
+`0.6.2-2+spaced12.26`.
