@@ -417,6 +417,23 @@ disable_official_repository_for_legacy() {
         fatal 24 "Package information could not be refreshed after locking the legacy NVIDIA branch."
 }
 
+disable_official_repository_after_install() {
+    # The repository is only needed inside the guarded transaction; disabling
+    # it after a verified install keeps a later apt full-upgrade from replacing
+    # the driver with a newer, unchecked branch (docs/ROADMAP.md a05-3).
+    [ -n "$CUDA_SOURCE_FILE" ] && [ -n "$CUDA_DISABLED_SOURCE" ] ||
+        fatal 24 "The NVIDIA repository path was not initialized."
+    if [ ! -e "$CUDA_SOURCE_FILE" ]; then
+        # The legacy GTX 10-series lock already disabled the repository.
+        return 0
+    fi
+    status "Disabling NVIDIA's official repository now that the driver is installed"
+    mv -- "$CUDA_SOURCE_FILE" "$CUDA_DISABLED_SOURCE" ||
+        fatal 24 "The NVIDIA repository could not be disabled after installation."
+    apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=3 update ||
+        warning "Package information could not be refreshed after disabling the NVIDIA repository."
+}
+
 select_driver_package() {
     local supported_distros hardware_output
     supported_distros="$(nvidia-driver-assistant --list-supported-distros 2>&1)" || fatal 24 "NVIDIA Driver Assistant could not list supported distributions."
@@ -723,6 +740,7 @@ install_system() {
     write_pending_marker "$gpu"
     TRANSACTION_ACTIVE=0
     trap - ERR
+    disable_official_repository_after_install
     status "NVIDIA driver and Compiz configuration verified"
     printf 'SPACED_SUCCESS:installed:%s\n' "$KERNEL"
     echo "A reboot is required. Spaced Linux will verify NVIDIA, GLX, and Compiz after login."

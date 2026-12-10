@@ -72,6 +72,11 @@
   exist, so upgraded systems lose the strip too.
   `scripts/vm/panel-tray-gap-probe.sh` measures the gap headlessly and
   `tests/test_panel_tray_gap.py` covers it. See `docs/matepanel.md`.
+- NVIDIA's repository is disabled again once the driver install is verified
+  (docs/ROADMAP.md a05-3): `spaced-nvidia-helper` enables it only inside the
+  guarded transaction, so a later `apt full-upgrade` cannot replace a working
+  driver with a newer, unchecked branch. The GTX 10-series legacy lock and the
+  recovery path are unchanged. See `tests/test_nvidia_repo_disable.py`.
 
 ## 11.26.4-2 - 2026-12-02
 
