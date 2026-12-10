@@ -186,7 +186,7 @@ class OsUpdateFlatpakTests(unittest.TestCase):
             details=types.SimpleNamespace(set_expanded=lambda *_: None),
             finish_update=lambda installed, warnings: finished.append((installed, list(warnings))))
 
-        def run_cmd(command, *_, stdin=None):
+        def run_cmd(command, *_, stdin=None, idle_seconds=None):
             calls.append(command)
             return 1 if command[0] == 'flatpak' else 0
         app = types.SimpleNamespace(os_tab=tab, run_cmd=run_cmd, _set_busy=lambda *_: None)

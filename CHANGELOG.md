@@ -2,6 +2,11 @@
 
 ## 12.26 - not yet released
 
+- Spaced Update no longer waits forever on a hung user-level Flatpak update
+  (ROADMAP a01 row 3): the `--user` Flatpak runs carry a 30-minute idle bound
+  that stops a silent child and reports through the existing error path, so the
+  window recovers instead of refusing to close. Every pkexec root-helper run
+  stays awaited (f620). See `tests/test_f641_update_watchdog.py`.
 - GPU Manager roles now apply at login (issue #426/#439): cards ticked for
   AI & compute are exported as `CUDA_VISIBLE_DEVICES` (UUID, PCI order) so AI
   programs see only those NVIDIA cards; the Games card gets render offload for

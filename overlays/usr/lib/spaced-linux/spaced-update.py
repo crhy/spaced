@@ -3,6 +3,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -347,6 +348,62 @@ SLOW_STAGE_NOTICE = (
     "Still working: a slow download server can take a few minutes. "
     "Spaced Update stops on its own if a server does not answer."
 )
+
+# f641: user-level children (the --user Flatpak update) get an idle bound, so a
+# hung remote or a silent download cannot keep the window refusing to close
+# forever. flatpak's quiet transaction prints nothing while it downloads, so the
+# bound exceeds the longest legitimate silent download; the ostree transaction
+# is atomic, so stopping is safe and a retry resumes from the kept objects.
+# Only user-level runs are bounded: pkexec execv()s the root helper, so killing
+# it could orphan it (f620, above); every helper run stays awaited.
+USER_CHILD_IDLE_SECONDS = 1800
+USER_CHILD_KILL_GRACE_SECONDS = 10
+USER_CHILD_STOPPED = (
+    f"The update went silent for more than {USER_CHILD_IDLE_SECONDS // 60} "
+    "minutes and was stopped. Completed downloads are kept; run the update "
+    "again to continue."
+)
+
+
+def child_idle_watchdog(process, idle_seconds, kill_grace=USER_CHILD_KILL_GRACE_SECONDS):
+    """Bound a user-level child that goes silent; the caller reports the stop.
+
+    The watchdog thread only signals; the reader thread owns the process and
+    reaps it, so the two never race on wait(). Returns (note_output, finish,
+    fired): note_output() refreshes the deadline on every line of output,
+    finish() stops the watchdog and joins it, fired() says whether the bound
+    tripped. A child the watchdog stopped exits with a negative status, so a
+    caller raises only when fired() and the status is negative.
+    """
+    stop = threading.Event()
+    last_seen = time.monotonic()
+    fired = []
+
+    def note_output():
+        nonlocal last_seen
+        last_seen = time.monotonic()
+
+    def watch():
+        while not stop.wait(1.0):
+            if process.poll() is not None:
+                return
+            if time.monotonic() - last_seen < idle_seconds:
+                continue
+            fired.append(True)
+            process.terminate()
+            stop.wait(kill_grace)
+            if process.poll() is None:
+                process.send_signal(signal.SIGKILL)
+            return
+
+    thread = threading.Thread(target=watch, daemon=True)
+    thread.start()
+
+    def finish():
+        stop.set()
+        thread.join(timeout=kill_grace + 5)
+
+    return note_output, finish, lambda: bool(fired)
 
 
 def format_elapsed(seconds):
@@ -1538,15 +1595,23 @@ class App(Gtk.Window):
             bufsize=1,
             env={**os.environ, "LC_ALL": "C"},
         )
+        note_output, finish_watchdog, fired = child_idle_watchdog(
+            process, USER_CHILD_IDLE_SECONDS)
         for line in process.stdout:
+            note_output()
             line = line.rstrip()
             GLib.idle_add(self.logline, line)
             match = re.match(r"Updating (?:app|runtime)/([^/\s]+)/", line)
             if match:
                 GLib.idle_add(self.setpulse, f"Updating {match.group(1).split('.')[-1]}")
-        return process.wait()
+        status = process.wait()
+        finish_watchdog()
+        if fired() and status < 0:
+            raise RuntimeError(USER_CHILD_STOPPED)
+        return status
 
-    def run_cmd(self, command, log_callback, step_callback, progress_range=(0, 100), stdin=None):
+    def run_cmd(self, command, log_callback, step_callback, progress_range=(0, 100), stdin=None,
+                idle_seconds=None):
         process = subprocess.Popen(
             host(command),
             stdin=(subprocess.PIPE if stdin is not None else None),
@@ -1561,8 +1626,14 @@ class App(Gtk.Window):
             # output, so writing and closing it up front cannot deadlock.
             process.stdin.write(stdin)
             process.stdin.close()
+        if idle_seconds is not None:
+            note_output, finish_watchdog, fired = child_idle_watchdog(process, idle_seconds)
+        else:
+            note_output = finish_watchdog = fired = None
         start, end = progress_range
         for line in process.stdout:
+            if note_output:
+                note_output()
             line = line.rstrip()
             match = re.match(r"SPACED_STEP:(\d+):(.*)", line)
             if match:
@@ -1579,7 +1650,12 @@ class App(Gtk.Window):
                 if line.startswith("SPACED_WARNING:"):
                     self._update_warnings.append(line.split(":", 1)[1])
                 GLib.idle_add(log_callback, line)
-        return process.wait()
+        status = process.wait()
+        if finish_watchdog:
+            finish_watchdog()
+            if fired() and status < 0:
+                raise RuntimeError(USER_CHILD_STOPPED)
+        return status
 
     @staticmethod
     def _parse_cleanup_plan(output):
@@ -1887,6 +1963,7 @@ class App(Gtk.Window):
                 status = self.run_cmd(
                     ["flatpak", "update", "--noninteractive", "-y", "--user"],
                     tab.logline, tab.setstep, (85, 98),
+                    idle_seconds=USER_CHILD_IDLE_SECONDS,
                 )
                 # The system is already updated; one Flatpak that cannot
                 # update (for example a locally built app whose source is
