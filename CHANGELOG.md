@@ -13,8 +13,10 @@
   must return to, and the window manager forces one full repaint once
   Compiz is up after a move. After a confirmed move onto a 4K-or-wider
   screen that still runs 1x scaling, GPU Manager asks once to make
-  everything twice as big (window-scaling-factor 2) and remembers the
-  answer. See `tests/test_gpu_manager.py`.
+  everything twice as big (window-scaling-factor 2), remembers the answer
+  in ~/.config/spaced/ so it never asks again, and offers "Log out now"
+  or "Later" because programs already open read the new size only at
+  start. See `tests/test_gpu_manager.py`.
 - GPU Manager roles now apply at login (issue #426/#439): cards ticked for
   AI & compute are exported as `CUDA_VISIBLE_DEVICES` (UUID, PCI order) so AI
   programs see only those NVIDIA cards; the Games card gets render offload for

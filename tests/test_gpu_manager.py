@@ -629,10 +629,12 @@ class IntelOnlyClickTests(unittest.TestCase):
 
 
 class HidpiOfferTests(unittest.TestCase):
-    """Issue #439 item 7: after a confirmed move onto a screen 3840 wide or
-    more that still runs 1x scaling, GPU Manager asks once to make everything
-    twice as big, and remembers the answer per card. The probe drives the real
-    app over the fake 4K machine under Xvfb; the fake backend keeps
+    """Issue #439 item 7 / task r12hd: after a confirmed move onto a screen
+    3840 wide or more that still runs 1x scaling, GPU Manager asks once to
+    make everything twice as big, remembers the answer in ~/.config/spaced/
+    so it never asks again, and offers to log out now or later because
+    programs already open read the scale only at start. The probe drives the
+    real app over the fake 4K machine under Xvfb; the fake backend keeps
     gsettings in memory, so nothing on the host is ever touched."""
 
     PROBE = ROOT / 'tests' / 'gpu_manager_click_probe.py'
@@ -653,6 +655,18 @@ class HidpiOfferTests(unittest.TestCase):
         self.assertEqual(self.ui.mode_width(None), 0)
         self.assertEqual(self.ui.mode_width('junk'), 0)
 
+    def test_should_offer_hidpi_is_the_pure_decision(self):
+        offer = self.ui.should_offer_hidpi
+        self.assertTrue(offer(3840, 0, None))     # 4K, auto scaling, unanswered
+        self.assertTrue(offer(3840, 1, None))     # 4K, forced 1x, unanswered
+        self.assertTrue(offer(4096, 1, None))     # wider than 4K
+        self.assertFalse(offer(1920, 0, None))    # not 4K
+        self.assertFalse(offer(2560, 1, None))    # not 4K
+        self.assertFalse(offer(3840, 2, None))    # already twice as big
+        self.assertFalse(offer(3840, None, None)) # factor unreadable
+        self.assertFalse(offer(3840, 0, 'no'))    # answered before
+        self.assertFalse(offer(3840, 1, 'yes'))   # answered before
+
     def test_fake_backend_scaling_round_trip(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'fake.json'
@@ -667,19 +681,20 @@ class HidpiOfferTests(unittest.TestCase):
             self.assertEqual(backend.scaling_factor(), 0)
             backend.set_scaling_factor(2)
             self.assertEqual(backend.scaling_factor(), 2)
-            self.assertEqual(backend.hidpi_answers(), {})
-            backend.remember_hidpi('0000:00:02.0', 'yes')
-            self.assertEqual(backend.hidpi_answers(), {'0000:00:02.0': 'yes'})
+            self.assertIsNone(backend.hidpi_answer())
+            backend.remember_hidpi('yes')
+            self.assertEqual(backend.hidpi_answer(), 'yes')
 
-    def test_answers_are_remembered_in_the_user_data_home(self):
+    def test_answers_are_remembered_in_the_config_spaced_marker(self):
         with tempfile.TemporaryDirectory() as directory:
-            with patch.dict(os.environ, {'XDG_DATA_HOME': directory}):
+            with patch.dict(os.environ, {'XDG_CONFIG_HOME': directory}):
                 self.assertEqual(self.ui.hidpi_path(),
-                                 Path(directory) / 'spaced-linux' / 'gpu-hidpi.json')
+                                 Path(directory) / 'spaced' / '4k-scaling-offer')
                 backend = self.ui.Backend()
-                self.assertEqual(backend.hidpi_answers(), {})
-                backend.remember_hidpi('0000:00:02.0', 'no')
-                self.assertEqual(backend.hidpi_answers(), {'0000:00:02.0': 'no'})
+                self.assertIsNone(backend.hidpi_answer())
+                backend.remember_hidpi('no')
+                self.assertEqual(backend.hidpi_answer(), 'no')
+                self.assertTrue((Path(directory) / 'spaced' / '4k-scaling-offer').is_file())
 
     @unittest.skipUnless(shutil.which('xvfb-run') and shutil.which('Xvfb'),
                          'requires Xvfb')
