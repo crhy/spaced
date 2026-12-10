@@ -1,6 +1,6 @@
-# Spaced Linux 11.26.4 ISO Configuration
-iso_name: spaced-linux-11.26.4
-version: "11.26.4"
+# Spaced Linux 12.26 ISO Configuration
+iso_name: spaced-linux-12.26
+version: "12.26"
 arch: amd64
 
 # Package sources
