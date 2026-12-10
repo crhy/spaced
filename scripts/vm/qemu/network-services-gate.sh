@@ -138,6 +138,10 @@ wait_for_desktop() {
 
 upgrade_guest() {
     local name=$1 port=$2 repo_url=$3
+    # Releases up to 11.26.4 point APT at a retired Devuan mirror (issue #451):
+    # run the one command their release notes give (docs/old-mirror-fix.txt),
+    # exactly as users do. It changes nothing on a system without that mirror.
+    guest_ssh "$port" "$(cat "$SCRIPT_DIR/../../../docs/old-mirror-fix.txt")" || return 1
     guest_ssh "$port" bash -s -- "$repo_url" "$REPO_SUITE" "$UPGRADE_TIMEOUT" <<'UPGRADE'
 set -euo pipefail
 repo_url=$1

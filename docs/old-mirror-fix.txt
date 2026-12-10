@@ -1,0 +1,1 @@
+grep -rlZ mirror.hootsoftware.com /etc/apt | sudo xargs -0r sed -i 's#http://mirror\.hootsoftware\.com/devuan/merged#http://deb.devuan.org/merged#g'

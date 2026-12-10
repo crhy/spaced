@@ -2,6 +2,16 @@
 
 ## 12.26 - not yet released
 
+- Upgrading from 11.26.x (issue #451): those releases point APT at a Devuan
+  mirror that has shut down, so their Spaced Update cannot refresh. Run this
+  once in a terminal, then use Spaced Update as usual (it is also in
+  `docs/old-mirror-fix.txt`; the upgrade gates run exactly this command):
+
+  ```
+  grep -rlZ mirror.hootsoftware.com /etc/apt | sudo xargs -0r sed -i 's#http://mirror\.hootsoftware\.com/devuan/merged#http://deb.devuan.org/merged#g'
+  ```
+
+  12.26 itself uses deb.devuan.org and repairs any leftover entry on its own.
 - `spaced-wallpapers` is now `2026.12-1`: it adds the Hyprland and Sun
   wallpapers, so it needs a new version (the APT repository refused to
   replace the published `2026.10-2` bytes).

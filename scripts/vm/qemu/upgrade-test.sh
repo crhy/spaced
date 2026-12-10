@@ -352,6 +352,14 @@ guest_ssh "dpkg-query -W -f='\${Package}\t\${db:Status-Status}\t\${Version}\n'" 
     > "$OUT/packages-before.tsv"
 echo "INFO: packages_installed_before=$(awk -F'\t' '$2=="installed"' "$OUT/packages-before.tsv" | wc -l)"
 
+# b2. Releases up to 11.26.4 point APT at a retired Devuan mirror
+# (issue #451), so their Spaced Update cannot refresh at all. Apply the one
+# command their release notes give (docs/old-mirror-fix.txt), exactly as users
+# run it. It changes nothing on a system that never had that mirror.
+OLD_MIRROR_FIX=$(cat "$SCRIPT_DIR/../../../docs/old-mirror-fix.txt")
+guest_ssh "$OLD_MIRROR_FIX" > "$OUT/old-mirror-fix.txt" 2>&1 \
+    || { cat "$OUT/old-mirror-fix.txt"; echo "The documented old-mirror fix failed" >&2; exit 2; }
+
 # c. point ONLY the URL of the Spaced source at the local signed repository
 echo "--- Spaced APT source before ---"
 show_sources sources-before.txt
