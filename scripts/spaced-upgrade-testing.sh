@@ -36,23 +36,21 @@ exec 9>/run/lock/spaced-update.lock
 flock -n 9 || { echo 'Another Spaced update is running; retry after it finishes.' >&2; exit 75; }
 
 WORK=$(mktemp -d)
-KEEP_SOURCE=0
-SOURCE=/etc/apt/sources.list.d/spaced-apt.list
+# The testing entry gets its own list: spaced-mate-default-settings owns
+# spaced-apt.list as a declared conffile, so this script never touches it.
+# A failure of any kind reverts the testing list and the key; only a fully
+# successful run keeps them.
+SOURCE=/etc/apt/sources.list.d/spaced-apt-testing.list
 KEY=/usr/share/keyrings/spaced-archive-keyring.gpg
-for name in source key; do
-    if [[ $name == source ]]; then file=$SOURCE; else file=$KEY; fi
-    if [[ -e $file || -L $file ]]; then cp -a "$file" "$WORK/$name.original"; fi
-done
+if [[ -e $KEY || -L $KEY ]]; then cp -a "$KEY" "$WORK/key.original"; fi
 cleanup() {
     local status=$?
-    if [[ "$KEEP_SOURCE" == 0 ]]; then
-        for name in source key; do
-            if [[ $name == source ]]; then file=$SOURCE; else file=$KEY; fi
-            rm -f "$file"
-            if [[ -e "$WORK/$name.original" || -L "$WORK/$name.original" ]]; then
-                cp -a "$WORK/$name.original" "$file"
-            fi
-        done
+    if [[ "$status" != 0 ]]; then
+        rm -f "$SOURCE"
+        rm -f "$KEY"
+        if [[ -e "$WORK/key.original" || -L "$WORK/key.original" ]]; then
+            cp -a "$WORK/key.original" "$KEY"
+        fi
     fi
     rm -rf -- "$WORK"
     exit "$status"
@@ -78,15 +76,9 @@ apt-get "${APT_OPTIONS[@]}" --simulate --no-remove install spaced-meta | tee "$W
 if grep -Eq '^Inst (systemd|systemd-sysv|runit-init|openrc)(:[^ ]+)? ' "$WORK/plan"; then
     echo 'Testing upgrade would change the supported init system; refusing.' >&2; exit 1
 fi
-# Retain the selected repository once package changes start so a failed
-# configuration can be retried against the same signed source.
-KEEP_SOURCE=1
 dpkg --force-confdef --force-confold --configure --pending
 apt-get "${APT_OPTIONS[@]}" -y --download-only --no-remove install spaced-meta
 apt-get "${APT_OPTIONS[@]}" -y --no-remove install spaced-meta
-# The settings package also owns this file. Preserve an explicitly supplied
-# test-server URL for the rest of this transaction.
-install -Dm0644 "$WORK/testing.list" "$SOURCE"
 /bin/true  # Source is now stable; the helper takes the same transaction lock.
 exec 9>&-
 /usr/lib/spaced-linux/spaced-update-helper all

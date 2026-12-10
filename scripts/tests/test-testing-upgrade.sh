@@ -33,7 +33,9 @@ for scenario in success wrong-key failed-refresh unsafe-plan failed-install; do
     ln -s usr/lib "$fixture/lib"
     printf 'ID=spaced\nVERSION_ID="7.26.3"\n' > "$fixture/etc/os-release"
     printf 'deb [trusted=yes] http://legacy.invalid spaced main\n' > "$fixture/etc/apt/sources.list.d/spaced-apt.list"
+    cp "$fixture/etc/apt/sources.list.d/spaced-apt.list" "$WORK/$scenario.list.seed"
     printf 'original key\n' > "$fixture/usr/share/keyrings/spaced-archive-keyring.gpg"
+    cp "$fixture/usr/share/keyrings/spaced-archive-keyring.gpg" "$WORK/$scenario.key.seed"
     printf 'tampered key\n' > "$fixture/bad-key.gpg"
     cat > "$fixture/usr/lib/spaced-linux/spaced-update-helper" <<'MOCK'
 #!/bin/sh
@@ -62,18 +64,22 @@ MOCK
             [[ $status == 0 ]] || { cat "$WORK/$scenario.log" >&2; exit 1; }
             grep -q 'install spaced-meta' "$fixture/commands.log"
             grep -qx 'helper all' "$fixture/commands.log"
-            grep -q 'http://test.invalid spaced-testing main' "$fixture/etc/apt/sources.list.d/spaced-apt.list"
+            grep -qx 'deb \[signed-by=/usr/share/keyrings/spaced-archive-keyring.gpg\] http://test.invalid spaced-testing main' "$fixture/etc/apt/sources.list.d/spaced-apt-testing.list"
+            cmp "$fixture/etc/apt/sources.list.d/spaced-apt.list" "$WORK/$scenario.list.seed"
             cmp "$fixture/usr/share/keyrings/spaced-archive-keyring.gpg" "$ROOT/overlays/usr/share/keyrings/spaced-archive-keyring.gpg"
             ;;
         failed-install)
             [[ $status == 42 ]]
-            grep -q 'http://test.invalid spaced-testing main' "$fixture/etc/apt/sources.list.d/spaced-apt.list"
+            cmp "$fixture/etc/apt/sources.list.d/spaced-apt.list" "$WORK/$scenario.list.seed"
+            cmp "$fixture/usr/share/keyrings/spaced-archive-keyring.gpg" "$WORK/$scenario.key.seed"
+            [[ ! -e "$fixture/etc/apt/sources.list.d/spaced-apt-testing.list" ]]
             ! grep -q 'helper all' "$fixture/commands.log"
             ;;
         *)
             [[ $status != 0 ]]
-            grep -qx 'deb \[trusted=yes\] http://legacy.invalid spaced main' "$fixture/etc/apt/sources.list.d/spaced-apt.list"
-            grep -qx 'original key' "$fixture/usr/share/keyrings/spaced-archive-keyring.gpg"
+            cmp "$fixture/etc/apt/sources.list.d/spaced-apt.list" "$WORK/$scenario.list.seed"
+            cmp "$fixture/usr/share/keyrings/spaced-archive-keyring.gpg" "$WORK/$scenario.key.seed"
+            [[ ! -e "$fixture/etc/apt/sources.list.d/spaced-apt-testing.list" ]]
             if [[ -f "$fixture/commands.log" ]]; then ! grep -q 'helper all' "$fixture/commands.log"; fi
             ;;
     esac
