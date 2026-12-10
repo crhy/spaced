@@ -200,6 +200,14 @@ def mode_width(mode):
     return int(left) if left.isdigit() else 0
 
 
+def should_offer_hidpi(width, factor, marker):
+    """Pure decision for the 4K offer (issue #439 item 7, task r12hd): offer
+    2x scaling when the screen is HIDPI_WIDTH wide or more, still runs 1x
+    scaling (0 = auto or 1), and the user has not answered yet. The GTK prompt
+    stays thin: this function decides, the dialog only asks."""
+    return width >= HIDPI_WIDTH and factor in (0, 1) and not marker
+
+
 def connector_type(name):
     """'HDMI-A-2' -> 'HDMI', 'DP-0' -> 'DisplayPort', 'eDP-1' -> 'built-in
     screen': the plain connector family, so ports are grouped by type (issue
@@ -258,10 +266,10 @@ def load_roles():
 
 
 def hidpi_path():
-    """Issue #439 item 7: the 4K offer's answer is remembered per card here,
-    so it is never asked twice and never silent."""
-    base = os.environ.get('XDG_DATA_HOME') or str(Path.home() / '.local' / 'share')
-    return Path(base) / 'spaced-linux' / 'gpu-hidpi.json'
+    """Task r12hd (issue #439): the 4K offer's answer is remembered here -
+    ~/.config/spaced/4k-scaling-offer - so it is asked once and never again."""
+    base = os.environ.get('XDG_CONFIG_HOME') or str(Path.home() / '.config')
+    return Path(base) / 'spaced' / '4k-scaling-offer'
 
 
 # -------------------------------------------------------------------- widgets
@@ -549,26 +557,36 @@ class Backend:
                         'window-scaling-factor', str(value)],
                        capture_output=True, text=True, timeout=8, check=False)
 
-    def hidpi_answers(self):
+    def hidpi_answer(self):
+        """The stored 4K-offer answer ('yes'/'no'), or None when not asked."""
         if self.fake:
-            answers = self.fake.get('hidpi_answers')
-            return answers if isinstance(answers, dict) else {}
+            answer = self.fake.get('hidpi_answer')
+            return answer if answer in ('yes', 'no') else None
         try:
-            data = json.loads(hidpi_path().read_text())
-            answers = data.get('answers')
-            return answers if isinstance(answers, dict) else {}
-        except (OSError, ValueError):
-            return {}
+            answer = hidpi_path().read_text().strip()
+        except OSError:
+            return None
+        return answer if answer in ('yes', 'no') else None
 
-    def remember_hidpi(self, pci, answer):
-        answers = dict(self.hidpi_answers())
-        answers[pci] = answer
+    def remember_hidpi(self, answer):
         if self.fake:
-            self.fake['hidpi_answers'] = answers
+            self.fake['hidpi_answer'] = answer
             return
         path = hidpi_path()
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({'answers': answers}, indent=1) + '\n')
+        path.write_text(answer + '\n')
+
+    def logout(self):
+        """Task r12hd: the session's own logout dialog - the scale change is
+        never accompanied by a silent logout or restart."""
+        if self.fake:
+            self.fake.setdefault('launched', []).append(['mate-session-save',
+                                                         '--logout-dialog'])
+            return
+        try:
+            subprocess.Popen(['mate-session-save', '--logout-dialog'])
+        except OSError:
+            pass
 
 
 class Manager(Gtk.Window):
@@ -1443,21 +1461,20 @@ class Manager(Gtk.Window):
         self.trial_bar.show_all()
 
     def maybe_offer_hidpi(self):
-        """Issue #439 item 7: after a confirmed move onto a screen 3840 wide
-        or more that still runs 1x scaling, ask once to make everything twice
-        as big. Never silent, never repeated: the answer is remembered per
-        card, and the offer is evaluated at most once per window."""
+        """Issue #439 item 7 / task r12hd: after a confirmed move onto a screen
+        3840 wide or more that still runs 1x scaling, ask once to make
+        everything twice as big. Never silent, never repeated: the pure
+        decision is should_offer_hidpi, and the answer is remembered in
+        ~/.config/spaced/ so the offer never comes back."""
         if self._hidpi_checked or self.preview:
             return
         state = self.backend.trial()
         if state.get('phase') != 'confirmed':
             return
         self._hidpi_checked = True
-        pci = state.get('pci') or ''
-        factor = self.backend.scaling_factor()
-        if factor not in (0, 1) or self.backend.screen_width() < HIDPI_WIDTH:
-            return
-        if pci in self.backend.hidpi_answers():
+        if not should_offer_hidpi(self.backend.screen_width(),
+                                  self.backend.scaling_factor(),
+                                  self.backend.hidpi_answer()):
             return
         dialog = Gtk.MessageDialog(transient_for=self, modal=True,
                                    buttons=Gtk.ButtonsType.CANCEL,
@@ -1468,11 +1485,29 @@ class Manager(Gtk.Window):
         dialog.add_button('Leave it', Gtk.ResponseType.CANCEL)
         if dialog.run() == Gtk.ResponseType.OK:
             self.backend.set_scaling_factor(2)
-            self.backend.remember_hidpi(pci, 'yes')
-            self.message('Spaced GPU Manager',
-                         'Windows and dialogs are twice as big now.')
+            self.backend.remember_hidpi('yes')
+            self.offer_logout()
         else:
-            self.backend.remember_hidpi(pci, 'no')
+            self.backend.remember_hidpi('no')
+        dialog.destroy()
+
+    def offer_logout(self):
+        """Task r12hd: GTK 3 apps, mate-panel and gtk-window-decorator read the
+        scale only at start, so Spaced Monitor, the panel and the title bars
+        stay tiny after the change. Say so in plain words and offer the
+        session's own logout - never a silent change."""
+        dialog = Gtk.MessageDialog(transient_for=self, modal=True,
+                                   buttons=Gtk.ButtonsType.CANCEL,
+                                   message_type=Gtk.MessageType.INFO,
+                                   text='Everything is twice as big now.')
+        dialog.format_secondary_text(
+            'Programs that were already open - Spaced Monitor, the panel and '
+            'the title bars - read the new size only when they start, so they '
+            'stay small until you log out and back in.')
+        dialog.add_button('Log out now', Gtk.ResponseType.OK)
+        dialog.add_button('Later', Gtk.ResponseType.CANCEL)
+        if dialog.run() == Gtk.ResponseType.OK:
+            self.backend.logout()
         dialog.destroy()
 
     def is_first_run_state(self):

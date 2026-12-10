@@ -50,9 +50,10 @@ def check(name, condition, detail=''):
 class Fake:
     """What the app was asked to run, instead of running it."""
     dialogs = []          # label texts of every dialog that opened
+    dialog_buttons = []   # button labels of every dialog that opened
     popens = []           # display-settings / installer launches
     privileged = []       # pkexec / helper invocations (never executed)
-    response = 'cancel'   # next dialog response
+    response = 'cancel'   # next dialog response ('ok'/'cancel', or a list for several)
     pick = None           # next dialog radio to activate before OK
 
 
@@ -89,6 +90,9 @@ def labels_of(widget, found=None):
 def fake_dialog_run(self, *args):
     texts = labels_of(self)
     Fake.dialogs.append(texts)
+    Fake.dialog_buttons.append(
+        [button_text(widget) for widget in all_widgets(self)
+         if isinstance(widget, Gtk.Button) and not isinstance(widget, Gtk.LinkButton)])
     if Fake.pick:
         wanted = [Fake.pick] if isinstance(Fake.pick, str) else list(Fake.pick)
         Fake.pick = None
@@ -102,8 +106,13 @@ def fake_dialog_run(self, *args):
                 for child in widget.get_children():
                     pick(child)
         pick(self)
-    if Fake.response == 'ok':
-        Fake.response = 'cancel'
+    if isinstance(Fake.response, list):
+        response = Fake.response.pop(0) if Fake.response else 'cancel'
+    else:
+        response = Fake.response
+        if response == 'ok':
+            Fake.response = 'cancel'
+    if response == 'ok':
         return Gtk.ResponseType.OK
     return Gtk.ResponseType.CANCEL
 
@@ -385,9 +394,11 @@ def multi_checks(window):
 
 
 def hidpi_checks(window):
-    """Issue #439 item 7: after a confirmed move onto a 4K screen that still
-    runs 1x scaling, GPU Manager asks once to make everything twice as big,
-    and remembers the answer for that card."""
+    """Task r12hd (issue #439 item 7): after a confirmed move onto a 4K screen
+    that still runs 1x scaling, GPU Manager asks once to make everything twice
+    as big; saying yes remembers the answer in ~/.config/spaced/, sets the
+    factor, and offers to log out now or later because programs already open
+    read the new size only at start."""
     check('the 4K offer appears after a confirmed move',
           any('Your screen now shows 4K' in ' '.join(texts)
               for texts in Fake.dialogs),
@@ -395,9 +406,21 @@ def hidpi_checks(window):
     check('twice as big sets window-scaling-factor 2',
           window.backend.fake.get('window_scaling_factor') == 2,
           window.backend.fake.get('window_scaling_factor'))
-    check('the answer is remembered for the moved card',
-          window.backend.fake.get('hidpi_answers', {}).get('0000:00:02.0') == 'yes',
-          window.backend.fake.get('hidpi_answers'))
+    check('the answer is remembered once in the config marker',
+          window.backend.fake.get('hidpi_answer') == 'yes',
+          window.backend.fake.get('hidpi_answer'))
+    check('after yes it says open programs stay tiny until a new login',
+          any('read the new size only when they start' in ' '.join(texts)
+              for texts in Fake.dialogs),
+          Fake.dialogs)
+    check('the logout offer has "Log out now" and "Later"',
+          any('Log out now' in buttons and 'Later' in buttons
+              for buttons in Fake.dialog_buttons),
+          Fake.dialog_buttons)
+    check('Log out now opens the session logout dialog',
+          window.backend.fake.get('launched') == [['mate-session-save',
+                                                  '--logout-dialog']],
+          window.backend.fake.get('launched'))
     dialogs = len(Fake.dialogs)
     find_button(window, 'Refresh').emit('clicked')
     pump(0.5)
@@ -405,6 +428,29 @@ def hidpi_checks(window):
           not any('Your screen now shows 4K' in ' '.join(texts)
                   for texts in Fake.dialogs[dialogs:]),
           Fake.dialogs[dialogs:])
+
+
+def hidpi_declined_checks(window, again, start, start_again):
+    """Task r12hd: answering "Leave it" remembers the answer in
+    ~/.config/spaced/, so nothing changes and the offer never comes back -
+    not even in a fresh window over the same machine."""
+    check('the offer appears on a machine that has not answered',
+          any('Your screen now shows 4K' in ' '.join(texts)
+              for texts in Fake.dialogs[start:]),
+          Fake.dialogs[start:])
+    check('leaving it changes nothing',
+          window.backend.fake.get('window_scaling_factor') == 0 and
+          window.backend.fake.get('hidpi_answer') == 'no',
+          (window.backend.fake.get('window_scaling_factor'),
+           window.backend.fake.get('hidpi_answer')))
+    check('leaving it never offers a logout',
+          not any('Log out now' in buttons
+                  for buttons in Fake.dialog_buttons[start:]),
+          Fake.dialog_buttons[start:])
+    check('a fresh window over the answered machine is not asked again',
+          not any('Your screen now shows 4K' in ' '.join(texts)
+                  for texts in Fake.dialogs[start_again:]),
+          Fake.dialogs[start_again:])
 
 
 def icon_fallback_check():
@@ -436,10 +482,22 @@ def main():
     ui.shutil.which = lambda command: '/usr/bin/' + command
 
     if args.hidpi:
-        Fake.response = 'ok'
+        Fake.response = ['ok', 'ok']  # 4K offer: Twice as big; logout offer: Log out now
         window = manager_for(fake_path, seen=True)
         pump(1.0)
         hidpi_checks(window)
+        start = len(Fake.dialogs)
+        Fake.response = ['cancel']    # 4K offer: Leave it
+        declined = manager_for(fake_path, seen=True)
+        pump(1.0)
+        start_again = len(Fake.dialogs)
+        again = ui.Manager(False, declined.backend, palette='dark')
+        again.show_all()
+        if not wait_for(lambda: bool(again.gpus)):
+            raise SystemExit('PROBE fail the fake machine never loaded')
+        pump(0.5)
+        hidpi_declined_checks(declined, again, start, start_again)
+        again.set_visible(False)
     else:
         window = manager_for(fake_path, seen=bool(args.multi))
         if not args.multi:
