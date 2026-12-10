@@ -16,6 +16,10 @@ import time
 PCI = re.compile(r"^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$")
 STATE = Path('/var/lib/spaced-gpu-manager/trial.json')
 CONFIG = Path('/etc/X11/xorg.conf.d/90-spaced-gpu-manager.conf')
+# The keep window starts at LOGIN, not boot (issue #439): three minutes from
+# the session start, or a generous boot cap when nobody ever logs in.
+CONFIRM_SECONDS = 180
+BOOT_CAP_SECONDS = 900
 
 VENDORS = {'0x10de': 'NVIDIA', '0x1002': 'AMD', '0x8086': 'Intel',
            '0x102b': 'Matrox', '0x1a03': 'ASPEED', '0x537c': 'Moore Threads',
@@ -78,12 +82,45 @@ def friendly_name(description, vendor):
     return text or f'{vendor} graphics'
 
 
+def human_socket(name):
+    """'HDMI-A-2' -> 'HDMI 2': the honest kind-number spelling (DESIGN 6)."""
+    kind, _, number = name.partition('-')
+    kind = {'HDMI': 'HDMI', 'DP': 'DisplayPort', 'DVI': 'DVI', 'eDP': 'built-in screen',
+            'VGA': 'VGA', 'TV': 'TV', 'Unknown': 'socket'}.get(kind, kind)
+    if kind == 'built-in screen':
+        return kind
+    digits = ''.join(ch for ch in number if ch.isdigit())
+    return f'{kind} {digits}' if digits else kind
+
+
 def display_connected(gpu):
     """Drives a screen: an enabled port (KMS drivers), else a connected one
     (NVIDIA without kernel modesetting reports enabled=disabled, #439)."""
     connectors = gpu.get('connectors', [])
     return (any(c.get('enabled') == 'enabled' for c in connectors),
             any(c.get('status') == 'connected' for c in connectors))
+
+
+def connected_socket(gpu):
+    """The connector a screen is actually in on this card, if any."""
+    for connector in gpu.get('connectors', []):
+        if connector.get('status') == 'connected' or connector.get('enabled') == 'enabled':
+            return connector.get('name', '')
+    return ''
+
+
+def cable_back_text(state):
+    """Tell the user which socket the cable must return to if they want the
+    old card back (issue #439: the revert is automatic, the cable is not)."""
+    previous = state.get('previous_desktop') or {}
+    name = previous.get('name')
+    if not name:
+        return ''
+    socket = previous.get('socket')
+    if socket:
+        return (f'If you want the old card back, move the cable back to '
+                f'{human_socket(socket)} on the {name}.')
+    return f'If you want the old card back, move the cable back to the {name}.'
 
 
 def memory_of(gpu):
@@ -458,7 +495,7 @@ class Trial:
     def save(self, state):
         atomic_write(self.state, json.dumps(state, indent=2) + '\n')
 
-    def stage(self, gpu, boot):
+    def stage(self, gpu, boot, previous_desktop=None, power=None):
         state = self.load()
         if state.get('phase') in ('staged', 'trial'):
             raise ValueError('Confirm or revert the existing desktop trial first.')
@@ -474,12 +511,23 @@ class Trial:
         expected = state.get('previous') if state.get('phase') == 'reverted' else state.get('candidate')
         if self.config.exists() and (not state or self.config.read_text() != expected):
             raise ValueError('The managed Xorg file has external edits. It will not be overwritten.')
-        if not any(c['status'] == 'connected' for c in gpu['connectors']):
-            raise ValueError('Connect a monitor to this GPU, then refresh before trying it as the desktop GPU.')
+        # Issue #439: the move is prepared BEFORE the cable is moved (the PC is
+        # off while it moves), so the target card need not report a connected
+        # socket yet. A card with no sockets at all still cannot be a desktop
+        # card; the login-time keep window and the boot cap are the safety net.
+        if not gpu.get('connectors'):
+            raise ValueError('This card has no display sockets; it cannot drive a screen.')
         candidate = xorg_config(gpu)
-        state = dict(phase='staged', pci=gpu['pci'], staged_boot=boot,
+        state = dict(phase='staged', pci=gpu['pci'], name=gpu.get('name', ''),
+                     staged_boot=boot,
                      previous=self.config.read_text() if self.config.exists() else None,
                      candidate=candidate)
+        if power:
+            state['power'] = power
+        if previous_desktop:
+            state['previous_desktop'] = {'pci': previous_desktop.get('pci', ''),
+                                         'name': previous_desktop.get('name', ''),
+                                         'socket': connected_socket(previous_desktop)}
         # Journal before configuration: a power loss is recoverable at every step.
         self.save(state)
         atomic_write(self.config, candidate)
@@ -509,9 +557,20 @@ class Trial:
         return state
 
     def begin_boot(self, boot):
+        """Arm the trial for this boot. The deadline is the boot cap; the
+        watchdog replaces it with login time + CONFIRM_SECONDS when the session
+        starts. A hard reset (or power loss) before or during the trial must
+        not burn the window, so a trial left by another boot is re-armed fresh
+        instead of failing closed (issue #439)."""
         state = self.load()
         if state.get('phase') == 'staged' and state['staged_boot'] != boot:
-            state.update(phase='trial', trial_boot=boot, deadline_boot_seconds=boot_seconds() + 180)
+            state.update(phase='trial', trial_boot=boot, login_boot_seconds=None,
+                         deadline_boot_seconds=boot_seconds() + BOOT_CAP_SECONDS)
+            self.save(state)
+            return True
+        if state.get('phase') == 'trial' and state.get('trial_boot') != boot:
+            state.update(trial_boot=boot, login_boot_seconds=None,
+                         deadline_boot_seconds=boot_seconds() + BOOT_CAP_SECONDS)
             self.save(state)
             return True
         return state.get('phase') == 'trial'

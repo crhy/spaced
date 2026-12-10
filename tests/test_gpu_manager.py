@@ -229,21 +229,66 @@ class DiscoveryTests(unittest.TestCase):
 
 class TrialTests(unittest.TestCase):
     def test_guard_restart_does_not_extend_deadline(self):
+        # Issue #439: the deadline is the boot cap (a generous ceiling), and a
+        # guard restart on the same boot must not push it further out.
         self.stage()
         with patch.object(gpu, 'boot_seconds', return_value=10):
             self.trial.begin_boot('boot-b')
         with patch.object(gpu, 'boot_seconds', return_value=100):
             self.trial.begin_boot('boot-b')
-        self.assertEqual(self.trial.load()['deadline_boot_seconds'], 190)
+        self.assertEqual(self.trial.load()['deadline_boot_seconds'],
+                         10 + gpu.BOOT_CAP_SECONDS)
 
     def test_expired_trial_cannot_be_confirmed(self):
         self.stage()
         with patch.object(gpu, 'boot_seconds', return_value=10):
             self.trial.begin_boot('boot-b')
-        with patch.object(gpu, 'boot_seconds', return_value=190):
+        with patch.object(gpu, 'boot_seconds',
+                          return_value=10 + gpu.BOOT_CAP_SECONDS + 1):
             with self.assertRaisesRegex(ValueError, 'expired'):
                 self.trial.confirm('boot-b')
         self.assertEqual(self.trial.load()['phase'], 'trial')
+
+    def test_hard_reset_does_not_burn_the_window(self):
+        # Issue #439: a crash or power loss during a trial must not consume the
+        # login-time keep window; the next boot re-arms it fresh instead of
+        # failing closed.
+        self.stage()
+        with patch.object(gpu, 'boot_seconds', return_value=10):
+            self.trial.begin_boot('boot-b')
+        state = self.trial.load()
+        state.update(login_boot_seconds=20, deadline_boot_seconds=200)
+        self.trial.save(state)
+        with patch.object(gpu, 'boot_seconds', return_value=300):
+            self.assertTrue(self.trial.begin_boot('boot-c'))
+        state = self.trial.load()
+        self.assertIsNone(state['login_boot_seconds'])
+        self.assertEqual(state['deadline_boot_seconds'], 300 + gpu.BOOT_CAP_SECONDS)
+
+    def test_stage_records_power_and_previous_desktop(self):
+        # Issue #439: the helper stages and powers off in one step, and the
+        # revert must be able to name the socket the cable returns to.
+        previous = dict(pci='0000:08:00.0', name='AMD Radeon 610M',
+                        connectors=[dict(status='connected', enabled='enabled',
+                                         name='HDMI-A-1')])
+        state = self.trial.stage(self.card, 'boot-a', previous, 'shutdown')
+        self.assertEqual(state['power'], 'shutdown')
+        self.assertEqual(state['previous_desktop'],
+                         {'pci': '0000:08:00.0', 'name': 'AMD Radeon 610M',
+                          'socket': 'HDMI-A-1'})
+
+    def test_cable_back_text_names_the_old_socket(self):
+        state = {'previous_desktop': {'name': 'AMD Radeon 610M', 'socket': 'HDMI-A-1'}}
+        text = gpu.cable_back_text(state)
+        self.assertIn('HDMI 1', text)
+        self.assertIn('AMD Radeon 610M', text)
+
+    def test_cable_back_text_without_socket_still_names_the_card(self):
+        state = {'previous_desktop': {'name': 'NVIDIA GeForce RTX 4070 Ti'}}
+        self.assertIn('NVIDIA GeForce RTX 4070 Ti', gpu.cable_back_text(state))
+
+    def test_cable_back_text_without_previous_is_empty(self):
+        self.assertEqual(gpu.cable_back_text({}), '')
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -266,11 +311,21 @@ class TrialTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             gpu.xorg_config(device(driver='vfio-pci'))
 
-    def test_connected_monitor_required(self):
+    def test_card_without_sockets_cannot_be_staged(self):
+        # Issue #439: a card with no display sockets at all can never drive a
+        # screen, so staging it is refused before anything is written.
         self.card['connectors'] = []
-        with self.assertRaisesRegex(ValueError, 'Connect a monitor'):
+        with self.assertRaisesRegex(ValueError, 'no display sockets'):
             self.stage()
         self.assertFalse(self.trial.state.exists())
+
+    def test_disconnected_socket_is_stageable(self):
+        # Issue #439: the move is prepared BEFORE the cable moves (the PC is
+        # off while it moves), so connectors read "disconnected" at stage time
+        # and staging must not refuse them.
+        self.card['connectors'][0]['status'] = 'disconnected'
+        state = self.stage()
+        self.assertEqual(state['phase'], 'staged')
 
     def test_stage_does_not_begin_current_boot(self):
         self.stage()
@@ -372,70 +427,107 @@ class TrialTests(unittest.TestCase):
 
 
 class WatchdogTests(unittest.TestCase):
-    def test_restart_uses_persisted_deadline(self):
-        trial = Mock()
-        trial.load.return_value = {'phase': 'trial', 'trial_boot': 'new', 'deadline_boot_seconds': 180}
+    """Issue #439: the keep window starts at LOGIN, not boot. The watchdog
+    waits for the trial prompt (or the boot cap when nobody ever logs in),
+    then reverts three minutes after the login - and a guard restart never
+    extends that deadline."""
+
+    def run_watchdog(self, trial, boot_times, prompt=False):
         with patch.object(helper, 'Trial', return_value=trial), \
              patch.object(helper, 'boot_id', return_value='new'), \
              patch.object(helper, 'driver_lock', side_effect=nullcontext), \
-             patch.object(helper, 'boot_seconds', side_effect=[179, 181]), \
+             patch.object(helper, 'boot_seconds', side_effect=list(boot_times)), \
+             patch.object(helper, 'trial_prompt_running', return_value=prompt), \
              patch.object(helper.time, 'sleep') as sleep, \
              patch.object(helper.subprocess, 'run') as run:
             helper.watchdog()
-        sleep.assert_called_once_with(2)
-        trial.revert.assert_called_once()
-        run.assert_called_once()
+        return run
 
-    def test_confirmation_during_countdown_prevents_restart(self):
-        trial = Mock()
-        trial.load.side_effect = [
-            {'phase': 'trial', 'trial_boot': 'new', 'deadline_boot_seconds': 180},
-            {'phase': 'confirmed'}]
-        with patch.object(helper, 'Trial', return_value=trial), \
-             patch.object(helper, 'boot_id', return_value='new'), \
-             patch.object(helper, 'driver_lock', side_effect=nullcontext), \
-             patch.object(helper, 'boot_seconds', return_value=100), \
-             patch.object(helper.subprocess, 'run') as run:
-            helper.watchdog()
-        trial.revert.assert_not_called()
-        run.assert_not_called()
-
-    def run_watchdog(self, trial, boot='new'):
-        with patch.object(helper, 'Trial', return_value=trial), \
-             patch.object(helper, 'boot_id', return_value=boot), \
-             patch.object(helper, 'driver_lock', side_effect=nullcontext), \
-             patch.object(helper, 'boot_seconds', return_value=181), \
-             patch.object(helper.subprocess, 'run') as run:
-            helper.watchdog()
-            return run
-
-    def test_expiration_restores_before_restart(self):
-        trial = Mock()
-        trial.load.return_value = {'phase': 'trial', 'trial_boot': 'new'}
-        run = self.run_watchdog(trial)
-        trial.revert.assert_called_once()
-        run.assert_called_once_with(['/usr/sbin/service', 'lightdm', 'restart'], check=True, timeout=60)
-
-    def test_confirmation_prevents_restart(self):
-        trial = Mock()
-        trial.load.side_effect = [{'phase': 'trial', 'trial_boot': 'new'}, {'phase': 'confirmed'}]
-        run = self.run_watchdog(trial)
-        trial.revert.assert_not_called()
-        run.assert_not_called()
+    @staticmethod
+    def stamped(login=100):
+        return {'phase': 'trial', 'trial_boot': 'new', 'login_boot_seconds': login,
+                'deadline_boot_seconds': login + helper.CONFIRM_SECONDS}
 
     def test_ordinary_boot_does_nothing(self):
         trial = Mock()
         trial.begin_boot.return_value = False
-        run = self.run_watchdog(trial)
+        run = self.run_watchdog(trial, [100])
         run.assert_not_called()
         trial.revert.assert_not_called()
 
+    def test_boot_cap_reverts_when_nobody_logs_in(self):
+        trial = Mock()
+        trial.load.return_value = {'phase': 'trial', 'trial_boot': 'new',
+                                   'login_boot_seconds': None}
+        # cap = 100 + 900; the loop sees boot time reach the cap, then the
+        # countdown is already over, so it reverts and restarts lightdm.
+        run = self.run_watchdog(trial, [100, 100 + helper.BOOT_CAP_SECONDS,
+                                       100 + helper.BOOT_CAP_SECONDS])
+        trial.revert.assert_called_once()
+        run.assert_called_once_with(['/usr/sbin/service', 'lightdm', 'restart'],
+                                    check=True, timeout=60)
+
+    def test_login_starts_the_keep_window(self):
+        trial = Mock()
+        trial.load.return_value = {'phase': 'trial', 'trial_boot': 'new',
+                                   'login_boot_seconds': None}
+        run = self.run_watchdog(trial, [100, 100, 150, 150, 330], prompt=True)
+        # The login is stamped at 150 s; the deadline is login + 180 s = 330 s.
+        stamped = trial.save.call_args[0][0]
+        self.assertEqual(stamped['login_boot_seconds'], 150)
+        self.assertEqual(stamped['deadline_boot_seconds'], 330)
+        trial.revert.assert_called_once()
+        run.assert_called_once_with(['/usr/sbin/service', 'lightdm', 'restart'],
+                                    check=True, timeout=60)
+
+    def test_expiration_restores_before_restart(self):
+        trial = Mock()
+        trial.load.return_value = self.stamped()
+        run = self.run_watchdog(trial, [100, 280])
+        trial.revert.assert_called_once()
+        run.assert_called_once_with(['/usr/sbin/service', 'lightdm', 'restart'],
+                                    check=True, timeout=60)
+
+    def test_confirmation_prevents_restart(self):
+        trial = Mock()
+        trial.load.side_effect = [self.stamped(), {'phase': 'confirmed'}]
+        run = self.run_watchdog(trial, [100, 200])
+        trial.revert.assert_not_called()
+        run.assert_not_called()
+
+    def test_restart_after_the_deadline_reverts_immediately(self):
+        # A guard restart long after the deadline must not extend the window:
+        # the persisted login deadline decides, and it has passed.
+        trial = Mock()
+        trial.load.return_value = self.stamped()
+        run = self.run_watchdog(trial, [500, 500])
+        trial.revert.assert_called_once()
+        run.assert_called_once()
+
+    def test_waits_two_seconds_between_checks(self):
+        trial = Mock()
+        trial.load.side_effect = [
+            {'phase': 'trial', 'trial_boot': 'new', 'login_boot_seconds': None},
+            {'phase': 'trial', 'trial_boot': 'new', 'login_boot_seconds': None},
+            {'phase': 'confirmed'}]
+        with patch.object(helper, 'Trial', return_value=trial), \
+             patch.object(helper, 'boot_id', return_value='new'), \
+             patch.object(helper, 'driver_lock', side_effect=nullcontext), \
+             patch.object(helper, 'boot_seconds', side_effect=[100, 100, 100]), \
+             patch.object(helper, 'trial_prompt_running', return_value=False), \
+             patch.object(helper.time, 'sleep') as sleep, \
+             patch.object(helper.subprocess, 'run') as run:
+            helper.watchdog()
+        sleep.assert_called_with(2)
+        trial.revert.assert_not_called()
+        run.assert_not_called()
+
     def test_failed_restore_must_not_restart(self):
         trial = Mock()
-        trial.load.return_value = {'phase': 'trial', 'trial_boot': 'new'}
+        trial.load.return_value = self.stamped()
         trial.revert.side_effect = ValueError('admin edit')
         with self.assertRaisesRegex(ValueError, 'admin edit'):
-            self.run_watchdog(trial)
+            self.run_watchdog(trial, [500, 500])
 
 
 class DriverInterlockTests(unittest.TestCase):
@@ -534,6 +626,73 @@ class IntelOnlyClickTests(unittest.TestCase):
 
     def test_multi_card_roles_and_move_still_work(self):
         self.run_probe(self.FAKE_BIGBOY, multi=True)
+
+
+class HidpiOfferTests(unittest.TestCase):
+    """Issue #439 item 7: after a confirmed move onto a screen 3840 wide or
+    more that still runs 1x scaling, GPU Manager asks once to make everything
+    twice as big, and remembers the answer per card. The probe drives the real
+    app over the fake 4K machine under Xvfb; the fake backend keeps
+    gsettings in memory, so nothing on the host is ever touched."""
+
+    PROBE = ROOT / 'tests' / 'gpu_manager_click_probe.py'
+    FAKE_4K = ROOT / 'docs/design/gpu-manager/fake-4k-move.json'
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(LIB))
+        spec = importlib.util.spec_from_file_location(
+            'gpu_manager_ui', str(LIB / 'spaced-gpu-manager.py'))
+        cls.ui = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.ui)
+
+    def test_mode_width(self):
+        self.assertEqual(self.ui.mode_width('3840x2160'), 3840)
+        self.assertEqual(self.ui.mode_width('1920x1080'), 1920)
+        self.assertEqual(self.ui.mode_width(''), 0)
+        self.assertEqual(self.ui.mode_width(None), 0)
+        self.assertEqual(self.ui.mode_width('junk'), 0)
+
+    def test_fake_backend_scaling_round_trip(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'fake.json'
+            path.write_text(json.dumps({
+                'gpus': [{'pci': '0000:00:02.0', 'connectors': [
+                    {'name': 'HDMI-A-1', 'status': 'connected',
+                     'mode': '3840x2160'}]}],
+                'trial': {}, 'roles': {}, 'seen': True,
+                'window_scaling_factor': 0}))
+            backend = self.ui.Backend(str(path))
+            self.assertEqual(backend.screen_width(), 3840)
+            self.assertEqual(backend.scaling_factor(), 0)
+            backend.set_scaling_factor(2)
+            self.assertEqual(backend.scaling_factor(), 2)
+            self.assertEqual(backend.hidpi_answers(), {})
+            backend.remember_hidpi('0000:00:02.0', 'yes')
+            self.assertEqual(backend.hidpi_answers(), {'0000:00:02.0': 'yes'})
+
+    def test_answers_are_remembered_in_the_user_data_home(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {'XDG_DATA_HOME': directory}):
+                self.assertEqual(self.ui.hidpi_path(),
+                                 Path(directory) / 'spaced-linux' / 'gpu-hidpi.json')
+                backend = self.ui.Backend()
+                self.assertEqual(backend.hidpi_answers(), {})
+                backend.remember_hidpi('0000:00:02.0', 'no')
+                self.assertEqual(backend.hidpi_answers(), {'0000:00:02.0': 'no'})
+
+    @unittest.skipUnless(shutil.which('xvfb-run') and shutil.which('Xvfb'),
+                         'requires Xvfb')
+    def test_confirmed_4k_move_offers_twice_as_big(self):
+        result = subprocess.run(
+            ['xvfb-run', '-a', sys.executable, str(self.PROBE),
+             '--fake-data', str(self.FAKE_4K), '--hidpi'],
+            capture_output=True, text=True, timeout=300,
+            env=dict(os.environ, NO_AT_BRIDGE='1'))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('PROBE_ALL_OK', result.stdout)
+        self.assertGreaterEqual(result.stdout.count('PROBE ok '), 5,
+                                'the probe checked too little')
 
 
 if __name__ == '__main__':

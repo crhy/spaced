@@ -19,6 +19,8 @@ import sys
 import tempfile
 import time
 
+sys.dont_write_bytecode = True
+
 ROOT = Path(__file__).resolve().parents[1]
 LIB = ROOT / 'overlays/usr/lib/spaced-linux'
 sys.path.insert(0, str(LIB))
@@ -348,10 +350,28 @@ def multi_checks(window):
     pump(0.5)
     step_buttons = [widget for widget in all_widgets(window.move_box)
                     if isinstance(widget, Gtk.Button)]
-    check('Move page still offers the three steps',
-          len(step_buttons) >= 2 and
-          find_button(window, 'Use it for the desktop') is not None,
+    check('Move page offers exactly one Prepare button',
+          len(step_buttons) == 1 and
+          button_text(step_buttons[0]) == 'Prepare and shut down',
           [button_text(button) for button in step_buttons])
+    check('the cable-first buttons are gone',
+          find_button(window, 'Use it for the desktop') is None and
+          find_button(window, 'I\u2019ve moved the cable') is None and
+          find_button(window, "I've moved the cable") is None,
+          [button_text(button) for button in step_buttons])
+    check('the move page says the cable moves only while the PC is off',
+          any('Never move the cable while the PC runs' in text
+              for text in labels_of(window.move_box)),
+          labels_of(window.move_box))
+    Fake.response = 'ok'
+    privileged = len(Fake.privileged)
+    step_buttons[0].emit('clicked')
+    pump(0.5)
+    check('Prepare stages the trial and powers the PC off',
+          len(Fake.privileged) > privileged and
+          Fake.privileged[-1][:3] == ['pkexec', ui.HELPER, 'stage'] and
+          '--power' in Fake.privileged[-1] and 'shutdown' in Fake.privileged[-1],
+          Fake.privileged[privileged:])
     window.go('drivers')
     pump(0.5)
     launched = len(Fake.popens)
@@ -362,6 +382,29 @@ def multi_checks(window):
           any(any('spaced-nvidia-installer' in part for part in started)
               for started in Fake.popens[launched:]),
           Fake.popens[launched:])
+
+
+def hidpi_checks(window):
+    """Issue #439 item 7: after a confirmed move onto a 4K screen that still
+    runs 1x scaling, GPU Manager asks once to make everything twice as big,
+    and remembers the answer for that card."""
+    check('the 4K offer appears after a confirmed move',
+          any('Your screen now shows 4K' in ' '.join(texts)
+              for texts in Fake.dialogs),
+          Fake.dialogs)
+    check('twice as big sets window-scaling-factor 2',
+          window.backend.fake.get('window_scaling_factor') == 2,
+          window.backend.fake.get('window_scaling_factor'))
+    check('the answer is remembered for the moved card',
+          window.backend.fake.get('hidpi_answers', {}).get('0000:00:02.0') == 'yes',
+          window.backend.fake.get('hidpi_answers'))
+    dialogs = len(Fake.dialogs)
+    find_button(window, 'Refresh').emit('clicked')
+    pump(0.5)
+    check('a later render does not ask again',
+          not any('Your screen now shows 4K' in ' '.join(texts)
+                  for texts in Fake.dialogs[dialogs:]),
+          Fake.dialogs[dialogs:])
 
 
 def icon_fallback_check():
@@ -383,6 +426,8 @@ def main():
     parser.add_argument('--fake-data', required=True)
     parser.add_argument('--multi', action='store_true',
                         help='check the multi-card machine instead of Intel-only')
+    parser.add_argument('--hidpi', action='store_true',
+                        help='check the confirmed 4K move offer (issue #439 item 7)')
     args = parser.parse_args()
     fake_path = Path(args.fake_data)
 
@@ -390,34 +435,40 @@ def main():
     ui.subprocess.Popen = fake_popen
     ui.shutil.which = lambda command: '/usr/bin/' + command
 
-    window = manager_for(fake_path, seen=bool(args.multi))
-    if not args.multi:
-        check('fresh PC shows the first-run card',
-              window.stack.get_visible_child_name() == 'first-run',
-              window.stack.get_visible_child_name())
-        cards = [child for child in window.cards_box.get_children()
-                 if isinstance(child, ui.Card)]
-        check('Overview shows the Intel card, not only the first-run card',
-              any(child.gpu['name'] == 'Intel UHD Graphics 630' for child in cards),
-              [child.gpu['name'] for child in cards])
-        find_button(window, 'Look around').emit('clicked')
+    if args.hidpi:
+        Fake.response = 'ok'
+        window = manager_for(fake_path, seen=True)
         pump(1.0)
-        check('"Look around" opens Overview',
-              window.stack.get_visible_child_name() == 'overview',
-              window.stack.get_visible_child_name())
-        chooser = manager_for(fake_path, seen=False)
-        find_button(chooser, 'Choose my setup').emit('clicked')
-        pump(1.0)
-        check('"Choose my setup" opens Card roles',
-              chooser.stack.get_visible_child_name() == 'roles',
-              chooser.stack.get_visible_child_name())
-        chooser.set_visible(False)
-
-    shared_checks(window)
-    if args.multi:
-        multi_checks(window)
+        hidpi_checks(window)
     else:
-        intel_checks(window)
+        window = manager_for(fake_path, seen=bool(args.multi))
+        if not args.multi:
+            check('fresh PC shows the first-run card',
+                  window.stack.get_visible_child_name() == 'first-run',
+                  window.stack.get_visible_child_name())
+            cards = [child for child in window.cards_box.get_children()
+                     if isinstance(child, ui.Card)]
+            check('Overview shows the Intel card, not only the first-run card',
+                  any(child.gpu['name'] == 'Intel UHD Graphics 630' for child in cards),
+                  [child.gpu['name'] for child in cards])
+            find_button(window, 'Look around').emit('clicked')
+            pump(1.0)
+            check('"Look around" opens Overview',
+                  window.stack.get_visible_child_name() == 'overview',
+                  window.stack.get_visible_child_name())
+            chooser = manager_for(fake_path, seen=False)
+            find_button(chooser, 'Choose my setup').emit('clicked')
+            pump(1.0)
+            check('"Choose my setup" opens Card roles',
+                  chooser.stack.get_visible_child_name() == 'roles',
+                  chooser.stack.get_visible_child_name())
+            chooser.set_visible(False)
+
+        shared_checks(window)
+        if args.multi:
+            multi_checks(window)
+        else:
+            intel_checks(window)
     icon_fallback_check()
     check('nothing privileged ran: only recorded pkexec and the read-only audit',
           all(argv[0] == 'pkexec' or argv == [ui.NVIDIA_HELPER, '--audit']
