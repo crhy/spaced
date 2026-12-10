@@ -229,11 +229,11 @@ main() {
     run_vbox_default
 
     # Step 5: the published-upgrade network gate from the previous release,
-    # against the APT candidate built in step 2. 6144 MiB: the 2 GB live
+    # against the APT candidate built in step 2. 8192 MiB (6144 ran out writing an initramfs once): the live
     # overlay cannot hold the new kernel's initramfs.
     # The gate script directly: its make target depends on apt-repo again, which
     # refuses the spaced-apt checkout the first apt-repo run just left changed.
-    run_gate "published-upgrade-network-gate" env SPACED_NETWORK_VM_RAM=6144 \
+    run_gate "published-upgrade-network-gate" env SPACED_NETWORK_VM_RAM=8192 \
         SPACED_UPGRADE_BASE_VERSION="$PREV" \
         scripts/vm/qemu/published-upgrade-network-gate.sh "$ROOT/spaced-apt"
 

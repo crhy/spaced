@@ -298,6 +298,16 @@ test -n \"\$iface\"
 command -v nmcli >/dev/null
 printf '%s\\n' '$hostname' > /etc/hostname
 hostname '$hostname'
+# Evidence only (12.26: NetworkManager was gone after an upgrade and nothing logged why; the
+# image has no syslog). Record its state and its own startup error, then fail as before.
+if ! /etc/init.d/network-manager status >/dev/null 2>&1; then
+    echo 'NetworkManager is not running on $hostname before the LAN step' >&2
+    /etc/init.d/network-manager status >&2 || true
+    dmesg | tail -n 40 >&2 || true
+    date >&2; cat /proc/uptime >&2; ls -la --time-style=full-iso /run/NetworkManager /run/NetworkManager/devices >&2 2>&1 || true
+    timeout 8 /usr/sbin/NetworkManager --no-daemon --debug >&2 2>&1 || true
+    exit 1
+fi
 # Stop discovery before activating the profile. The NetworkManager dispatcher
 # must recover both services; an explicit restart here would mask issue #432.
 /etc/init.d/smbd stop
