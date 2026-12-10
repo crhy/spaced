@@ -2,6 +2,10 @@
 
 ## 12.26 - not yet released
 
+- The live USB session picks the Letter or A4 print test page too (issue
+  #455): `spaced-testpage-live` runs the test-page selector at boot, ordered
+  before cups. The live image still carries no locale or region, so it falls
+  back to A4 until a hint exists; installed systems are unchanged.
 - Upgrading from 11.26.x (issue #451): those releases point APT at a Devuan
   mirror that has shut down, so their Spaced Update cannot refresh. Run this
   once in a terminal, then use Spaced Update as usual (it is also in
