@@ -188,6 +188,22 @@ expander > title {
 """
 
 
+INSTALL_STEP_TITLES = (
+    "Prepare and verify",
+    "Update system packages",
+    "Update Flatpak applications",
+    "Finish and clean up",
+)
+
+# issue #449 item 2: the progress page reuses these titles when an update is
+# undone, so the step list always matches what is actually running.
+UNDO_STEP_TITLES = (
+    "Checking the restore point",
+    "Restoring the system",
+    "Update undone",
+)
+
+
 def version_key(version):
     # Release lines are named month.year: 9.26 is September 2026, and because
     # the month wraps the line after 12.26 is 1.27, not 13.26. The number
@@ -491,6 +507,60 @@ CLEANUP_CACHE_ONLY_STATUS = 3
 # point" instead of reporting a plain failure. Nothing was installed in that
 # case, so retrying is always safe.
 RESTORE_POINT_STATUS = 4
+
+# issue #449 item 2: the root helper's undo-plan exit code meaning "there is
+# no Spaced update snapshot to undo". Must match UNDO_NO_SNAPSHOT_STATUS in
+# spaced-update-helper; it is not a failure, so the GUI says so instead of
+# reporting an error.
+UNDO_NO_SNAPSHOT_STATUS = 3
+
+
+def parse_undo_plan(output):
+    """Parse the helper's `undo-plan` output into a dict, or None.
+
+    Recognised keys: UNDO_SNAPSHOT (name), UNDO_DATE (date and time),
+    UNDO_PACKAGES (package count), UNDO_COMMENT (the snapshot comment).
+    None means "nothing to undo"; unknown lines are ignored.
+    """
+    plan = {}
+    for line in (output or "").splitlines():
+        key, _, value = line.partition(" ")
+        value = value.strip()
+        if key == "UNDO_SNAPSHOT":
+            plan["name"] = value
+        elif key == "UNDO_DATE":
+            parts = value.split()
+            plan["date"] = parts[0] if parts else ""
+            plan["time"] = " ".join(parts[1:]) if len(parts) > 1 else ""
+        elif key == "UNDO_PACKAGES":
+            try:
+                plan["packages"] = int(value)
+            except ValueError:
+                pass
+        elif key == "UNDO_COMMENT":
+            plan["comment"] = value
+    return plan or None
+
+
+def undo_confirm_text(plan):
+    """Plain-words confirmation text for the undo dialog, naming what will be
+    undone (the update of <date>, <n> packages) and what is kept (home folders
+    are never touched). No GTK needed, so tests can check the wording."""
+    count = plan.get("packages")
+    if count is None:
+        package_text = "the packages of that update"
+    elif count == 1:
+        package_text = "1 package"
+    else:
+        package_text = f"{count} packages"
+    date = plan.get("date") or "that date"
+    text = (
+        f"This restores the system to the restore point taken before the "
+        f"update of {date}, undoing {package_text}."
+    )
+    kept = "Your home folders are never touched: update snapshots never contain them."
+    restart = "Restart the computer afterwards to use the restored system."
+    return text, f"{kept}\n{restart}"
 
 
 def cleanup_apply_outcome(returncode):
@@ -1085,6 +1155,16 @@ class App(Gtk.Window):
             "Remove unused packages and clean the package cache"
         )
         self.cleanupbtn.connect("clicked", self.do_cleanup)
+        # issue #449 item 2: undo the last update from its restore point. The
+        # button is always offered; clicking it asks the helper (one pkexec,
+        # like every admin action) whether a Spaced update snapshot exists, so
+        # launching the window never prompts for a password (#277/#19 keep the
+        # read-only paths password-free).
+        self.undobtn = add_style(Gtk.Button(label="Undo Last Update…"), "spaced-action")
+        self.undobtn.set_tooltip_text(
+            "Restore the system to the restore point taken before the last update"
+        )
+        self.undobtn.connect("clicked", self.do_undo)
         self.runbtn = add_style(
             Gtk.Button(label="Install Selected"),
             "spaced-action",
@@ -1095,14 +1175,15 @@ class App(Gtk.Window):
         actions.pack_end(self.runbtn, False, False, 0)
         actions.pack_end(self.checkbtn, False, False, 0)
         actions.pack_end(self.cleanupbtn, False, False, 0)
+        actions.pack_end(self.undobtn, False, False, 0)
         page.pack_start(actions, False, False, 0)
         return page
 
     def _build_progress_page(self):
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-        heading = make_label("Installing updates", "spaced-title")
+        self.progress_heading = make_label("Installing updates", "spaced-title")
         self.pstatus = make_label("Preparing…", "spaced-subtitle", wrap=True)
-        page.pack_start(heading, False, False, 0)
+        page.pack_start(self.progress_heading, False, False, 0)
         page.pack_start(self.pstatus, False, False, 0)
 
         self.pbar = add_style(Gtk.ProgressBar(), "spaced-progress")
@@ -1112,12 +1193,8 @@ class App(Gtk.Window):
         steps_box = add_style(
             Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10), "spaced-card"
         )
-        self.steps = [
-            StepRow("Prepare and verify"),
-            StepRow("Update system packages"),
-            StepRow("Update Flatpak applications"),
-            StepRow("Finish and clean up"),
-        ]
+        self.steps_box = steps_box
+        self.steps = [StepRow(title) for title in INSTALL_STEP_TITLES]
         for step in self.steps:
             steps_box.pack_start(step, False, False, 0)
         page.pack_start(steps_box, False, False, 0)
@@ -1150,22 +1227,38 @@ class App(Gtk.Window):
         self.pbar.set_fraction(-1)
         self.pbar.set_text("")
 
+    def _set_progress_labels(self, heading, titles):
+        """Point the progress page at one operation: its heading and step list.
+
+        The install and undo flows share the page, so each run rebuilds the
+        step list to match what is actually running (issue #449 item 2).
+        """
+        self.progress_heading.set_text(heading)
+        for child in self.steps_box.get_children():
+            self.steps_box.remove(child)
+        self.steps = [StepRow(title) for title in titles]
+        for step in self.steps:
+            self.steps_box.pack_start(step, False, False, 0)
+            step.set_state("pending")
+        self.steps_box.show_all()
+
     def setstep(self, percent, message):
         percent = max(0, min(100, percent))
         self.pstatus.set_text(message)
         self.pbar.set_fraction(percent / 100)
         self.pbar.set_text(f"{percent}%")
 
-        thresholds = (10, 35, 70, 92)
+        count = len(self.steps)
+        thresholds = tuple(100 * (index + 1) / (count + 1) for index in range(count - 1))
         if percent >= 100:
-            states = ("done",) * 4
+            states = ("done",) * count
         else:
             active = max(
                 index for index, threshold in enumerate(thresholds) if percent >= threshold
             ) if percent >= thresholds[0] else 0
             states = tuple(
                 "done" if index < active else "active" if index == active else "pending"
-                for index in range(4)
+                for index in range(count)
             )
         for step, state in zip(self.steps, states):
             step.set_state(state)
@@ -1193,6 +1286,7 @@ class App(Gtk.Window):
         self._busy = busy
         self.checkbtn.set_sensitive(not busy)
         self.cleanupbtn.set_sensitive(not busy)
+        self.undobtn.set_sensitive(not busy)
         self.header_refresh.set_sensitive(not busy)
         self.os_tab.checkbtn.set_sensitive(not busy)
         self.os_tab.updatebtn.set_sensitive(not busy)
@@ -1444,6 +1538,7 @@ class App(Gtk.Window):
         self.details.clear()
         self.details.set_expanded(False)
         self.back_button.hide()
+        self._set_progress_labels("Installing updates", INSTALL_STEP_TITLES)
         self.setstep(0, "Preparing selected updates…")
         self.content_stack.set_visible_child_name("progress")
         no_restore_point = getattr(self, "_pending_no_restore_point", False)
@@ -1908,6 +2003,200 @@ class App(Gtk.Window):
             dialog.format_secondary_text(message)
         dialog.connect("response", lambda response_dialog, _r: response_dialog.destroy())
         dialog.show_all()
+
+    # issue #449 item 2: "Undo last update". The plan is read-only but goes
+    # through pkexec like every admin action (one authentication per action,
+    # crhy/spacedupdate#19), so the button is always offered and the click
+    # asks the helper whether a Spaced update snapshot exists; a launch never
+    # prompts. The apply re-checks the snapshot inside the helper and refuses
+    # anything without the "Spaced update:" marker.
+    def do_undo(self, *_):
+        if self._busy:
+            return
+        self._set_busy(True)
+        threading.Thread(target=self._undo_plan_worker, daemon=True).start()
+
+    def _undo_plan_worker(self):
+        try:
+            stage(self, "Looking for the last update's restore point",
+                  "Waiting for your password, then checking the restore points…")
+            # run_capture() raises on a non-zero status, so the "nothing to
+            # undo" status (3) is inspected here instead of raised.
+            result = subprocess.run(
+                host(["pkexec", HELPER, "undo-plan"]),
+                capture_output=True, text=True, timeout=None, check=False,
+                env={**os.environ, "LC_ALL": "C"},
+            )
+        except Exception as error:
+            GLib.idle_add(self._undo_plan_failed, str(error))
+            return
+        if result.returncode == UNDO_NO_SNAPSHOT_STATUS:
+            GLib.idle_add(self._undo_none)
+            return
+        if result.returncode:
+            detail = ((result.stdout or "") + (result.stderr or "")).strip()
+            GLib.idle_add(self._undo_plan_failed,
+                          detail or f"undo-plan exited with status {result.returncode}")
+            return
+        GLib.idle_add(self._show_undo_dialog, parse_undo_plan(result.stdout))
+
+    def _undo_plan_failed(self, detail):
+        self._set_busy(False)
+        notify_desktop(self, "Undo check failed",
+                       shorten(detail or "The undo check did not complete.", 200))
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.CLOSE,
+            text="Could not check for an update to undo",
+        )
+        dialog.format_secondary_text(
+            detail or "The undo check did not complete."
+        )
+        dialog.connect("response", lambda response_dialog, _r: response_dialog.destroy())
+        dialog.show_all()
+
+    def _undo_none(self):
+        self._set_busy(False)
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.INFO,
+            buttons=Gtk.ButtonsType.CLOSE,
+            text="No update to undo",
+        )
+        dialog.format_secondary_text(
+            "No Spaced update restore point is available. Updates taken "
+            "without a restore point, or snapshots deleted by retention, "
+            "cannot be undone here."
+        )
+        dialog.connect("response", lambda response_dialog, _r: response_dialog.destroy())
+        dialog.show_all()
+
+    def _show_undo_dialog(self, plan):
+        if not plan or not plan.get("name"):
+            # undo-plan exited 0 without a snapshot: treat it as nothing.
+            self._undo_none()
+            return
+        text, kept = undo_confirm_text(plan)
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.NONE,
+            text="Undo the last update?",
+        )
+        dialog.format_secondary_text(f"{text}\n\n{kept}")
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Undo the update", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        dialog.connect("response", self._on_undo_response, plan)
+        dialog.show_all()
+
+    def _on_undo_response(self, dialog, response, plan):
+        dialog.destroy()
+        if response != Gtk.ResponseType.OK:
+            self._set_busy(False)
+            return
+        stage(self, "Undoing the last update",
+              f"Restoring the system to {plan.get('date') or 'the last update'}…")
+        self.details.clear()
+        self.back_button.hide()
+        self.content_stack.set_visible_child_name("progress")
+        threading.Thread(
+            target=self._undo_apply_worker, args=(plan["name"],), daemon=True
+        ).start()
+
+    def _undo_apply_worker(self, name):
+        self._set_progress_labels("Undoing the last update", UNDO_STEP_TITLES)
+        # One pkexec for the whole restore: the plan carries exactly one
+        # allow-listed step, and the helper re-verifies the snapshot's marker.
+        status = self.run_cmd(
+            plan_command(),
+            self.logline,
+            self.setstep,
+            (10, 95),
+            stdin=build_plan([["undo-apply", name]]),
+        )
+        if status == 126:
+            GLib.idle_add(self._undo_done, False,
+                          "Authentication was cancelled. Nothing was restored.")
+            return
+        if status:
+            GLib.idle_add(self._undo_done, False,
+                          "The update could not be undone. Review the technical "
+                          "details; the system was left as it is.")
+            return
+        GLib.idle_add(self._undo_done, True,
+                      "The update was undone. Restart the computer to use the "
+                      "restored system.")
+
+    def _undo_done(self, succeeded, message):
+        self._set_busy(False)
+        self.back_button.show()
+        notify_desktop(self, "Update undone" if succeeded else "Undo did not complete",
+                       shorten(message, 200))
+        if succeeded:
+            self._set_status("emblem-ok-symbolic", "Update undone",
+                            "Restart the computer to use the restored system.")
+            self.setstep(100, "Update undone")
+            dialog = Gtk.MessageDialog(
+                transient_for=self,
+                flags=Gtk.DialogFlags.MODAL,
+                message_type=Gtk.MessageType.QUESTION,
+                buttons=Gtk.ButtonsType.NONE,
+                text="The update was undone",
+            )
+            dialog.format_secondary_text(
+                "Restart the computer now to use the restored system, or later."
+            )
+            dialog.add_button("Later", Gtk.ResponseType.CANCEL)
+            dialog.add_button("Restart now", Gtk.ResponseType.OK)
+            dialog.set_default_response(Gtk.ResponseType.CANCEL)
+            dialog.connect("response", self._on_undo_restart_response)
+            dialog.show_all()
+        else:
+            self._set_status("dialog-warning-symbolic", "Undo did not complete",
+                            "Review the undo message for details.")
+            dialog = Gtk.MessageDialog(
+                transient_for=self,
+                flags=Gtk.DialogFlags.MODAL,
+                message_type=Gtk.MessageType.WARNING,
+                buttons=Gtk.ButtonsType.CLOSE,
+                text="The update was not undone",
+            )
+            dialog.format_secondary_text(message)
+            dialog.connect("response", lambda response_dialog, _r: response_dialog.destroy())
+            dialog.show_all()
+
+    def _on_undo_restart_response(self, dialog, response):
+        dialog.destroy()
+        if response != Gtk.ResponseType.OK:
+            return
+        self._set_busy(True)
+        threading.Thread(target=self._undo_restart_worker, daemon=True).start()
+
+    def _undo_restart_worker(self):
+        try:
+            # The same polkit action covers the helper's exec path, so the
+            # reboot needs no new rule (see the helper's reboot mode).
+            result = subprocess.run(
+                host(["pkexec", HELPER, "reboot"]),
+                capture_output=True, text=True, check=False,
+                env={**os.environ, "LC_ALL": "C"},
+            )
+        except Exception as error:
+            GLib.idle_add(self._set_busy, False)
+            GLib.idle_add(self._set_status, "dialog-warning-symbolic",
+                          "Restart did not start", str(error))
+            return
+        if result.returncode:
+            detail = ((result.stdout or "") + (result.stderr or "")).strip()
+            GLib.idle_add(self._set_busy, False)
+            GLib.idle_add(self._set_status, "dialog-warning-symbolic",
+                          "Restart did not start",
+                          detail or f"reboot exited with status {result.returncode}")
 
     def do_os_update(self, *_):
         if self._busy:
