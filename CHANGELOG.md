@@ -2,6 +2,7 @@
 
 ## 12.26 - not yet released
 
+- `a08-06`: the APT list is now a declared conffile (`etc/apt/sources.list.d/spaced-apt.list` in spaced-mate-default-settings), and the testing entrypoint no longer overwrites a package-owned file: `scripts/spaced-upgrade-testing.sh` writes its own `spaced-apt-testing.list` and reverts it and the archive key on any failure.
 - Security: the X server on the ISO is rebuilt from Devuan's 21.1.26, which
   fixes eight X server CVEs (CVE-2026-109091 to -109096, -109903, -109904).
   Devuan removed the 21.1.25 source, so the 12.26 build could not fetch it.
