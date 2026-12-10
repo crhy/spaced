@@ -27,6 +27,7 @@ WRAPPER = 'usr/share/system-config-printer/statereason.py'
 DIVERTED = WRAPPER + '.distrib'
 TESTPAGE = 'usr/share/cups/data/default-testpage.pdf'
 TESTPAGE_DIVERTED = TESTPAGE + '.distrib'
+APT_LIST = 'etc/apt/sources.list.d/spaced-apt.list'
 
 
 class PrinterStateReasonDiversionTests(unittest.TestCase):
@@ -39,10 +40,10 @@ class PrinterStateReasonDiversionTests(unittest.TestCase):
         tmp = Path(cls._tmp.name)
         stage = tmp / 'pkg'
         shutil.copytree(PKG, stage)
-        # The wrapper and test page are staged from overlays/ by
-        # build-local-packages.sh; stage them the same way so the scratch
-        # build holds real package bytes.
-        for staged in (WRAPPER, TESTPAGE):
+        # The wrapper, test page and the conffile-declared apt list are
+        # staged from overlays/ by build-local-packages.sh; stage them the
+        # same way so the scratch build holds real package bytes.
+        for staged in (WRAPPER, TESTPAGE, APT_LIST):
             subprocess.run(['cp', '-a', '--parents', staged, str(stage)],
                            cwd=ROOT / 'overlays', check=True)
         cls.deb = str(tmp / 'pkg.deb')
