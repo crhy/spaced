@@ -2,6 +2,17 @@
 
 ## 12.26 - not yet released
 
+- Release review fixes (2026-12-10):
+  - A failed update of your own Flatpak apps is reported as a failure, never as
+    "Updates installed successfully".
+  - GPU Manager's Games role says what it really does today: Steam started
+    from the Spaced menu entry uses the Games card; Flatpak Steam, Lutris,
+    Bottles and Wine are not steered yet.
+  - NVIDIA cards ticked for AI whose UUID cannot be read are really hidden from
+    CUDA (an empty CUDA_VISIBLE_DEVICES), as the GPU Manager already said. With
+    no card ticked for AI nothing is hidden, and the help text now says so.
+  - The native Steam menu entry only shows when native Steam is installed
+    (TryExec=/usr/bin/steam).
 - NetworkManager survives being restarted. Devuan's init script stops it and
   starts it again at once, before the system bus has released its name, so the
   new NetworkManager quit with "Service already taken" (2 of 5 restarts in a

@@ -27,6 +27,7 @@ Comment[th]=โปรแกรมสำหรับจัดการและ�
 Comment[tr]=Steam üzerinden oyun oynama ve düzenleme uygulaması
 Comment[uk]=Програма для керування іграми та запуску ігор у Steam
 Comment[vi]=Ứng dụng để quản lý và chơi trò chơi trên Steam
+TryExec=/usr/bin/steam
 Exec=spaced-game-launch /usr/bin/steam %U
 Icon=steam
 Terminal=false

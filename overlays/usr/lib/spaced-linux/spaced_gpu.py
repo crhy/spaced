@@ -340,6 +340,12 @@ def session_environment(gpus, roles):
     if uuids:
         env['CUDA_DEVICE_ORDER'] = 'PCI_BUS_ID'
         env['CUDA_VISIBLE_DEVICES'] = ','.join(uuids)
+    elif nvidia_ai:
+        # Every NVIDIA card ticked for AI lacks a valid UUID. An UNSET variable
+        # would expose every card to CUDA, contradicting the "hidden" reason
+        # above; an EMPTY value is what hides them (NVIDIA CUDA docs).
+        env['CUDA_DEVICE_ORDER'] = 'PCI_BUS_ID'
+        env['CUDA_VISIBLE_DEVICES'] = ''
 
     env['_reasons'] = reasons
     return env

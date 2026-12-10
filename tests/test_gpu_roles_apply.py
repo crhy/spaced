@@ -72,7 +72,9 @@ class SessionEnvironmentTests(unittest.TestCase):
         card = nvidia_card(uuid='GPU-invalid')
         roles = {card['pci']: ['AI & compute']}
         env = gpu.session_environment([card], roles)
-        self.assertNotIn('CUDA_VISIBLE_DEVICES', env)
+        # Refused means hidden: an EMPTY value hides the card from CUDA, an unset
+        # one would expose every card (12.26 review item 5).
+        self.assertEqual(env['CUDA_VISIBLE_DEVICES'], '')
         self.assertTrue(any('no valid GPU UUID' in r for r in env['_reasons']))
 
     def test_ai_card_without_ai_role_hidden(self):

@@ -1504,8 +1504,10 @@ class App(Gtk.Window):
                     self.setstep, 88, "Updating your Flatpak applications…"
                 )
                 status = self.run_flatpak_update("--user", flatpaks["user"])
-                if not status:
-                    GLib.idle_add(self.setstep, 94, "Flatpak applications updated")
+                # A failed user Flatpak update must never read as success: it
+                # goes through the same failure handling as the system steps.
+                check_status(status)
+                GLib.idle_add(self.setstep, 94, "Flatpak applications updated")
 
             GLib.idle_add(self.setstep, 94, "Finishing and refreshing menus…")
             GLib.idle_add(self.setstep, 100, "Updates installed successfully")

@@ -47,12 +47,14 @@ ROLE_COST = {
     'Desktop': 'Draws your screen. Everything you see runs on this card. Your screen '
                'must be plugged into this card first; only one card can have it.',
     'AI & compute': 'Every card ticked for AI is available to AI programs; cards not '
-                    'ticked are hidden from them (NVIDIA/CUDA). Your program decides '
-                    'which of the visible cards to use. Flatpak and container programs '
-                    'must allow GPU access. Applies from your next login.',
-    'Games': 'Steam, Lutris, Bottles and Wine launches use this card automatically '
+                    'ticked are hidden from them (NVIDIA/CUDA). If no card is ticked '
+                    'for AI, nothing is hidden. Your program decides which of the '
+                    'visible cards to use. Flatpak and container programs must allow '
+                    'GPU access. Applies from your next login.',
+    'Games': 'Steam started from the Spaced menu entry uses this card automatically '
              '(render offload for NVIDIA, DRI_PRIME for Mesa, DXVK/VKD3D device name '
-             'for Windows games). Games run a few percent slower when a different card '
+             'for Windows games). Flatpak Steam, Lutris, Bottles and Wine are not '
+             'steered yet. Games run a few percent slower when a different card '
              'draws the screen, and some NVIDIA features (G-Sync) don\'t work across '
              'cards. Applies from your next login.',
     'Off': 'Leave it alone. Nothing starts here unless you say so. The card can still '
