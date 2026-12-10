@@ -292,7 +292,13 @@ class HyprlandWeakGpuTests(unittest.TestCase):
         self.assertIsNone(module.parse_screen_width("screen number 0"))
 
     def test_screen_width_without_x_is_none(self):
-        self.assertIsNone(self.module().screen_width())
+        # make check runs under xvfb-run, so take the display away explicitly.
+        saved = os.environ.pop("DISPLAY", None)
+        try:
+            self.assertIsNone(self.module().screen_width())
+        finally:
+            if saved is not None:
+                os.environ["DISPLAY"] = saved
 
     def test_the_blur_notice_never_raises_when_notify_send_is_missing(self):
         old_path = os.environ.get("PATH")
