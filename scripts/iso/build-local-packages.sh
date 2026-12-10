@@ -117,6 +117,11 @@ SETTINGS_PATHS=(
     # default-testpage.pdf.distrib, DEBIAN/postrm removes the diversion.
     usr/share/cups/data/default-testpage.pdf
     usr/share/spaced-linux/print-test
+    # 12.26: a wrapper over Devuan's network-manager init script that waits
+    # for the system bus to free NetworkManager's name before starting it;
+    # DEBIAN/preinst diverts the Devuan script to
+    # /usr/lib/spaced-linux/network-manager.init.distrib, DEBIAN/postrm undoes it.
+    etc/init.d/network-manager
 )
 
 build() {

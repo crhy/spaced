@@ -23,4 +23,15 @@ dpkg-divert --package spaced-mate-default-settings \
     --divert /usr/share/cups/data/default-testpage.pdf.distrib \
     --rename --add /usr/share/cups/data/default-testpage.pdf
 
+# 12.26: Devuan's /etc/init.d/network-manager restarts NetworkManager before
+# the system bus has freed its name, so the new daemon exits ("Service already
+# taken") and the machine is left without a network - the 11.26.x -> 12.26
+# upgrade hit it on every gate run. Divert Devuan's script OUT of /etc/init.d
+# (two scripts there would both provide network-manager to insserv) so this
+# package's wrapper owns the path and waits for the name before starting.
+mkdir -p /usr/lib/spaced-linux
+dpkg-divert --package spaced-mate-default-settings \
+    --divert /usr/lib/spaced-linux/network-manager.init.distrib \
+    --rename --add /etc/init.d/network-manager
+
 exit 0

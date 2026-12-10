@@ -2,6 +2,15 @@
 
 ## 12.26 - not yet released
 
+- NetworkManager survives being restarted. Devuan's init script stops it and
+  starts it again at once, before the system bus has released its name, so the
+  new NetworkManager quit with "Service already taken" (2 of 5 restarts in a
+  test VM) and the machine had no network until a reboot. The 11.26.x -> 12.26
+  upgrade restarts it, so both upgraded test machines lost their network.
+  spaced-mate-default-settings now diverts Devuan's script to
+  /usr/lib/spaced-linux/network-manager.init.distrib and installs a wrapper that
+  waits (at most 10 s) for the name to be free before starting: 10 of 10
+  restarts in a VM kept the network.
 - Upgrading from 11.26.x (issue #451): those releases point APT at a Devuan
   mirror that has shut down, so their Spaced Update cannot refresh. Run this
   once in a terminal, then use Spaced Update as usual (it is also in

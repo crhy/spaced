@@ -1,0 +1,63 @@
+#! /bin/sh
+### BEGIN INIT INFO
+# Provides:          network-manager
+# Required-Start:    $remote_fs dbus udev
+# Required-Stop:     $remote_fs dbus udev
+# Should-Start:	     $syslog
+# Should-Stop:       $syslog
+# Default-Start:     2 3 4 5
+# Default-Stop:      0 1 6
+# Short-Description: network connection manager
+# Description:       Daemon for automatically switching network
+#		     connections to the best available connection.
+### END INIT INFO
+# SPACED-NM-INIT-WRAPPER
+# Spaced Linux 12.26: Devuan's network-manager init script (diverted by
+# spaced-mate-default-settings to /usr/lib/spaced-linux/network-manager.init.distrib)
+# restarts with "stop" and then "start" at once. The old NetworkManager exits,
+# but the system bus frees its name "org.freedesktop.NetworkManager" a moment
+# later, so the new one dies with "fatal failure to acquire D-Bus service ...
+# Service already taken" (2 of 5 restarts of a running daemon in a 12.26 VM).
+# The 11.26.x -> 12.26 upgrade restarts it from network-manager's postinst and
+# left upgraded machines without a network. Every action still runs Devuan's
+# script; start and restart first wait (at most 10 s) until no stale owner
+# holds the name.
+REAL=${SPACED_NM_INIT_REAL:-/usr/lib/spaced-linux/network-manager.init.distrib}
+BUS_NAME=org.freedesktop.NetworkManager
+
+if [ ! -x "$REAL" ] || grep -q '^# SPACED-NM-INIT-WRAPPER$' "$REAL" 2>/dev/null; then
+    echo "network-manager: Devuan's init script is missing at $REAL" >&2
+    exit 1
+fi
+
+# True while the bus still reports an owner for the name although no
+# NetworkManager process is left: that owner is the instance that just exited.
+stale_owner() {
+    pidof NetworkManager >/dev/null 2>&1 && return 1
+    command -v dbus-send >/dev/null 2>&1 || return 1
+    dbus-send --system --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.NameHasOwner "string:$BUS_NAME" 2>/dev/null | grep -q 'boolean true'
+}
+
+wait_for_bus_name() {
+    tries=0
+    while stale_owner && [ "$tries" -lt 50 ]; do
+        sleep 0.2
+        tries=$((tries + 1))
+    done
+}
+
+case "${1:-}" in
+    start)
+        wait_for_bus_name
+        exec "$REAL" start
+        ;;
+    restart)
+        "$REAL" stop
+        wait_for_bus_name
+        exec "$REAL" start
+        ;;
+    *)
+        exec "$REAL" "$@"
+        ;;
+esac

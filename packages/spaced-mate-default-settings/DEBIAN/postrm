@@ -12,6 +12,9 @@ case "${1:-}" in
         dpkg-divert --package spaced-mate-default-settings \
             --divert /usr/share/cups/data/default-testpage.pdf.distrib \
             --rename --remove /usr/share/cups/data/default-testpage.pdf
+        dpkg-divert --package spaced-mate-default-settings \
+            --divert /usr/lib/spaced-linux/network-manager.init.distrib \
+            --rename --remove /etc/init.d/network-manager
         ;;
 esac
 
