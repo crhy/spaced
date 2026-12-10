@@ -46,6 +46,7 @@ SETTINGS_PATHS=(
     etc/init.d/spaced-boot-good
     etc/init.d/spaced-first-boot-snapshot
     etc/init.d/spaced-gpu-guard
+    etc/init.d/spaced-testpage-live
     etc/init.d/spaced-wsdd
     etc/kernel/postinst.d/zz-spaced-boot-once
     etc/lightdm/lightdm.conf.d/60-spaced-installed.conf
