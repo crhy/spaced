@@ -2,6 +2,24 @@
 
 ## 12.26 - not yet released
 
+- Ship Spaced Monitor 0.1.11 (#453, #438): a new icon, Intel GPU stats and
+  names, built-in AMD shared memory, and a window class/icon that match its
+  launcher (no '?' dock entry). spaced-meta requires spaced-monitor >= 0.1.11.
+- Printing: a normal print job is no longer shown as "Printer error" (#440).
+  system-config-printer counted every unlisted printer-state reason (such as
+  `cups-waiting-for-job-completed` or `media-low` during a successful job) as
+  an error; Spaced ships a corrected copy (Debian's diverted to
+  statereason.py.distrib).
+- Opening a network folder no longer creates a top-level Network icon on the
+  desktop (#442).
+- The Compiz Grid plug-in is on by default (#446).
+- Docks: the Mac OS X and Android themes get their own dock looks with dot
+  indicators; docks follow the desktop's HiDPI scale (Cairo-Dock runs without
+  GTK scaling and the preset is scaled), restart by themselves when they quit,
+  and the Spaced Monitor launcher names its icon file.
+- The installer's boot-loader location (#448) is covered by a VM proof and a
+  regression test: a partition target gets GRUB on that partition, a disk
+  target gets the MBR. The report did not reproduce.
 - The automatic kernel fallback really falls back (12.26 release review):
   GRUB's default is saved by the kernel's own menu entry ID
   (`/usr/lib/spaced-linux/spaced-grub-entry-id`), not menu position 0, which
