@@ -228,13 +228,18 @@ main() {
     # the previous release. 6144 MiB: the 2 GB live overlay cannot hold the new
     # kernel's initramfs.
     run_gate "apt-repo" make apt-repo ROOT_RUN='sudo -A'
-    run_gate "published-upgrade-network-gate" env SPACED_NETWORK_VM_RAM=6144 make published-upgrade-network-gate \
-        ROOT_RUN='sudo -A' UPGRADE_BASE_VERSION="$PREV" UPGRADE_STATUS_FILES="$STATUS_FILES"
+    # The gate script directly: its make target depends on apt-repo again, which
+    # refuses the spaced-apt checkout the first apt-repo run just left changed.
+    run_gate "published-upgrade-network-gate" env SPACED_NETWORK_VM_RAM=6144 \
+        SPACED_UPGRADE_BASE_VERSION="$PREV" \
+        scripts/vm/qemu/published-upgrade-network-gate.sh "$ROOT/spaced-apt"
 
     # Step 6: installed-system gates on the built ISO.
     run_gate "install-encrypted" bash scripts/vm/qemu/install-encrypted.sh "$ISO"
     run_gate "install-reuse-home" bash scripts/vm/qemu/install-reuse-home.sh "$ISO"
-    run_gate "reboot-loop" bash scripts/vm/qemu/reboot-loop.sh "$ISO" 5
+    # Desktop mode: the SSH/su probe is not the graphical seat, so polkit rightly
+    # refuses it (see the reboot-loop notes in docs/); the gate presses MATE's Restart.
+    run_gate "reboot-loop" env SPACED_REBOOT_TRIGGER=desktop bash scripts/vm/qemu/reboot-loop.sh "$ISO" 5
 
     run_vdi
 
