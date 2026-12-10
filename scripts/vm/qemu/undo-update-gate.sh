@@ -1,0 +1,398 @@
+#!/bin/bash
+# Spaced issue #449 part 4: "Undo last update" must put a system back exactly
+# where the update found it. This gate proves that on the real installed system.
+#
+# It drives the REAL installer in a VM (scripts/vm/qemu/installed-system.sh:
+# QMP screenshots + tesseract OCR + xdotool over SSH), boots the installed disk
+# alone, and then:
+#   * serves a throwaway package (spaced-gate-probe) from a local file:// APT
+#     repository built on the host, so the "update" needs no Devuan mirror,
+#   * installs probe 1.0, records the full dpkg-query -W list (the state the
+#     update's restore point will capture), runs the shipped Spaced Update
+#     helper's upgrade path (spaced-update-helper apt-install), which must take
+#     a Timeshift restore point and install probe 1.1,
+#   * asks the helper for the newest marked snapshot (undo-plan) and restores
+#     it (undo-apply), reboots, and requires probe 1.0 again plus a full
+#     dpkg-query -W list identical to the pre-update list.
+#
+# The installed disk has no way in on its own: the Calamares cleanup module
+# (shellprocess@spaced-cleanup.conf) locks root and disables sshd. The library's
+# prepare_installed_ssh unlocks it in the live session before the first boot.
+set -euo pipefail
+
+usage() {
+    cat >&2 <<'USAGE'
+Usage: undo-update-gate.sh ISO
+
+Install the release ISO into a fresh 25G virtio disk with the real Calamares
+installer, boot the installed disk alone, and check that the Spaced Update
+"undo last update" path restores the system exactly:
+
+  1. build spaced-gate-probe 1.0 and 1.1 on the host and serve them from a
+     file:// APT repository copied into the guest (no mirror access needed),
+  2. install probe 1.0 and record the installed dpkg-query -W list,
+  3. run /usr/lib/spaced-linux/spaced-update-helper apt-install
+     spaced-gate-probe, which must create a restore point and install 1.1,
+  4. undo-plan the newest marked snapshot and undo-apply it,
+  5. reboot and require probe 1.0 and an unchanged dpkg-query -W list.
+
+Exit codes: 0 = PASS, 1 = FAIL, 2 = could not run.
+Artifacts: build/vm-tests/undo-update/<iso-name>/
+USAGE
+}
+
+ISO=${1:-}
+if [ -z "$ISO" ]; then
+    usage
+    exit 2
+fi
+
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=common.sh
+. "$SCRIPT_DIR/common.sh"
+require_file "$ISO" "The release ISO"
+
+SSH_PORT=${SPACED_UNDO_VM_SSH_PORT:-2234}
+VNC_DISPLAY=${SPACED_QEMU_VNC_DISPLAY:-47}
+RAM=${SPACED_QEMU_RAM:-4096}
+CPUS=${SPACED_QEMU_CPUS:-4}
+ROOT_PASSWORD=${SPACED_LIVE_ROOT_PASSWORD:-spaced}
+BOOT_TIMEOUT=${SPACED_ISO_BOOT_TIMEOUT:-300}
+DESKTOP_TIMEOUT=${SPACED_DESKTOP_TIMEOUT:-180}
+INSTALL_TIMEOUT=${SPACED_INSTALL_TIMEOUT:-2400}
+DISK_BOOT_TIMEOUT=${SPACED_INSTALLED_BOOT_TIMEOUT:-420}
+FIRST_BOOT_SNAPSHOT_TIMEOUT=${SPACED_FIRST_BOOT_SNAPSHOT_TIMEOUT:-1200}
+SERVE_TIMEOUT=${SPACED_UNDO_SERVE_TIMEOUT:-600}
+UPDATE_TIMEOUT=${SPACED_UNDO_UPDATE_TIMEOUT:-1800}
+UNDO_TIMEOUT=${SPACED_UNDO_APPLY_TIMEOUT:-2400}
+POLL=${SPACED_VM_POLL:-5}
+GUI_SCALE=${SPACED_GUI_SCALE:-2}
+DISK_SIZE=${SPACED_UNDO_DISK_SIZE:-25G}
+WALK_TRIES=${SPACED_UNDO_WALK_TRIES:-3}
+PROBE_PACKAGE=spaced-gate-probe
+PROBE_OLD=1.0
+PROBE_NEW=1.1
+# The helper's own success line after take_restore_point (SNAPSHOT_MARKER is
+# 'Spaced update:' in the snapshot comment); the gate greps for it to prove the
+# restore point really was taken before the upgrade.
+RESTORE_POINT_LINE='A restore point was taken before the update.'
+HELPER=/usr/lib/spaced-linux/spaced-update-helper
+GUEST_REPO=/var/tmp/spaced-gate-probe
+
+ISO_NAME=${ISO##*/}
+ISO_NAME=${ISO_NAME%.iso}
+OUT=${SPACED_UNDO_DIR:-$PROJECT_ROOT/build/vm-tests/undo-update/$ISO_NAME}
+
+for value in "$SSH_PORT" "$VNC_DISPLAY" "$RAM" "$CPUS" "$BOOT_TIMEOUT" \
+             "$DESKTOP_TIMEOUT" "$INSTALL_TIMEOUT" "$DISK_BOOT_TIMEOUT" \
+             "$FIRST_BOOT_SNAPSHOT_TIMEOUT" "$SERVE_TIMEOUT" "$UPDATE_TIMEOUT" \
+             "$UNDO_TIMEOUT" "$POLL" "$GUI_SCALE" "$WALK_TRIES"; do
+    [[ "$value" =~ ^[0-9]+$ ]] || { echo "Invalid numeric VM setting: $value" >&2; exit 2; }
+done
+for tool in qemu-system-x86_64 qemu-img sshpass ssh python3 tesseract \
+            dpkg-deb dpkg-scanpackages tar gzip xz; do
+    command -v "$tool" >/dev/null || { echo "$tool is required for the undo-update gate" >&2; exit 2; }
+done
+if [ ! -e /dev/kvm ]; then
+    echo "This gate needs KVM (/dev/kvm): a full install and restore must run at real speed" >&2
+    exit 2
+fi
+
+mkdir -p "$OUT"
+OUT=$(cd "$OUT" && pwd)
+PAGES="$OUT/pages"
+DISK="$OUT/disk.qcow2"
+QMP_SOCKET="$OUT/qmp.sock"
+WORK="$OUT/probe"
+REPO="$WORK/repo"
+rm -rf "$WORK" "$DISK" "$QMP_SOCKET" "$OUT/qemu-live.log" "$OUT/qemu-disk.log" \
+       "$OUT/session-failed.log" "$OUT/packages-before.txt" \
+       "$OUT/packages-after-update.txt" "$OUT/packages-after-undo.txt" "$OUT/packages.diff"
+mkdir -p "$WORK/pool" "$PAGES" "$OUT/screens"
+
+export SPACED_VM_SSH_PORT="$SSH_PORT"
+export SPACED_VM_QMP_SOCKET="$QMP_SOCKET"
+export SPACED_LIVE_ROOT_PASSWORD="$ROOT_PASSWORD"
+export SPACED_GUI_DIR="$OUT/screens"
+export SPACED_GUI_SCALE="$GUI_SCALE"
+
+# shellcheck source=installed-system.sh
+. "$SCRIPT_DIR/installed-system.sh"
+
+# ---------------------------------------------------------------------------
+# The throwaway update: two versions of one package in a local file:// repo.
+# ---------------------------------------------------------------------------
+
+# BEGIN PROBE BUILDER (extracted and run by tests/test_undo_update_gates.py)
+build_probe_deb() {
+    # build_probe_deb WORK POOLDIR VERSION
+    local work=$1 pooldir=$2 version=$3 pkgdir
+    pkgdir="$work/pkg-$PROBE_PACKAGE"
+    rm -rf "$pkgdir"
+    install -d -m 0755 "$pkgdir/DEBIAN" "$pkgdir/usr/lib/spaced-linux"
+    cat > "$pkgdir/DEBIAN/control" <<CTRL
+Package: spaced-gate-probe
+Version: $version
+Section: utils
+Priority: optional
+Architecture: amd64
+Maintainer: Spaced Linux <spaced-linux@example.invalid>
+Description: Throwaway probe for the installed-system VM gates
+ Upgraded and undone by scripts/vm/qemu/undo-update-gate.sh; it ships no
+ code and exists only to give APT and dpkg-query a version to compare.
+CTRL
+    printf '%s\n' "$version" > "$pkgdir/usr/lib/spaced-linux/spaced-gate-probe-version"
+    chmod 0644 "$pkgdir/usr/lib/spaced-linux/spaced-gate-probe-version"
+    dpkg-deb --build --root-owner-group "$pkgdir" "$pooldir/spaced-gate-probe_${version}_amd64.deb"
+}
+
+build_probe_repo() {
+    # build_probe_repo WORK POOLDIR REPODIR
+    # A flat repository (Packages next to the .debs, referenced as "file://DIR ./")
+    # is the one form this APT accepts unsigned with [trusted=yes]; a dists/
+    # tree needs a signed Release, which a throwaway gate repository must not
+    # carry a key for.
+    local work=$1 pooldir=$2 repo=$3
+    rm -rf "$repo"
+    install -d -m 0755 "$repo"
+    cp "$pooldir"/*.deb "$repo/"
+    # --multiversion keeps both probe versions in Packages: without it only the
+    # newer one is indexed and the guest could not install 1.0 at all.
+    ( cd "$repo" && dpkg-scanpackages --multiversion . /dev/null > Packages )
+    ( cd "$repo" && gzip -9kf Packages && xz -9kf Packages )
+}
+# END PROBE BUILDER
+
+# Run a guest script detached and wait for its exit status, so a multi-minute
+# Timeshift restore cannot be lost to a dropped SSH connection. The guest's
+# output is saved to $OUT/<name>.log and its status to $OUT/<name>.status.
+run_guest_job() {
+    local name=$1 timeout=$2 script=$3
+    local glog="/root/spaced-gate-$name.log" gstatus="/root/spaced-gate-$name.status"
+    local code started=$SECONDS
+    : > "$OUT/$name.log"
+    guest_ssh "cat > /root/spaced-gate-$name.sh" <<< "$script"
+    guest_ssh "setsid sh -c 'bash /root/spaced-gate-$name.sh > $glog 2>&1; printf %s \$? > $gstatus' < /dev/null > /dev/null 2>&1 &"
+    while (( SECONDS - started < timeout )); do
+        code=$(guest_ssh "cat $gstatus 2>/dev/null" 2>/dev/null || true)
+        if [[ "$code" =~ ^[0-9]+$ ]]; then
+            guest_ssh "cat $glog 2>/dev/null" > "$OUT/$name.log" 2>&1 || true
+            printf '%s\n' "$code" > "$OUT/$name.status"
+            if [ "$code" -eq 0 ]; then
+                return 0
+            fi
+            echo "$name exited with status $code; see $OUT/$name.log" >&2
+            return 1
+        fi
+        echo "$name running ($((SECONDS - started))s/${timeout}s)"
+        sleep "$POLL"
+    done
+    echo "$name did not finish within ${timeout}s" >&2
+    return 124
+}
+
+packages_list() {
+    guest_ssh "dpkg-query -W -f='\${Package} \${Version} \${db:Status-Status}'" \
+        | LC_ALL=C sort
+}
+
+probe_version() {
+    guest_ssh "dpkg-query -W -f='\${Version}' $PROBE_PACKAGE" | tr -d '[:space:]'
+}
+
+echo "Starting the undo-update gate on $ISO ($RAM MiB, $CPUS CPUs, SSH 127.0.0.1:$SSH_PORT)"
+echo "Artifacts: $OUT"
+
+# ---------------------------------------------------------------------------
+# 1. Install the release ISO into a fresh disk.
+# ---------------------------------------------------------------------------
+start_live
+if ! wait_for_ssh "$BOOT_TIMEOUT"; then
+    echo "The live ISO never offered SSH on port $SSH_PORT within ${BOOT_TIMEOUT}s; see $OUT/qemu-live.log" >&2
+    exit 2
+fi
+echo "Live ISO is up: boot_id=$(read_boot_id)"
+if ! wait_for_desktop; then
+    echo "The live desktop never came up within ${DESKTOP_TIMEOUT}s" >&2
+    exit 2
+fi
+
+PREP_OUT=$(prepare_old_root) || {
+    echo "Could not prepare the previous installation:" >&2
+    printf '%s\n' "$PREP_OUT" >&2
+    exit 2
+}
+printf '%s\n' "$PREP_OUT"
+
+walked=no
+for attempt in $(seq 1 "$WALK_TRIES"); do
+    echo "Installer walk attempt $attempt of $WALK_TRIES"
+    start_installer
+    if walk_to_summary; then
+        walked=yes
+        break
+    fi
+    echo "Walk attempt $attempt failed; restarting the installer"
+    stop_installer
+done
+if [ "$walked" != yes ]; then
+    echo "The installer could not be driven to the summary page after $WALK_TRIES attempts" >&2
+    exit 2
+fi
+
+install_status=0
+run_install || install_status=$?
+case "$install_status" in
+    0) ;;
+    2) echo "The installation could not be completed; see $OUT/session-failed.log" >&2; exit 2 ;;
+    *) echo "Calamares reported a failed installation; see $OUT/session-failed.log" >&2; exit 1 ;;
+esac
+
+if ! prepare_installed_ssh; then
+    echo "The installed system could not be prepared for SSH" >&2
+    exit 2
+fi
+
+echo "Powering off the live session"
+guest_ssh 'poweroff' >/dev/null 2>&1 || true
+for _ in $(seq 1 60); do kill -0 "$QEMU_PID" 2>/dev/null || break; sleep 1; done
+kill_vm
+rm -f "$QMP_SOCKET"
+
+# ---------------------------------------------------------------------------
+# 2. Boot the installed disk and let its first-boot snapshot finish.
+# ---------------------------------------------------------------------------
+start_disk "$OUT/qemu-disk-serial-1.log"
+if ! wait_for_ssh "$DISK_BOOT_TIMEOUT"; then
+    echo "The installed system never offered SSH within ${DISK_BOOT_TIMEOUT}s; see $OUT/qemu-disk.log" >&2
+    exit 2
+fi
+echo "Installed system is up: boot_id=$(read_boot_id)"
+if ! wait_for_first_boot_snapshot "$FIRST_BOOT_SNAPSHOT_TIMEOUT"; then
+    echo "The first-boot snapshot did not finish; its Timeshift lock would race the update's restore point" >&2
+    exit 2
+fi
+
+# ---------------------------------------------------------------------------
+# 3. Serve the probe repository and install probe 1.0.
+# ---------------------------------------------------------------------------
+build_probe_deb "$WORK" "$WORK/pool" "$PROBE_OLD"
+build_probe_deb "$WORK" "$WORK/pool" "$PROBE_NEW"
+build_probe_repo "$WORK" "$WORK/pool" "$REPO"
+tar -C "$WORK" -cf - repo |
+    guest_ssh "rm -rf $GUEST_REPO && install -d -m 0755 /var/tmp && tar -C /var/tmp -xf -"
+echo "Probe repository copied into the guest at $GUEST_REPO"
+
+# The installed system must not reach a Devuan mirror: the helper runs
+# "apt-get update" with Error-Mode=any before its plan, so every source has to
+# resolve. The real sources are moved aside, not deleted.
+SERVE=$(cat <<SERVE
+set -e
+install -d -m 0700 /root/spaced-gate-apt-backup/list.d
+if [ -f /etc/apt/sources.list ]; then
+    mv /etc/apt/sources.list /root/spaced-gate-apt-backup/sources.list
+fi
+if [ -d /etc/apt/sources.list.d ]; then
+    for entry in /etc/apt/sources.list.d/*; do
+        if [ -e "\$entry" ]; then
+            mv "\$entry" /root/spaced-gate-apt-backup/list.d/
+        fi
+    done
+fi
+install -d -m 0755 /etc/apt/sources.list.d
+printf 'deb [trusted=yes] file://$GUEST_REPO ./\n' > /etc/apt/sources.list.d/spaced-gate.list
+apt-get update
+apt-get install -y --no-install-recommends spaced-gate-probe=$PROBE_OLD
+printf 'PROBE_VERSION=%s\n' "\$(dpkg-query -W -f='\${Version}' $PROBE_PACKAGE)"
+SERVE
+)
+if ! run_guest_job serve "$SERVE_TIMEOUT" "$SERVE"; then
+    echo "The probe repository could not be served or probe $PROBE_OLD could not be installed" >&2
+    exit 2
+fi
+echo "Probe $PROBE_OLD installed from the local repository"
+
+# The comparison list is captured here, after probe 1.0 is installed and before
+# the update runs: this is exactly the state the update's restore point
+# captures, so the list must be identical again after the undo. Capturing it
+# earlier (before probe 1.0) would leave the probe package itself in the diff.
+packages_list > "$OUT/packages-before.txt"
+BEFORE_LINES=$(wc -l < "$OUT/packages-before.txt")
+echo "Pre-update package list: $BEFORE_LINES packages"
+
+# ---------------------------------------------------------------------------
+# 4. Update through the shipped helper, then undo it.
+# ---------------------------------------------------------------------------
+UPDATE=$(cat <<UPDATE
+set -e
+$HELPER apt-install $PROBE_PACKAGE
+printf 'PROBE_VERSION=%s\n' "\$(dpkg-query -W -f='\${Version}' $PROBE_PACKAGE)"
+UPDATE
+)
+if ! run_guest_job update "$UPDATE_TIMEOUT" "$UPDATE"; then
+    echo "FAIL: the Spaced Update helper did not complete the probe upgrade" >&2
+    exit 1
+fi
+if ! grep -qF "$RESTORE_POINT_LINE" "$OUT/update.log"; then
+    echo "FAIL: the update did not take a restore point (see $OUT/update.log)" >&2
+    grep -E 'SPACED_STEP|restore point|Timeshift|E:' "$OUT/update.log" | tail -20 >&2 || true
+    exit 1
+fi
+UPDATED=$(sed -n 's/^PROBE_VERSION=//p' "$OUT/update.log" | tail -1)
+if [ "$UPDATED" = "$PROBE_NEW" ]; then
+    pass "the update installed probe $PROBE_NEW"
+else
+    fail "the update left probe at '$UPDATED', expected $PROBE_NEW"
+fi
+packages_list > "$OUT/packages-after-update.txt"
+
+if ! run_guest_job undo-plan 120 "$HELPER undo-plan"; then
+    echo "FAIL: undo-plan found no marked update snapshot" >&2
+    exit 1
+fi
+SNAPSHOT=$(sed -n 's/^UNDO_SNAPSHOT //p' "$OUT/undo-plan.log" | tail -1)
+if [ -z "$SNAPSHOT" ]; then
+    echo "FAIL: undo-plan printed no snapshot name" >&2
+    cat "$OUT/undo-plan.log" >&2
+    exit 1
+fi
+echo "Undo snapshot: $SNAPSHOT"
+
+if ! run_guest_job undo-apply "$UNDO_TIMEOUT" "$HELPER undo-apply $SNAPSHOT"; then
+    echo "FAIL: undo-apply did not restore $SNAPSHOT" >&2
+    exit 1
+fi
+
+echo "Rebooting into the restored system"
+BOOT_BEFORE=$(read_boot_id)
+guest_ssh 'reboot' >/dev/null 2>&1 || true
+if ! wait_for_reboot "$BOOT_BEFORE" "$DISK_BOOT_TIMEOUT"; then
+    echo "The installed system did not come back after the undo reboot" >&2
+    exit 2
+fi
+echo "Restored system is up: boot_id=$(read_boot_id)"
+
+# ---------------------------------------------------------------------------
+# 5. The system must be exactly where the update found it.
+# ---------------------------------------------------------------------------
+AFTER=$(probe_version || true)
+if [ "$AFTER" = "$PROBE_OLD" ]; then
+    pass "probe is back at $PROBE_OLD after the undo"
+else
+    fail "probe version after the undo is '$AFTER', expected $PROBE_OLD"
+fi
+
+packages_list > "$OUT/packages-after-undo.txt"
+if diff -q "$OUT/packages-before.txt" "$OUT/packages-after-undo.txt" > "$OUT/packages.diff" 2>&1; then
+    pass "the full dpkg-query -W list is unchanged after the undo"
+else
+    fail "the package list changed after the undo (see $OUT/packages.diff)"
+    head -20 "$OUT/packages.diff" | sed 's/^/       | /' || true
+fi
+
+if [ "$FAILED" -eq 0 ]; then
+    echo "RESULT: PASS packages=$BEFORE_LINES snapshot=$SNAPSHOT probe=$PROBE_OLD"
+    exit 0
+fi
+echo "RESULT: FAIL packages=$BEFORE_LINES snapshot=$SNAPSHOT probe_after_undo=$AFTER"
+exit 1
