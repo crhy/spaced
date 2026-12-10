@@ -31,6 +31,14 @@
   `--no-restore-point`). Timeshift excludes `/home` by default, so only system
   files are snapshotted; a machine without Timeshift updates without asking.
   See `tests/test_update_restore_point.py`.
+- Spaced Update can undo the last update (issue #449 item 2): "Undo Last
+  Update…" restores the newest `Spaced update:` Timeshift snapshot (rsync
+  restore, the same transaction lock as updates) and offers "Restart now" or
+  "Later". The confirmation names what is undone (the update of that date, N
+  packages) and what is kept (home folders are never touched); a snapshot
+  without the marker is always refused. The polkit rule is unchanged: it
+  authorizes the helper's exec path only, so the new modes need no broader
+  rule. See `tests/test_update_undo.py`.
 - Repair the Audacious Flatpak's chosen audio output at login. A fresh
   `org.atheme.audacious` (4.6.2) probes output plugins and always accepts
   its PipeWire plugin - that plugin's `init()` never connects to a server,
