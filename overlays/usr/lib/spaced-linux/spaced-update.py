@@ -2103,13 +2103,15 @@ class App(Gtk.Window):
               f"Restoring the system to {plan.get('date') or 'the last update'}…")
         self.details.clear()
         self.back_button.hide()
+        # The step list is rebuilt on the main thread, like every other run
+        # (workers only ever marshal their visible updates with idle_add).
+        self._set_progress_labels("Undoing the last update", UNDO_STEP_TITLES)
         self.content_stack.set_visible_child_name("progress")
         threading.Thread(
             target=self._undo_apply_worker, args=(plan["name"],), daemon=True
         ).start()
 
     def _undo_apply_worker(self, name):
-        self._set_progress_labels("Undoing the last update", UNDO_STEP_TITLES)
         # One pkexec for the whole restore: the plan carries exactly one
         # allow-listed step, and the helper re-verifies the snapshot's marker.
         status = self.run_cmd(
