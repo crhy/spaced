@@ -45,6 +45,17 @@ def jpeg_size(path):
     raise ValueError(f"{path}: no JPEG frame header")
 
 
+def load_opacity_helper(module_name):
+    """Load the extensionless spaced-theme-opacity helper (same technique as
+    the other tests; dont_write_bytecode keeps the overlay free of .pyc)."""
+    loader = importlib.machinery.SourceFileLoader(
+        module_name, str(BIN / "spaced-theme-opacity"))
+    spec = importlib.util.spec_from_loader(module_name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
 class HyprlandThemeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -122,6 +133,82 @@ class HyprlandThemeTests(unittest.TestCase):
         self.assertTrue(module.TRANSLUCENT_THEME_IDS
                         >= {"win7", "win7-aero-dark"})
 
+
+class HyprlandGlassOptInTests(unittest.TestCase):
+    """Glass is opt-in by window class (#445; rhY 2026-12-09): the old
+    catch-all frosted every Normal/Dialog window, so rhYciv showed the
+    desktop icons through the game.  Games, video players, browsers, image
+    viewers and Office must never be see-through."""
+
+    # Window classes (WM_CLASS res_class) that suit glass.  The MATE and
+    # Spaced classes were measured on the desktop with xprop under Xvfb;
+    # the MATE settings dialogs share one regex; Xfce4-terminal and Tilix
+    # are the task's named terminals.
+    GLASS_CLASSES = (
+        "Mate-terminal",
+        "Xfce4-terminal",
+        "Tilix",
+        "Caja",
+        "Pluma",
+        "Mate-appearance-properties",
+        "Mate-network-properties",
+        "Spaced-update.py",
+        "Spaced-gpu-manager.py",
+        "Spaced-sound-manager.py",
+        "Spaced-wallpaper-dialog",
+        "Spaced System Info",
+        "org.spacedlinux.Monitor",
+    )
+    # Games, Steam and browsers stay fully opaque.
+    OPAQUE_CLASSES = (
+        "rhYciv",
+        "steam_app_123",
+        "Brave-browser",
+    )
+
+    @staticmethod
+    def frosts_class(rule, window_class):
+        """Whether a Compiz opacity match rule frosts a window class:
+        "class=<pattern>" rules match the class with a regex (compiz match
+        expressions); every other rule (type=...) never matches a class."""
+        if not rule.startswith("class="):
+            return False
+        return re.search(rule[len("class="):], window_class) is not None
+
+    def rules(self):
+        return load_opacity_helper("spaced_theme_opacity_glass").HYPRLAND_RULES
+
+    def test_no_rule_frosts_every_normal_window(self):
+        for match, _value in self.rules():
+            self.assertNotIn("type=Normal", match)
+
+    def test_every_glass_class_is_matched(self):
+        rules = self.rules()
+        for window_class in self.GLASS_CLASSES:
+            with self.subTest(window_class=window_class):
+                self.assertTrue(any(self.frosts_class(match, window_class)
+                                    for match, _value in rules), window_class)
+
+    def test_games_steam_browsers_stay_opaque(self):
+        rules = self.rules()
+        for window_class in self.OPAQUE_CLASSES:
+            with self.subTest(window_class=window_class):
+                self.assertFalse(any(self.frosts_class(match, window_class)
+                                     for match, _value in rules), window_class)
+
+    def test_dock_and_brisk_keep_their_glass(self):
+        values = dict(self.rules())
+        self.assertEqual(78, values["type=Dock"])
+        self.assertEqual(85, values["class=Brisk-menu"])
+
+    def test_the_legacy_catch_all_is_removed_and_user_rules_are_not(self):
+        module = load_opacity_helper("spaced_theme_opacity_legacy")
+        # The unreleased 12.26 dev rule that frosted every window:
+        self.assertTrue(module.is_legacy_catch_all(
+            "(type=Normal | type=Dialog) & !state=fullscreen"))
+        self.assertFalse(module.is_legacy_catch_all("type=Dock"))
+        self.assertFalse(module.is_legacy_catch_all("class=Mate-terminal"))
+        self.assertFalse(module.is_legacy_catch_all("type=Normal"))
 
 
 class PanelArrangeTests(unittest.TestCase):
