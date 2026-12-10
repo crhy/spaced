@@ -9,7 +9,8 @@ import syslog
 import time
 
 sys.path.insert(0, '/usr/lib/spaced-linux')
-from spaced_gpu import Trial, discover, driver_lock, driver_reboot_pending, read, boot_seconds
+from spaced_gpu import (Trial, discover, display_connected, driver_lock, driver_reboot_pending,
+                        read, boot_seconds, cable_back_text, CONFIRM_SECONDS, BOOT_CAP_SECONDS)
 
 
 def boot_id():
@@ -19,17 +20,60 @@ def boot_id():
     return value
 
 
+def trial_prompt_running():
+    """True when the autostart trial prompt is running: its presence means the
+    user session has started, so the keep window begins now (issue #439)."""
+    for entry in os.listdir('/proc'):
+        if not entry.isdigit():
+            continue
+        try:
+            cmdline = Path(f'/proc/{entry}/cmdline').read_bytes()
+        except OSError:
+            continue
+        if b'spaced-gpu-manager' in cmdline and b'--confirm-trial' in cmdline:
+            return True
+    return False
+
+
+def stamp_login(trial, boot):
+    """Record the login time and start the three-minute keep window. Returns
+    the login time, or None when the trial is no longer live."""
+    with driver_lock(True):
+        state = trial.load()
+        if state.get('phase') != 'trial' or state.get('trial_boot') != boot:
+            return None
+        login = boot_seconds()
+        state['login_boot_seconds'] = login
+        state['deadline_boot_seconds'] = login + CONFIRM_SECONDS
+        trial.save(state)
+        return login
+
+
 def watchdog():
     trial = Trial()
     boot = boot_id()
     with driver_lock(True):
         if not trial.begin_boot(boot):
             return
+    # The keep window starts at LOGIN, not boot (issue #439). Wait for the
+    # session; if nobody logs in, a generous boot cap still reverts. Restarting
+    # the guard never extends a trial: the deadline is persisted within the boot.
+    cap = boot_seconds() + BOOT_CAP_SECONDS
+    login = None
+    while True:
         state = trial.load()
-        stale = state.get('trial_boot') != boot
-    # Persisted within this boot: restarting the guard never extends a trial.
-    # Old trials without a deadline fail closed, as do trials from another boot.
-    deadline = 0 if stale else state.get('deadline_boot_seconds', 0)
+        if state.get('phase') != 'trial':
+            return
+        login = state.get('login_boot_seconds')
+        if login is not None:
+            break
+        if boot_seconds() >= cap:
+            break  # nobody logged in: the boot cap reverts the trial
+        if trial_prompt_running():
+            login = stamp_login(trial, boot)
+            break
+        time.sleep(2)
+    deadline = (login + CONFIRM_SECONDS) if login is not None else cap
     while boot_seconds() < deadline:
         if trial.load().get('phase') != 'trial':
             return
@@ -49,36 +93,61 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('action', choices=['stage', 'confirm', 'revert', 'watchdog'])
     parser.add_argument('pci', nargs='?')
+    parser.add_argument('--power', choices=('shutdown', 'restart'), default=None,
+                        help='stage: power the PC off (shutdown) or reboot it (restart) '
+                             'after staging, so the cable is only moved while it is off')
     args = parser.parse_args()
     if os.geteuid() != 0:
         raise ValueError('Administrator authentication is required.')
     if args.action == 'watchdog':
-        if args.pci:
+        if args.pci or args.power:
             raise ValueError('Unexpected argument')
         watchdog()
         return
     with driver_lock():
         trial = Trial()
         if args.action == 'stage':
+            if not args.power:
+                raise ValueError('Staging must power the PC off or restart it; choose --power.')
             # Both pending driver install and pending driver recovery must finish.
             boot_started = time.time() - float(read('/proc/uptime').split()[0])
             if driver_reboot_pending(Path('/var/lib/spaced-nvidia-installer'), boot_id(), boot_started):
                 raise ValueError('Finish the driver reboot and repair any NVIDIA startup failure before assigning a desktop GPU.')
             if not Path('/etc/rc2.d/S01spaced-gpu-guard').exists() and not list(Path('/etc/rc2.d').glob('S*spaced-gpu-guard')):
                 raise ValueError('The automatic recovery service is not registered. Install GPU Manager completely first.')
-            gpu = next((g for g in discover() if g['pci'] == args.pci), None)
+            gpus = discover()
+            gpu = next((g for g in gpus if g['pci'] == args.pci), None)
             if gpu is None:
                 raise ValueError('Select a currently detected GPU by its full PCI address.')
-            trial.stage(gpu, boot_id())
-            print('Desktop trial staged. Save your work and reboot. Confirm within three minutes of startup or the previous configuration will return.')
-        elif args.pci:
+            # Remember the card the cable is in now, so the revert can tell the
+            # user which socket to move it back to (issue #439).
+            previous = next((g for g in gpus
+                             if g['pci'] != args.pci and any(display_connected(g))), None)
+            if previous is None:
+                previous = next((g for g in gpus
+                                 if g['pci'] != args.pci and g.get('boot_vga')), None)
+            trial.stage(gpu, boot_id(), previous, args.power)
+            if args.power == 'shutdown':
+                subprocess.run(['/sbin/shutdown', '-h', 'now'], check=True, timeout=60)
+                print('Desktop trial staged. The PC is shutting down: move the cable now, '
+                      'then switch it on. At the next login you have three minutes to keep '
+                      'it, or the previous configuration returns.')
+            else:
+                subprocess.run(['/sbin/shutdown', '-r', 'now'], check=True, timeout=60)
+                print('Desktop trial staged. The PC is restarting: at the next login you '
+                      'have three minutes to keep it, or the previous configuration returns.')
+        elif args.pci or args.power:
             raise ValueError('Unexpected argument')
         elif args.action == 'confirm':
             trial.confirm(boot_id())
             print('Desktop assignment kept. Revert remains available.')
         else:
-            trial.revert()
-            print('Previous configuration restored. Save your work and reboot to use it.')
+            state = trial.revert()
+            text = 'Previous configuration restored. Save your work and reboot to use it.'
+            cable = cable_back_text(state)
+            if cable:
+                text += ' ' + cable
+            print(text)
 
 
 if __name__ == '__main__':

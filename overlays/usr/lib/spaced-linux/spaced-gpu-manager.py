@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -23,8 +24,9 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 gi.require_version('GdkPixbuf', '2.0')
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
-from spaced_gpu import (STATE, discover, display_connected, memory_of, memory_text, recommendation,
-                        boot_seconds, pcie_generation)
+from spaced_gpu import (STATE, command, discover, display_connected, memory_of, memory_text,
+                        recommendation, boot_seconds, pcie_generation, human_socket,
+                        cable_back_text)
 import spaced_family_style as family
 
 HELPER = '/usr/lib/spaced-linux/spaced-gpu-helper'
@@ -175,17 +177,27 @@ progressbar.vram trough {{ background-color: {track}; border: none; min-height: 
 # ------------------------------------------------------------------- helpers
 def human_connector(name):
     """'HDMI-A-2' -> 'HDMI 2': the honest kind-number spelling (DESIGN 6)."""
-    kind, _, number = name.partition('-')
-    kind = {'HDMI': 'HDMI', 'DP': 'DisplayPort', 'DVI': 'DVI', 'eDP': 'built-in screen',
-            'VGA': 'VGA', 'TV': 'TV', 'Unknown': 'socket'}.get(kind, kind)
-    if kind == 'built-in screen':
-        return kind
-    digits = ''.join(ch for ch in number if ch.isdigit())
-    return f'{kind} {digits}' if digits else kind
+    return human_socket(name)
+
+
+# Drivers that can drive a desktop card (issue #439: the move page only offers
+# a prepared move for a card with one of these active drivers).
+DESKTOP_DRIVERS = ('amdgpu', 'radeon', 'i915', 'xe', 'nvidia', 'ast', 'nouveau')
 
 
 def mode_text(mode):
     return mode.replace('x', ' \u00d7 ') if mode else ''
+
+
+# Issue #439 item 7: a screen this wide with 1x scaling makes everything tiny
+# (rhY's 42" TV: native 3840x2160 at ~104 dpi), so the move offers 2x once.
+HIDPI_WIDTH = 3840
+
+
+def mode_width(mode):
+    """'3840x2160' -> 3840; empty or junk -> 0."""
+    left, _, _ = str(mode or '').partition('x')
+    return int(left) if left.isdigit() else 0
 
 
 def connector_type(name):
@@ -243,6 +255,13 @@ def load_roles():
     except (OSError, ValueError):
         pass
     return {'roles': {}, 'undo': {}}
+
+
+def hidpi_path():
+    """Issue #439 item 7: the 4K offer's answer is remembered per card here,
+    so it is never asked twice and never silent."""
+    base = os.environ.get('XDG_DATA_HOME') or str(Path.home() / '.local' / 'share')
+    return Path(base) / 'spaced-linux' / 'gpu-hidpi.json'
 
 
 # -------------------------------------------------------------------- widgets
@@ -422,8 +441,8 @@ class Card(Gtk.Box):
             button.connect('clicked', lambda *_: app.enable_gpu(self.gpu))
         else:
             button = Gtk.Button(label='Move display here')
-            button.set_tooltip_text('Plug your screen into this card first, then press '
-                                    'Refresh, then confirm the move below.')
+            button.set_tooltip_text('Prepares the move and powers the PC off; move the '
+                                    'cable while it is off, then switch it on.')
             button.connect('clicked', lambda *_: app.go_move(self.gpu['pci']))
         app.insensitive_if_preview(button)
         buttons.pack_start(button, False, False, 0)
@@ -489,6 +508,68 @@ class Backend:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(data, indent=1) + '\n')
 
+    # ------------------------------------------- 4K scaling (issue #439 item 7)
+    def screen_width(self):
+        """How wide the screen actually is. The fake machine carries the mode
+        each connector runs; on a real machine X knows the truth, so ask it
+        read-only (never --output) and fall back to the detected modes."""
+        if self.fake:
+            widths = [mode_width(c.get('mode', ''))
+                      for g in self.discover()
+                      for c in g.get('connectors', [])
+                      if c.get('status') == 'connected']
+            return max(widths, default=0)
+        widths = [mode_width(m) for m in re.findall(r' connected (\d+)x\d+',
+                                                    command(['xrandr', '--query']))]
+        if not widths:
+            widths = [mode_width(c.get('mode', ''))
+                      for g in self.discover()
+                      for c in g.get('connectors', [])
+                      if c.get('status') == 'connected']
+        return max(widths, default=0)
+
+    def scaling_factor(self):
+        """org.mate.interface window-scaling-factor as an int, or None."""
+        if self.fake:
+            return self.fake.get('window_scaling_factor')
+        try:
+            result = subprocess.run(['gsettings', 'get', 'org.mate.interface',
+                                     'window-scaling-factor'],
+                                    capture_output=True, text=True, timeout=8,
+                                    check=False)
+            return int(result.stdout.strip()) if result.returncode == 0 else None
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return None
+
+    def set_scaling_factor(self, value):
+        if self.fake:
+            self.fake['window_scaling_factor'] = value
+            return
+        subprocess.run(['gsettings', 'set', 'org.mate.interface',
+                        'window-scaling-factor', str(value)],
+                       capture_output=True, text=True, timeout=8, check=False)
+
+    def hidpi_answers(self):
+        if self.fake:
+            answers = self.fake.get('hidpi_answers')
+            return answers if isinstance(answers, dict) else {}
+        try:
+            data = json.loads(hidpi_path().read_text())
+            answers = data.get('answers')
+            return answers if isinstance(answers, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def remember_hidpi(self, pci, answer):
+        answers = dict(self.hidpi_answers())
+        answers[pci] = answer
+        if self.fake:
+            self.fake['hidpi_answers'] = answers
+            return
+        path = hidpi_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({'answers': answers}, indent=1) + '\n')
+
 
 class Manager(Gtk.Window):
     def __init__(self, preview=False, backend=None, capture=None, out=None,
@@ -502,7 +583,6 @@ class Manager(Gtk.Window):
         self.busy = False
         self.gpus = []
         self.target_pci = None
-        self.move_checked = False
         self.role_data = self.backend.roles()
         self._t0 = time.monotonic()
         self._painted = False
@@ -510,6 +590,7 @@ class Manager(Gtk.Window):
         self._grabbed = False
         self._last_discovery = 0.0
         self._poll = None
+        self._hidpi_checked = False
         self.palette = (family.palette_for(palette == 'dark')
                         if palette in ('dark', 'light') else DARK)
         self.set_default_size(900, 680)
@@ -606,10 +687,11 @@ class Manager(Gtk.Window):
         info.connect('clicked', lambda *_: self.message(
             'Spaced GPU Manager',
             'See your graphics cards, choose what each one does, and move your screen '
-            'between them.\n\nNothing happens until you press a button. Changing which '
-            'card draws your screen can switch your display off for a few seconds; '
+            'between them.\n\nNothing happens until you press a button. Moving the '
+            'screen to another card prepares the move and powers the PC off; move the '
+            'cable while it is off, then keep the new desktop at the next login. '
             'Spaced puts everything back if you do not confirm it.\n\nSpaced Linux '
-            '11.26.4 (issue #426). Colours follow your desktop theme.'))
+            '12.26 (issue #439). Colours follow your desktop theme.'))
         band.pack_end(info, False, False, 0)
         return band
 
@@ -704,9 +786,9 @@ class Manager(Gtk.Window):
                               'move your screen between them.', 'value'), False, False, 0)
         for line in ('Nothing happens until you press a button. Spaced never changes '
                      'your graphics setup on its own.',
-                     'Changing which card draws your screen switches your screen off for '
-                     "a few seconds and restarts your desktop. Spaced puts everything "
-                     "back if you don't confirm it.",
+                     'Moving the screen to another card powers the PC off; move the '
+                     'cable while it is off, then keep the new desktop at the next '
+                     "login. Spaced puts everything back if you don't confirm it.",
                      'Save your work before you change anything.'):
             card.pack_start(label('\u2022 ' + line, 'value'), False, False, 0)
         buttons = Gtk.Box(spacing=8)
@@ -735,7 +817,6 @@ class Manager(Gtk.Window):
 
     def go_move(self, pci):
         self.target_pci = pci
-        self.move_checked = False
         self.go('move')
 
     def finish_first_run(self, page):
@@ -775,6 +856,12 @@ class Manager(Gtk.Window):
     def poll_trial(self):
         state = self.backend.trial()
         if state.get('phase') == 'trial' and hasattr(self, 'countdown_label'):
+            if state.get('login_boot_seconds') is None:
+                self.countdown_label.set_text(
+                    'Your screen now runs on the new card. Starting the three-minute '
+                    'keep window\u2026 Keep it, or Spaced puts the old one back.')
+                self.keep_button.set_sensitive(not self.preview)
+                return True
             remaining = max(0, int(state.get('deadline_boot_seconds', 0) - boot_seconds()))
             self.countdown_label.set_text(
                 f'Trying a new setup \u2014 it goes back in '
@@ -848,6 +935,7 @@ class Manager(Gtk.Window):
         self.role_data = self.backend.roles()
         self.render_pages()
         self.update_trial()
+        self.maybe_offer_hidpi()
         if not self._painted:
             self._painted = True
             print(f'FIRST_PAINT {time.monotonic() - self._t0:.3f}', flush=True)
@@ -1152,44 +1240,47 @@ class Manager(Gtk.Window):
                                'jacks.', 'muted'), False, False, 0)
         self.move_box.pack_start(step1, False, False, 0)
 
-        step2 = self.card_box()
-        step2.pack_start(label('2 \u00b7 Move the cable', 'name'), False, False, 0)
-        step2.pack_start(label('Turn the PC down but leave it on, or do it after a '
-                               'reboot \u2014 Spaced will tell you which socket it wants '
-                               'before it changes anything.', 'value'), False, False, 0)
-        self.move_box.pack_start(step2, False, False, 0)
-
-        step3 = self.card_box()
-        step3.pack_start(label('3 \u00b7 Tell Spaced', 'name'), False, False, 0)
-        row = Gtk.Box(spacing=8)
-        moved_now = any(c['status'] == 'connected' for c in target.get('connectors', []))
-        i_moved = Gtk.Button(label='\u27f3 I\'ve moved the cable')
-        self.insensitive_if_preview(i_moved)
-        i_moved.connect('clicked', lambda *_: (
-            setattr(self, 'move_checked', True), self.refresh(force=True)))
-        row.pack_start(i_moved, False, False, 0)
-        use = Gtk.Button(label='Use it for the desktop')
-        self.insensitive_if_preview(use)
-        if state.get('phase') in ('staged', 'trial'):
-            use.set_sensitive(False)
-            use.set_tooltip_text('Another setup is waiting to be confirmed \u2014 '
-                                 'finish it first.')
+        # Issue #439: ONE button. The cable is never moved while the PC runs;
+        # Spaced stages the trial, powers the PC off (or restarts it when the
+        # screen is already plugged into the target), and the keep window starts
+        # at the next login. No reverse-PRIME and no xrandr on another card.
+        prepare = self.card_box()
+        prepare.pack_start(label('2 · Prepare the move', 'name'), False, False, 0)
+        sockets = ' + '.join(human_connector(c['name']) for c in target.get('connectors', []))
+        plugged = any(c['status'] == 'connected' for c in target.get('connectors', []))
+        pending = state.get('phase') in ('staged', 'trial')
+        if plugged:
+            prepare.pack_start(label(
+                f'Your screen is plugged into the {target["name"]}. Press Prepare and '
+                'restart to switch.', 'name'), False, False, 0)
+            power, button_label = 'restart', 'Prepare and restart'
         else:
-            use.set_sensitive(self.move_checked and moved_now and target.get('driver')
-                              in ('amdgpu', 'radeon', 'i915', 'xe', 'nvidia', 'ast',
-                                  'nouveau'))
-            use.set_tooltip_text('Your screen must report a live socket on this card '
-                                 'after the move. Press "\u27f3 I\'ve moved the cable" '
-                                 'first.')
-            use.connect('clicked', lambda _, g=target: self.stage(g))
-        row.pack_start(use, False, False, 0)
-        step3.pack_start(row, False, False, 0)
-        step3.pack_start(label('Then: your screen goes blank for a few seconds while '
-                               'Spaced restarts the desktop. Log in within 3 minutes '
-                               'and press \u201cKeep this\u201d. If you do nothing, '
-                               'Spaced puts everything back on its own.', 'muted'),
-                         False, False, 0)
-        self.move_box.pack_start(step3, False, False, 0)
+            prepare.pack_start(label(
+                'Prepare, and the PC shuts down. While it is off, move the cable to '
+                + (sockets or "this card's socket") + ', then switch it on. Never move '
+                'the cable while the PC runs.', 'value'), False, False, 0)
+            power, button_label = 'shutdown', 'Prepare and shut down'
+        row = Gtk.Box(spacing=8)
+        go = Gtk.Button(label=button_label)
+        self.insensitive_if_preview(go)
+        if pending:
+            go.set_sensitive(False)
+            go.set_tooltip_text('Another setup is waiting to be confirmed \u2014 '
+                                'finish it first.')
+        elif target.get('driver') in DESKTOP_DRIVERS:
+            go.connect('clicked', lambda _, g=target, p=power: self.prepare(g, p))
+        else:
+            go.set_sensitive(False)
+            go.set_tooltip_text('This card has no supported desktop driver. '
+                                'Repair its driver first.')
+        row.pack_start(go, False, False, 0)
+        prepare.pack_start(row, False, False, 0)
+        prepare.pack_start(label(
+            'At the next login you have three minutes to keep it. If you do nothing, '
+            'Spaced puts everything back on its own and restarts the desktop; the '
+            'cable must go back too if you want the old card.', 'muted'),
+            False, False, 0)
+        self.move_box.pack_start(prepare, False, False, 0)
 
     def card_box(self):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -1311,17 +1402,32 @@ class Manager(Gtk.Window):
             return
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         box.get_style_context().add_class('trial')
+        text = None
         if phase == 'trial':
             self.countdown_label = label('', 'value')
             box.pack_start(self.countdown_label, False, False, 0)
-        else:
-            messages = {
-                'staged': 'Save your work and reboot. Confirm within 3 minutes of '
-                          'start-up or everything goes back.',
-                'confirmed': 'Desktop setup kept. \u201cPut it back\u201d restores the '
-                             'configuration from before this assignment.',
-                'reverted': 'Spaced put the old desktop back. Reboot when ready.'}
-            box.pack_start(label(messages[phase], 'value'), False, False, 0)
+        elif phase == 'staged':
+            target = next((g for g in self.gpus if g['pci'] == state.get('pci')), None)
+            sockets = ' + '.join(human_connector(c['name'])
+                                 for c in (target or {}).get('connectors', []))
+            name = state.get('name') or 'the new card'
+            if state.get('power') == 'restart':
+                text = (f'The PC is restarting onto {name}. At the next login you have '
+                        '3 minutes to keep it, or everything goes back.')
+            else:
+                text = (f'The PC is shutting down. Move the cable'
+                        + (f' to {sockets}' if sockets else '')
+                        + f' on {name} while it is off, then switch it on. At the next '
+                        'login you have 3 minutes to keep it, or everything goes back.')
+        elif phase == 'confirmed':
+            text = ('Desktop setup kept. \u201cPut it back\u201d restores the '
+                    'configuration from before this assignment.')
+        else:  # reverted
+            cable = cable_back_text(state)
+            text = ('Spaced put the old desktop back. '
+                    + (cable + ' ' if cable else '') + 'Reboot when ready.')
+        if text:
+            box.pack_start(label(text, 'value'), False, False, 0)
         row = Gtk.Box(spacing=8)
         if phase == 'trial':
             self.keep_button = Gtk.Button(label='Keep this desktop')
@@ -1336,41 +1442,93 @@ class Manager(Gtk.Window):
         self.trial_bar.pack_start(box, False, False, 0)
         self.trial_bar.show_all()
 
+    def maybe_offer_hidpi(self):
+        """Issue #439 item 7: after a confirmed move onto a screen 3840 wide
+        or more that still runs 1x scaling, ask once to make everything twice
+        as big. Never silent, never repeated: the answer is remembered per
+        card, and the offer is evaluated at most once per window."""
+        if self._hidpi_checked or self.preview:
+            return
+        state = self.backend.trial()
+        if state.get('phase') != 'confirmed':
+            return
+        self._hidpi_checked = True
+        pci = state.get('pci') or ''
+        factor = self.backend.scaling_factor()
+        if factor not in (0, 1) or self.backend.screen_width() < HIDPI_WIDTH:
+            return
+        if pci in self.backend.hidpi_answers():
+            return
+        dialog = Gtk.MessageDialog(transient_for=self, modal=True,
+                                   buttons=Gtk.ButtonsType.CANCEL,
+                                   message_type=Gtk.MessageType.QUESTION,
+                                   text='Your screen now shows 4K. Make everything '
+                                        'twice as big (sharp, same size as before)?')
+        dialog.add_button('Twice as big', Gtk.ResponseType.OK)
+        dialog.add_button('Leave it', Gtk.ResponseType.CANCEL)
+        if dialog.run() == Gtk.ResponseType.OK:
+            self.backend.set_scaling_factor(2)
+            self.backend.remember_hidpi(pci, 'yes')
+            self.message('Spaced GPU Manager',
+                         'Windows and dialogs are twice as big now.')
+        else:
+            self.backend.remember_hidpi(pci, 'no')
+        dialog.destroy()
+
     def is_first_run_state(self):
         return (not self.role_data.get('seen') and not self.role_data.get('roles')
                 and not self.backend.trial()
                 and not Path('/etc/X11/xorg.conf.d/90-spaced-gpu-manager.conf').exists())
 
-    def stage(self, gpu):
+    def prepare(self, gpu, power):
+        """Issue #439: stage the trial for `gpu`, then power the PC off (or
+        restart it when the screen is already plugged into the target). The
+        cable is only ever moved while the PC is off; the keep window starts at
+        the next login, never while the PC runs."""
         if self.busy:
             return
+        sockets = ' + '.join(human_connector(c['name']) for c in gpu.get('connectors', []))
+        socket_text = sockets or "this card's socket"
+        if power == 'shutdown':
+            text = (f"{gpu['name']} \u00b7 {gpu['pci']}\n\nThe PC stages this card and "
+                    f"shuts down. While it is off, move the cable to "
+                    f"{socket_text}, then switch it on. At the "
+                    'next login you have three minutes to keep the desktop; without '
+                    'confirmation Spaced restores the previous configuration and '
+                    'restarts the desktop session by itself. Your own graphics '
+                    'settings are never overwritten. This does not disable other cards.')
+            button = 'Prepare and shut down'
+        else:
+            text = (f"{gpu['name']} \u00b7 {gpu['pci']}\n\nYour screen is already "
+                    'plugged into this card. The PC stages this card and restarts. At '
+                    'the next login you have three minutes to keep the desktop; '
+                    'without confirmation Spaced restores the previous configuration '
+                    'and restarts the desktop session by itself. Your own graphics '
+                    'settings are never overwritten. This does not disable other cards.')
+            button = 'Prepare and restart'
         dialog = Gtk.MessageDialog(transient_for=self, modal=True,
                                    buttons=Gtk.ButtonsType.CANCEL,
                                    message_type=Gtk.MessageType.WARNING,
-                                   text='Try this card for the desktop?')
-        dialog.format_secondary_text(
-            f"{gpu['name']} \u00b7 {gpu['pci']}\n\nYour screen must already report a "
-            'live socket on this card. Save all work before rebooting. At next startup '
-            'you have three minutes to log in and keep the desktop; without '
-            'confirmation Spaced restores the previous configuration and restarts the '
-            'desktop session by itself. Your own graphics settings are never '
-            'overwritten. This does not disable other cards.')
-        dialog.add_button('Stage next-boot trial', Gtk.ResponseType.OK)
+                                   text=f'Move the desktop to {gpu["name"]}?')
+        dialog.format_secondary_text(text)
+        dialog.add_button(button, Gtk.ResponseType.OK)
         response = dialog.run()
         dialog.destroy()
         if response == Gtk.ResponseType.OK:
-            self.action('stage', gpu['pci'])
+            self.action('stage', gpu['pci'], power=power)
 
-    def action(self, action, pci=None):
+    def action(self, action, pci=None, power=None):
         if self.busy or self.preview:
             return
         self.busy = True
         self.set_sensitive(False)
+        argv = ['pkexec', HELPER, action] + ([pci] if pci else [])
+        if power:
+            argv += ['--power', power]
 
         def work():
             try:
-                result = subprocess.run(['pkexec', HELPER, action] +
-                                        ([pci] if pci else []),
+                result = subprocess.run(argv,
                                         capture_output=True, text=True, timeout=120)
                 text = result.stdout.strip() or result.stderr.strip() or \
                     'Authentication cancelled.'
@@ -1421,7 +1579,8 @@ class Manager(Gtk.Window):
 
 
 class CountDown(Gtk.Window):
-    """The trial countdown window the autostart entry reopens (DESIGN 8)."""
+    """The trial prompt the autostart entry opens at login (issue #439): the
+    keep window starts at LOGIN, not boot, so a hard reset never burns it."""
 
     def __init__(self):
         super().__init__(title='Spaced GPU Manager \u2014 trial')
@@ -1435,12 +1594,12 @@ class CountDown(Gtk.Window):
         self.add(box)
         self.title_label = label('', 'name')
         box.pack_start(self.title_label, False, False, 0)
-        box.pack_start(label('Keep this desktop, or Spaced will put the old one back '
-                             'and end this session.', 'value'), False, False, 0)
+        self.detail_label = label('', 'value')
+        box.pack_start(self.detail_label, False, False, 0)
         row = Gtk.Box(spacing=8)
-        keep = Gtk.Button(label='Keep this desktop')
+        keep = Gtk.Button(label='Keep it')
         keep.connect('clicked', lambda *_: self.act('confirm'))
-        back = Gtk.Button(label='Put it back')
+        back = Gtk.Button(label='Go back')
         back.connect('clicked', lambda *_: self.act('revert'))
         row.pack_start(keep, False, False, 0)
         row.pack_start(back, False, False, 0)
@@ -1454,9 +1613,17 @@ class CountDown(Gtk.Window):
         if state.get('phase') != 'trial':
             Gtk.main_quit()
             return False
-        remaining = max(0, int(state.get('deadline_boot_seconds', 0) - boot_seconds()))
-        self.title_label.set_text('New desktop setup is being tried \u2014 '
-                                  f'{remaining // 60}:{remaining % 60:02d} left')
+        name = state.get('name') or 'the new card'
+        self.title_label.set_text(f'Your screen now runs on {name}. Keep it?')
+        login = state.get('login_boot_seconds')
+        if login is None:
+            # The guard has not seen the session yet; the countdown begins now.
+            self.detail_label.set_text('Starting the three-minute keep window\u2026')
+        else:
+            remaining = max(0, int(state.get('deadline_boot_seconds', 0) - boot_seconds()))
+            self.detail_label.set_text(
+                f'{remaining // 60}:{remaining % 60:02d} left \u2014 keep it, or Spaced '
+                'puts the old desktop back and ends this session.')
         return True
 
     def act(self, action):

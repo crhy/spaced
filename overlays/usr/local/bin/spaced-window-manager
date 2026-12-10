@@ -109,7 +109,34 @@ if [ -n "$fail_reason" ]; then
     exit 1
 fi
 
+# Issue #439: after the GPU Manager moved the screen to another card, Compiz
+# can come up over the old card's framebuffer, which is gone once the cable
+# moved, and the screen stays black. Force one full repaint as soon as Compiz
+# is up, but only when a spaced-managed card is assigned (the managed Xorg
+# file exists). At most once per session, like the notice above.
+force_first_repaint() {
+    [ -f /etc/X11/xorg.conf.d/90-spaced-gpu-manager.conf ] || return 0
+    local sentinel="${XDG_RUNTIME_DIR:-/tmp}/spaced-window-manager-repaint-$(id -u)-$PPID"
+    if ! (set -o noclobber; : > "$sentinel") 2>/dev/null; then
+        return 0
+    fi
+    local waited=0
+    while ! pgrep -x compiz >/dev/null 2>&1 && [ "$waited" -lt 30 ]; do
+        sleep 1
+        waited=$((waited + 1))
+    done
+    if pgrep -x compiz >/dev/null 2>&1; then
+        if xrefresh >/dev/null 2>&1; then
+            logger -t spaced-window-manager "Forced a full repaint after the GPU move"
+        else
+            logger -t spaced-window-manager "xrefresh failed after the GPU move"
+        fi
+    fi
+    return 0
+}
+
 logger -t spaced-window-manager "Starting Compiz"
+force_first_repaint &
 child=''
 cleanup() {
     if [ -n "$child" ]; then

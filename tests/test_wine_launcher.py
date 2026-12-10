@@ -45,6 +45,17 @@ class WineLauncherTests(unittest.TestCase):
         self.without_wine = self.env | {"PATH": f"{self.no_wine_bin}:{self.tools}"}
 
     def tearDown(self):
+        # spaced-wine-run leaves its fire-and-forget flatpak prompt running
+        # briefly; it can recreate the call log after cleanup started, so the
+        # temp directory is retried until the background process has exited.
+        for attempt in range(100):
+            try:
+                self.tmp.cleanup()
+                return
+            except FileNotFoundError:
+                return  # already gone: nothing is left to clean up
+            except OSError:
+                time.sleep(0.05)
         self.tmp.cleanup()
 
     def write_fake(self, directory, name):
