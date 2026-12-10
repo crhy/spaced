@@ -3,6 +3,8 @@
 
 import json
 import os
+import re
+import subprocess
 import sys
 
 
@@ -44,8 +46,18 @@ WIN7_RULES = (("class=Brisk-menu", 90), ("type=Dock", 78))
 HYPRLAND_RULES = (("class=Brisk-menu", 85), ("type=Dock", 78),
                   *((match, 88) for match in HYPRLAND_CLASS_MATCHES))
 TRANSLUCENT_THEME_IDS = frozenset({"win7", "win7-aero-dark", "hyprland"})
-BLUR_MARKER = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
-                           "spaced", "hyprland-enabled-blur")
+CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+                          "spaced")
+BLUR_MARKER = os.path.join(CONFIG_DIR, "hyprland-enabled-blur")
+# The user override (#445): this marker forces blur back on even when the
+# desktop graphics are too weak for it.
+FORCE_BLUR_MARKER = os.path.join(CONFIG_DIR, "hyprland-force-blur")
+# Blur costs frame rate on weak built-in graphics (rhY's Radeon 610M: 2 CUs,
+# 512 MB UMA at 3840x2160).  Off when the card driving the desktop is
+# integrated or has under this much dedicated VRAM, and the screen is wider
+# than WIDE_SCREEN_PX.  Translucency for dock/menu stays either way.
+WEAK_DESKTOP_VRAM_MIB = 2048
+WIDE_SCREEN_PX = 2560
 
 
 THEMES_JSON = "/usr/share/spaced-themes/themes.json"
@@ -113,6 +125,80 @@ def set_blur(context, wanted):
             pass
 
 
+def force_blur():
+    """The user override: the marker forcing blur on even on weak graphics."""
+    return os.path.exists(FORCE_BLUR_MARKER)
+
+
+def drives_desktop(gpu):
+    """Whether a discovered card drives a screen: an enabled port, else a
+    connected one (same reading as spaced_gpu.display_connected)."""
+    connectors = gpu.get("connectors", [])
+    return (any(c.get("enabled") == "enabled" for c in connectors)
+            or any(c.get("status") == "connected" for c in connectors))
+
+
+def blur_on_weak_gpu(gpus, width):
+    """Whether Compiz blur should stay off for these facts: the card driving
+    the desktop is integrated or has under 2 GB dedicated VRAM, and the
+    screen is wider than 2560 px.  Unknown VRAM on a discrete card is not
+    "weak"; no facts and no width keep blur (never guess)."""
+    if not gpus or not width or width <= WIDE_SCREEN_PX:
+        return False
+    for gpu in gpus:
+        if not drives_desktop(gpu):
+            continue
+        vram = gpu.get("vram_total")
+        if gpu.get("integrated") or (vram is not None and vram < WEAK_DESKTOP_VRAM_MIB):
+            return True
+    return False
+
+
+def discover_gpus():
+    """GPU facts from the distribution's spaced_gpu backend, or None when it
+    cannot be loaded (theme apply must never fail on this)."""
+    try:
+        lib = "/usr/lib/spaced-linux"
+        if not os.path.exists(os.path.join(lib, "spaced_gpu.py")):
+            return None
+        if lib not in sys.path:
+            sys.path.insert(0, lib)
+        from spaced_gpu import discover
+        return discover()
+    except Exception:
+        return None
+
+
+def parse_screen_width(output):
+    """The pixel width from xdpyinfo output, or None."""
+    match = re.search(r"dimensions:\s+(\d+)x(\d+)", output)
+    return int(match.group(1)) if match else None
+
+
+def screen_width():
+    """The X screen's pixel width, or None when it cannot be read."""
+    try:
+        output = subprocess.run(["xdpyinfo"], capture_output=True,
+                                text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return parse_screen_width(output)
+
+
+def notify_blur_off():
+    """Say once, in plain words, why blur is gone."""
+    try:
+        subprocess.run(["notify-send", "Blur turned off",
+                        "The built-in graphics driving your screen cannot keep "
+                        "blur up at this resolution, so Compiz blur is off to "
+                        "keep the desktop fast. The dock and menu stay "
+                        "translucent. Create ~/.config/spaced/hyprland-force-blur "
+                        "to force blur back on."],
+                       timeout=15, check=False)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def set_decorator_opacity(translucent, frosted=False):
     """Use GWD's decoration-only opacity; application contents stay opaque."""
     try:
@@ -167,7 +253,15 @@ def main():
 
     matches_setting.Value = [match for match, _value in rules]
     values_setting.Value = [value for _match, value in rules]
-    set_blur(context, frosted)
+    blur = frosted
+    if frosted and not force_blur() and blur_on_weak_gpu(discover_gpus(), screen_width()):
+        # Weak built-in graphics at a wide screen: blur off, translucency
+        # (dock/menu) stays; say why once, only when this actually turns
+        # blur off (the marker proves Spaced had it on).
+        if os.path.exists(BLUR_MARKER):
+            notify_blur_off()
+        blur = False
+    set_blur(context, blur)
     set_skydome(context, theme_id)
     context.Write()
     return 0

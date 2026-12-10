@@ -6,6 +6,7 @@ import os
 import re
 import struct
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -209,6 +210,100 @@ class HyprlandGlassOptInTests(unittest.TestCase):
         self.assertFalse(module.is_legacy_catch_all("type=Dock"))
         self.assertFalse(module.is_legacy_catch_all("class=Mate-terminal"))
         self.assertFalse(module.is_legacy_catch_all("type=Normal"))
+
+
+def weak_gpu_card(pci="0000:10:00.0", name="AMD Radeon 610M", integrated=True,
+                  vram=512, driving=True):
+    """Fake GPU facts shaped like spaced_gpu.discover() output."""
+    return dict(pci=pci, driver="amdgpu", vendor="AMD", name=name,
+                integrated=integrated, vram_total=vram,
+                connectors=[dict(status="connected" if driving else "disconnected",
+                                 enabled="enabled" if driving else "disabled",
+                                 name="HDMI-A-2")])
+
+
+def discrete_gpu_card(vram=8192, driving=True):
+    return weak_gpu_card(pci="0000:01:00.0", name="NVIDIA GeForce RTX 4070",
+                         integrated=False, vram=vram, driving=driving)
+
+
+class HyprlandWeakGpuTests(unittest.TestCase):
+    """Blur adapts to weak built-in graphics (#445; rhY 2026-12-09): the
+    Radeon 610M (2 CUs, 512 MB UMA) at 3840x2160 makes Compiz blur cost
+    frame rate, so blur goes off while dock/menu translucency stays; a
+    user marker forces blur back on."""
+
+    def module(self):
+        return load_opacity_helper("spaced_theme_opacity_weak")
+
+    def test_integrated_gpu_at_4k_turns_blur_off(self):
+        self.assertTrue(self.module().blur_on_weak_gpu([weak_gpu_card()], 3840))
+
+    def test_discrete_gpu_at_4k_keeps_blur(self):
+        self.assertFalse(self.module().blur_on_weak_gpu([discrete_gpu_card()], 3840))
+
+    def test_integrated_gpu_at_full_hd_keeps_blur(self):
+        self.assertFalse(self.module().blur_on_weak_gpu([weak_gpu_card()], 1920))
+
+    def test_the_width_threshold_is_wider_than_2560(self):
+        module = self.module()
+        self.assertFalse(module.blur_on_weak_gpu([weak_gpu_card()], 2560))
+        self.assertTrue(module.blur_on_weak_gpu([weak_gpu_card()], 2561))
+
+    def test_under_2gb_dedicated_vram_counts_as_weak(self):
+        self.assertTrue(self.module().blur_on_weak_gpu(
+            [discrete_gpu_card(vram=1536)], 3840))
+
+    def test_unknown_vram_on_a_discrete_card_keeps_blur(self):
+        self.assertFalse(self.module().blur_on_weak_gpu(
+            [discrete_gpu_card(vram=None)], 3840))
+
+    def test_a_card_that_drives_no_screen_never_counts(self):
+        self.assertFalse(self.module().blur_on_weak_gpu(
+            [weak_gpu_card(driving=False), discrete_gpu_card()], 3840))
+
+    def test_no_gpu_facts_or_no_width_keep_blur(self):
+        module = self.module()
+        self.assertFalse(module.blur_on_weak_gpu([], 3840))
+        self.assertFalse(module.blur_on_weak_gpu(None, 3840))
+        self.assertFalse(module.blur_on_weak_gpu([weak_gpu_card()], None))
+
+    def test_the_force_marker_overrides_the_weak_gpu_rule(self):
+        with tempfile.TemporaryDirectory() as config:
+            os.environ["XDG_CONFIG_HOME"] = config
+            try:
+                mod = load_opacity_helper("spaced_theme_opacity_force_off")
+                self.assertFalse(mod.force_blur())
+                marker = os.path.join(config, "spaced", "hyprland-force-blur")
+                os.makedirs(os.path.dirname(marker))
+                open(marker, "w", encoding="utf-8").close()
+                mod = load_opacity_helper("spaced_theme_opacity_force_on")
+                self.assertTrue(mod.force_blur())
+                self.assertEqual(marker, mod.FORCE_BLUR_MARKER)
+            finally:
+                os.environ.pop("XDG_CONFIG_HOME", None)
+
+    def test_screen_width_is_parsed_from_xdpyinfo(self):
+        module = self.module()
+        text = ("name extension    XKEYSYMDB\n"
+                "screen number     0\n"
+                "dimensions:    3840x2160 pixels (1016x571 millimeters)\n")
+        self.assertEqual(3840, module.parse_screen_width(text))
+        self.assertIsNone(module.parse_screen_width("screen number 0"))
+
+    def test_screen_width_without_x_is_none(self):
+        self.assertIsNone(self.module().screen_width())
+
+    def test_the_blur_notice_never_raises_when_notify_send_is_missing(self):
+        old_path = os.environ.get("PATH")
+        os.environ["PATH"] = ""
+        try:
+            self.module().notify_blur_off()
+        finally:
+            if old_path is None:
+                os.environ.pop("PATH", None)
+            else:
+                os.environ["PATH"] = old_path
 
 
 class PanelArrangeTests(unittest.TestCase):
