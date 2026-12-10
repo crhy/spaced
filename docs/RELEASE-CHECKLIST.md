@@ -42,6 +42,10 @@ website that links an absent or wrongly checksummed image. Replace
    elogind logs; a separate or reused `/home` reaching the installed
    `/etc/fstab` (#413); a real upgrade from the previous release, including the
    path where an update stops and is retried.
+   Also passed: `undo-update-gate.sh` installs a probe update and `undo-apply`
+   brings the system back to exactly the pre-update packages; and
+   `boot-fallback-gate.sh` marks a good kernel entry, boots a broken one once,
+   falls back on its own, and shows the recovery notice (#449).
    Not before it: no issue may be called fixed on source evidence alone.
 
 6. **Put the tested image state into the website source and the records.**

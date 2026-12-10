@@ -235,6 +235,8 @@ main() {
     run_gate "install-encrypted" bash scripts/vm/qemu/install-encrypted.sh "$ISO"
     run_gate "install-reuse-home" bash scripts/vm/qemu/install-reuse-home.sh "$ISO"
     run_gate "reboot-loop" bash scripts/vm/qemu/reboot-loop.sh "$ISO" 5
+    run_gate "undo-update-gate" bash scripts/vm/qemu/undo-update-gate.sh "$ISO"
+    run_gate "boot-fallback-gate" bash scripts/vm/qemu/boot-fallback-gate.sh "$ISO"
 
     run_vdi
 

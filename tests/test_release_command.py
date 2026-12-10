@@ -28,6 +28,8 @@ GATES = [
     "install-encrypted",
     "install-reuse-home",
     "reboot-loop",
+    "undo-update-gate",
+    "boot-fallback-gate",
 ]
 
 STUBS = [
