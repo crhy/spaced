@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 ARTIFACTS=${SPACED_XORG_ARTIFACT_DIR:-$ROOT/build/xorg-server/artifacts}
 OUTPUT=${LOCAL_PACKAGE_OUTPUT:-$ROOT/build/local-packages}
-VERSION=2:21.1.25-2devuan1+spaced11.26
+VERSION=2:21.1.26-1devuan1+spaced12.26
 FILE_VERSION=${VERSION#*:}
 files=()
 # Every binary of the source ships together, so no system mixes the broken

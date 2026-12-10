@@ -13,7 +13,7 @@ OUTPUT=${2:-$ROOT/build/xorg-server}
 mkdir -p "$OUTPUT"
 OUTPUT=$(cd "$OUTPUT" && pwd)
 PATCHES="$ROOT/patches/xorg-server"
-VERSION=2:21.1.25-2devuan1+spaced11.26
+VERSION=2:21.1.26-1devuan1+spaced12.26
 for tool in curl sha256sum dpkg-source patch; do
     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
 done
@@ -31,10 +31,10 @@ while read -r digest filename; do
 done < "$PATCHES/sources.sha256"
 
 build_dir=$(mktemp -d "$OUTPUT/source.XXXXXXXX")
-cp "$OUTPUT/downloads/xorg-server_21.1.25.orig.tar.gz" "$build_dir/"
+cp "$OUTPUT/downloads/xorg-server_21.1.26.orig.tar.gz" "$build_dir/"
 # The descriptor and every archive were verified against the tracked hashes.
-dpkg-source --no-check -x "$OUTPUT/downloads/xorg-server_21.1.25-2devuan1.dsc" "$build_dir/xorg-server-21.1.25"
-source_dir="$build_dir/xorg-server-21.1.25"
+dpkg-source --no-check -x "$OUTPUT/downloads/xorg-server_21.1.26-1devuan1.dsc" "$build_dir/xorg-server-21.1.26"
+source_dir="$build_dir/xorg-server-21.1.26"
 # Format 1.0: verify Devuan's pinned patch series and the restored ABI before
 # spending time on a full build.
 check_dir=$(mktemp -d "$OUTPUT/check.XXXXXXXX")
@@ -50,11 +50,12 @@ rm -rf "$check_dir"
 cat > "$build_dir/changelog" <<EOF
 xorg-server ($VERSION) unstable; urgency=medium
 
-  * Rebase on Devuan 2:21.1.25-2devuan1, which incorporates upstream MR 2355
+  * Rebase on Devuan 2:21.1.26-1devuan1 (eight X server CVE fixes); like -2devuan1
+    of 21.1.25 it carries upstream MR 2355
     and restores the DamageRec driver ABI without a second local patch
     (Spaced #298, #401; Debian #1150321).
 
- -- Spaced Linux Developers <dev@spacedlinux.com>  Fri, 06 Nov 2026 00:00:00 +0000
+ -- Spaced Linux Developers <dev@spacedlinux.com>  Thu, 10 Dec 2026 00:00:00 +0000
 
 EOF
 cat "$source_dir/debian/changelog" >> "$build_dir/changelog"

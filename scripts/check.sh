@@ -1831,12 +1831,12 @@ for mcc_script, needle in (("scripts/iso/build-marco-chroot.sh", "build-mate-con
         f"{mcc_script} does not build, stage or publish rebuilt MATE Control Center (issue #351)"
 
 xorg_sources = Path("patches/xorg-server/sources.sha256").read_text(encoding="utf-8")
-assert "21.1.25-2devuan1" in xorg_sources and "21.1.25-1devuan1" not in xorg_sources, \
+assert "21.1.26-1devuan1" in xorg_sources and "21.1.25-1devuan1" not in xorg_sources, \
     "the Xorg build still references the removed Devuan -1 source (issue #401)"
 assert len(xorg_sources.split()) == 6, \
     "the xorg-server source archives are not pinned by SHA-256"
 xorg_build = Path("scripts/iso/build-xorg-server.sh").read_text(encoding="utf-8")
-assert "VERSION=2:21.1.25-2devuan1+spaced11.26" in xorg_build \
+assert "VERSION=2:21.1.26-1devuan1+spaced12.26" in xorg_build \
     and 'for patch_file in "$PATCHES"/*.patch' not in xorg_build, \
     "the Xorg build is not rebased on Devuan's ABI-fixed source (issue #401)"
 for xorg_script, needle in (("scripts/iso/build-marco-chroot.sh", "build-xorg-server.sh"),
