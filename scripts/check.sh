@@ -770,8 +770,12 @@ for monitor_override in ("SPACED_MONITOR_VERSION", "SPACED_MONITOR_RELEASE_TAG",
 release_preflight = Path("scripts/release-preflight.sh").read_text(encoding="utf-8")
 assert "release-preflight: check" in makefile_text \
     and "release: release-preflight" in makefile_text \
-    and "$(MAKE) clean" in makefile_text[makefile_text.index("release: release-preflight"):], \
+    and 'make clean ROOT_RUN=\'sudo -A\'' in Path("scripts/release.sh").read_text(encoding="utf-8"), \
     "release builds do not run the fail-fast validation gate"
+# The release recipe must not run a root step before scripts/release.sh sets up
+# its askpass helper: a plain sudo there needs a terminal and stopped 12.26 rc0.
+assert "$(MAKE) clean" not in makefile_text[makefile_text.index("release: release-preflight"):].split("\n\n")[0], \
+    "make release runs clean before the release script's askpass helper exists"
 for release_pin in (
     "SPACED_WELCOME_SHA256",
     "SPACED_MONITOR_SHA256",

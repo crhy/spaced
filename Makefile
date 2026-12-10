@@ -266,7 +266,6 @@ release-preflight: check ## Run tests and reject unpublished release inputs
 		scripts/release-preflight.sh
 
 release: release-preflight ## The one release command: make release VERSION=<month.year[.n]> [DRY_RUN=1] [VDI=1] (issue #450)
-	@if [ -z "$(DRY_RUN)" ]; then $(MAKE) clean; fi
 	@VERSION="$(VERSION)" DRY_RUN="$(DRY_RUN)" VDI="$(VDI)" bash scripts/release.sh
 
 APT_REPO_DIR := spaced-apt
