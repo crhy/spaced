@@ -3,7 +3,9 @@
 
 crhy/spaced#449 item 3. The spaced-boot-good init script writes the notice
 file when the machine came up on the previous entry while a one-shot kernel
-boot was still pending. Shown at login; the button opens Spaced Update.
+boot was still pending. Shown at login; the button opens Timeshift, whose
+restore point from before the update brings the previous system back
+(an Undo button in Spaced Update is planned for 1.26).
 """
 import os
 import subprocess
@@ -13,7 +15,7 @@ from pathlib import Path
 STATE = Path(os.environ.get('SPACED_BOOT_FALLBACK_DIR', '/var/lib/spaced/boot-fallback'))
 NOTICE = STATE / 'notice'
 HEADLINE = 'Spaced started the previous system because the update did not boot.'
-ACTION = 'Open Spaced Update to undo it.'
+ACTION = 'To go back fully, open Timeshift and restore the newest "Spaced update" restore point.'
 
 
 def load_gtk():
@@ -32,11 +34,11 @@ def show_notice(Gtk):
         text=HEADLINE,
     )
     dialog.format_secondary_text(ACTION)
-    dialog.add_button('Open Spaced Update', Gtk.ResponseType.OK)
+    dialog.add_button('Open Timeshift', Gtk.ResponseType.OK)
     response = dialog.run()
     dialog.destroy()
     if response == Gtk.ResponseType.OK:
-        subprocess.Popen(['spaced-update'], start_new_session=True)
+        subprocess.Popen(['timeshift-launcher'], start_new_session=True)
 
 
 def notice_pending():

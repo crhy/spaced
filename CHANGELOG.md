@@ -39,8 +39,10 @@
   entry once (`grub-reboot`), and the late sysvinit script `spaced-boot-good`
   marks that boot good. When the update did not boot, the next boot uses the
   previous saved entry by itself and the desktop shows "Spaced started the
-  previous system because the update did not boot. Open Spaced Update to undo
-  it." sysvinit only; `tests/test_boot_fallback.py` covers the hook, the init
+  previous system because the update did not boot. To go back fully, open
+  Timeshift and restore the newest "Spaced update" restore point." with an
+  Open Timeshift button (a one-click Undo in Spaced Update follows in 1.26).
+  sysvinit only; `tests/test_boot_fallback.py` covers the hook, the init
   script and the notice with fakes.
 - Spaced Update takes a Timeshift restore point before every upgrade (issue
   #449 item 1): a `Spaced update:` snapshot is taken after the plan is accepted
