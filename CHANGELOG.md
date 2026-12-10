@@ -87,6 +87,18 @@
   exist, so upgraded systems lose the strip too.
   `scripts/vm/panel-tray-gap-probe.sh` measures the gap headlessly and
   `tests/test_panel_tray_gap.py` covers it. See `docs/matepanel.md`.
+- Hyprland glass is opt-in by window class (issue #445): Compiz now frosts
+  only the windows that suit it — the terminals (Mate-terminal,
+  Xfce4-terminal, Tilix), the file manager (Caja), the text editor (Pluma),
+  the MATE settings dialogs and the Spaced apps — while games (rhYciv),
+  Steam, Wine, browsers, video players, image viewers and Office stay fully
+  opaque, so the desktop no longer shows through a running game and
+  translucency + blur no longer cost frame rate on every window. The dock
+  keeps 78 % and the Brisk menu 85 %; a leftover catch-all from an
+  unreleased dev build is removed on the next theme apply. The shipped
+  Compiz 0.8.18 evaluates type/state/xid/rgba matches only, so the class
+  rules take effect once the compositor learns class matching. See
+  `tests/test_hyprland_theme.py`.
 
 ## 11.26.4-2 - 2026-12-02
 

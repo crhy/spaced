@@ -6,21 +6,58 @@ import os
 import sys
 
 
-HYPRLAND_WINDOWS = "(type=Normal | type=Dialog) & !state=fullscreen"
-OWNED_MATCHES = {"class=Brisk-menu", "type=Dock", "class=Mate-panel", HYPRLAND_WINDOWS}
+# Hyprland (#445, rhY 2026-12-09): glass is opt-in.  The old catch-all frosted
+# every Normal/Dialog window, so a windowed game (rhYciv) showed the desktop
+# icons through it, and on the Radeon 610M at 4K translucency + blur also cost
+# frame rate.  Only window classes that suit glass get the 88 % frost; games,
+# Steam, Wine, browsers, video players, image viewers and Office stay fully
+# opaque.  Each pattern is a regex matched against the window class (WM_CLASS
+# res_class); the MATE settings dialogs share one regex.  Dialogs of these apps
+# carry the app's own class, so the same rules cover them.  The shipped Compiz
+# (0.8.18) evaluates type/state/xid/rgba matches only, so the class rules take
+# effect once the compositor learns class matching; removing the catch-all is
+# what keeps games opaque today.
+HYPRLAND_GLASS_CLASSES = (
+    "Mate-terminal",             # MATE terminal
+    "Xfce4-terminal",            # Xfce terminal
+    "Tilix",                     # Tilix terminal
+    "Caja",                      # MATE file manager
+    "Pluma",                     # MATE text editor
+    "Mate-.*-properties",        # MATE settings dialogs (regex)
+    "Spaced-update.py",          # Spaced Update
+    "Spaced-gpu-manager.py",     # Spaced GPU Manager
+    "Spaced-sound-manager.py",   # Spaced Sound Manager
+    "Spaced-wallpaper-dialog",   # wallpaper picker
+    "Spaced System Info",        # About Spaced (Gdk.set_program_class)
+    "org.spacedlinux.Monitor",   # Spaced Monitor
+)
+HYPRLAND_CLASS_MATCHES = tuple("class=" + name for name in HYPRLAND_GLASS_CLASSES)
+OWNED_MATCHES = {"class=Brisk-menu", "type=Dock", "class=Mate-panel",
+                 *HYPRLAND_CLASS_MATCHES}
 # Brisk is exposed to Compiz as one surface, so its two CSS panes cannot have
 # independent compositor opacity.  A light fade lets the blue pane read as
 # glass without washing out the deliberately solid-looking white pane.
 WIN7_RULES = (("class=Brisk-menu", 90), ("type=Dock", 78))
-# Hyprland (#445) frosts whole windows, not only their frames: 88 % windows
-# over Compiz blur, so stacked windows read as glass instead of a muddle.
-HYPRLAND_RULES = (("class=Brisk-menu", 85), ("type=Dock", 78), (HYPRLAND_WINDOWS, 88))
+# Hyprland (#445) frosts whole windows, not only their frames: 88 % on the
+# opt-in classes over Compiz blur, so stacked windows read as glass instead
+# of a muddle; everything else stays opaque.
+HYPRLAND_RULES = (("class=Brisk-menu", 85), ("type=Dock", 78),
+                  *((match, 88) for match in HYPRLAND_CLASS_MATCHES))
 TRANSLUCENT_THEME_IDS = frozenset({"win7", "win7-aero-dark", "hyprland"})
 BLUR_MARKER = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
                            "spaced", "hyprland-enabled-blur")
 
 
 THEMES_JSON = "/usr/share/spaced-themes/themes.json"
+
+
+def is_legacy_catch_all(match):
+    """Whether a stored rule is the unreleased 12.26 dev catch-all that
+    frosted every Normal/Dialog window (rhY's game showed the desktop icons
+    through it, 2026-12-09).  A leftover is removed on every theme apply so
+    games stay opaque; the rule itself is never written again."""
+    return all(key in match for key in ("type=Normal", "type=Dialog",
+                                        "state=fullscreen"))
 
 
 def skydome_colors(theme_id, path=THEMES_JSON):
@@ -122,7 +159,7 @@ def main():
 
     existing = zip(list(matches_setting.Value), list(values_setting.Value))
     rules = [(match, value) for match, value in existing
-             if match not in OWNED_MATCHES]
+             if match not in OWNED_MATCHES and not is_legacy_catch_all(match)]
     if frosted:
         rules.extend(HYPRLAND_RULES)
     elif translucent:
