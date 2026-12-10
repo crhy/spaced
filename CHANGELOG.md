@@ -2,6 +2,7 @@
 
 ## 12.26 - not yet released
 
+- The login user-directory step now creates the user's configured XDG directories (via `xdg-user-dirs-update` or `~/.config/user-dirs.dirs`) instead of hard-coded English names, so a moved Desktop is no longer recreated as a stray empty `~/Desktop` (ROADMAP a02-9).
 - GPU Manager roles now apply at login (issue #426/#439): cards ticked for
   AI & compute are exported as `CUDA_VISIBLE_DEVICES` (UUID, PCI order) so AI
   programs see only those NVIDIA cards; the Games card gets render offload for
