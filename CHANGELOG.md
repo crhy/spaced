@@ -1,5 +1,9 @@
 # Changelog
 
+## 12.26.1 - not yet released
+
+- `a04-5`: `spaced-home-traverse` takes the home and shell from the last two fields of each passwd line, so an account whose GECOS contains a colon is no longer silently skipped: its 700 home opens to traversal (0711) for Samba guests, with the message.
+
 ## 12.26 - 2026-12-10
 
 - Ship Spaced Monitor 0.1.11 (#453, #438): a new icon, Intel GPU stats and
