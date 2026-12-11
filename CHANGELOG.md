@@ -1,5 +1,9 @@
 # Changelog
 
+## 12.26.1 - not yet released
+
+- `a08-10`: `scripts/prune-apt-repo.sh` gained `--protect <glob>` and `--protect-from <dependency.json>`: a held-back transition package (the pinned `xkb-data 2.47-1`) is never pruned from the APT repository, so systems keep an installable dependency.
+
 ## 12.26 - 2026-12-10
 
 - Ship Spaced Monitor 0.1.11 (#453, #438): a new icon, Intel GPU stats and
