@@ -1,6 +1,6 @@
 # Changelog
 
-## 12.26 - not yet released
+## 12.26 - 2026-12-10
 
 - Ship Spaced Monitor 0.1.11 (#453, #438): a new icon, Intel GPU stats and
   names, built-in AMD shared memory, and a window class/icon that match its
