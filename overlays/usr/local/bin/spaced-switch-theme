@@ -16,7 +16,7 @@ fi
 # One exclusive lock per user means the work happens once per settled choice.
 LOCK_DIR=${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}}
 mkdir -p "$LOCK_DIR" 2>/dev/null || true
-exec 7>"$LOCK_DIR/spaced-switch-theme.lock" 2>/dev/null || true
+exec 7>"$LOCK_DIR/spaced-switch-theme.lock" || true
 flock 7 2>/dev/null || true
 
 assignments=$(python3 - "$THEMES_JSON" "$THEME_ID" <<'PY'
@@ -24,8 +24,12 @@ import json
 import shlex
 import sys
 
-with open(sys.argv[1], encoding="utf-8") as source:
-    themes = json.load(source)["themes"]
+try:
+    with open(sys.argv[1], encoding="utf-8") as source:
+        themes = json.load(source)["themes"]
+except (OSError, ValueError, KeyError) as exc:
+    print(f"cannot read themes.json: {exc}", file=sys.stderr)
+    sys.exit(3)
 
 for theme in themes:
     if theme["id"] == sys.argv[2]:
@@ -35,10 +39,13 @@ for theme in themes:
 else:
     sys.exit(1)
 PY
-) || {
+) || rc=$?
+if [ "${rc:-0}" -eq 1 ]; then
     echo "Unknown Spaced Linux theme: $THEME_ID" >&2
     exit 1
-}
+elif [ "${rc:-0}" -ne 0 ]; then
+    exit "$rc"
+fi
 eval "$assignments"
 
 # MATE owns painting. Setting the standard key once is enough and still lets a
