@@ -1,5 +1,9 @@
 # Changelog
 
+## 12.26.1 - not yet released
+
+- `a04-6`: typing `reboot` as a non-root desktop user now prints one line pointing at the logout menu and `sudo reboot` (exit 1) instead of the raw sysvinit "must be superuser" error; root still `exec`s `/sbin/reboot` unchanged.
+
 ## 12.26 - 2026-12-10
 
 - Ship Spaced Monitor 0.1.11 (#453, #438): a new icon, Intel GPU stats and
