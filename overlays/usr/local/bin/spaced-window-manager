@@ -39,13 +39,35 @@ can_compiz() {
 # required window manager, so without Compiz the session paints a desktop that
 # can never take focus. Explain loudly instead: zenity works without a window
 # manager and stays keyboard navigable, while any fallback stays forbidden.
-# Displayed at most once per session, because the session manager may restart
-# this required component after it exits.
+# Displayed at most once per live session: the session manager may restart
+# this required component after it exits, and a restarted component shares the
+# boot-id key while the first instance still holds the marker. The marker is
+# removed when the dialog loop ends, so the next login shows it again.
 show_no_compiz_notice() {
     local reason="$1"
-    # Key the marker by user and parent session process: a restarted component
-    # shares its session manager parent, while the next login gets a new one.
-    local sentinel="${XDG_RUNTIME_DIR:-/tmp}/spaced-window-manager-no-compiz-$(id -u)-$PPID"
+    # a02-12: key the marker on the boot id, not the parent PID: a PPID key
+    # leaves one file per login attempt and nothing ever cleans them. Read the
+    # boot id with a builtin - the tests run this script with an isolated PATH
+    # that has no cat. If /proc is unreadable, fall back to the old $PPID key.
+    local boot_id=''
+    read -r boot_id < /proc/sys/kernel/random/boot_id 2>/dev/null || boot_id=''
+    # a02-12: never fall back to bare /tmp (world-readable, never cleaned). Use
+    # XDG_RUNTIME_DIR when usable, else the per-user state directory; without
+    # HOME (and without XDG_STATE_HOME) there is no safe place, so skip.
+    local marker_dir state_root
+    if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "${XDG_RUNTIME_DIR}" ]; then
+        marker_dir="$XDG_RUNTIME_DIR"
+    else
+        state_root="${XDG_STATE_HOME:-}"
+        if [ -z "$state_root" ]; then
+            [ -n "${HOME:-}" ] || return 1
+            state_root="$HOME/.local/state"
+        fi
+        marker_dir="$state_root/spaced-window-manager"
+        mkdir -p "$marker_dir" 2>/dev/null || return 1
+        chmod 700 "$marker_dir" 2>/dev/null || true
+    fi
+    local sentinel="$marker_dir/spaced-window-manager-no-compiz-$(id -u)-${boot_id:-$PPID}"
     [ -n "${DISPLAY:-}" ] || return 1
     command -v zenity >/dev/null 2>&1 || return 1
     # Atomic take: only the first instance per session shows the dialog, even
@@ -93,6 +115,10 @@ On physical hardware: the graphics driver failed to load. Run Spaced GPU Driver 
             break
         fi
     done
+    # a02-12: the marker ends with the loop, so the next login shows the
+    # dialog again. A component restarted after this point re-offers it once
+    # per restart (bounded: with X gone zenity fails and the loop breaks).
+    rm -f "$sentinel" 2>/dev/null || true
     return 0
 }
 
