@@ -1,5 +1,11 @@
 # Changelog
 
+## 12.26.1 - not yet released
+
+- A missing or corrupt themes.json now reports "cannot read themes.json"
+  with exit status 3 instead of "Unknown Spaced Linux theme" with exit 1,
+  and the unknown-theme message is kept for unknown ids only (a03-5).
+
 ## 12.26 - 2026-12-10
 
 - Ship Spaced Monitor 0.1.11 (#453, #438): a new icon, Intel GPU stats and
