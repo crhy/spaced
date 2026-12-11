@@ -99,6 +99,11 @@ def catalogue_entry(gtk_theme, themes_json):
 
 def palette_for(gtk_theme, themes_root=THEMES_ROOT, themes_json=THEMES_JSON):
     """Build the libadwaita colour map for one GTK theme name."""
+    if (not gtk_theme or "/" in gtk_theme or "\\" in gtk_theme
+            or gtk_theme.startswith(".") or os.path.isabs(gtk_theme)):
+        raise SystemExit(
+            f"spaced-theme-palette: invalid theme name {gtk_theme!r}"
+            " - expected a single path component")
     css_path = Path(themes_root) / gtk_theme / "gtk-3.0/gtk.css"
     definitions = read_definitions(css_path)
     if definitions is None:
