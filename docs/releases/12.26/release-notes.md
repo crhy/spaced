@@ -35,7 +35,7 @@ Fixes:
 
 Validation: 1,583 unit tests; KVM BIOS and UEFI live boots; VirtualBox boots on two graphics controllers; a two-machine file-sharing and network-print gate; encrypted install and install over an existing home folder; five desktop Restart rounds and one Shut Down from the real MATE dialog; the public 11.26.4 ISO, after the one command above, upgraded to 12.26 from the signed repository and then passed the two-machine gate; and on an installed 12.26 system, a deliberately broken new kernel fell back to the previous one by itself while a good one became the default.
 
-The full list of everything since 11.26 is in the announcement: https://github.com/crhy/spaced/discussions
+The full list of everything since 11.26 is in the announcement: https://github.com/crhy/spaced/discussions/457
 
 Check your download: `sha256sum spaced-linux-12.26-amd64.iso` must print `64c243b738bb63bd97dc7081a422c55ac90f001b4341181976f82c3b07a9ce79`.
 
