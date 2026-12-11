@@ -6,17 +6,28 @@
 # adds files and regenerates the signed indexes. This script selects the
 # superseded .deb and Marco source files for deletion.
 #
-# Usage: bash scripts/prune-apt-repo.sh [--keep N] [--apply] <repo-dir>
+# Usage: bash scripts/prune-apt-repo.sh [--keep N] [--apply]
+#        [--protect <glob>] [--protect-from <dependency.json>] <repo-dir>
 #
 #   --keep N   Keep the newest N versions per package/arch (default 2).
 #   --apply    Actually delete. Without it, this is a dry run that only
 #              prints which files would be deleted and the bytes freed.
+#   --protect GLOB  Repeatable. Never delete any version of a package whose
+#              name matches the bash glob GLOB (for example xkb-data or
+#              libmarco-*); a kept marco*/libmarco* version also keeps its
+#              Marco source archives.
+#   --protect-from MANIFEST  Repeatable. Protect every name listed in
+#              projectDependencies.externalArtifacts[] of a dependency.json
+#              manifest, so a held-back transition package survives pruning.
 #
 # Policy per suite (dists/<suite>/main/binary-amd64):
 #   - Group .debs by package name and architecture, order versions with
 #     `dpkg --compare-versions`, keep the newest N.
 #   - Never delete a version pinned by an exact "(= X)" dependency of the
 #     newest spaced-meta in that suite.
+#   - Never delete a package matching a --protect glob or a --protect-from
+#     manifest name; its versions count as kept the same way a pinned
+#     version does.
 #   - In dists/<suite>/main/source, keep the Marco source set (dsc, orig
 #     and debian tarballs) matching any kept marco/libmarco binary version.
 #
@@ -27,9 +38,11 @@ set -euo pipefail
 KEEP=2
 APPLY=0
 REPO=""
+PROTECT_GLOBS=()
+PROTECT_FROM=()
 
 usage() {
-    echo "Usage: bash scripts/prune-apt-repo.sh [--keep N] [--apply] <repo-dir>" >&2
+    echo "Usage: bash scripts/prune-apt-repo.sh [--keep N] [--apply] [--protect <glob>] [--protect-from <dependency.json>] <repo-dir>" >&2
 }
 
 while [[ $# -gt 0 ]]; do
@@ -40,6 +53,32 @@ while [[ $# -gt 0 ]]; do
             ;;
         --keep=*)
             KEEP="${1#--keep=}"
+            shift
+            ;;
+        --protect)
+            if [[ $# -lt 2 ]]; then
+                echo "Error: missing value for --protect" >&2
+                usage
+                exit 2
+            fi
+            PROTECT_GLOBS+=("$2")
+            shift 2
+            ;;
+        --protect=*)
+            PROTECT_GLOBS+=("${1#--protect=}")
+            shift
+            ;;
+        --protect-from)
+            if [[ $# -lt 2 ]]; then
+                echo "Error: missing value for --protect-from" >&2
+                usage
+                exit 2
+            fi
+            PROTECT_FROM+=("$2")
+            shift 2
+            ;;
+        --protect-from=*)
+            PROTECT_FROM+=("${1#--protect-from=}")
             shift
             ;;
         --apply)
@@ -79,6 +118,33 @@ if ! [[ "$KEEP" =~ ^[0-9]+$ ]] || [[ "$KEEP" -lt 1 ]]; then
     echo "Error: --keep must be a positive integer (got '${KEEP}')" >&2
     exit 2
 fi
+
+# --protect-from manifests: collect the transition package names with stdlib
+# json (the same manifest scripts/check.sh reads). A missing or unparseable
+# manifest is a plain error and exit 1, so nothing is deleted in that run.
+for manifest in "${PROTECT_FROM[@]}"; do
+    protected_names="$(python3 -c '
+import json
+import sys
+
+path = sys.argv[1]
+try:
+    manifest = json.loads(open(path, encoding="utf-8").read())
+    names = [item["name"] for item in
+             manifest["projectDependencies"]["externalArtifacts"]]
+except Exception as err:
+    print("Error: --protect-from cannot read %s: %s" % (path, err),
+          file=sys.stderr)
+    sys.exit(1)
+for name in names:
+    print(name)
+' "$manifest")" || exit 1
+    while IFS= read -r name; do
+        if [[ -n "$name" ]]; then
+            PROTECT_GLOBS+=("$name")
+        fi
+    done <<< "$protected_names"
+done
 if [[ ! -d "$REPO/dists" ]]; then
     echo "Error: $REPO/dists is missing; not a Spaced APT repository checkout" >&2
     exit 1
@@ -120,6 +186,19 @@ is_pinned() {
         pin_pkg="${entry%%|*}"
         pin_ver="${entry#*|}"
         if [[ "$pkg" == "$pin_pkg" ]] && version_eq "$ver" "$pin_ver"; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+# is_protected PKG: true when PKG matches any --protect glob or any
+# --protect-from manifest name (both are collected in PROTECT_GLOBS). The
+# globs are bash `==` patterns, so a plain name matches exactly.
+is_protected() {
+    local pkg="$1" glob
+    for glob in "${PROTECT_GLOBS[@]}"; do
+        if [[ "$pkg" == $glob ]]; then
             return 0
         fi
     done
@@ -220,6 +299,14 @@ for bindir in "$REPO"/dists/*/main/binary-amd64; do
         done <<< "${group_entries[$key]}"
         for ((i = 0; i < ${#sorted_vers[@]}; i++)); do
             if [[ "$i" -lt "$KEEP" ]]; then
+                case "$pkg" in
+                    marco*|libmarco*)
+                        kept_marco_versions+=("${sorted_vers[$i]}")
+                        ;;
+                esac
+                continue
+            fi
+            if is_protected "$pkg"; then
                 case "$pkg" in
                     marco*|libmarco*)
                         kept_marco_versions+=("${sorted_vers[$i]}")

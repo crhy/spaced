@@ -10,6 +10,7 @@ network, sudo, or VM. dpkg / dpkg-deb are installed on this machine.
 sysvinit-only project: nothing systemd here.
 """
 
+import json
 import os
 import re
 import shutil
@@ -147,6 +148,29 @@ class UsageArgsTest(unittest.TestCase):
         missing = tempfile.mkdtemp(prefix="prune-nodists-")
         try:
             proc = run_prune(["--keep", "2", missing])
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("not a Spaced APT repository checkout", proc.stderr)
+        finally:
+            shutil.rmtree(missing, ignore_errors=True)
+
+    def test_protect_without_value_exits_two(self):
+        proc = run_prune(["--protect"])
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("prune-apt-repo.sh", proc.stderr)
+        self.assertNotIn("Unknown option", proc.stderr)
+
+    def test_protect_from_without_value_exits_two(self):
+        proc = run_prune(["--protect-from"])
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("prune-apt-repo.sh", proc.stderr)
+        self.assertNotIn("Unknown option", proc.stderr)
+
+    def test_protect_equals_form_accepted(self):
+        # --protect=x parses like --keep=x does: the value is accepted (a
+        # missing-dists repo fails later, not on parsing).
+        missing = tempfile.mkdtemp(prefix="prune-nodists-")
+        try:
+            proc = run_prune(["--protect=xkb-data", missing])
             self.assertEqual(proc.returncode, 1)
             self.assertIn("not a Spaced APT repository checkout", proc.stderr)
         finally:
@@ -339,6 +363,115 @@ class HappyPathTest(FixtureCase):
         second = run_prune(["--keep", "2", "--apply", self.repo])
         self.assertEqual(second.returncode, 0)
         self.assertIn("Nothing to prune", second.stdout)
+
+
+class ProtectTest(FixtureCase):
+    """--protect globs and --protect-from manifests protect held-back packages.
+
+    a08-10: a deliberately held-back Devuan package (the pinned xkb-data
+    2.47-1) must survive pruning once it is published, so installed systems
+    keep an installable dependency.
+    """
+
+    def _build(self):
+        bindir, srcdir = self.suite()
+        make_deb(bindir, "spaced-meta", "1.0-1", "all")
+        for v in ("2.46-1", "2.47-1", "2.48-1"):
+            make_deb(bindir, "xkb-data", v, "all")
+        for v in ("1.0-1", "1.0-2", "1.0-3"):
+            make_deb(bindir, "foo", v, "all")
+            make_deb(bindir, "bar", v, "all")
+        return bindir, srcdir
+
+    def test_protect_keeps_every_version_and_others_still_prune(self):
+        bindir, _ = self._build()
+        baseline = listed_would_delete(run_prune([self.repo]).stdout)
+        self.assertIn("xkb-data_2.46-1_all.deb", baseline)
+
+        dry = run_prune(["--protect", "xkb-data", self.repo])
+        self.assertEqual(dry.returncode, 0)
+        doomed = listed_would_delete(dry.stdout)
+        for name in ("xkb-data_2.46-1_all.deb", "xkb-data_2.47-1_all.deb",
+                     "xkb-data_2.48-1_all.deb"):
+            self.assertNotIn(name, doomed, "%s must survive" % name)
+        # Other packages still prune: with KEEP=2 only the oldest falls out.
+        self.assertIn("foo_1.0-1_all.deb", doomed)
+        self.assertIn("bar_1.0-1_all.deb", doomed)
+        self.assertNotIn("foo_1.0-3_all.deb", doomed)
+
+    def test_protect_apply_leaves_every_version_on_disk(self):
+        bindir, _ = self._build()
+        applied = run_prune(["--protect", "xkb-data", "--apply", self.repo])
+        self.assertEqual(applied.returncode, 0)
+        for v in ("2.46-1", "2.47-1", "2.48-1"):
+            path = os.path.join(bindir, "xkb-data_%s_all.deb" % v)
+            self.assertTrue(os.path.exists(path), "apply deleted %s" % path)
+        self.assertFalse(
+            os.path.exists(os.path.join(bindir, "foo_1.0-1_all.deb")))
+        self.assertTrue(
+            os.path.exists(os.path.join(bindir, "foo_1.0-3_all.deb")))
+
+    def test_protect_glob_keeps_matching_marco_sources(self):
+        bindir, srcdir = self.suite()
+        make_deb(bindir, "spaced-meta", "1.0-1", "all")
+        make_deb(bindir, "libmarco-private2", "1.26.1-1", "amd64")
+        make_deb(bindir, "libmarco-private2", "1.26.2-6", "amd64")
+        for name in ("marco_1.26.1-1.dsc", "marco_1.26.1.orig.tar.xz",
+                     "marco_1.26.1-1.debian.tar.xz",
+                     "marco_1.26.2-6.dsc", "marco_1.26.2.orig.tar.xz",
+                     "marco_1.26.2-6.debian.tar.xz"):
+            write(os.path.join(srcdir, name), "source fixture\n")
+        # Without protection (--keep 1): libmarco-private2 1.26.1-1 and the Marco
+        # sources matching only that version prune.
+        base = listed_would_delete(run_prune(["--keep", "1", self.repo]).stdout)
+        self.assertIn("libmarco-private2_1.26.1-1_amd64.deb", base)
+        self.assertIn("marco_1.26.1.orig.tar.xz", base)
+        # Protected: every libmarco-* version survives, and its versions join
+        # the kept Marco versions, so the matching source archives survive too.
+        prot = run_prune(["--keep", "1", "--protect", "libmarco-*", self.repo])
+        self.assertEqual(prot.returncode, 0)
+        protected = listed_would_delete(prot.stdout)
+        for name in ("libmarco-private2_1.26.1-1_amd64.deb",
+                     "libmarco-private2_1.26.2-6_amd64.deb",
+                     "marco_1.26.1-1.dsc", "marco_1.26.1.orig.tar.xz",
+                     "marco_1.26.1-1.debian.tar.xz"):
+            self.assertNotIn(name, protected, "%s must survive" % name)
+
+    def test_protect_from_manifest_and_protect_combine(self):
+        bindir, _ = self._build()
+        manifest = os.path.join(self.work, "dependency.json")
+        write(manifest, json.dumps({
+            "projectDependencies": {
+                "externalArtifacts": [
+                    {"name": "xkb-data", "version": "2.47-1",
+                     "stagingScript": "scripts/iso/stage-transition-packages.sh",
+                     "reason": "fixture transition pin"},
+                ],
+            },
+        }))
+        # --protect-from protects the manifest names; --protect adds globs on
+        # top of them (both feed the same protection check).
+        dry = run_prune(["--protect-from", manifest, "--protect", "bar",
+                         self.repo])
+        self.assertEqual(dry.returncode, 0)
+        doomed = listed_would_delete(dry.stdout)
+        for name in ("xkb-data_2.46-1_all.deb", "xkb-data_2.47-1_all.deb",
+                     "xkb-data_2.48-1_all.deb",
+                     "bar_1.0-1_all.deb", "bar_1.0-2_all.deb",
+                     "bar_1.0-3_all.deb"):
+            self.assertNotIn(name, doomed, "%s must survive" % name)
+        self.assertIn("foo_1.0-1_all.deb", doomed)
+
+    def test_missing_manifest_exits_one_and_deletes_nothing(self):
+        bindir, _ = self._build()
+        missing = os.path.join(self.work, "no-such-dependency.json")
+        proc = run_prune(["--protect-from", missing, "--apply", self.repo])
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("Error", proc.stderr)
+        self.assertIn("--protect-from", proc.stderr)
+        for name in ("xkb-data_2.46-1_all.deb", "foo_1.0-1_all.deb",
+                     "bar_1.0-1_all.deb", "spaced-meta_1.0-1_all.deb"):
+            self.assertTrue(os.path.exists(os.path.join(bindir, name)))
 
 
 class DpkgOrderingTest(FixtureCase):
