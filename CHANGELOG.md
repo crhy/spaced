@@ -1,5 +1,9 @@
 # Changelog
 
+## 12.26.1 - not yet released
+
+- `a03-7`: `spaced-theme-palette` rejects a theme name that is not a single path component — empty, containing `/` or `\`, starting with `.`, or absolute — before building the stylesheet path, so a stray value can no longer leave the themes root and publish another stylesheet's colours as the session palette.
+
 ## 12.26 - 2026-12-10
 
 - Ship Spaced Monitor 0.1.11 (#453, #438): a new icon, Intel GPU stats and
