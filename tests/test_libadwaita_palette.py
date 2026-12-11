@@ -296,6 +296,59 @@ class PaletteGeneratorTests(unittest.TestCase):
         self.assertEqual("SENTINEL\n", (state_dir / "theme.json").read_text(encoding="utf-8"))
         self.assertEqual([], [entry for entry in state_dir.iterdir() if entry.name.startswith(".")])
 
+    def test_theme_name_must_be_a_single_path_component(self):
+        # Finding a03-7: "..", "../<name>", "a/b", an absolute path, a leading
+        # "." or an empty name used to leave the themes root, so a stray value
+        # published another stylesheet's colours as the session palette.
+        themes_root = self.workspace / "themes-a03-7"
+        inside_css = themes_root / "Probe-Inside" / "gtk-3.0" / "gtk.css"
+        inside_css.parent.mkdir(parents=True, exist_ok=True)
+        inside_css.write_text(
+            "@define-color theme_bg_color #003366;\n"
+            "@define-color theme_base_color #004488;\n"
+            "@define-color theme_fg_color #eeeeee;\n"
+            "@define-color theme_selected_bg_color #005fb8;\n"
+            "@define-color theme_selected_fg_color #ffffff;\n",
+            encoding="utf-8")
+        # A stylesheet OUTSIDE the themes root that "../<name>" would reach.
+        outside_css = self.workspace / "evil-outside" / "gtk-3.0" / "gtk.css"
+        outside_css.parent.mkdir(parents=True, exist_ok=True)
+        outside_css.write_text(
+            "@define-color theme_bg_color #ff0000;\n"
+            "@define-color theme_base_color #ff2200;\n"
+            "@define-color theme_fg_color #ffffff;\n"
+            "@define-color theme_selected_bg_color #ff00ff;\n"
+            "@define-color theme_selected_fg_color #ffffff;\n",
+            encoding="utf-8")
+
+        for number, name in enumerate(("", "..", "../evil-outside", "a/b",
+                                      "/tmp/evil", ".hidden")):
+            with self.subTest(name=name):
+                config_home = self.workspace / f"config-a03-7-{number}"
+                state_dir = config_home / "spaced"
+                state_dir.mkdir(parents=True)
+                (state_dir / "libadwaita.css").write_text("SENTINEL\n", encoding="utf-8")
+                (state_dir / "theme.json").write_text("SENTINEL\n", encoding="utf-8")
+
+                result = self.run_helper(name, config_home, themes_root=themes_root)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn(f"invalid theme name {name!r}", result.stderr)
+                self.assertIn("expected a single path component", result.stderr)
+                self.assertEqual("SENTINEL\n", (state_dir / "libadwaita.css").read_text(encoding="utf-8"))
+                self.assertEqual("SENTINEL\n", (state_dir / "theme.json").read_text(encoding="utf-8"))
+                self.assertEqual([], [entry for entry in state_dir.iterdir() if entry.name.startswith(".")])
+
+    def test_well_formed_unknown_name_still_reports_the_missing_stylesheet(self):
+        # The name check must not swallow a plain unknown theme name: it has to
+        # reach the existing missing-stylesheet error instead.
+        config_home = self.workspace / "config-a03-7-unknown"
+        result = self.run_helper("Probe-Not-Installed", config_home)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("spaced-theme-palette: missing", result.stderr)
+        self.assertIn("Probe-Not-Installed", result.stderr)
+        self.assertNotIn("invalid theme name", result.stderr)
+        self.assertFalse((config_home / "spaced").exists())
+
     def test_missing_argument_is_a_clean_usage_error(self):
         result = subprocess.run([sys.executable, str(HELPER)],
                                 env={"XDG_CONFIG_HOME": str(self.workspace / "config-usage")},
