@@ -3,7 +3,7 @@
 See [Compiz architecture and upstream strategy](../../docs/COMPIZ.md) for
 the rendering/lifetime model, internal Marco fallback, diagnostic commands,
 verification matrix and recommendation to submit these as independent
-upstream fixes after rebasing and validation. All four patches remain downstream;
+upstream fixes after rebasing and validation. All five patches remain downstream;
 this documentation does not claim an upstream submission.
 
 Spaced 10.26.7 rebuilds Debian/Ceres `compiz 2:0.8.18-9` as
@@ -59,3 +59,12 @@ all of `compiz`, `compiz-core`, `compiz-gnome`, `compiz-mate`,
 Validation: `scripts/tests/titlebar-hit-test.sh` in a session using the
 rebuilt decorator must report each button's click area as tall as the button
 box and ending within a few pixels of the window's right edge.
+
+The fifth patch puts a time limit on Compiz's wait for the monitor's refresh.
+`waitForVideoSync` called `glXWaitVideoSyncSGI` from the main loop; that call
+has no timeout, so one lost notification stopped Compiz for good (issue
+[#459](https://github.com/crhy/spaced/issues/459)). A helper thread with its own
+X connection makes the call now. A frame is held back for at most 100 ms, frames
+are painted without the signal while one is overdue, and a new helper starts
+after one second, at most eight times per session. It covers every driver and is
+a candidate for upstream.

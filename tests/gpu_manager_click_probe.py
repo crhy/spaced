@@ -529,7 +529,11 @@ def main():
             intel_checks(window)
     icon_fallback_check()
     check('nothing privileged ran: only recorded pkexec and the read-only audit',
-          all(argv[0] == 'pkexec' or argv == [ui.NVIDIA_HELPER, '--audit']
+          # spaced-gpu-env --explain only prints the roles; it is called when the
+          # machine running this test has Spaced 12.26 or newer installed.
+          all(argv[0] == 'pkexec' or argv in (
+                  [ui.NVIDIA_HELPER, '--audit'],
+                  ['/usr/lib/spaced-linux/spaced-gpu-env', '--explain'])
               for argv in Fake.privileged),
           Fake.privileged)
 

@@ -11,7 +11,7 @@ OUTPUT=${2:-$ROOT/build/compiz}
 mkdir -p "$OUTPUT"
 OUTPUT=$(cd "$OUTPUT" && pwd)
 PATCHES="$ROOT/patches/compiz"
-VERSION=2:0.8.18-9+spaced12.26
+VERSION=2:0.8.18-9+spaced12.26.1
 for tool in curl sha256sum dpkg-source patch; do
     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
 done
@@ -48,8 +48,10 @@ compiz ($VERSION) unstable; urgency=medium
     buttons are drawn instead of 10 px left of and below them (Spaced #279).
   * screenshot: name captures with the local date and time, retaining a
     collision suffix for multiple captures in one second (Spaced #362).
+  * core: never wait without a time limit for the refresh signal; a lost one
+    left a black screen for the whole session (Spaced #459).
 
- -- Spaced Linux Developers <dev@spacedlinux.com>  Mon, 26 Oct 2026 00:00:00 +0000
+ -- Spaced Linux Developers <dev@spacedlinux.com>  Fri, 11 Dec 2026 00:00:00 +0000
 
 EOF
 cat "$source_dir/debian/changelog" >> "$build_dir/changelog"

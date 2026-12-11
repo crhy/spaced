@@ -1,5 +1,14 @@
 # Changelog
 
+## 12.26.1 - unreleased
+
+- Fixed a black screen after login (#459), seen on AMD graphics. Compiz waited
+  for the monitor's refresh signal with no time limit, and when that signal was
+  lost right after a cold boot it never drew the desktop. Compiz now holds a
+  frame back for at most a tenth of a second, carries on without the signal,
+  and picks syncing up again by itself. This applies to every graphics card,
+  and nobody's Compiz settings are changed.
+
 ## 12.26 - 2026-12-10
 
 - Ship Spaced Monitor 0.1.11 (#453, #438): a new icon, Intel GPU stats and

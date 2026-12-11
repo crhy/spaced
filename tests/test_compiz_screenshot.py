@@ -32,8 +32,8 @@ class CompizScreenshotWhileFireTests(unittest.TestCase):
     def test_fire_grab_patch_exists_and_is_the_only_one(self):
         self.assertEqual(len(list(PATCH_DIR.glob("0004-*.patch"))), 1,
                          "the Compiz queue has more than one 0004 patch")
-        self.assertEqual(len(list(PATCH_DIR.glob("*.patch"))), 4,
-                         "the Compiz patch queue is not four patches")
+        self.assertEqual(len(list(PATCH_DIR.glob("*.patch"))), 5,
+                         "the Compiz patch queue is not five patches")
 
     def test_patch_only_touches_the_screenshot_plugin(self):
         # The fire fix must stay inside the screenshot plugin: no theme, CSS

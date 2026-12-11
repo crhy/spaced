@@ -1,0 +1,262 @@
+Description: Never wait without a time limit for the monitor's refresh signal
+ Compiz called glXWaitVideoSyncSGI from its main loop before every frame.  That
+ call has no timeout, so when the driver loses the refresh notification Compiz
+ stops for good; seen on AMD graphics right after a cold boot, where it left a
+ black screen with only a cursor (Spaced #459).  A helper thread with its own X
+ connection now makes the call.  The main loop holds a frame back for at most
+ 100 ms, paints without the signal while one is overdue, and starts a new helper
+ after one second so that syncing resumes.
+Author: Spaced Linux Developers <dev@spacedlinux.com>
+Bug: https://github.com/crhy/spaced/issues/459
+Forwarded: no
+--- a/src/display.c
++++ b/src/display.c
+@@ -32,6 +32,9 @@
+ #include <string.h>
+ #include <sys/poll.h>
+ #include <assert.h>
++#include <pthread.h>
++#include <signal.h>
++#include <time.h>
+ 
+ #define XK_MISCELLANY
+ #include <X11/keysymdef.h>
+@@ -1379,20 +1382,233 @@
+     core.lastTimeout = *tv;
+ }
+ 
++/* glXWaitVideoSyncSGI has no timeout.  When the driver loses the refresh
++ * notification it never returns, and calling it from the main loop left a
++ * black screen for the whole session (Spaced #459).  A helper thread with its
++ * own X connection makes the call instead; the main loop waits for it for a
++ * limited time and otherwise paints without it. */
++#define VIDEO_SYNC_TIMEOUT_MS  100  /* longest one frame is held back */
++#define VIDEO_SYNC_STUCK_MS    1000 /* then try again with a new helper */
++#define VIDEO_SYNC_MAX_HELPERS 8
++
++typedef struct _VideoSyncHelper {
++    pthread_mutex_t	 lock;
++    pthread_cond_t	 asked;
++    pthread_cond_t	 answered;
++    unsigned int	 request;
++    unsigned int	 reply;
++    Bool		 ready;
++    Bool		 failed;
++    Bool		 abandoned;
++    struct timespec	 since; /* start of the setup or request in progress */
++    char		 *displayName;
++    Window		 output;
++    GLXGetVideoSyncProc	 getVideoSync;
++    GLXWaitVideoSyncProc waitVideoSync;
++} VideoSyncHelper;
++
++static void
++videoSyncHelperFree (VideoSyncHelper *v)
++{
++    pthread_mutex_destroy (&v->lock);
++    pthread_cond_destroy (&v->asked);
++    pthread_cond_destroy (&v->answered);
++    free (v->displayName);
++    free (v);
++}
++
++static void *
++videoSyncHelperMain (void *closure)
++{
++    VideoSyncHelper   *v = (VideoSyncHelper *) closure;
++    Display	      *dpy;
++    GLXContext	      ctx = NULL;
++    XWindowAttributes attr;
++    XVisualInfo	      templ, *visinfo;
++    unsigned int      sync;
++    int		      n;
++    Bool	      current = FALSE;
++
++    dpy = XOpenDisplay (v->displayName);
++    if (dpy && XGetWindowAttributes (dpy, v->output, &attr))
++    {
++	templ.visualid = XVisualIDFromVisual (attr.visual);
++	visinfo = XGetVisualInfo (dpy, VisualIDMask, &templ, &n);
++	if (visinfo)
++	{
++	    ctx = glXCreateContext (dpy, visinfo, NULL, TRUE);
++	    XFree (visinfo);
++	}
++	if (ctx && glXIsDirect (dpy, ctx))
++	    current = glXMakeCurrent (dpy, v->output, ctx);
++    }
++
++    pthread_mutex_lock (&v->lock);
++    v->ready  = current;
++    v->failed = !current;
++
++    while (current && !v->abandoned)
++    {
++	if (v->request == v->reply)
++	{
++	    pthread_cond_wait (&v->asked, &v->lock);
++	    continue;
++	}
++
++	pthread_mutex_unlock (&v->lock);
++	(*v->getVideoSync) (&sync);
++	(*v->waitVideoSync) (2, (sync + 1) % 2, &sync);
++	pthread_mutex_lock (&v->lock);
++
++	v->reply = v->request;
++	pthread_cond_signal (&v->answered);
++    }
++
++    /* The main loop owns v until it abandons it. */
++    while (!v->abandoned)
++	pthread_cond_wait (&v->asked, &v->lock);
++    pthread_mutex_unlock (&v->lock);
++
++    if (dpy)
++    {
++	if (ctx)
++	{
++	    glXMakeCurrent (dpy, None, NULL);
++	    glXDestroyContext (dpy, ctx);
++	}
++	XCloseDisplay (dpy);
++    }
++    videoSyncHelperFree (v);
++
++    return NULL;
++}
++
++static VideoSyncHelper *
++videoSyncHelperStart (CompScreen *s)
++{
++    VideoSyncHelper    *v;
++    pthread_condattr_t attr;
++    pthread_t	       thread;
++    sigset_t	       all, old;
++    int		       status;
++
++    v = calloc (1, sizeof (VideoSyncHelper));
++    if (!v)
++	return NULL;
++
++    v->displayName   = strdup (DisplayString (s->display->display));
++    v->output	     = s->output;
++    v->getVideoSync  = s->getVideoSync;
++    v->waitVideoSync = s->waitVideoSync;
++    clock_gettime (CLOCK_MONOTONIC, &v->since);
++
++    pthread_mutex_init (&v->lock, NULL);
++    pthread_cond_init (&v->asked, NULL);
++    pthread_condattr_init (&attr);
++    pthread_condattr_setclock (&attr, CLOCK_MONOTONIC);
++    pthread_cond_init (&v->answered, &attr);
++    pthread_condattr_destroy (&attr);
++
++    /* Signals belong to the main loop. */
++    sigfillset (&all);
++    pthread_sigmask (SIG_SETMASK, &all, &old);
++    status = pthread_create (&thread, NULL, videoSyncHelperMain, v);
++    pthread_sigmask (SIG_SETMASK, &old, NULL);
++
++    if (status != 0)
++    {
++	videoSyncHelperFree (v);
++	return NULL;
++    }
++    pthread_detach (thread);
++
++    return v;
++}
++
+ static void
+ waitForVideoSync (CompScreen *s)
+ {
+-    unsigned int sync;
++    static VideoSyncHelper *helper = NULL;
++    static CompScreen	   *helperScreen = NULL;
++    static int		   started = 0;
++    struct timespec	   now, until;
++    long		   waited;
++    Bool		   replace = FALSE;
+ 
+     if (!s->opt[COMP_SCREEN_OPTION_SYNC_TO_VBLANK].value.b)
+ 	return;
+ 
+-    if (s->getVideoSync)
++    if (!s->getVideoSync || !s->waitVideoSync)
++	return;
++
++    glFlush ();
++
++    if (!helper)
+     {
+-	glFlush ();
++	if (started >= VIDEO_SYNC_MAX_HELPERS)
++	    return;
+ 
+-	(*s->getVideoSync) (&sync);
+-	(*s->waitVideoSync) (2, (sync + 1) % 2, &sync);
++	started++;
++	helper	     = videoSyncHelperStart (s);
++	helperScreen = s;
++    }
++
++    if (!helper || helperScreen != s)
++	return;
++
++    clock_gettime (CLOCK_MONOTONIC, &now);
++    pthread_mutex_lock (&helper->lock);
++
++    if (helper->failed)
++    {
++	/* Reported once: the helper stays, so this is not retried. */
++	if (helper->request == helper->reply)
++	{
++	    helper->request++;
++	    compLogMessage ("core", CompLogLevelWarn,
++			    "Sync to VBlank is not available");
++	}
++    }
++    else if (helper->ready && helper->request == helper->reply)
++    {
++	helper->request++;
++	helper->since = now;
++	pthread_cond_signal (&helper->asked);
++
++	until = now;
++	until.tv_nsec += VIDEO_SYNC_TIMEOUT_MS * 1000000L;
++	if (until.tv_nsec >= 1000000000L)
++	{
++	    until.tv_sec++;
++	    until.tv_nsec -= 1000000000L;
++	}
++
++	while (helper->request != helper->reply)
++	    if (pthread_cond_timedwait (&helper->answered, &helper->lock,
++					&until) != 0)
++		break;
++    }
++    else
++    {
++	/* Still setting up, or an earlier refresh is overdue: paint now. */
++	waited = (now.tv_sec - helper->since.tv_sec) * 1000 +
++	    (now.tv_nsec - helper->since.tv_nsec) / 1000000;
++
++	if (waited > VIDEO_SYNC_STUCK_MS && started < VIDEO_SYNC_MAX_HELPERS)
++	{
++	    replace = TRUE;
++	    helper->abandoned = TRUE;
++	    pthread_cond_signal (&helper->asked);
++	}
++    }
++
++    pthread_mutex_unlock (&helper->lock);
++
++    if (replace)
++    {
++	compLogMessage ("core", CompLogLevelWarn,
++			"The refresh signal was lost; trying again");
++	helper = NULL;
+     }
+ }
+ 
