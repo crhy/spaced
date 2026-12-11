@@ -1,6 +1,6 @@
 # Changelog
 
-## 12.26.1 - unreleased
+## 12.26.1 - 2026-12-11
 
 - Fixed a black screen after login (#459), seen on AMD graphics. Compiz waited
   for the monitor's refresh signal with no time limit, and when that signal was
