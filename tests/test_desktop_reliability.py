@@ -990,8 +990,9 @@ class WindowManagerNoticeTests(unittest.TestCase):
         self.bindir = self.state / 'bin'
         self.bindir.mkdir()
         # An isolated PATH without the real compiz/zenity: symlinks provide the
-        # helpers can_compiz() shells out to, stubs record the rest.
-        for tool in ('timeout', 'grep', 'tr', 'id'):
+        # helpers can_compiz() shells out to, stubs record the rest. rm is
+        # needed because a02-12 removes the notice marker when the loop ends.
+        for tool in ('timeout', 'grep', 'tr', 'id', 'rm'):
             target = shutil.which(tool)
             self.assertIsNotNone(target, tool)
             os.symlink(target, self.bindir / tool)
@@ -1040,7 +1041,9 @@ class WindowManagerNoticeTests(unittest.TestCase):
         self.assertIn('direct rendering is not enabled', zenity[0])
         self.assertEqual(self.calls('logout-calls'), ['--logout'])
         self.assertEqual(self.calls('terminal-calls'), [])
-        self.assertEqual(len(list(self.state.glob(self.SENTINEL_GLOB))), 1)
+        # a02-12: the marker is removed when the dialog loop ends, so the
+        # logout run leaves no sentinel behind.
+        self.assertEqual(len(list(self.state.glob(self.SENTINEL_GLOB))), 0)
         logger = self.calls('logger-calls')
         self.assertEqual(len(logger), 1)
         self.assertIn('direct rendering is not enabled', logger[0])
@@ -1066,13 +1069,18 @@ class WindowManagerNoticeTests(unittest.TestCase):
         self.assertEqual(len(self.calls('zenity-calls')), 1)
         self.assertEqual(self.calls('terminal-calls'), [])
 
-    def test_dialog_is_shown_only_once_per_session(self):
+    def test_dialog_is_shown_once_per_login_until_the_marker_is_removed(self):
+        # a02-12: the marker is removed when the dialog loop ends, so each
+        # sequential login shows the dialog once and logs out. The
+        # once-per-LIVE-session suppression (a restarted component shares the
+        # boot-id key while the first loop still lives) is covered by
+        # tests/test_window_manager_marker.py.
         first = self.run_manager({'ZENITY_STATUS': '0'})
         second = self.run_manager({'ZENITY_STATUS': '0'})
         self.assertNotEqual(first.returncode, 0)
         self.assertNotEqual(second.returncode, 0)
-        self.assertEqual(len(self.calls('zenity-calls')), 1)
-        self.assertEqual(self.calls('logout-calls'), ['--logout'])
+        self.assertEqual(len(self.calls('zenity-calls')), 2)
+        self.assertEqual(self.calls('logout-calls'), ['--logout', '--logout'])
 
     def test_missing_compiz_names_the_reason(self):
         (self.bindir / 'compiz').unlink()
