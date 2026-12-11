@@ -1,5 +1,9 @@
 # Changelog
 
+## 12.26.1 - not yet released
+
+- `a02-12`: the "no Compiz" dialog marker in `spaced-window-manager` is keyed on the session boot id and kept in XDG_RUNTIME_DIR or the per-user state directory instead of world-readable /tmp, and is removed when the dialog loop ends — a session that keeps failing graphics no longer leaves one stale marker per login attempt, a component restarted during a live session still sees the dialog at most once, and the next login shows it again.
+
 ## 12.26 - 2026-12-10
 
 - Ship Spaced Monitor 0.1.11 (#453, #438): a new icon, Intel GPU stats and
