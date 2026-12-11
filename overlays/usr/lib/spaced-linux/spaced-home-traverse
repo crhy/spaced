@@ -5,7 +5,7 @@
 # home itself. Homes an administrator set to any other mode are left alone.
 set -euo pipefail
 HOME_ROOT=${SPACED_HOME_ROOT:-/home}
-getent passwd | while IFS=: read -r name _ uid _ _ home shell; do
+getent passwd | awk -F: '{printf "%s:%s:%s:%s\n", $1, $3, $(NF-1), $NF}' | while IFS=: read -r name uid home shell; do
     [ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] || continue
     case $shell in */nologin|*/false) continue ;; esac
     case $home in "$HOME_ROOT"/*) ;; *) continue ;; esac
