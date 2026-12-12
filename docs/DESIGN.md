@@ -234,7 +234,7 @@ Automated validation catches structural problems. It does not replace visual ins
 Spaced Linux does not aim to:
 
 - duplicate every historical operating-system widget exactly;
-- maintain fourteen copies of the same GTK engine;
+- maintain fifteen copies of the same GTK engine;
 - recolor upstream Papirus files at runtime;
 - restart the panel for cosmetic changes;
 - force a wallpaper after the user replaces it;

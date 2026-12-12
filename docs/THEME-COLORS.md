@@ -2,7 +2,7 @@
 
 This document inventories the color-bearing parts of the current Spaced Linux desktop tree.
 
-It covers the fourteen selectable MATE metathemes, the internal `Spaced-Dark` engine, GTK2 and GTK3, window decorations, panel backgrounds, icons, wallpapers, terminal colors, Compiz presentation colors, LightDM, Flatpak propagation, and cross-toolkit settings.
+It covers the fifteen selectable MATE metathemes, the internal `Spaced-Dark` engine, GTK2 and GTK3, window decorations, panel backgrounds, icons, wallpapers, terminal colors, Compiz presentation colors, LightDM, Flatpak propagation, and cross-toolkit settings.
 
 For architecture, runtime flow, installation, and testing, see [MATE-theming.md](MATE-theming.md).
 
@@ -10,9 +10,9 @@ For architecture, runtime flow, installation, and testing, see [MATE-theming.md]
 
 Spaced Linux has:
 
-- **fourteen selectable metathemes** registered in `themes.json`;
+- **fifteen selectable metathemes** registered in `themes.json`;
 - **one internal engine directory**, `Spaced-Dark`, which is not a selectable top-level MATE metatheme;
-- **fifteen `Spaced-Icons-*` directories**: one for every selectable theme plus the internal `Spaced-Icons-Spaced-Dark` overlay;
+- **sixteen `Spaced-Icons-*` directories**: one for every selectable theme plus the internal `Spaced-Icons-Spaced-Dark` overlay;
 - two shared menu/panel icon overlays;
 - a hicolor fallback area for Spaced application and symbolic assets.
 
@@ -85,6 +85,7 @@ Shared widget CSS derives many final colors with GTK functions such as `shade()`
 | `Spaced-Win7` | `#edf4fa` / `#17212b` | `#ffffff` / `#17212b` | `#3399ff` / `#ffffff` | `#ffffe1` / `#17212b` |
 | `Spaced-Win7Aero-Dark` | `#182533` / `#f2f6fa` | `#101820` / `#ffffff` | `#69b8ec` / `#101820` | `#101820` / `#ffffff` |
 | `Spaced-Hyprland` | `#1c1428` / `#f2f6fa` | `#120d1c` / `#ffffff` | `#8a5cc7` / `#ffffff` | `#120d1c` / `#ffffff` |
+| `Spaced-HyprSpaced` | `#1c1428` / `#f2f6fa` | `#120d1c` / `#ffffff` | `#8a5cc7` / `#ffffff` | `#120d1c` / `#ffffff` |
 | `Spaced-Ubuntu` | `#f4f1ee` / `#2c2c2c` | `#ffffff` / `#2c2c2c` | `#e95420` / `#ffffff` | `#3c3538` / `#ffffff` |
 
 The automated theme-quality test checks these five semantic foreground/background pairs for every selectable theme at a minimum 4.5:1 contrast ratio.
@@ -107,6 +108,7 @@ The automated theme-quality test checks these five semantic foreground/backgroun
 | `Spaced-Win7` | `#0067b8` / `#5a4a86` | `#4e9a06` / `#cc0000` | `#3399ff` | `#183b60` / `#ffffff` | `#b9ddf4` / `#102535` / `#526878` |
 | `Spaced-Win7Aero-Dark` | `#0067b8` / `#5a4a86` | `#4e9a06` / `#cc0000` | `#69b8ec` | `#101a27` / `#ffffff` | `#274a63` / `#ffffff` / `#b7c5d1` |
 | `Spaced-Hyprland` | `#8a5cc7` / `#5a4a86` | `#4e9a06` / `#cc0000` | `#8a5cc7` | `#0d0a14` / `#ffffff` | `#2a1a40` / `#ffffff` / `#c5bad6` |
+| `Spaced-HyprSpaced` | `#8a5cc7` / `#5a4a86` | `#4e9a06` / `#cc0000` | `#8a5cc7` | `#0d0a14` / `#ffffff` | `#2a1a40` / `#ffffff` / `#c5bad6` |
 | `Spaced-Ubuntu` | `#e95420` / `#772953` | `#4e9a06` / `#cc0000` | `#e95420` | `#2c2528` / `#ffffff` | `#3c3538` / `#ffffff` / `#c5bec1` |
 
 `wm_border_focused` and `wm_border_unfocused` are generally darker `shade()` values of `wm_bg`; Windows 3.11 uses literal white and gray borders.
@@ -202,6 +204,7 @@ Spaced ships hicolor fallback SVGs for these names. The active icon theme's inhe
 | `Spaced-Win7` | `#3399ff` | `#1d6fb8` | `#ffffff` | Aero blue |
 | `Spaced-Win7Aero-Dark` | `#69b8ec` | `#5799c5` | `#101820` | dark Aero blue |
 | `Spaced-Hyprland` | `#8a5cc7` | `#5f3f9e` | `#ffffff` | dark Aero violet |
+| `Spaced-HyprSpaced` | `#8a5cc7` | `#5f3f9e` | `#ffffff` | dark Aero violet |
 | `Spaced-Ubuntu` | `#e95420` | `#c34113` | `#ffffff` | Ubuntu orange |
 
 Seven themes use one combined selector for checked and indeterminate states. Seven themes with explicit `check:checked, radio:checked` blocks do not override indeterminate borders (the count includes the internal engine).
@@ -224,6 +227,7 @@ Seven themes use one combined selector for checked and indeterminate states. Sev
 | `Spaced-Win7` | `#3399ff` | `#3399ff` | `#ffffff` |
 | `Spaced-Win7Aero-Dark` | `#69b8ec` | `#69b8ec` | `#101820` |
 | `Spaced-Hyprland` | `#8a5cc7` | `#8a5cc7` | `#ffffff` |
+| `Spaced-HyprSpaced` | `#8a5cc7` | `#8a5cc7` | `#ffffff` |
 | `Spaced-Ubuntu` | `#e95420` | `#e95420` | `#ffffff` |
 
 The final six theme-specific checked-only blocks use the shared `theme_selected_*` values for indeterminate states.
@@ -278,7 +282,7 @@ Theme-specific files intentionally contain additional literals for OS emulation.
 
 - Windows XP's Luna taskbar, Start button, Brisk Menu, notebook, and button gradients;
 - Windows 7's translucent blue Aero taskbar and glass controls;
-- Hyprland's translucent violet Aero taskbar and glass controls;
+- Hyprland and HyprSpaced's translucent violet Aero taskbar and glass controls;
 - Ubuntu's aubergine launcher, orange active accents, and dark Ambiance titlebar;
 - Windows 11 Dark's translucent panel hover/checked surfaces;
 - Windows 3.11's white notebook key line and square checks;
@@ -318,6 +322,7 @@ panel_fg_color
 | `Spaced-Win7` | `#edf4fa / #17212b / #ffffff / #17212b / #3399ff / #ffffff / #183b60 / #ffffff` |
 | `Spaced-Win7Aero-Dark` | `#182533 / #f2f6fa / #101820 / #ffffff / #69b8ec / #101820 / #101a27 / #ffffff` |
 | `Spaced-Hyprland` | `#1c1428 / #f2f6fa / #120d1c / #ffffff / #8a5cc7 / #ffffff / #0d0a14 / #ffffff` |
+| `Spaced-HyprSpaced` | `#1c1428 / #f2f6fa / #120d1c / #ffffff / #8a5cc7 / #ffffff / #0d0a14 / #ffffff` |
 | `Spaced-Ubuntu` | `#f4f1ee / #2c2c2c / #ffffff / #2c2c2c / #e95420 / #ffffff / #2c2528 / #ffffff` |
 
 Known GTK2/GTK3 differences include:
@@ -380,6 +385,7 @@ Special cases:
 - Windows 7 uses a translucent blue Aero taskbar and glassy applet buttons.
 - Win7Aero Dark uses the same layout and translucency with dark glass surfaces.
 - Hyprland uses the same glass surfaces and translucency in violet, with a thin 26 px top panel.
+- HyprSpaced wears the same violet glass and translucency on the standard 30 px bottom panel, with its own skybox picture.
 - Ubuntu uses a translucent aubergine launcher with orange active accents.
 - GeoWorks expands panel selectors to keep separate applet plugs on the dark-cyan surface.
 
@@ -395,6 +401,7 @@ Special cases:
 | `win7` | `#183b60` | 44500 |
 | `win7-aero-dark` | `#101a27` | 44500 |
 | `hyprland` | `#0d0a14` | 20000 |
+| `hyprspaced` | `#0d0a14` | 20000 |
 | `ubuntu` | `#2c2528` | 56000 |
 
 Other themes set the toplevel background type to `none`, allowing GTK CSS to show through.
@@ -427,6 +434,7 @@ automatic change instead.
 | Windows 7 Aero | `#3187ca` |
 | Win7Aero Dark | `#101820` |
 | Hyprland | `#0d0a14` |
+| HyprSpaced | `#0d0a14` |
 | Ubuntu | `#5e2750` |
 
 These values are not necessarily identical to the wallpaper catalog's `pcolor`; they are maintained in separate files.
@@ -528,9 +536,9 @@ Default 16-color palette:
 | `true` | `#101820` | `#f2f6fa` |
 | `false` | `#ffffff` | `#000000` |
 
-Win7, Win7Aero Dark, and Hyprland terminals use 50% transparency. Spaced Linux Light and Dark use 25% transparency. Other themes use a solid terminal background. The helper does not rewrite the bold color or 16-color palette on every switch; those are schema defaults unless the user changes them.
+Win7, Win7Aero Dark, Hyprland, and HyprSpaced terminals use 50% transparency. Spaced Linux Light and Dark use 25% transparency. Other themes use a solid terminal background. The helper does not rewrite the bold color or 16-color palette on every switch; those are schema defaults unless the user changes them.
 
-Dark registry entries are Linux Dark, Mint, Windows 11 Dark, Win7Aero Dark, Hyprland, and Android.
+Dark registry entries are Linux Dark, Mint, Windows 11 Dark, Win7Aero Dark, Hyprland, HyprSpaced, and Android.
 
 ## Compiz presentation colors
 
@@ -549,6 +557,16 @@ etc/skel/.config/compiz/compizconfig/Default.ini
 ```
 
 The current Compiz backend is INI, not a Spaced-owned `org.compiz.*` dconf profile.
+
+Theme switching rewrites the skydome per theme: `spaced-theme-opacity` applies
+each theme's two-colour `skydome` gradient from `themes.json`, or the
+`skydome_image` skybox picture when the theme carries one (with
+`skydome_animated` as given); a theme without a picture restores the gradient.
+A skydome image the user chose themselves - anything outside
+`/usr/share/backgrounds/spaced/skybox/` - is never replaced. HyprSpaced ships
+the generated "Into the Cavity" skybox
+`skybox/hyprspaced-cavity.jpg`, an 8192x4096 equirectangular JPEG produced by
+`scripts/render-skybox-cavity.py` from the Oxidized S nebula palette.
 
 ## Cross-toolkit colors and limitations
 

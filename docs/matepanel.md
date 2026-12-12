@@ -86,7 +86,7 @@ end-relative, or when the tray already sits left of the volume.
 
 ## Layout files
 
-Twelve layout files serve fourteen selectable themes:
+Twelve layout files serve fifteen selectable themes:
 
 ```text
 spaced-linux.layout
@@ -103,7 +103,7 @@ spaced-win11-dark.layout
 spaced-geoworks.layout
 ```
 
-Linux Dark and Linux Light both use `spaced-linux.layout`; Windows 7 Aero and Win7Aero Dark both use `spaced-win7.layout`. Every file keeps the same applets in the same order. macOS, Android, and Hyprland start at the top (Hyprland uses a thin 26 px bar), Ubuntu starts with a 72 px left panel, both Windows 7 variants start with a 40 px bottom panel, and the others start with a 30 px bottom panel.
+Linux Dark, Linux Light, and HyprSpaced all use `spaced-linux.layout`; Windows 7 Aero and Win7Aero Dark both use `spaced-win7.layout`. Every file keeps the same applets in the same order. macOS, Android, and Hyprland start at the top (Hyprland uses a thin 26 px bar), Ubuntu starts with a 72 px left panel, both Windows 7 variants start with a 40 px bottom panel, and the others start with a 30 px bottom panel.
 
 The layouts establish a new profile. Normal theme switching does not reload or replace the layout. Instead, `spaced-switch-theme` moves and resizes the existing panel.
 
@@ -119,6 +119,7 @@ The layouts establish a new profile. Normal theme switching does not reload or r
 | Windows 7 Aero | `spaced-win7` | bottom | 40 | off |
 | Spaced Win7Aero Dark | `spaced-win7` | bottom | 40 | off |
 | Hyprland | `spaced-hyprland` | top | 26 | on |
+| HyprSpaced | `spaced-linux` | bottom | 30 | off |
 | Ubuntu | `spaced-ubuntu` | left | 72 | off |
 | Linux Mint | `spaced-mint` | bottom | 30 | off |
 | Windows 11 Light | `spaced-win11-light` | bottom | 30 | off |

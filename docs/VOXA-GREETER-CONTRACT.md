@@ -316,7 +316,7 @@ chooser. The progress dial shows a percentage and the same value as text. Colour
 comes from the active desktop theme, as it does for every Spaced application
 (see [THEME-COLORS.md](THEME-COLORS.md) and
 `overlays/usr/local/bin/spaced-theme-palette`); the greeter hard-codes no colours,
-so it stays readable on all fourteen metathemes. Motion is limited to the dial;
+so it stays readable on all fifteen metathemes. Motion is limited to the dial;
 nothing flashes.
 
 The greeter is part of Voxa and must not be mistaken for Voice2Text: different
