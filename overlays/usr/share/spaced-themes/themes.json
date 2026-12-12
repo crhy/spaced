@@ -226,6 +226,26 @@
         "#5b2d91",
         "#000000"
       ]
+    },
+    {
+      "id": "hyprspaced",
+      "name": "HyprSpaced",
+      "gtk_theme": "Spaced-HyprSpaced",
+      "wallpaper": "/usr/share/backgrounds/spaced/spaced-oxidized-s-nebula.jpg",
+      "panel_layout": "spaced-linux",
+      "panel_position": "bottom",
+      "panel_size": 30,
+      "panel_color": "#0d0a14",
+      "panel_opacity": 20000,
+      "panel_dark": true,
+      "cairo_dock": false,
+      "dark": true,
+      "skydome": [
+        "#bea0c1",
+        "#150d1a"
+      ],
+      "skydome_image": "/usr/share/backgrounds/spaced/skybox/hyprspaced-cavity.jpg",
+      "skydome_animated": true
     }
   ]
 }

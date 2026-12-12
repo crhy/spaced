@@ -528,7 +528,7 @@ assert welcome["requirements"]["requiredStorage"] == 5, "Calamares storage minim
 with open(root / "usr/share/spaced-themes/themes.json", encoding="utf-8") as source:
     themes = json.load(source)["themes"]
 
-assert len(themes) == 14, f"expected 14 supported themes, found {len(themes)}"
+assert len(themes) == 15, f"expected 15 supported themes, found {len(themes)}"
 assert len({t['id'] for t in themes}) == len(themes), "duplicate theme id"
 assert len({t['gtk_theme'] for t in themes}) == len(themes), "duplicate GTK theme mapping"
 
@@ -1342,6 +1342,14 @@ assert themes_by_id["hyprland"]["panel_position"] == "top" \
     and themes_by_id["hyprland"]["cairo_dock"] is True \
     and themes_by_id["hyprland"]["dark"] is True, \
     "Hyprland does not use its thin translucent top bar with Cairo-Dock"
+assert themes_by_id["hyprspaced"]["panel_position"] == "bottom" \
+    and themes_by_id["hyprspaced"]["panel_size"] == 30 \
+    and themes_by_id["hyprspaced"]["panel_color"] == "#0d0a14" \
+    and themes_by_id["hyprspaced"]["cairo_dock"] is False \
+    and themes_by_id["hyprspaced"]["dark"] is True \
+    and str(themes_by_id["hyprspaced"].get("skydome_image", "")).startswith(
+        "/usr/share/backgrounds/spaced/skybox/"), \
+    "HyprSpaced does not wear Hyprland colours on the Spaced bottom panel with its skybox"
 assert themes_by_id["ubuntu"]["panel_position"] == "left" \
     and themes_by_id["ubuntu"]["panel_size"] == 72 \
     and themes_by_id["ubuntu"]["panel_opacity"] == 56000, \

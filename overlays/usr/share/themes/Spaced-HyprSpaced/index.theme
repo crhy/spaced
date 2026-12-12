@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=HyprSpaced
+Comment=Windows 7 Aero remix with a violet palette, top panel and Cairo-Dock
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+Name=HyprSpaced
+GtkTheme=Spaced-HyprSpaced
+MetacityTheme=Spaced-HyprSpaced
+IconTheme=Spaced-Icons-HyprSpaced
+CursorTheme=Spaced-Cursors
+BackgroundColor=#0d0a14

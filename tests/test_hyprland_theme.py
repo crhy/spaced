@@ -122,7 +122,7 @@ class HyprlandThemeTests(unittest.TestCase):
 
     def test_switch_theme_gives_hyprland_the_translucent_terminal(self):
         script = (BIN / "spaced-switch-theme").read_text(encoding="utf-8")
-        self.assertRegex(script, r"win7\|win7-aero-dark\|hyprland\)")
+        self.assertRegex(script, r"win7\|win7-aero-dark\|hyprland\|hyprspaced\)")
 
     def test_opacity_helper_treats_hyprland_as_translucent(self):
         loader = importlib.machinery.SourceFileLoader(

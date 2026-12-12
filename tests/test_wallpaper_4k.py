@@ -31,7 +31,7 @@ def image_width(path):
 class Wallpaper4KTests(unittest.TestCase):
     def test_every_shipped_wallpaper_is_3840_px_wide(self):
         for path in sorted(WALLPAPER_ROOT.iterdir()):
-            if path.is_symlink() or path.name in NOT_WALLPAPERS:
+            if path.is_symlink() or path.is_dir() or path.name in NOT_WALLPAPERS:
                 continue
             with self.subTest(wallpaper=path.name):
                 self.assertEqual(image_width(path), 3840)

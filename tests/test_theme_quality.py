@@ -35,7 +35,7 @@ class ThemeQualityTests(unittest.TestCase):
         cls.themes = themes
 
     def test_registry_is_unique_and_complete(self):
-        self.assertEqual(14, len(self.themes))
+        self.assertEqual(15, len(self.themes))
         for key in ("id", "name", "gtk_theme"):
             values = [theme[key] for theme in self.themes]
             self.assertEqual(len(values), len(set(values)), f"duplicate {key}")

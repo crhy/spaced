@@ -45,7 +45,11 @@ WIN7_RULES = (("class=Brisk-menu", 90), ("type=Dock", 78))
 # of a muddle; everything else stays opaque.
 HYPRLAND_RULES = (("class=Brisk-menu", 85), ("type=Dock", 78),
                   *((match, 88) for match in HYPRLAND_CLASS_MATCHES))
-TRANSLUCENT_THEME_IDS = frozenset({"win7", "win7-aero-dark", "hyprland"})
+# HyprSpaced (#462) wears Hyprland's colours on the Spaced bottom panel, so
+# it gets the same frosted glass, blur and translucent-terminal treatment.
+TRANSLUCENT_THEME_IDS = frozenset({"win7", "win7-aero-dark", "hyprland",
+                                   "hyprspaced"})
+FROSTED_THEME_IDS = frozenset({"hyprland", "hyprspaced"})
 CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
                           "spaced")
 BLUR_MARKER = os.path.join(CONFIG_DIR, "hyprland-enabled-blur")
@@ -61,6 +65,10 @@ WIDE_SCREEN_PX = 2560
 
 
 THEMES_JSON = "/usr/share/spaced-themes/themes.json"
+# The skybox pictures Spaced ships for themes that name one in themes.json;
+# a skydome image outside this directory belongs to the user and is never
+# replaced (#462).
+SKYBOX_DIR = "/usr/share/backgrounds/spaced/skybox"
 
 
 def is_legacy_catch_all(match):
@@ -89,25 +97,62 @@ def skydome_colors(theme_id, path=THEMES_JSON):
     return None
 
 
-def set_skydome(context, theme_id):
-    """Colour the cube's background to match the theme (a user's skydome image wins)."""
-    colors = skydome_colors(theme_id)
+def is_spaced_skybox(value):
+    """Whether a skydome image is one of Spaced's own skybox files.  A
+    picture the user chose themselves is not one of them, and is never
+    replaced."""
+    return bool(value) and value.startswith(SKYBOX_DIR + "/")
+
+
+def skydome_spec(theme_id, path=THEMES_JSON):
+    """A theme's skydome picture as (image, animated); image is None for a
+    gradient theme, and the whole spec is None for an unknown theme."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            themes = json.load(handle)["themes"]
+    except (OSError, ValueError, KeyError):
+        return None
+    for theme in themes:
+        if theme.get("id") == theme_id:
+            return (theme.get("skydome_image"),
+                    bool(theme.get("skydome_animated", False)))
+    return None
+
+
+def set_skydome(context, theme_id, path=THEMES_JSON):
+    """Match the cube's background to the theme: a theme carrying a
+    skydome_image turns the cube's skydome to that Spaced skybox picture
+    (animated as the theme says), a theme without one restores the
+    two-colour gradient.  A picture the user chose themselves - not one of
+    Spaced's skybox files - is never replaced."""
+    spec = skydome_spec(theme_id, path)
+    colors = skydome_colors(theme_id, path)
     plugin = context.Plugins.get("cube")
-    if not colors or plugin is None:
+    if plugin is None or (spec is None and colors is None):
         return
     try:
         screen = plugin.Screens[0]
-        if screen["skydome_image"].Value:
-            return
-        screen["skydome"].Value = True
-        screen["skydome_gradient_start_color"].Value = colors[0]
-        screen["skydome_gradient_end_color"].Value = colors[1]
+        current = screen["skydome_image"].Value or ""
+        if current and not is_spaced_skybox(current):
+            return  # the user's own skydome picture wins
+        image, animated = spec if spec is not None else (None, False)
+        if image and os.path.isfile(image):
+            screen["skydome"].Value = True
+            screen["skydome_image"].Value = image
+            screen["skydome_animated"].Value = animated
+        elif colors:
+            screen["skydome"].Value = True
+            screen["skydome_image"].Value = ""
+            screen["skydome_animated"].Value = False
+            screen["skydome_gradient_start_color"].Value = colors[0]
+            screen["skydome_gradient_end_color"].Value = colors[1]
     except (KeyError, IndexError, TypeError):
         pass
 
 
 def set_blur(context, wanted):
-    """Hyprland turns Compiz blur on; leaving it turns blur off only if Spaced did it."""
+    """A frosted theme (Hyprland, HyprSpaced) turns Compiz blur on; leaving
+    it turns blur off only if Spaced did it."""
     plugin = context.Plugins.get("blur") if hasattr(context.Plugins, "get") else None
     if plugin is None:
         return
@@ -228,7 +273,7 @@ def main():
     theme_id = sys.argv[1] if len(sys.argv) > 1 else ""
 
     translucent = theme_id in TRANSLUCENT_THEME_IDS
-    frosted = theme_id == "hyprland"
+    frosted = theme_id in FROSTED_THEME_IDS
     set_decorator_opacity(translucent, frosted)
 
     try:
