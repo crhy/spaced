@@ -71,7 +71,7 @@ The active plugin list is:
 
 ```text
 core ccp commands decoration fade firepaint glib matecompat minimize
-mousepoll move neg obs place png regex resize screenshot snap svg thumbnail
+mousepoll move neg obs place png imgjpeg regex resize screenshot snap svg thumbnail
 grid workarounds cube 3d focuspoll rotate scale ezoom switcher
 ```
 
