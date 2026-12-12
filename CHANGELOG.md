@@ -11,6 +11,11 @@
   `scripts/vm/4k-wallpaper-rmse.sh` measures the result in a 3840x2160 VM and
   `docs/HIDPI.md` records the numbers and the remaining scaling knobs.
 
+- The live USB session picks the Letter or A4 print test page too (issue
+  #455): `spaced-testpage-live` runs the test-page selector at boot, ordered
+  before cups. The live image still carries no locale or region, so it falls
+  back to A4 until a hint exists; installed systems are unchanged.
+
 ## 12.26.1 - 2026-12-11
 
 - Fixed a black screen after login (#459), seen on AMD graphics. Compiz waited

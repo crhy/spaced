@@ -1,0 +1,28 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          spaced-testpage-live
+# Required-Start:    $local_fs
+# Required-Stop:
+# X-Start-Before:    cups
+# Default-Start:     2 3 4 5
+# Default-Stop:
+# Short-Description: Pick the Letter or A4 print test page (crhy/spaced#455)
+# Description:       The live USB session starts with no locale or region,
+#                    so at boot this runs spaced-testpage-select on the
+#                    running system: /etc/papersize, else the session's
+#                    LC_PAPER/LANG, else A4. Ordered before cups so the page
+#                    cups serves is the chosen one; the selector is
+#                    idempotent and a failure never blocks boot.
+### END INIT INFO
+
+case "${1:-}" in
+    start)
+        # No --root: this is the running (live) system. || true keeps a
+        # selector failure from blocking boot; the selector is idempotent.
+        /usr/lib/spaced-linux/spaced-testpage-select || true
+        ;;
+    stop) : ;;
+    restart|force-reload) "$0" start ;;
+    *) echo "Usage: $0 {start|stop|restart|force-reload}" >&2; exit 1 ;;
+esac
+exit 0

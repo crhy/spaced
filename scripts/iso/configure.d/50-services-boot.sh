@@ -14,6 +14,7 @@ update-rc.d smartmontools disable 2>/dev/null || true
 [ ! -e /etc/init.d/spaced-first-boot-snapshot ] || \
     update-rc.d spaced-first-boot-snapshot defaults 98
 [ ! -e /etc/init.d/spaced-boot-good ] || update-rc.d spaced-boot-good defaults
+[ ! -e /etc/init.d/spaced-testpage-live ] || update-rc.d spaced-testpage-live defaults
 
 if [ -f /etc/default/grub ]; then
     sed -i 's/^#\?GRUB_DISABLE_OS_PROBER=.*/GRUB_DISABLE_OS_PROBER=false/' /etc/default/grub
