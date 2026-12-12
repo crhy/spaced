@@ -16,6 +16,18 @@
   before cups. The live image still carries no locale or region, so it falls
   back to A4 until a hint exists; installed systems are unchanged.
 
+- Compiz loads the .jpg skyboxes again (#466). Every Spaced skybox picture
+  is a JPEG, but imgjpeg was missing from the active plug-in list, so the
+  cube could not decode its skydome image and showed no skybox at all. The
+  seed profile now lists imgjpeg right after png, existing accounts get the
+  plug-in inserted once at login - before Compiz starts, through an Xsession
+  fragment - and `spaced-theme-opacity` activates it whenever it sets a .jpg
+  skydome picture. The list is only ever edited textually: enabling plug-ins
+  through compizconfig re-sorts the whole list and can drop the decorator
+  (measured 2026-12-12). Delivered as an APT package revision of the desktop
+  settings (spaced-mate-default-settings), which carries the seed profile,
+  the migration and the Xsession fragment.
+
 ## 12.26.1 - 2026-12-11
 
 - Fixed a black screen after login (#459), seen on AMD graphics. Compiz waited
