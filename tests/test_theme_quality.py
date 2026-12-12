@@ -153,7 +153,7 @@ class ThemeQualityTests(unittest.TestCase):
     def test_wallpapers_are_not_duplicated_in_legacy_source_tree(self):
         self.assertFalse((ROOT / "SpacedLinuxWallpapers").exists())
         aliases = ("SpacedBack.png", "SpacedBackLight.png",
-                   "euclid-galaxy-garland.png", "spaced-orbit-4k.png")
+                   "spaced-orbit-4k.png")
         for name in aliases:
             with self.subTest(alias=name):
                 self.assertTrue((WALLPAPER_ROOT / name).is_symlink())

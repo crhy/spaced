@@ -2,35 +2,19 @@
 <!DOCTYPE wallpapers SYSTEM "mate-wp-list.dtd">
 <wallpapers>
   <wallpaper deleted="false">
-    <name>Euclid Galaxy Garland</name>
-    <filename>/usr/share/backgrounds/spaced/euclid-galaxy-garland.jpg</filename>
-    <options>zoom</options>
-    <pcolor>#080b10</pcolor>
-    <scolor>#080b10</scolor>
-    <shade_type>solid</shade_type>
-  </wallpaper>
-  <wallpaper deleted="false">
-    <name>Euclid IC 342 Stars</name>
-    <filename>/usr/share/backgrounds/spaced/euclid-ic-342.jpg</filename>
-    <options>zoom</options>
-    <pcolor>#0b0908</pcolor>
-    <scolor>#0b0908</scolor>
-    <shade_type>solid</shade_type>
-  </wallpaper>
-  <wallpaper deleted="false">
     <name>Spaced Back</name>
     <filename>/usr/share/backgrounds/spaced/SpacedBack.jpg</filename>
     <options>zoom</options>
-    <pcolor>#1a1a1a</pcolor>
-    <scolor>#1a1a1a</scolor>
+    <pcolor>#010202</pcolor>
+    <scolor>#010202</scolor>
     <shade_type>solid</shade_type>
   </wallpaper>
   <wallpaper deleted="false">
     <name>Spaced Back Light</name>
     <filename>/usr/share/backgrounds/spaced/SpacedBackLight.jpg</filename>
     <options>zoom</options>
-    <pcolor>#f0f0f0</pcolor>
-    <scolor>#f0f0f0</scolor>
+    <pcolor>#a9b5c5</pcolor>
+    <scolor>#a9b5c5</scolor>
     <shade_type>solid</shade_type>
   </wallpaper>
   <wallpaper deleted="false">
@@ -45,8 +29,8 @@
     <name>Spaced Orbit</name>
     <filename>/usr/share/backgrounds/spaced/spaced-orbit-4k.jpg</filename>
     <options>zoom</options>
-    <pcolor>#050912</pcolor>
-    <scolor>#050912</scolor>
+    <pcolor>#010207</pcolor>
+    <scolor>#010207</scolor>
     <shade_type>solid</shade_type>
   </wallpaper>
   <wallpaper deleted="false">
@@ -85,32 +69,32 @@
     <name>Windows 7 Light</name>
     <filename>/usr/share/backgrounds/spaced/win7.jpg</filename>
     <options>zoom</options>
-    <pcolor>#183b60</pcolor>
-    <scolor>#183b60</scolor>
+    <pcolor>#0864c3</pcolor>
+    <scolor>#0864c3</scolor>
     <shade_type>solid</shade_type>
   </wallpaper>
   <wallpaper deleted="false">
     <name>Windows 7 Dark</name>
     <filename>/usr/share/backgrounds/spaced/win7aero-dark.jpg</filename>
     <options>zoom</options>
-    <pcolor>#101a27</pcolor>
-    <scolor>#101a27</scolor>
+    <pcolor>#0b121a</pcolor>
+    <scolor>#0b121a</scolor>
     <shade_type>solid</shade_type>
   </wallpaper>
   <wallpaper deleted="false">
     <name>Hyprland</name>
     <filename>/usr/share/backgrounds/spaced/hyprland.jpg</filename>
     <options>zoom</options>
-    <pcolor>#0d0a14</pcolor>
-    <scolor>#0d0a14</scolor>
+    <pcolor>#0a0114</pcolor>
+    <scolor>#0a0114</scolor>
     <shade_type>solid</shade_type>
   </wallpaper>
   <wallpaper deleted="false">
     <name>Ubuntu</name>
     <filename>/usr/share/backgrounds/spaced/ubuntu.jpg</filename>
     <options>zoom</options>
-    <pcolor>#2c2528</pcolor>
-    <scolor>#2c2528</scolor>
+    <pcolor>#501137</pcolor>
+    <scolor>#501137</scolor>
     <shade_type>solid</shade_type>
   </wallpaper>
   <wallpaper deleted="false">
@@ -154,14 +138,6 @@
     <shade_type>solid</shade_type>
   </wallpaper>
   <wallpaper deleted="false">
-    <name>Euclid Galactic Core</name>
-    <filename>/usr/share/backgrounds/spaced/euclidgalacticcore.jpg</filename>
-    <options>zoom</options>
-    <pcolor>#0a0a1a</pcolor>
-    <scolor>#0a0a1a</scolor>
-    <shade_type>solid</shade_type>
-  </wallpaper>
-  <wallpaper deleted="false">
     <name>Solar System</name>
     <filename>/usr/share/backgrounds/spaced/solarsystem.jpg</filename>
     <options>zoom</options>
@@ -173,8 +149,32 @@
     <name>Sun</name>
     <filename>/usr/share/backgrounds/spaced/sun.jpg</filename>
     <options>zoom</options>
-    <pcolor>#01027f</pcolor>
-    <scolor>#01027f</scolor>
+    <pcolor>#060991</pcolor>
+    <scolor>#060991</scolor>
+    <shade_type>solid</shade_type>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Roman Orion Nebula</name>
+    <filename>/usr/share/backgrounds/spaced/roman-orion-nebula.jpg</filename>
+    <options>zoom</options>
+    <pcolor>#34292c</pcolor>
+    <scolor>#34292c</scolor>
+    <shade_type>solid</shade_type>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Roman Carina Nebula</name>
+    <filename>/usr/share/backgrounds/spaced/roman-carina-nebula.jpg</filename>
+    <options>zoom</options>
+    <pcolor>#534f57</pcolor>
+    <scolor>#534f57</scolor>
+    <shade_type>solid</shade_type>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Spaced Oxidized S Nebula</name>
+    <filename>/usr/share/backgrounds/spaced/spaced-oxidized-s-nebula.jpg</filename>
+    <options>zoom</options>
+    <pcolor>#070409</pcolor>
+    <scolor>#070409</scolor>
     <shade_type>solid</shade_type>
   </wallpaper>
 </wallpapers>

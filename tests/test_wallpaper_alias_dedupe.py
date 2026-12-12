@@ -64,15 +64,15 @@ class MigrationTests(unittest.TestCase):
         self.write_backgrounds(wp_list(
             f"{SPACED}/spaced-orbit-4k.png",
             f"{SPACED}/spaced-orbit-4k.jpg",
-            f"{SPACED}/euclid-galaxy-garland.png",
-            f"{SPACED}/euclid-galaxy-garland.jpg",
+            f"{SPACED}/SpacedBack.png",
+            f"{SPACED}/SpacedBack.jpg",
         ))
         migration.migrate_wallpaper_aliases(self.config)
         text = self.backgrounds.read_text(encoding="utf-8")
         self.assertNotIn(f"{SPACED}/spaced-orbit-4k.png", text)
-        self.assertNotIn(f"{SPACED}/euclid-galaxy-garland.png", text)
+        self.assertNotIn(f"{SPACED}/SpacedBack.png", text)
         self.assertIn(f"{SPACED}/spaced-orbit-4k.jpg", text)
-        self.assertIn(f"{SPACED}/euclid-galaxy-garland.jpg", text)
+        self.assertIn(f"{SPACED}/SpacedBack.jpg", text)
 
     def test_running_twice_changes_nothing(self):
         self.write_backgrounds(wp_list(

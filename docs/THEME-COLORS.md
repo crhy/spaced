@@ -437,10 +437,10 @@ These values are not necessarily identical to the wallpaper catalog's `pcolor`; 
 
 | Wallpaper | Solid fallback |
 |---|---|
-| `SpacedBack.jpg` | `#1a1a1a` |
-| `SpacedBackLight.jpg` | `#f0f0f0` |
+| `SpacedBack.jpg` | `#010202` |
+| `SpacedBackLight.jpg` | `#a9b5c5` |
 | `SimpleBackb.png` | `#17181d` |
-| `spaced-orbit-4k.jpg` | `#050912` |
+| `spaced-orbit-4k.jpg` | `#010207` |
 | `linuxmint.jpg` | `#1d1d1d` |
 | `macos.jpg` | `#3a3a3a` |
 | `win311.jpg` | `#808080` |
@@ -449,15 +449,18 @@ These values are not necessarily identical to the wallpaper catalog's `pcolor`; 
 | `win11dark.jpg` | `#0d1430` |
 | `geoworks.jpg` | `#404040` |
 | `android.jpg` | `#303030` |
-| `win7.jpg` | `#183b60` |
-| `win7aero-dark.jpg` | `#101820` |
-| `hyprland.jpg` | `#0d0a14` |
-| `ubuntu.jpg` | `#2c2528` |
+| `win7.jpg` | `#0864c3` |
+| `win7aero-dark.jpg` | `#0b121a` |
+| `hyprland.jpg` | `#0a0114` |
+| `ubuntu.jpg` | `#501137` |
 | `bluecanvas.jpg` | `#1a3a5c` |
-| `euclidgalacticcore.jpg` | `#0a0a1a` |
 | `solarsystem.jpg` | `#1a1a2e` |
+| `sun.jpg` | `#060991` |
+| `roman-orion-nebula.jpg` | `#34292c` |
+| `roman-carina-nebula.jpg` | `#534f57` |
+| `spaced-oxidized-s-nebula.jpg` | `#070409` |
 
-The default GSettings background is `SpacedBack.jpg` with primary color `#1a1a1a`. All real wallpaper payloads live only in this directory. The four `.png` names `SpacedBack.png`, `SpacedBackLight.png`, `euclid-galaxy-garland.png`, and `spaced-orbit-4k.png` are compatibility symlinks to canonical JPEGs so existing user profiles keep working without duplicate image data.
+The default GSettings background is `SpacedBack.jpg` with primary color `#1a1a1a`. All real wallpaper payloads live only in this directory. The three `.png` names `SpacedBack.png`, `SpacedBackLight.png`, and `spaced-orbit-4k.png` are compatibility symlinks to canonical JPEGs so existing user profiles keep working without duplicate image data.
 
 ## Icon colors
 

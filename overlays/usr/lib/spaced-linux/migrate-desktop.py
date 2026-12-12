@@ -4,6 +4,7 @@
 import configparser
 import fcntl
 import io
+import json
 import os
 from pathlib import Path
 import re
@@ -339,18 +340,68 @@ def migrate_menu_editor(path):
 
 # Up to 11.26.3 the MATE picker could save a wallpaper under its .png alias,
 # while the system catalog lists the .jpg the alias points at (#443). The
-# picker then shows the same wallpaper twice. Only these four shipped alias
-# paths may be rewritten; every other path is the user's own.
+# picker then shows the same wallpaper twice. Only these three shipped alias
+# paths may be rewritten; every other path is the user's own. The euclid
+# aliases are gone with the imagery itself (12.26.2); accounts that still had
+# one selected are handled by migrate_removed_backgrounds below.
 BACKGROUND_ALIAS_JPGS = {
     "/usr/share/backgrounds/spaced/SpacedBack.png":
         "/usr/share/backgrounds/spaced/SpacedBack.jpg",
     "/usr/share/backgrounds/spaced/SpacedBackLight.png":
         "/usr/share/backgrounds/spaced/SpacedBackLight.jpg",
-    "/usr/share/backgrounds/spaced/euclid-galaxy-garland.png":
-        "/usr/share/backgrounds/spaced/euclid-galaxy-garland.jpg",
     "/usr/share/backgrounds/spaced/spaced-orbit-4k.png":
         "/usr/share/backgrounds/spaced/spaced-orbit-4k.jpg",
 }
+
+
+# 12.26.2 removed the ESA Euclid wallpapers (rhY replaced them with his own
+# imagery). An account that still had one selected points at a missing file,
+# so move it to the active theme's default wallpaper instead.
+REMOVED_BACKGROUNDS = {
+    "/usr/share/backgrounds/spaced/euclid-galaxy-garland.jpg",
+    "/usr/share/backgrounds/spaced/euclid-galaxy-garland.png",
+    "/usr/share/backgrounds/spaced/euclid-ic-342.jpg",
+    "/usr/share/backgrounds/spaced/euclidgalacticcore.jpg",
+}
+THEMES_JSON = Path("/usr/share/spaced-themes/themes.json")
+DEFAULT_BACKGROUND = "/usr/share/backgrounds/spaced/SpacedBack.jpg"
+
+
+def get_gtk_theme():
+    try:
+        result = subprocess.run(
+            ["gsettings", "get", "org.mate.interface", "gtk-theme"],
+            capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode:
+        return None
+    return result.stdout.strip().strip("'\"")
+
+
+def theme_default_background():
+    """The wallpaper the active Spaced theme suggests, per themes.json."""
+    gtk_theme = get_gtk_theme()
+    if not gtk_theme:
+        return DEFAULT_BACKGROUND
+    try:
+        themes = json.loads(THEMES_JSON.read_text(encoding="utf-8"))["themes"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return DEFAULT_BACKGROUND
+    for theme in themes:
+        if theme.get("gtk_theme") == gtk_theme:
+            wallpaper = (theme.get("wallpaper") or "").strip()
+            if wallpaper:
+                return wallpaper
+    return DEFAULT_BACKGROUND
+
+
+def migrate_removed_backgrounds(config):
+    """Point accounts whose removed Euclid wallpaper got the theme default."""
+    picture = get_picture_filename()
+    if picture not in REMOVED_BACKGROUNDS:
+        return
+    set_picture_filename(theme_default_background())
 
 
 def get_picture_filename():
@@ -495,6 +546,12 @@ def migrate(config):
         if not aliases_marker.exists():
             migrate_wallpaper_aliases(config)
             atomic_write(aliases_marker, "11.26.4\n")
+        # 12.26.2 removed the Euclid wallpapers; accounts that still had one
+        # selected must not point at a missing file.
+        removed_marker = state / "desktop-migration-12.26.2-removed-wallpapers-v1"
+        if not removed_marker.exists():
+            migrate_removed_backgrounds(config)
+            atomic_write(removed_marker, "12.26.2\n")
 
 
 if __name__ == "__main__":
