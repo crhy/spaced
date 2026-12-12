@@ -1,9 +1,9 @@
-/* Benchmarks section: draws inline SVG charts from assets/bench/showdown-2026-11-22.json.
+/* Benchmarks section: draws inline SVG charts from assets/bench/showdown-2026-12-11.json.
    No external libraries; charts resize with the window. */
 (function () {
   'use strict';
   var SVG_NS = 'http://www.w3.org/2000/svg';
-  var DATA_URL = 'assets/bench/showdown-2026-11-22.json';
+  var DATA_URL = 'assets/bench/showdown-2026-12-11.json';
 
   var IDLE_METRICS = [
     { key: 'boot_s', title: 'Boot to desktop', unit: ' s' },
@@ -116,21 +116,24 @@
     container.appendChild(svg);
   }
 
+  // The newest Spaced row (listed first) against the best of the other distros; a second Spaced row
+  // (the previous release) is never the comparison.
   function takeaway(data) {
     var distros = data.distros;
-    var fastest = distros[0], leastRam = distros[0];
-    distros.forEach(function (d) {
-      if (d.boot_s < fastest.boot_s) fastest = d;
-      if (d.ram_mib < leastRam.ram_mib) leastRam = d;
-    });
-    var others = distros.filter(function (d) { return d !== fastest; })
-      .sort(function (a, b) { return a.boot_s - b.boot_s; })[0];
-    var ratio = others ? (others.boot_s / fastest.boot_s).toFixed(1) : null;
-    var text = fastest.distro + ' boots to the desktop in ' + fmt(fastest.boot_s) + ' s' +
-      (ratio ? ' (' + ratio + '\u00d7 faster than the next fastest)' : '') +
-      ', and ' + (leastRam === fastest ? 'it' : leastRam.distro) + ' idles on just ' + fmt(leastRam.ram_mib) +
-      ' MiB of RAM \u2014 the lowest of the ' + distros.length + ' distros measured here.';
-    document.getElementById('bench-takeaway').textContent = text;
+    var spaced = distros.filter(function (d) { return isSpaced(d.distro); })[0];
+    var others = distros.filter(function (d) { return !isSpaced(d.distro); });
+    if (!spaced || !others.length) return;
+    var bootBest = others.slice().sort(function (a, b) { return a.boot_s - b.boot_s; })[0];
+    var ramBest = others.slice().sort(function (a, b) { return a.ram_mib - b.ram_mib; })[0];
+    var text = spaced.distro + ' boots to the desktop in ' + fmt(spaced.boot_s) + ' s';
+    if (spaced.boot_s < bootBest.boot_s) {
+      text += ' (' + (bootBest.boot_s / spaced.boot_s).toFixed(1) + '\u00d7 faster than ' + bootBest.distro + ', the fastest of the others)';
+    }
+    text += ' and idles on ' + fmt(spaced.ram_mib) + ' MiB of RAM';
+    if (spaced.ram_mib < ramBest.ram_mib) {
+      text += ', less than any of the ' + others.length + ' other distros measured here (' + ramBest.distro + ': ' + fmt(ramBest.ram_mib) + ' MiB)';
+    }
+    document.getElementById('bench-takeaway').textContent = text + '.';
   }
 
   function render(data) {

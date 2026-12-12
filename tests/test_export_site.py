@@ -75,7 +75,7 @@ class ExportSiteTest(unittest.TestCase):
         with open(self.out) as fh:
             data = json.load(fh)
 
-        self.assertEqual(data["measured"], "2026-11-22")
+        self.assertEqual(data["measured"], "2026-12-11")
         self.assertEqual(len(data["distros"]), 2)
 
         first = data["distros"][0]
@@ -201,7 +201,7 @@ class ExportSiteTest(unittest.TestCase):
             raw = fh.read()
         self.assertTrue(raw.endswith(b"\n"))
         # json.dump(indent=2) then a trailing newline => parseable exactly once.
-        self.assertEqual(json.loads(raw.decode())["measured"], "2026-11-22")
+        self.assertEqual(json.loads(raw.decode())["measured"], "2026-12-11")
 
 
 if __name__ == "__main__":
