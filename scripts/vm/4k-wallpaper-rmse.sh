@@ -272,43 +272,55 @@ echo "Phase 5/6: forcing scale $SCALE, setting the test wallpaper, restarting Ca
 cat > "$RUN_DIR/configure-guest.sh" <<CONFIG_EOF
 set -euo pipefail
 SCALE='$SCALE'
+USER_HOME=/home/user
 MATE_PID=\$(pgrep -u user -x mate-session | head -1)
-SESSION_ENV=\$(tr '\\0' '\\n' < /proc/\$MATE_PID/environ | grep -E '^(DISPLAY|XAUTHORITY|DBUS_SESSION_BUS_ADDRESS)=' | sed 's/=/\t/')
+[ -n "\$MATE_PID" ] || { echo "mate-session is not running" >&2; exit 1; }
+# KEY=value lines from the session environment; su does not drop the root
+# environment, so the guest command runs under env -i with an explicit set.
+SESSION_ENV=\$(tr '\\0' '\\n' < /proc/\$MATE_PID/environ | grep -E '^(DISPLAY|XAUTHORITY|DBUS_SESSION_BUS_ADDRESS|XDG_RUNTIME_DIR)=')
 env_value() {
-    printf '%s\n' "\$SESSION_ENV" | awk -F'\t' -v key="\$1" 'index(\$0, key "=") == 1 {print substr(\$0, length(key) + 2); exit}'
+    printf '%s\n' "\$SESSION_ENV" | awk -v key="\$1" 'index(\$0, key "=") == 1 {sub("^[^=]*=", ""); print; exit}'
 }
 run_as_user() {
-    local display xauthority dbus
+    local display xauthority dbus runtime env_args
     display=\$(env_value DISPLAY)
     xauthority=\$(env_value XAUTHORITY)
     dbus=\$(env_value DBUS_SESSION_BUS_ADDRESS)
-    [ -n "\$xauthority" ] || xauthority=/home/user/.Xauthority
-    su user -c "DISPLAY='\$display' XAUTHORITY='\$xauthority' DBUS_SESSION_BUS_ADDRESS='\$dbus' \$1"
+    runtime=\$(env_value XDG_RUNTIME_DIR)
+    [ -n "\$display" ] || { echo "no DISPLAY in the mate-session environment" >&2; exit 1; }
+    [ -n "\$xauthority" ] || xauthority=\$USER_HOME/.Xauthority
+    env_args="HOME=\$USER_HOME PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin DISPLAY='\$display' XAUTHORITY='\$xauthority' DBUS_SESSION_BUS_ADDRESS='\$dbus'"
+    if [ -n "\$runtime" ]; then
+        env_args="\$env_args XDG_RUNTIME_DIR='\$runtime'"
+    fi
+    su user -c "env -i \$env_args \$1"
 }
 current=\$(run_as_user "gsettings get org.mate.interface window-scaling-factor")
 echo "window-scaling-factor before: \$current"
 if [ "\$current" != "\$SCALE" ]; then
     run_as_user "gsettings set org.mate.interface window-scaling-factor \$SCALE"
 fi
-run_as_user "gsettings set org.mate.background picture-uri 'file:///home/user/test-wallpaper.png'"
+# MATE stores the wallpaper as a plain path under picture-filename.
+run_as_user "gsettings set org.mate.background picture-filename '\$USER_HOME/test-wallpaper.png'"
 run_as_user "gsettings set org.mate.background picture-options 'zoom'"
 run_as_user "gsettings set org.mate.background picture-opacity 100"
-# MATE has no show-desktop-icons key (caja always shows them); tolerate its
-# absence so the proof does not hinge on a GNOME-ism.
+# show-desktop-icons exists in current MATE schemas; tolerate its absence so
+# the proof does not hinge on the schema version.
 run_as_user "gsettings set org.mate.background show-desktop-icons true" ||
     echo "show-desktop-icons key not present; caja desktop icons are on by default"
 pkill -u user -x caja || true
 sleep 4
-if ! pgrep -u user -x caja >/dev/null; then
-    display=\$(env_value DISPLAY)
-    xauthority=\$(env_value XAUTHORITY)
-    dbus=\$(env_value DBUS_SESSION_BUS_ADDRESS)
-    [ -n "\$xauthority" ] || xauthority=/home/user/.Xauthority
-    su user -c "DISPLAY='\$display' XAUTHORITY='\$xauthority' DBUS_SESSION_BUS_ADDRESS='\$dbus' setsid caja --desktop >/dev/null 2>&1 &"
-    sleep 6
+if pgrep -u user -x caja >/dev/null; then
+    echo "caja survived SIGTERM; sending SIGKILL"
+    pkill -9 -u user -x caja || true
+    sleep 2
 fi
+# Start the desktop; --force-desktop manages it regardless of the preference
+# and the (minimal) su environment.
+run_as_user "setsid caja --force-desktop >/dev/null 2>&1 &"
+sleep 8
 echo "window-scaling-factor after: \$(run_as_user "gsettings get org.mate.interface window-scaling-factor")"
-echo "picture-uri: \$(run_as_user "gsettings get org.mate.background picture-uri")"
+echo "picture-filename: \$(run_as_user "gsettings get org.mate.background picture-filename")"
 pgrep -u user -x caja >/dev/null && echo "caja running" || { echo "caja not running" >&2; exit 1; }
 CONFIG_EOF
 if ! guest_script "$RUN_DIR/configure-guest.sh" >> "$ARTIFACT_DIR/guest.log" 2>&1; then

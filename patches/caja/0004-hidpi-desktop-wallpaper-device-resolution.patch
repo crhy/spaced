@@ -20,26 +20,76 @@ Bug: https://github.com/crhy/spaced/issues/460
      }
      else
      {
-@@ -393,6 +396,18 @@
+@@ -360,9 +363,34 @@
+     set_image_properties (self);
+ 
+     window = gtk_widget_get_window (self->details->widget);
+-    self->details->bg_surface = mate_bg_create_surface (self->details->bg,
++    if (self->details->is_desktop &&
++        gtk_widget_get_scale_factor (self->details->widget) > 1)
++    {
++        /* Spaced #460: the scaled path cannot use mate_bg_create_surface()
++         * (its root path fills only the logical monitor rectangle); render
++         * the wallpaper at the pixbuf's own resolution instead. */
++        GdkScreen *screen;
++        GdkPixbuf *pixbuf;
++        cairo_surface_t *surface;
++        cairo_t *cr;
++
++        screen = gtk_widget_get_screen (self->details->widget);
++        pixbuf = gdk_pixbuf_new (GDK_COLORSPACE_RGB, FALSE, 8, width, height);
++        mate_bg_draw (self->details->bg, pixbuf, screen, FALSE);
++        surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, width, height);
++        cr = cairo_create (surface);
++        gdk_cairo_set_source_pixbuf (cr, pixbuf, 0, 0);
++        cairo_paint (cr);
++        cairo_destroy (cr);
++        g_object_unref (pixbuf);
++        self->details->bg_surface = surface;
++    }
++    else
++    {
++        self->details->bg_surface = mate_bg_create_surface (self->details->bg,
+         						window, width, height,
+         						self->details->is_desktop);
++    }
+     self->details->unset_root_surface = self->details->is_desktop;
+ 
+     self->details->bg_entire_width = width;
+@@ -393,6 +421,32 @@
  
      cairo_save (cr);
  
-+    /* The desktop surface holds the wallpaper at device resolution;
-+     * undo the screen scale so it maps one-to-one onto the screen
-+     * (Spaced #460). */
 +    if (self->details->is_desktop)
 +    {
-+        gint scale = gtk_widget_get_scale_factor (widget);
-+        if (scale > 1)
++        cairo_surface_t *target = cairo_get_group_target (cr);
++        cairo_matrix_t m;
++        double dsx = 1.0, dsy = 1.0;
++        double sdsx = 1.0, sdsy = 1.0;
++
++        cairo_get_matrix (cr, &m);
++        cairo_surface_get_device_scale (target, &dsx, &dsy);
++        if (self->details->bg_surface != NULL)
++            cairo_surface_get_device_scale (self->details->bg_surface, &sdsx, &sdsy);
++        /* Map the wallpaper one-to-one onto the screen's device pixels.
++         * cairo maps each source pixel through
++         *     device = ds_target * CTM * (px / ds_source),
++         * so pick the CTM that makes ds_target * CTM / ds_source equal 1;
++         * otherwise a scaled screen stretches or crops the wallpaper
++         * (Spaced #460). On an unscaled screen every factor is 1 and this
++         * is a no-op. */
++        if (dsx > 0.0 && dsy > 0.0 && sdsx > 0.0 && sdsy > 0.0)
 +        {
-+            cairo_scale (cr, 1.0 / scale, 1.0 / scale);
++            double fx = (m.xx != 0.0) ? (sdsx / dsx) / m.xx : 1.0;
++            double fy = (m.yy != 0.0) ? (sdsy / dsy) / m.yy : 1.0;
++            cairo_scale (cr, fx, fy);
 +        }
 +    }
 +
      if (self->details->bg_surface != NULL)
      {
          cairo_set_source_surface (cr, self->details->bg_surface, 0, 0);
-@@ -447,6 +462,15 @@
+@@ -447,6 +501,15 @@
      	return;
      }
  
