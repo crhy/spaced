@@ -1806,7 +1806,6 @@ class App(Gtk.Window):
                 input=build_plan([["cleanup-apply"]]),
                 capture_output=True,
                 text=True,
-                timeout=900,
                 check=False,
                 env={**os.environ, "LC_ALL": "C"},
             )

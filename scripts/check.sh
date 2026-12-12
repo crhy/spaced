@@ -2072,7 +2072,7 @@ assert "installed = read_installed_version()" in update_app \
 assert 'scope in ("user", "system")' in update_app \
     and '"runtime/' in update_app and 'flatpak-update' in update_helper, \
     "Spaced Update must handle both Flatpak scopes, applications, and runtimes"
-assert 'apt-refresh' in update_helper and 'flock -n' in update_helper \
+assert 'apt-refresh' in update_helper and 'flock --nonblock --close --conflict-exit-code 75' in update_helper \
     and 'APT::Update::Error-Mode=any' in update_helper, \
     "Spaced Update must serialize transactions and reject incomplete APT indexes"
 assert 'spaced-update-apt-guard";' in apt_guard_config \

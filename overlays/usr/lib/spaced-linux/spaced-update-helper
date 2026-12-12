@@ -449,15 +449,36 @@ fi
 # Serialize privileged operations across windows and the native/Flatpak app.
 # APT also takes its own locks, including against unrelated package managers.
 # The read-only cleanup plan takes no lock; cleanup-apply serializes like updates.
-if [[ $MODE != cleanup-plan ]]; then
-  if [[ ${SPACED_UPDATE_TEST:-} == 1 ]]; then
-    : # Tests run the helper directly without the system transaction lock.
-  else
-    exec 9>/run/lock/spaced-update.lock
-    if ! flock -n 9; then
-      log 'Another Spaced Update transaction is running. Wait for it to finish and retry.'
+#
+# crhy/spaced#454: the lock is held by flock(1), which runs this helper as its
+# child and is opened close-on-exec (--close), so no descriptor of it reaches
+# the helper, apt, dpkg, Timeshift or a service a maintainer script starts.
+# The lock lives exactly as long as this helper run: however the helper ends
+# (finished, failed, its pkexec parent gone), flock exits and the kernel
+# releases it. A stray daemon can never keep it, nothing is ever killed and no
+# stale-lock cleanup exists. The re-run checks the lock is really held, so the
+# marker variable alone can never skip it.
+SPACED_UPDATE_LOCK=/run/lock/spaced-update.lock
+if [[ ${SPACED_UPDATE_TEST:-} == 1 ]]; then
+  # Tests run without the system lock unless they name a scratch lock file.
+  SPACED_UPDATE_LOCK=${SPACED_UPDATE_TEST_LOCK:-}
+fi
+if [[ $MODE != cleanup-plan && -n $SPACED_UPDATE_LOCK ]]; then
+  if [[ ${SPACED_UPDATE_LOCK_HELD:-} == 1 ]]; then
+    if flock --nonblock --close "$SPACED_UPDATE_LOCK" true; then
+      log 'The Spaced Update transaction lock is not held; refusing.'
       exit 75
     fi
+  else
+    RELOCK_ARGS=("$MODE")
+    (( NO_RESTORE_POINT )) && RELOCK_ARGS+=(--no-restore-point)
+    STATUS=0
+    SPACED_UPDATE_LOCK_HELD=1 flock --nonblock --close --conflict-exit-code 75 \
+      "$SPACED_UPDATE_LOCK" bash "$0" "${RELOCK_ARGS[@]}" "$@" || STATUS=$?
+    if (( STATUS == 75 )); then
+      log 'Another Spaced Update transaction is running. Wait for it to finish and retry.'
+    fi
+    exit "$STATUS"
   fi
 fi
 
