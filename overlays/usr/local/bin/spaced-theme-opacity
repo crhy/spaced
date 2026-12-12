@@ -120,6 +120,44 @@ def skydome_spec(theme_id, path=THEMES_JSON):
     return None
 
 
+def compiz_profile_path():
+    """The Compiz profile the session's compizconfig backend uses (#466)."""
+    config_home = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    return os.path.join(config_home, "compiz", "compizconfig", "Default.ini")
+
+
+ACTIVE_PLUGINS_LINE = re.compile(r"^(\s*as_active_plugins\s*=\s*)(.*?)(\s*)$")
+
+
+def enable_imgjpeg_plugin(path=None):
+    """Activate the imgjpeg plug-in so the cube can decode a .jpg skydome
+    image (#466).  The list is edited textually - imgjpeg goes right after
+    png and nothing else changes - because the compizconfig config turns on
+    plugin_list_autosort, and enabling plug-ins through the compizconfig API
+    re-sorts the whole list and can drop the decorator (measured 2026-12-12:
+    the cursor disappeared until `compiz ccp --replace`).  This is the same
+    insert migrate-desktop.py's login migration makes; a profile without png
+    has no insertion anchor and is left alone."""
+    profile = path or compiz_profile_path()
+    if not os.path.isfile(profile):
+        return
+    with open(profile, encoding="utf-8") as handle:
+        lines = handle.read().splitlines(keepends=True)
+    for index, line in enumerate(lines):
+        match = ACTIVE_PLUGINS_LINE.match(line)
+        if match is None:
+            continue
+        head, body, tail = match.groups()
+        plugins = body.split(";")
+        if "imgjpeg" in plugins or "png" not in plugins:
+            return  # already active, or no png to anchor the insert
+        plugins.insert(plugins.index("png") + 1, "imgjpeg")
+        lines[index] = head + ";".join(plugins) + tail
+        with open(profile, "w", encoding="utf-8") as handle:
+            handle.write("".join(lines))
+        return
+
+
 def set_skydome(context, theme_id, path=THEMES_JSON):
     """Match the cube's background to the theme: a theme carrying a
     skydome_image turns the cube's skydome to that Spaced skybox picture
@@ -141,6 +179,13 @@ def set_skydome(context, theme_id, path=THEMES_JSON):
             screen["skydome"].Value = True
             screen["skydome_image"].Value = image
             screen["skydome_animated"].Value = animated
+            if os.path.splitext(image)[1].lower() in (".jpg", ".jpeg"):
+                # Belt and braces: the login migration already activated
+                # imgjpeg; make sure a .jpg picture can always be decoded.
+                try:
+                    enable_imgjpeg_plugin()
+                except OSError:
+                    pass  # theme apply must never fail on the profile repair
         elif colors:
             screen["skydome"].Value = True
             screen["skydome_image"].Value = ""
