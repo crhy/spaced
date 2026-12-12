@@ -29,6 +29,7 @@ THEME_PATHS=(
 )
 SETTINGS_PATHS=(
     etc/X11/Xsession.d/05spaced-reset-session-env
+    etc/X11/Xsession.d/12spaced-compiz-imgjpeg
     etc/X11/Xsession.d/25spaced-flatpak-exports
     etc/X11/Xsession.d/26spaced-portal-db-repair
     etc/X11/Xsession.d/28spaced-audacious-pipewire-fallback
