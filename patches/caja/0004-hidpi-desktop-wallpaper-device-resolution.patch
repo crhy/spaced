@@ -1,0 +1,137 @@
+Description: Render the desktop wallpaper at device resolution on scaled screens
+Origin: community, Spaced Linux
+Bug: https://github.com/crhy/spaced/issues/460
+
+--- a/eel/eel-background.c
++++ b/eel/eel-background.c
+@@ -311,9 +311,12 @@
+     if (self->details->is_desktop)
+     {
+         GdkScreen *screen = gtk_widget_get_screen (self->details->widget);
+-        gint scale = gtk_widget_get_scale_factor (self->details->widget);
+-        *width = WidthOfScreen (gdk_x11_screen_get_xscreen (screen)) / scale;
+-        *height = HeightOfScreen (gdk_x11_screen_get_xscreen (screen)) / scale;
++        /* Device pixels: the desktop surface is rendered at the screen's
++         * full resolution and mapped one-to-one in eel_background_draw, so
++         * a scaled screen stays crisp instead of stretching a
++         * low-resolution surface (Spaced #460). */
++        *width = WidthOfScreen (gdk_x11_screen_get_xscreen (screen));
++        *height = HeightOfScreen (gdk_x11_screen_get_xscreen (screen));
+     }
+     else
+     {
+@@ -323,6 +326,59 @@
+     }
+ }
+ 
++/* mate_bg_create_surface() renders each monitor's background at the
++ * monitor's logical size, so on a scaled screen the desktop would show a
++ * low-resolution surface stretched over the screen (Spaced #460). Re-render
++ * it at the surface's device resolution instead. */
++static void
++eel_background_render_device_resolution (EelBackground *self,
++                                         cairo_surface_t *surface)
++{
++    int width = cairo_surface_get_width (surface);
++    int height = cairo_surface_get_height (surface);
++    GdkScreen *screen;
++    GdkPixbuf *pixbuf;
++    cairo_t   *cr;
++
++    if (width <= 0 || height <= 0)
++    {
++        return;
++    }
++
++    /* mate_bg_draw() fits the wallpaper to the destination pixbuf, so a
++     * device-sized pixbuf receives the full-resolution image. */
++    screen = gtk_widget_get_screen (self->details->widget);
++    pixbuf = gdk_pixbuf_new (GDK_COLORSPACE_RGB, FALSE, 8, width, height);
++    mate_bg_draw (self->details->bg, pixbuf, screen, FALSE);
++
++    cr = cairo_create (surface);
++    gdk_cairo_set_source_pixbuf (cr, pixbuf, 0, 0);
++    cairo_paint (cr);
++    cairo_destroy (cr);
++
++    g_object_unref (pixbuf);
++}
++
++static cairo_surface_t *
++eel_background_create_surface (EelBackground *self,
++                               GdkWindow     *window,
++                               int           width,
++                               int           height,
++                               gboolean      root)
++{
++    cairo_surface_t *surface = mate_bg_create_surface (self->details->bg,
++                                                       window, width,
++                                                       height, root);
++
++    if (surface != NULL && root && self->details->is_desktop &&
++        gtk_widget_get_scale_factor (self->details->widget) > 1)
++    {
++        eel_background_render_device_resolution (self, surface);
++    }
++
++    return surface;
++}
++
+ static gboolean
+ eel_background_ensure_realized (EelBackground *self)
+ {
+@@ -360,8 +416,8 @@
+     set_image_properties (self);
+ 
+     window = gtk_widget_get_window (self->details->widget);
+-    self->details->bg_surface = mate_bg_create_surface (self->details->bg,
+-        						window, width, height,
++    self->details->bg_surface = eel_background_create_surface (self, window,
++        						width, height,
+         						self->details->is_desktop);
+     self->details->unset_root_surface = self->details->is_desktop;
+ 
+@@ -393,6 +449,18 @@
+ 
+     cairo_save (cr);
+ 
++    /* The desktop surface holds the wallpaper at device resolution;
++     * undo the screen scale so it maps one-to-one onto the screen
++     * (Spaced #460). */
++    if (self->details->is_desktop)
++    {
++        gint scale = gtk_widget_get_scale_factor (widget);
++        if (scale > 1)
++        {
++            cairo_scale (cr, 1.0 / scale, 1.0 / scale);
++        }
++    }
++
+     if (self->details->bg_surface != NULL)
+     {
+         cairo_set_source_surface (cr, self->details->bg_surface, 0, 0);
+@@ -419,7 +487,7 @@
+     } else {
+         int width, height;
+         drawable_get_adjusted_size (self, &width, &height);
+-        self->details->bg_surface = mate_bg_create_surface (self->details->bg, window,
++        self->details->bg_surface = eel_background_create_surface (self, window,
+         						    width, height, TRUE);
+     }
+ 
+@@ -447,6 +515,15 @@
+     	return;
+     }
+ 
++    /* The crossfade composites its surfaces without accounting for the
++     * screen scale, so on a scaled screen it would show a stretched
++     * quarter of the wallpaper. Skip the animation instead of rendering
++     * it wrong (Spaced #460). */
++    if (gtk_widget_get_scale_factor (widget) > 1)
++    {
++        return;
++    }
++
+     if (self->details->fade == NULL)
+     {
+         int width, height;

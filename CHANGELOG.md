@@ -1,5 +1,16 @@
 # Changelog
 
+## 12.26.1-2 (APT package revision, unreleased)
+
+- The desktop wallpaper is sharp on 4K screens again (#460). With a 2x window
+  scale the desktop drew every wallpaper at half its resolution and stretched
+  it, so 4K art appeared as blurry 1080p. The desktop now renders the
+  background at the screen's device resolution and maps it one-to-one, and
+  the wallpaper crossfade is skipped at 2x instead of being shown stretched.
+  Delivered as an APT package revision of Caja (1.26.4-3+spaced12.26.1);
+  `scripts/vm/4k-wallpaper-rmse.sh` measures the result in a 3840x2160 VM and
+  `docs/HIDPI.md` records the numbers and the remaining scaling knobs.
+
 ## 12.26.1 - 2026-12-11
 
 - Fixed a black screen after login (#459), seen on AMD graphics. Compiz waited

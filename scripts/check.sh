@@ -1884,11 +1884,14 @@ assert "333e2728dbebb12110fc9b2c821089eb372ee14e" in caja_overflow_patch, \
 assert caja_overflow_patch.index("caja_icon_container_update_icon (container, icon);") \
     < caja_overflow_patch.index("assign_icon_position (container, icon);"), \
     "Caja must measure new icons before assigning their desktop positions (issue #389)"
+caja_hidpi_patch = Path("patches/caja/0004-hidpi-desktop-wallpaper-device-resolution.patch").read_text(encoding="utf-8")
+assert "Spaced #460" in caja_hidpi_patch, \
+    "the Caja HiDPI wallpaper fix must reference issue #460"
 caja_build = Path("scripts/iso/build-caja.sh").read_text(encoding="utf-8")
 caja_stage = Path("scripts/iso/stage-caja.sh").read_text(encoding="utf-8")
-assert "VERSION=1.26.4-3+spaced12.26" in caja_build \
-    and "VERSION=1.26.4-3+spaced12.26" in caja_stage, \
-    "the Caja desktop icon fix is not versioned consistently for 11.26 (issue #389)"
+assert "VERSION=1.26.4-3+spaced12.26.1" in caja_build \
+    and "VERSION=1.26.4-3+spaced12.26.1" in caja_stage, \
+    "the Caja rebuilds must carry a consistent version (issues #389, #460)"
 
 brave_profile = root / "etc/skel/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser/Default"
 brave_bookmarks = json.loads((brave_profile / "Bookmarks").read_text(encoding="utf-8"))
