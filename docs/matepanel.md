@@ -86,7 +86,7 @@ end-relative, or when the tray already sits left of the volume.
 
 ## Layout files
 
-Twelve layout files serve fifteen selectable themes:
+Twelve layout files serve sixteen selectable themes:
 
 ```text
 spaced-linux.layout

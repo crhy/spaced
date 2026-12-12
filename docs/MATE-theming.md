@@ -6,8 +6,9 @@ For exact color values, see [THEME-COLORS.md](THEME-COLORS.md). For panel object
 
 ## Theme inventory
 
-Spaced Linux ships **fifteen selectable MATE metathemes** and one internal shared engine directory:
+Spaced Linux ships **sixteen selectable MATE metathemes** and one internal shared engine directory:
 
+- `Spaced-Clear`
 - `Spaced-Linux-Dark`
 - `Spaced-Linux-Light`
 - `Spaced-MacOS`
@@ -27,10 +28,11 @@ Spaced Linux ships **fifteen selectable MATE metathemes** and one internal share
 
 The similar names are important:
 
-- **Spaced Linux Dark** is the selectable default desktop theme in `Spaced-Linux-Dark`.
+- **Spaced** is the selectable default desktop theme in `Spaced-Clear`: the neutral clear-glass metatheme (#466) with the Roman Carina Nebula wallpaper.
+- **Spaced Linux Dark** is the previous default and remains selectable in `Spaced-Linux-Dark`.
 - **Spaced-Dark** is the internal engine and LightDM theme. It has no top-level `X-GNOME-Metatheme` file.
 
-`make check` enforces fifteen registered/selectable themes and rejects `Spaced-Dark` if it becomes exposed as a duplicate choice.
+`make check` enforces sixteen registered/selectable themes and rejects `Spaced-Dark` if it becomes exposed as a duplicate choice.
 
 ## Repository paths and installed paths
 
@@ -167,7 +169,7 @@ That means panel position, explicit panel color, terminal colors, or Cairo Dock 
 
 ## `themes.json`
 
-`overlays/usr/share/spaced-themes/themes.json` contains fifteen entries. Current keys are:
+`overlays/usr/share/spaced-themes/themes.json` contains sixteen entries. Current keys are:
 
 | Key | Purpose |
 |---|---|
@@ -183,6 +185,10 @@ That means panel position, explicit panel color, terminal colors, or Cairo Dock 
 | `panel_dark` | Optional dark-panel icon and Brisk preference, independent of light/dark applications |
 | `cairo_dock` | Whether Cairo Dock should run |
 | `dark` | Brisk, toolkit dark preference, and terminal light/dark policy |
+| `default` | Marks the theme new users and installs get; exactly one theme carries it |
+| `skydome` | Two-colour Compiz skydome gradient used when a theme has no `skydome_image` |
+| `skydome_image` | Optional skybox picture replacing the gradient on the cube |
+| `skydome_animated` | Whether a `skydome_image` drifts slowly |
 
 There is no current `folder_color`, `icon_theme`, or `cairo_dock_position` key. Folder colors come from the metatheme's icon-theme selection, not from runtime Papirus rewriting.
 
@@ -190,6 +196,7 @@ Current registry:
 
 | ID | GTK theme | Icon theme | Wallpaper | Panel | Explicit panel color | Dock | Dark |
 |---|---|---|---|---|---|---|---|
+| `spaced-clear` | `Spaced-Clear` | `Spaced-Icons-Clear` | `roman-carina-nebula.jpg` | bottom, 30 | `#161616`, opacity 40000 | no | yes |
 | `linux-dark` | `Spaced-Linux-Dark` | `Spaced-Icons-Linux-Dark` | `SpacedBack.jpg` | bottom, 30 | `#2f2f2f` | no | yes |
 | `linux-light` | `Spaced-Linux-Light` | `Spaced-Icons-Linux-Light` | `SpacedBackLight.jpg` | bottom, 30 | none | no | no |
 | `macos` | `Spaced-MacOS` | `Spaced-Icons-MacOS` | `macos.jpg` | top, 30 | none | yes | no |
@@ -374,7 +381,7 @@ Do not use `feh`, Caja restarts, Compiz background options, or repeated backgrou
 
 ## Panel and Cairo Dock
 
-All fifteen selectable themes use one applet composition. Twelve layout files exist because Linux Dark, Linux Light, and HyprSpaced share `spaced-linux.layout`, while both Windows 7 variants share `spaced-win7.layout`. macOS, Android, and Hyprland start at the top (Hyprland uses a thin 26 px bar), Ubuntu uses a thick 72 px left panel, both Windows 7 variants use a 40 px bottom panel, and the remaining themes start with a 30 px bottom panel.
+All sixteen selectable themes use one applet composition. Twelve layout files exist because Linux Dark, Linux Light, HyprSpaced, and Spaced Clear share `spaced-linux.layout`, while both Windows 7 variants share `spaced-win7.layout`. macOS, Android, and Hyprland start at the top (Hyprland uses a thin 26 px bar), Ubuntu uses a thick 72 px left panel, both Windows 7 variants use a 40 px bottom panel, and the remaining themes start with a 30 px bottom panel.
 
 At runtime `spaced-switch-theme` moves and resizes the existing panel. It never runs `mate-panel --replace`, because replacing the panel can lose the notification-area X selection.
 

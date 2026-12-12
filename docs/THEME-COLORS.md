@@ -2,7 +2,7 @@
 
 This document inventories the color-bearing parts of the current Spaced Linux desktop tree.
 
-It covers the fifteen selectable MATE metathemes, the internal `Spaced-Dark` engine, GTK2 and GTK3, window decorations, panel backgrounds, icons, wallpapers, terminal colors, Compiz presentation colors, LightDM, Flatpak propagation, and cross-toolkit settings.
+It covers the sixteen selectable MATE metathemes, the internal `Spaced-Dark` engine, GTK2 and GTK3, window decorations, panel backgrounds, icons, wallpapers, terminal colors, Compiz presentation colors, LightDM, Flatpak propagation, and cross-toolkit settings.
 
 For architecture, runtime flow, installation, and testing, see [MATE-theming.md](MATE-theming.md).
 
@@ -10,9 +10,9 @@ For architecture, runtime flow, installation, and testing, see [MATE-theming.md]
 
 Spaced Linux has:
 
-- **fifteen selectable metathemes** registered in `themes.json`;
+- **sixteen selectable metathemes** registered in `themes.json`;
 - **one internal engine directory**, `Spaced-Dark`, which is not a selectable top-level MATE metatheme;
-- **sixteen `Spaced-Icons-*` directories**: one for every selectable theme plus the internal `Spaced-Icons-Spaced-Dark` overlay;
+- **seventeen `Spaced-Icons-*` directories**: one for every selectable theme plus the internal `Spaced-Icons-Spaced-Dark` overlay;
 - two shared menu/panel icon overlays;
 - a hicolor fallback area for Spaced application and symbolic assets.
 
@@ -468,7 +468,7 @@ These values are not necessarily identical to the wallpaper catalog's `pcolor`; 
 | `roman-carina-nebula.jpg` | `#534f57` |
 | `spaced-oxidized-s-nebula.jpg` | `#070409` |
 
-The default GSettings background is `SpacedBack.jpg` with primary color `#1a1a1a`. All real wallpaper payloads live only in this directory. The three `.png` names `SpacedBack.png`, `SpacedBackLight.png`, and `spaced-orbit-4k.png` are compatibility symlinks to canonical JPEGs so existing user profiles keep working without duplicate image data.
+The default GSettings background is `roman-carina-nebula.jpg` with primary color `#161616`, matching the Spaced Clear default theme (#466). All real wallpaper payloads live only in this directory. The three `.png` names `SpacedBack.png`, `SpacedBackLight.png`, and `spaced-orbit-4k.png` are compatibility symlinks to canonical JPEGs so existing user profiles keep working without duplicate image data.
 
 ## Icon colors
 
@@ -635,14 +635,14 @@ Always test both artifacts. Do not use the card alone to diagnose GTK rendering.
 The Spaced override sets, among other values:
 
 ```text
-org.mate.interface gtk-theme             Spaced-Linux-Dark
-org.mate.interface icon-theme            Spaced-Icons-Linux-Dark
-org.gnome.desktop.interface gtk-theme     Spaced-Linux-Dark
-org.gnome.desktop.interface icon-theme    Spaced-Icons-Linux-Dark
+org.mate.interface gtk-theme             Spaced-Clear
+org.mate.interface icon-theme            Spaced-Icons-Clear
+org.gnome.desktop.interface gtk-theme     Spaced-Clear
+org.gnome.desktop.interface icon-theme    Spaced-Icons-Clear
 org.gnome.desktop.interface color-scheme  prefer-dark
-org.mate.Marco.general theme              Spaced-Linux-Dark
-org.mate.background picture-filename      SpacedBack.jpg
-org.mate.background primary-color         #1a1a1a
+org.mate.Marco.general theme              Spaced-Clear
+org.mate.background picture-filename      roman-carina-nebula.jpg
+org.mate.background primary-color         #161616
 org.mate.panel default-layout             spaced-linux
 ```
 
