@@ -269,6 +269,46 @@ def migrate_compiz_grid(path):
     save_ini(path, parser)
 
 
+def migrate_compiz_imgjpeg(path):
+    """Activate the imgjpeg plug-in so the cube decodes the .jpg skyboxes (#466).
+
+    Every shipped skybox picture is a JPEG and Compiz cannot load a skydome
+    image whose plug-in is not active, so without imgjpeg the cube shows no
+    skybox at all. The list is edited textually - imgjpeg is inserted right
+    after png and nothing else changes - because the skel compizconfig config
+    turns on plugin_list_autosort, and enabling the plug-in through the
+    compizconfig API re-sorts the whole list and can drop ccp (measured
+    2026-12-12: the cursor disappeared until `compiz ccp --replace`). A
+    profile without png has no insertion anchor and is left alone; the
+    user's other plug-ins and their order are never touched."""
+    if not path.exists():
+        return
+    parser = read_ini(path)
+    if not parser.has_section("core"):
+        return
+    serialized = parser["core"].get("as_active_plugins", "")
+    plugins = serialized.split(";")
+    if not serialized or "imgjpeg" in plugins or "png" not in plugins:
+        return
+    plugins.insert(plugins.index("png") + 1, "imgjpeg")
+    parser["core"]["as_active_plugins"] = ";".join(plugins)
+    save_ini(path, parser)
+
+
+def migrate_imgjpeg_once(config):
+    """The #466 repair on its own, behind its own marker.
+
+    The Xsession fragment runs this before Compiz starts at login; migrate()
+    below runs it too as a backstop for accounts that never reached the
+    fragment. The marker makes both paths run it exactly once."""
+    state = config / "spaced"
+    state.mkdir(parents=True, exist_ok=True)
+    marker = state / "desktop-migration-12.26.2-imgjpeg-v1"
+    if not marker.exists():
+        migrate_compiz_imgjpeg(config / "compiz/compizconfig/Default.ini")
+        atomic_write(marker, "12.26.2\n")
+
+
 DEFAULT_HOTKEYS = (
     ("spaced-hotkey-action voxa", "<Control><Alt>v"),
     ("spaced-hotkey-action close-window", "<Control><Alt>x"),
@@ -517,6 +557,10 @@ def migrate(config):
         if not grid_marker.exists():
             migrate_compiz_grid(config / "compiz/compizconfig/Default.ini")
             atomic_write(grid_marker, "11.26.5\n")
+        # Every skybox picture is a .jpg; Compiz cannot decode one unless the
+        # imgjpeg plug-in is active (#466). The Xsession fragment normally
+        # runs this before Compiz starts; this is the backstop.
+        migrate_imgjpeg_once(config)
         migrate_spelling(config)
         migrate_menu_editor(config / "menus/mate-applications.menu")
         marker = state / "desktop-migration-9.26.2-v1"
@@ -556,7 +600,13 @@ def migrate(config):
 
 if __name__ == "__main__":
     try:
-        migrate(Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")))
+        config = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+        if sys.argv[1:] == ["--imgjpeg"]:
+            # The Xsession fragment (etc/X11/Xsession.d/12spaced-compiz-imgjpeg)
+            # runs just this repair, before the session and Compiz start (#466).
+            migrate_imgjpeg_once(config)
+        else:
+            migrate(config)
     except (OSError, configparser.Error, UnicodeError) as error:
         print(f"Spaced desktop migration will retry at next login: {error}", file=sys.stderr)
         sys.exit(1)
