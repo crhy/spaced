@@ -137,15 +137,16 @@ class HyprSpacedThemeTests(unittest.TestCase):
                          entry["skydome_image"])
         self.assertTrue(entry["skydome_animated"])
 
-    def test_the_default_theme_is_untouched(self):
-        # rhY chose the clear Spaced theme as the default (r1262k); this task
-        # only adds a selectable theme.
-        self.assertEqual("linux-dark", self.registry[0]["id"])
-        self.assertEqual("Spaced Linux Dark", self.registry[0]["name"])
+    def test_the_default_theme_is_spaced_clear(self):
+        # r1262k promoted Spaced Clear to the registry default; HyprSpaced
+        # (#462) stays a selectable theme and is not flagged default.
+        self.assertEqual("spaced-clear", self.registry[0]["id"])
+        self.assertEqual("Spaced", self.registry[0]["name"])
+        self.assertFalse(self.themes["hyprspaced"].get("default"))
 
     def test_switch_theme_gives_hyprspaced_the_translucent_terminal(self):
         script = (BIN / "spaced-switch-theme").read_text(encoding="utf-8")
-        self.assertRegex(script, r"win7\|win7-aero-dark\|hyprland\|hyprspaced\)")
+        self.assertRegex(script, r"win7\|win7-aero-dark\|hyprland\|hyprspaced\|spaced-clear\)")
 
     def test_opacity_helper_treats_hyprspaced_as_frosted_and_translucent(self):
         module = load_opacity_helper("spaced_theme_opacity_hyprspaced")

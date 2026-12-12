@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=Spaced
+Comment=Clear neutral glass on the Spaced bottom panel with a real-space skybox
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+Name=Spaced
+GtkTheme=Spaced-Clear
+MetacityTheme=Spaced-Clear
+IconTheme=Spaced-Icons-Clear
+CursorTheme=Spaced-Cursors
+BackgroundColor=#161616

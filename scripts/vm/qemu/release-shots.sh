@@ -465,7 +465,7 @@ fi
 close_windows
 sleep 4
 take_shot desktop-dark 'a: clean desktop with the default theme' \
-    'Clean live desktop: default Spaced-Linux-Dark theme, wallpaper, bottom panel and the live desktop icons (Install Spaced Linux, Live session passwords.txt), no windows open.' \
+    'Clean live desktop: default Spaced Clear theme, Roman Carina Nebula wallpaper, bottom panel and the live desktop icons (Install Spaced Linux, Live session passwords.txt), no windows open.' \
     0 0 "$XRES" "$YRES" 'Live session,passwords,Menu' || true
 
 # ----------------------------------------------------------- b. Spaced Monitor

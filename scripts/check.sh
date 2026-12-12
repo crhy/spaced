@@ -528,7 +528,7 @@ assert welcome["requirements"]["requiredStorage"] == 5, "Calamares storage minim
 with open(root / "usr/share/spaced-themes/themes.json", encoding="utf-8") as source:
     themes = json.load(source)["themes"]
 
-assert len(themes) == 15, f"expected 15 supported themes, found {len(themes)}"
+assert len(themes) == 16, f"expected 16 supported themes, found {len(themes)}"
 assert len({t['id'] for t in themes}) == len(themes), "duplicate theme id"
 assert len({t['gtk_theme'] for t in themes}) == len(themes), "duplicate GTK theme mapping"
 
@@ -1350,6 +1350,30 @@ assert themes_by_id["hyprspaced"]["panel_position"] == "bottom" \
     and str(themes_by_id["hyprspaced"].get("skydome_image", "")).startswith(
         "/usr/share/backgrounds/spaced/skybox/"), \
     "HyprSpaced does not wear Hyprland colours on the Spaced bottom panel with its skybox"
+assert themes_by_id["spaced-clear"]["panel_position"] == "bottom" \
+    and themes_by_id["spaced-clear"]["panel_size"] == 30 \
+    and themes_by_id["spaced-clear"]["panel_color"] == "#161616" \
+    and themes_by_id["spaced-clear"]["panel_opacity"] == 40000 \
+    and themes_by_id["spaced-clear"]["cairo_dock"] is False \
+    and themes_by_id["spaced-clear"]["dark"] is True \
+    and str(themes_by_id["spaced-clear"].get("skydome_image", "")).startswith(
+        "/usr/share/backgrounds/spaced/skybox/"), \
+    "Spaced Clear is not the neutral clear-glass bottom panel with its skybox"
+default_themes = [theme["id"] for theme in themes if theme.get("default") is True]
+assert default_themes == ["spaced-clear"], \
+    f"exactly one theme must be the default for new installs, found {default_themes}"
+assert themes[0]["id"] == "spaced-clear", \
+    "the default theme must lead the registry"
+default_theme = themes_by_id["spaced-clear"]
+assert f"gtk-theme='{default_theme['gtk_theme']}'" in gschema \
+    and f"icon-theme='{default_theme['gtk_theme'].replace('Spaced-', 'Spaced-Icons-')}'" in gschema \
+    and f"theme='{default_theme['gtk_theme']}'" in gschema, \
+    "the new-user GSettings override does not select Spaced Clear"
+assert f"picture-filename='{default_theme['wallpaper']}'" in gschema \
+    and f"picture-uri='file://{default_theme['wallpaper']}'" in gschema, \
+    "the new-user wallpaper does not match the default theme"
+assert gschema.count(f"primary-color='{default_theme['panel_color']}'") == 2, \
+    "the solid fallback colour does not match the Spaced Clear panel"
 assert themes_by_id["ubuntu"]["panel_position"] == "left" \
     and themes_by_id["ubuntu"]["panel_size"] == 72 \
     and themes_by_id["ubuntu"]["panel_opacity"] == 56000, \

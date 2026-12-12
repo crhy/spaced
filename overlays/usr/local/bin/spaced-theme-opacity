@@ -47,9 +47,10 @@ HYPRLAND_RULES = (("class=Brisk-menu", 85), ("type=Dock", 78),
                   *((match, 88) for match in HYPRLAND_CLASS_MATCHES))
 # HyprSpaced (#462) wears Hyprland's colours on the Spaced bottom panel, so
 # it gets the same frosted glass, blur and translucent-terminal treatment.
+# Spaced Clear (#466) is the neutral clear-glass default: same frost family.
 TRANSLUCENT_THEME_IDS = frozenset({"win7", "win7-aero-dark", "hyprland",
-                                   "hyprspaced"})
-FROSTED_THEME_IDS = frozenset({"hyprland", "hyprspaced"})
+                                   "hyprspaced", "spaced-clear"})
+FROSTED_THEME_IDS = frozenset({"hyprland", "hyprspaced", "spaced-clear"})
 CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
                           "spaced")
 BLUR_MARKER = os.path.join(CONFIG_DIR, "hyprland-enabled-blur")
@@ -151,8 +152,8 @@ def set_skydome(context, theme_id, path=THEMES_JSON):
 
 
 def set_blur(context, wanted):
-    """A frosted theme (Hyprland, HyprSpaced) turns Compiz blur on; leaving
-    it turns blur off only if Spaced did it."""
+    """A frosted theme (Hyprland, HyprSpaced, Spaced Clear) turns Compiz blur
+    on; leaving it turns blur off only if Spaced did it."""
     plugin = context.Plugins.get("blur") if hasattr(context.Plugins, "get") else None
     if plugin is None:
         return

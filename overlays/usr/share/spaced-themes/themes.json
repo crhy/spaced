@@ -1,6 +1,27 @@
 {
   "themes": [
     {
+      "id": "spaced-clear",
+      "name": "Spaced",
+      "gtk_theme": "Spaced-Clear",
+      "wallpaper": "/usr/share/backgrounds/spaced/roman-carina-nebula.jpg",
+      "panel_layout": "spaced-linux",
+      "panel_position": "bottom",
+      "panel_size": 30,
+      "panel_color": "#161616",
+      "panel_opacity": 40000,
+      "panel_dark": true,
+      "cairo_dock": false,
+      "dark": true,
+      "default": true,
+      "skydome": [
+        "#2f2f2f",
+        "#0a0a0a"
+      ],
+      "skydome_image": "/usr/share/backgrounds/spaced/skybox/spaced-space.jpg",
+      "skydome_animated": true
+    },
+    {
       "id": "linux-dark",
       "name": "Spaced Linux Dark",
       "gtk_theme": "Spaced-Linux-Dark",
