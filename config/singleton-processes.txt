@@ -1,0 +1,63 @@
+# Spaced Linux singleton processes — the release gate's duplicate list.
+# Issue #424 / task r1262d: 12.26.1 shipped with a second wsdd (2 of 3 boots)
+# and a second D-Bus session bus plus xdg-permission-store (every boot);
+# r1262b fixed both. `scripts/vm/qemu/idle-duplicates-gate.sh` boots the
+# release ISO and fails when any process below runs more than once.
+#
+# One entry per line, tab-separated: NAME<TAB>RULE<TAB>PATTERN<TAB>COMMENT.
+#   RULE comm   — the process name (ps comm) equals PATTERN exactly.
+#   RULE args   — PATTERN is a regex matched against the full command line.
+#   RULE argsU  — like args, but counted per user: one per login session.
+#   RULE main   — the daemon's main process only: comm equals PATTERN and the
+#                 parent is init (pid 1). Forked helpers and connection
+#                 children are not instances.
+#   RULE allow  — not a singleton: a name allowed to repeat. The gate reports
+#                 repeats of other names but never fails on an allow entry, so
+#                 new duplicates outside this list still get noticed.
+
+# --- singletons: more than one instance fails the gate ---
+wsdd	args	python3 /usr/bin/wsdd	# The 12.26.1 duplicate: the rc link and the NetworkManager dispatcher both started it; the spaced-wsdd flock (r1262b) must leave exactly one.
+dbus-daemon --session	argsU	dbus-daemon .*--session	# One session bus per login session; 12.26.1 autolaunched a second one on every boot (r1262a/r1262b).
+dbus-launch	args	dbus-launch	# The session's dbus-launch; the autolaunched second dbus-launch was the 12.26.1 duplicate.
+xdg-permission-store	args	xdg-permission-store	# One per session; 12.26.1 ran a second one with the autolaunched bus, every boot.
+xdg-document-portal	args	xdg-document-portal	# The Flatpak document portal mount owner; two would fight over $XDG_RUNTIME_DIR/doc.
+xdg-desktop-portal	args	xdg-desktop-portal(?:\s|$)	# The portal itself; the word end stops the match so -gtk is not counted here.
+xdg-desktop-portal-gtk	args	xdg-desktop-portal-gtk	# The GTK portal backend, its own singleton.
+pulseaudio	comm	pulseaudio	# The session sound daemon; two would fight over the hardware.
+mate-panel	comm	mate-panel	# One panel per session.
+caja	comm	caja	# One file manager per session; the desktop is not ready without it.
+compiz	comm	compiz	# One window manager per session.
+gtk-window-decorator	args	gtk-window-decorator	# One decorator per session; comm truncates at 15 chars, so match the command line.
+cairo-dock	comm	cairo-dock	# The dock when the theme wants it; spaced-dock-supervise runs it, the supervisor itself is not the dock.
+nm-applet	comm	nm-applet	# One tray applet per session.
+mate-settings-daemon	args	mate-settings-daemon	# One settings daemon per session; comm truncates.
+mate-power-manager	args	mate-power-manager	# One power manager per session; comm truncates.
+cups-browsed	comm	cups-browsed	# LAN IPP discovery, the documented 12.26 feature; one instance only.
+smbd	main	smbd	# The Samba server's main process; smbd notifyd/cleanupd and connection children are forked helpers.
+nmbd	comm	nmbd	# The NetBIOS name server; not resident on the live ISO, one when installed.
+avahi-daemon	main	avahi-daemon	# The mDNS daemon's main process; its chroot helper is a child, not a second daemon.
+NetworkManager	comm	NetworkManager	# One network manager; the spaced wrapper waits out stale D-Bus name owners (12.26 restart race).
+spaced-portal-guard	args	spaced-portal-guard	# The document-portal watcher from Xsession.d; its sleep and repair children are not instances.
+spaced-theme-monitor	args	spaced-theme-monitor --supervise	# Count the instance the repo launches (XDG autostart --supervise); it supervises one child and watcher subshells, which a bare name match would double-count.
+spaced-gpu-helper	args	spaced-gpu-helper	# The gpu-guard watchdog from init.d; it exits when no GPU trial is pending, so a healthy boot runs none.
+spaced-first-boot-snapshot	args	spaced-first-boot-snapshot	# The first-boot restore-point daemon from init.d; resident only while a fresh install snapshots.
+
+# --- allowed repeats: reported by the gate, never failed ---
+kworker	allow	kworker*	# Kernel worker threads, one per CPU and event queue; they vary run to run.
+getty	allow	getty*	# One per tty and serial console.
+bash	allow	bash	# Shells running session scripts, and the gate's own capture pipeline.
+sh	allow	sh	# /bin/sh session scripts.
+sleep	allow	sleep	# The portal-guard 15 s cycle and session waits.
+ps	allow	ps	# The gate's own process listing.
+sshd	allow	sshd	# The SSH listener the gate connects through.
+sshd-session	allow	sshd-session	# The gate's own SSH session processes.
+gsettings	allow	gsettings	# Theme-monitor and MATE settings watchers, several per session.
+chronyd	allow	chronyd	# The time daemon plus its privileged child.
+lightdm	allow	lightdm	# The display manager plus its --session-child.
+dbus-daemon	allow	dbus-daemon	# System bus, at-spi bus and session bus share this name; the --session duplicate is the singleton rule above.
+avahi-daemon	allow	avahi-daemon	# Main plus chroot helper share this name; the main is the singleton rule above.
+smbd	allow	smbd	# Main plus connection children share this name; the main process is the singleton rule above.
+bwrap	allow	bwrap	# Sandbox children of portals and image loaders.
+xdg-desktop-por	allow	xdg-desktop-por*	# xdg-desktop-portal and xdg-desktop-portal-gtk share the 15-char comm; each is its own singleton rule above.
+spaced-theme-mo	allow	spaced-theme-mo*	# The theme monitor supervisor, child and watcher subshells share the truncated comm; the supervisor is the singleton rule above.
+spaced-display	allow	spaced-display-*	# The display-repair script and its watcher children.

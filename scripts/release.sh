@@ -243,6 +243,10 @@ main() {
     # Desktop mode: the SSH/su probe is not the graphical seat, so polkit rightly
     # refuses it (see the reboot-loop notes in docs/); the gate presses MATE's Restart.
     run_gate "reboot-loop" env SPACED_REBOOT_TRIGGER=desktop bash scripts/vm/qemu/reboot-loop.sh "$ISO" 5
+    # Issue #424 / task r1262d: boot the built ISO twice and fail when any
+    # singleton daemon in config/singleton-processes.txt runs more than once,
+    # so a duplicate background process cannot ship again.
+    run_gate "idle-duplicates-gate" bash scripts/vm/qemu/idle-duplicates-gate.sh "$ISO"
 
     run_vdi
 
