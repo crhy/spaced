@@ -50,7 +50,7 @@ VM_RUN := $(HOST_RUN) env SPACED_VM_SSH_PORT=$(VM_SSH_PORT) SPACED_VM_XRES=$(VM_
 ISO_SMOKE_RUN := $(HOST_RUN) env SPACED_ISO_SMOKE_TIMEOUT=$(ISO_SMOKE_TIMEOUT) SPACED_VM_THEME_TESTS=$(SPACED_VM_THEME_TESTS)
 VBOX_RUN := $(ISO_SMOKE_RUN) SPACED_VBOX_SSH_PORT=$(VBOX_SSH_PORT)
 
-.PHONY: help check deps clean cache-clean marco prepare lb-config lb-build iso-build iso-test iso-smoke iso-smoke-kvm iso-smoke-kvm-efi iso-smoke-kvm-4k iso-smoke-virtualbox iso-smoke-virtualbox-efi network-services-gate samba-network-gate published-upgrade-network-gate vbox-smoke vbox-smoke-default iso-test-safe iso-test-safe-1024 iso-test-safe-1080 vm-create vm-install vm-start vm-stop release-preflight release apt-repo apt-repo-publish
+.PHONY: help check deps clean cache-clean marco prepare lb-config lb-build iso-build iso-test iso-smoke iso-smoke-kvm iso-smoke-kvm-efi iso-smoke-kvm-4k iso-smoke-virtualbox iso-smoke-virtualbox-efi network-services-gate samba-network-gate idle-duplicates-gate published-upgrade-network-gate vbox-smoke vbox-smoke-default iso-test-safe iso-test-safe-1024 iso-test-safe-1080 vm-create vm-install vm-start vm-stop release-preflight release apt-repo apt-repo-publish
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | \
@@ -211,6 +211,10 @@ network-services-gate: ## Prove SMB/GVfs and IPP printing across two live ISOs
 	$(ISO_SMOKE_RUN) scripts/vm/qemu/network-services-gate.sh $(abspath $(ISO_DIR)/$(ISO_NAME))
 
 samba-network-gate: network-services-gate ## Compatibility alias for the network-services gate
+
+idle-duplicates-gate: ## Boot the ISO twice and fail when any singleton daemon runs more than once (issue #424)
+	test -f $(ISO_DIR)/$(ISO_NAME) || { echo "Missing $(ISO_DIR)/$(ISO_NAME)"; exit 1; }
+	$(HOST_RUN) scripts/vm/qemu/idle-duplicates-gate.sh $(abspath $(ISO_DIR)/$(ISO_NAME))
 
 vbox-smoke: iso-smoke-virtualbox iso-smoke-virtualbox-efi ## VirtualBox smoke with VBoxSVGA (BIOS+EFI) plus installer launch check
 

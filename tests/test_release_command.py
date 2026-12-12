@@ -30,6 +30,7 @@ GATES = [
     "install-encrypted",
     "install-reuse-home",
     "reboot-loop",
+    "idle-duplicates-gate",
 ]
 
 STUBS = [
