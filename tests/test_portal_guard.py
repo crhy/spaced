@@ -8,7 +8,7 @@ import unittest
 
 REPO = Path(__file__).resolve().parents[1]
 GUARD = REPO / 'overlays/usr/lib/spaced-linux/spaced-portal-guard'
-XSESSION = REPO / 'overlays/etc/X11/Xsession.d/27spaced-portal-guard'
+XSESSION = REPO / 'overlays/etc/X11/Xsession.d/80spaced-portal-guard'
 
 FAKE_PKILL = """#!/bin/sh
 printf 'pkill %s\\n' "$*" >> "$SPACED_TEST_CALLS"
@@ -198,6 +198,16 @@ class PortalGuardTests(unittest.TestCase):
                 time.sleep(0.1)
         except ProcessLookupError:
             pass  # the guard already noticed the fake session ending and left
+
+    def test_the_guard_runs_after_the_session_bus_fragment(self):
+        # #424: at position 27 the guard started the document portal before
+        # 75dbus_dbus-launch set DBUS_SESSION_BUS_ADDRESS, and GLib answered
+        # the address-less portal with a second, autolaunched session bus.
+        # The fragment name must sort after the Debian dbus fragment and
+        # before 99x11-common_start, which execs the session itself.
+        name = XSESSION.name
+        self.assertGreater(name, '75dbus_dbus-launch')
+        self.assertLess(name, '99x11-common_start')
 
 
 if __name__ == '__main__':

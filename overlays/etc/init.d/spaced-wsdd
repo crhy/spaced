@@ -14,7 +14,8 @@
 
 PATH=/sbin:/usr/sbin:/bin:/usr/bin
 DAEMON=/usr/bin/wsdd
-PIDFILE=/run/spaced-wsdd.pid
+PIDFILE=${SPACED_WSDD_PIDFILE:-/run/spaced-wsdd.pid}
+LOCKFILE=${SPACED_WSDD_LOCK:-/run/lock/spaced-wsdd.lock}
 [ -x "$DAEMON" ] || exit 0
 
 workgroup() {
@@ -22,12 +23,35 @@ workgroup() {
     printf '%s\n' "${name:-WORKGROUP}"
 }
 
+wsdd_running() {
+    if [ -s "$PIDFILE" ]; then
+        pid=$(cat "$PIDFILE" 2>/dev/null)
+        if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+            return 0
+        fi
+    fi
+    pgrep -f "^python3 $DAEMON" >/dev/null 2>&1
+}
+
 case "${1:-}" in
     start)
+        # The rc runlevel link and the NetworkManager dispatcher both call
+        # start from the same DHCP event, and neither guarded against the
+        # other, so two daemons raced and both survived (#424).  Serialise
+        # the callers on a lock and skip when a daemon is already up.
+        lock_dir=$(dirname "$LOCKFILE")
+        [ -d "$lock_dir" ] || mkdir -p "$lock_dir"
+        exec 8>"$LOCKFILE" || exit 1
+        flock -w 30 8 || exit 1
+        if wsdd_running; then
+            exit 0
+        fi
         # wsdd's ports are unprivileged, so it never needs root.
+        # 8>&- keeps the daemon from inheriting the lock descriptor, which
+        # would lock out every later start for the daemon's whole life.
         start-stop-daemon --start --quiet --oknodo --background --make-pidfile \
             --pidfile "$PIDFILE" --chuid nobody:nogroup --exec /usr/bin/python3 \
-            --startas "$DAEMON" -- --shortlog --workgroup "$(workgroup)" || exit 1
+            --startas "$DAEMON" -- --shortlog --workgroup "$(workgroup)" 8>&- || exit 1
         ;;
     stop)
         start-stop-daemon --stop --quiet --oknodo --retry TERM/5/KILL/2 --pidfile "$PIDFILE" || exit 1
