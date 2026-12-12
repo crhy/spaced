@@ -37,8 +37,12 @@ log_line() {
 }
 
 mount_line() {
-    awk -v mp="$doc_mount" '$3 == "fuse.portal" && $2 == mp { found = 1 }
-        END { exit !found }' "$mounts_file" 2>/dev/null
+    while read -r dev mp fstype opts; do
+        if [ "$fstype" = "fuse.portal" ] && [ "$mp" = "$doc_mount" ]; then
+            return 0
+        fi
+    done < "$mounts_file"
+    return 1
 }
 
 mount_healthy() {

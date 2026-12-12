@@ -83,6 +83,19 @@ class PortalGuardTests(unittest.TestCase):
         self.assertEqual(self.calls_text(), '')
         self.assertEqual(self.log_text(), '')
 
+    def test_mount_check_does_not_fork_awk(self):
+        # The watcher re-checks the mount every interval, so it must not spawn
+        # awk per cycle. A fake awk that records its use and fails would force
+        # a repair under a fork-based reader; the shell reader never calls it.
+        self.healthy_mounts()
+        called = self.base / 'awk-called'
+        awk = self.base / 'bin' / 'awk'
+        awk.write_text(f'#!/bin/sh\ntouch {called}\nexit 1\n')
+        awk.chmod(0o755)
+        self.assertEqual(self.run_repair().returncode, 0)
+        self.assertFalse(called.exists())
+        self.assertEqual(self.calls_text(), '')
+
     def test_missing_mount_restarts_portal_and_logs(self):
         self.doc.mkdir()  # the plain empty directory a lost mount leaves
         self.assertEqual(self.run_repair().returncode, 0)
