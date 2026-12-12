@@ -1,0 +1,453 @@
+#!/usr/bin/env python3
+"""Render a photographic sky skybox from a Poly Haven HDRI (task r1262l).
+
+An 8192x4096 equirectangular skydome picture from a Poly Haven HDRI
+(https://polyhaven.com, CC0), tone-mapped like a photograph: the median sky
+maps to a natural sRGB blue through a Narkowicz ACES fit, cloud highlights
+roll off instead of clipping, and the pure-sky files' empty lower half is
+replaced by a soft horizon haze so the cube's underside reads as the view
+down from altitude.
+
+The 16k Radiance .hdr is decoded with the embedded RLE reader (no OpenEXR
+needed) and downloaded into the repo's ignored build/ folder on first use;
+it is never committed.  --night applies the Windows 7 Dark day-for-night
+grade: desaturated, darker, navy sky, silver cloud edges, the sun's glow
+turned into a small white moon through the clouds, and a seeded faint star
+field only in the clear gaps.
+
+Usage: scripts/render-skybox-sky.py <polyhaven-id> <out.jpg> [--night]
+                                    [--preview PATH]
+"""
+
+import argparse
+import hashlib
+import json
+import shutil
+import sys
+import urllib.request
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageFilter
+
+SEED = 20261212
+WIDTH, HEIGHT = 8192, 4096
+QUALITY = 88
+MAX_BYTES = 6 * 1024 * 1024
+REPO = Path(__file__).resolve().parents[1]
+HDRI_DIR = REPO / "build" / "hdri"
+API = "https://api.polyhaven.com/files/"
+
+# Tone map: the median sky of the upper half lands on this ACES value, so
+# every HDRI comes out at the same natural daylight blue.
+EXPOSURE_ANCHOR = 0.16
+SATURATION = 1.2
+
+# The lower half of a pure-sky file becomes horizon haze: the per-column
+# sky colour just above the horizon, darkened towards the nadir.
+FADE_DROP = 0.45
+
+# Day-for-night grade (win7-dark-moonlit): desaturate towards luminance,
+# darken with a gamma, infuse the darks with navy, and lift the clouds with
+# cool silver so moonlit edges stay readable.
+NIGHT_DESAT = 0.62
+NIGHT_GAMMA = 1.7
+NIGHT_SCALE = 0.30
+NIGHT_NAVY = np.array([0.030, 0.052, 0.115], dtype=np.float32)
+NIGHT_SILVER = np.array([0.58, 0.66, 0.80], dtype=np.float32)
+NIGHT_SILVER_STRENGTH = 0.10
+
+# The sun becomes the moon: its blown-out glow is suppressed to a dim silver
+# glow, and a small white disc with a cool halo takes its place.
+MOON_RADIUS = np.radians(0.45)
+MOON_EDGE = np.radians(0.08)
+MOON_BRIGHTNESS = 0.92
+MOON_COLOUR = np.array([0.96, 0.98, 1.00], dtype=np.float32)
+HALO_INNER = 0.22
+HALO_INNER_SIGMA = np.radians(2.2)
+HALO_OUTER = 0.08
+HALO_OUTER_SIGMA = np.radians(6.0)
+HALO_COLOUR = np.array([0.70, 0.80, 1.00], dtype=np.float32)
+SUN_FLOOR = 0.30
+SUN_SUPPRESS_REACH = np.radians(10.0)
+
+# Faint stars only where the graded sky is clear of cloud.
+STAR_COUNT = 2600
+STAR_MASK_LOW = 0.13
+STAR_MASK_HIGH = 0.26
+STAR_TINTS = np.array([[1.00, 1.00, 1.00], [0.85, 0.90, 1.12],
+                       [1.12, 0.95, 0.82], [0.90, 0.86, 1.15]],
+                       dtype=np.float32)
+
+PX_RAD = 2 * np.pi / WIDTH  # radians per output pixel column
+
+
+def download_hdri(asset_id):
+    """The 16k Radiance .hdr under build/hdri, downloaded and size/md5
+    checked against the Poly Haven files API on first use."""
+    with urllib.request.urlopen(
+            urllib.request.Request(API + asset_id,
+                                  headers={"User-Agent": "spaced-skybox/1.0"}),
+            timeout=60) as response:
+        info = json.load(response)
+    entry = info["hdri"]["16k"]["hdr"]
+    path = HDRI_DIR / f"{asset_id}_16k.hdr"
+    if path.is_file() and path.stat().st_size == entry["size"]:
+        return path
+    HDRI_DIR.mkdir(parents=True, exist_ok=True)
+    partial = path.with_suffix(".part")
+    request = urllib.request.Request(
+        entry["url"], headers={"User-Agent": "spaced-skybox/1.0"})
+    with urllib.request.urlopen(request, timeout=300) as response, \
+            open(partial, "wb") as out:
+        shutil.copyfileobj(response, out)
+    if partial.stat().st_size != entry["size"]:
+        partial.unlink()
+        raise SystemExit(f"{partial}: downloaded {partial.stat().st_size} "
+                         f"bytes, expected {entry['size']}")
+    digest = hashlib.md5()
+    with open(partial, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    if digest.hexdigest() != entry["md5"]:
+        partial.unlink()
+        raise SystemExit(f"{partial}: md5 mismatch against the API")
+    partial.rename(path)
+    return path
+
+
+def parse_header(data):
+    """(width, height, raster offset) of a Radiance .hdr in memory."""
+    end = data.find(b"\n\n")
+    if end < 0:
+        raise SystemExit("not a Radiance HDR file: no header terminator")
+    line = data[end + 2:data.find(b"\n", end + 2)].decode("ascii")
+    fields = line.split()
+    if len(fields) != 4 or fields[0] != "-Y" or fields[2] != "+X":
+        raise SystemExit(f"unexpected HDR resolution line: {line!r}")
+    height, width = int(fields[1]), int(fields[3])
+    return width, height, data.find(b"\n", end + 2) + 1
+
+
+def read_rgbe_rle(data, width, height, offset):
+    """Decode 32-bit RLE RGBE scanlines (the OpenCV rgbe.cpp algorithm).
+
+    Returns a uint8 array (height, width, 4) of R, G, B, E bytes."""
+    out = np.empty((height, width, 4), dtype=np.uint8)
+    p = offset
+    for y in range(height):
+        if data[p] != 2 or data[p + 1] != 2 or data[p + 2] & 0x80:
+            raise ValueError(f"row {y}: not RLE at offset {p}")
+        row_width = (data[p + 2] << 8) | data[p + 3]
+        if row_width != width:
+            raise ValueError(f"row {y}: width {row_width} != {width}")
+        p += 4
+        for channel in range(4):
+            buf = bytearray()
+            limit = width
+            while len(buf) < limit:
+                b0 = data[p]
+                b1 = data[p + 1]
+                p += 2
+                if b0 > 128:
+                    count = b0 - 128
+                    if count == 0 or len(buf) + count > limit:
+                        raise ValueError(f"row {y} ch {channel}: bad run")
+                    buf.extend(bytes([b1]) * count)
+                else:
+                    count = b0
+                    if count == 0 or len(buf) + count > limit:
+                        raise ValueError(f"row {y} ch {channel}: bad nonrun")
+                    buf.append(b1)
+                    if count > 1:
+                        buf.extend(data[p:p + count - 1])
+                        p += count - 1
+            out[y, :, channel] = np.frombuffer(buf, dtype=np.uint8)
+    return out
+
+
+def rgbe_to_float(arr):
+    e = arr[:, :, 3].astype(np.float32)
+    scale = np.exp2(e - 136.0)
+    scale[e == 0] = 0.0
+    return arr[:, :, :3].astype(np.float32) * scale[:, :, None]
+
+
+def load_hdri(asset_id):
+    """The decoded 16k HDR as float32 (rows, cols, 3), in Radiance order
+    (-Y top row first, +X left to right), which is equirectangular with the
+    zenith at row 0."""
+    path = download_hdri(asset_id)
+    print(f"reading {path}", file=sys.stderr)
+    data = open(path, "rb").read()
+    width, height, offset = parse_header(data)
+    if (width, height) != (16384, 8192):
+        raise SystemExit(f"{path}: unexpected size {width}x{height}")
+    arr = read_rgbe_rle(data, width, height, offset)
+    hdr = rgbe_to_float(arr)
+    del arr, data
+    return hdr
+
+
+def luminance(rgb):
+    return 0.2126 * rgb[..., 0] + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2]
+
+
+def filmic(x):
+    """Narkowicz's ACES filmic fit: toe, linear midtones, highlight roll."""
+    a, b, c, d, e = 2.51, 0.03, 2.43, 0.59, 0.14
+    return np.clip((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0)
+
+
+def smoothstep(low, high, x):
+    t = np.clip((x - low) / (high - low), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def tone_map(hdr):
+    """Photographic exposure from the median sky, per-channel ACES, sRGB
+    encode and a gentle saturation lift, in place, band by band."""
+    upper = hdr[:hdr.shape[0] // 2]
+    p50 = float(np.percentile(luminance(upper[::3, ::3]), 50))
+    exposure = EXPOSURE_ANCHOR / p50
+    for y0 in range(0, hdr.shape[0], 1024):
+        y1 = min(y0 + 1024, hdr.shape[0])
+        band = filmic(hdr[y0:y1] * exposure) ** (1.0 / 2.2)
+        lum = luminance(band)
+        band = lum[..., None] + SATURATION * (band - lum[..., None])
+        hdr[y0:y1] = np.clip(band, 0.0, 1.0)
+        print(f"band {y0 // 1024 + 1}/{(hdr.shape[0] + 1023) // 1024}",
+              file=sys.stderr)
+    return exposure
+
+
+def downsample(hdr):
+    """Area-average 16384x8192 to 8192x4096."""
+    return hdr.reshape(HEIGHT, 2, WIDTH, 2, 3).mean(axis=(1, 3))
+
+
+def find_sun(hdr):
+    """The sun's direction and equirectangular angle from the brightest
+    region of the decoded HDR: a blurred downsample locates it, the centroid
+    of the top 0.002% of a window around it centres it."""
+    upper = hdr[:hdr.shape[0] // 2]
+    lum = luminance(upper)
+    small = lum.reshape(lum.shape[0] // 32, 32, lum.shape[1] // 32,
+                        32).mean(axis=(1, 3))
+    blurred = np.asarray(
+        Image.fromarray((255 * small / small.max()).astype(np.uint8))
+        .filter(ImageFilter.GaussianBlur(3)), dtype=np.float32)
+    iy, ix = np.unravel_index(np.argmax(blurred), blurred.shape)
+    row, col = int(iy * 32 + 16), int(ix * 32 + 16)
+    r0, r1 = max(0, row - 256), min(lum.shape[0], row + 256)
+    c0, c1 = max(0, col - 256), min(lum.shape[1], col + 256)
+    window = lum[r0:r1, c0:c1]
+    ys, xs = np.nonzero(window >= np.percentile(window, 99.9))
+    row, col = r0 + int(ys.mean()), c0 + int(xs.mean())
+    az = (row + 0.5) / hdr.shape[0] * np.pi
+    theta = (col + 0.5) / hdr.shape[1] * 2 * np.pi
+    direction = np.array([np.sin(az) * np.cos(theta),
+                          np.sin(az) * np.sin(theta),
+                          np.cos(az)], dtype=np.float32)
+    return direction, az, theta
+
+
+def window_around(img, az_c, theta_c, reach_rad):
+    """(y0, y1, cols, az_rows, theta_cols) covering a sphere cap around
+    (az_c, theta_c); columns wrap, rows clamp."""
+    height, width = img.shape[:2]
+    y0 = max(0, int((az_c - reach_rad) / np.pi * height))
+    y1 = min(height, int((az_c + reach_rad) / np.pi * height) + 1)
+    sin_az = max(np.sin(az_c), 1e-4)
+    half = int(np.ceil(reach_rad / sin_az / (2 * np.pi) * width))
+    x_c = theta_c / (2 * np.pi) * width
+    if half * 2 >= width:
+        cols = np.arange(width)
+    else:
+        cols = (int(round(x_c)) + np.arange(-half, half + 1)) % width
+    az_rows = (np.arange(y0, y1, dtype=np.float32) + 0.5) / height * np.pi
+    theta_cols = (cols + 0.5) / width * 2 * np.pi
+    return y0, y1, cols, az_rows, theta_cols
+
+
+def cap_distance(az_rows, theta_cols, direction):
+    """Angular distance (radians) from the cap centre for every pixel of
+    the window."""
+    sin_az = np.sin(az_rows)[:, None]
+    n = np.empty((az_rows.size, theta_cols.size, 3), dtype=np.float32)
+    n[..., 0] = sin_az * np.cos(theta_cols)[None, :]
+    n[..., 1] = sin_az * np.sin(theta_cols)[None, :]
+    n[..., 2] = np.cos(az_rows)[:, None]
+    return np.arccos(np.clip(n @ direction, -1.0, 1.0))
+
+
+def suppress_sun(img, direction, az, theta):
+    """Dim the sun's blown-out glow towards a floor so the moon can take
+    its place; full strength one cap-reach away."""
+    y0, y1, cols, az_rows, theta_cols = window_around(
+        img, az, theta, SUN_SUPPRESS_REACH)
+    dist = cap_distance(az_rows, theta_cols, direction)
+    factor = SUN_FLOOR + (1.0 - SUN_FLOOR) * smoothstep(
+        np.radians(2.0), SUN_SUPPRESS_REACH, dist)
+    img[y0:y1, cols] *= factor[..., None]
+
+
+def add_moon(img, direction, az, theta):
+    """The white moon disc and its cool halo where the sun was."""
+    reach = max(HALO_OUTER_SIGMA * 3.0, MOON_RADIUS * 3.0)
+    y0, y1, cols, az_rows, theta_cols = window_around(img, az, theta, reach)
+    dist = cap_distance(az_rows, theta_cols, direction)
+    disc = np.clip((MOON_RADIUS - dist) / (2 * MOON_EDGE) + 0.5, 0.0, 1.0)
+    halo = (HALO_INNER * np.exp(-(dist / HALO_INNER_SIGMA) ** 2)
+            + HALO_OUTER * np.exp(-(dist / HALO_OUTER_SIGMA) ** 2))
+    glow = (disc[..., None] * MOON_BRIGHTNESS * MOON_COLOUR
+            + halo[..., None] * HALO_COLOUR)
+    img[y0:y1, cols] = np.clip(img[y0:y1, cols] + glow, 0.0, 1.0)
+
+
+def grade_night(img):
+    """Day-for-night: desaturate towards luminance, darken with a gamma,
+    infuse the darks with navy, lift the clouds with cool silver."""
+    lum = luminance(img)
+    desat = lum[..., None] + (1.0 - NIGHT_DESAT) * (img - lum[..., None])
+    night = desat ** NIGHT_GAMMA * NIGHT_SCALE
+    dark_weight = (1.0 - np.clip(luminance(night), 0.0, 1.0)) ** 1.5
+    night += NIGHT_NAVY * dark_weight[..., None]
+    cloud_weight = smoothstep(0.45, 0.85, lum)
+    night += NIGHT_SILVER * (NIGHT_SILVER_STRENGTH * cloud_weight)[..., None]
+    img[:] = np.clip(night, 0.0, 1.0)
+
+
+def splat_star(img, mask, direction, brightness, sigma, tint):
+    """Add one star by angular distance, scaled by the clear-sky mask so
+    stars only show in the gaps between clouds."""
+    az_s = np.arccos(np.clip(direction[2], -1.0, 1.0))
+    theta_s = np.arctan2(direction[1], direction[0]) % (2 * np.pi)
+    reach = sigma * 4.0
+    y0 = max(0, int((az_s - reach) / np.pi * HEIGHT))
+    y1 = min(HEIGHT, int((az_s + reach) / np.pi * HEIGHT) + 1)
+    x_c = theta_s / (2 * np.pi) * WIDTH
+    sin_az_s = max(np.sin(az_s), 1e-4)
+    half = int(np.ceil(reach / sin_az_s / (2 * np.pi) * WIDTH))
+    for y in range(y0, y1):
+        az_y = (y + 0.5) / HEIGHT * np.pi
+        sin_az = max(np.sin(az_y), 1e-4)
+        span = min(half, int(np.ceil(reach / sin_az / (2 * np.pi) * WIDTH)))
+        if span * 2 >= WIDTH:
+            cols = np.arange(WIDTH)
+        else:
+            cols = (int(round(x_c)) + np.arange(-span, span + 1)) % WIDTH
+        theta_x = (cols + 0.5) / WIDTH * 2 * np.pi
+        az_row = np.full(cols.shape, az_y, dtype=np.float32)
+        n = np.empty((cols.shape[0], 3), dtype=np.float32)
+        n[:, 0] = np.sin(az_row) * np.cos(theta_x)
+        n[:, 1] = np.sin(az_row) * np.sin(theta_x)
+        n[:, 2] = np.cos(az_row)
+        dist = np.arccos(np.clip(n @ direction, -1.0, 1.0))
+        glow = brightness * np.exp(-(dist / sigma) ** 2) * mask[y, cols]
+        if glow.max() <= 0.002:
+            continue
+        img[y, cols] = np.clip(img[y, cols] + glow[:, None] * tint, 0.0, 1.0)
+
+
+def add_stars(img):
+    """A seeded faint star field over the upper sky, kept out of the cloud
+    by a mask of the graded picture's own luminance."""
+    lum = luminance(img[:HEIGHT // 2])
+    mask = np.clip((STAR_MASK_HIGH - lum)
+                   / (STAR_MASK_HIGH - STAR_MASK_LOW), 0.0, 1.0) ** 1.2
+    rng = np.random.default_rng(SEED)
+    for index in range(STAR_COUNT):
+        tier = rng.random()
+        if tier < 0.72:
+            brightness = 0.10 + 0.18 * rng.random()
+        elif tier < 0.94:
+            brightness = 0.30 + 0.20 * rng.random()
+        else:
+            brightness = 0.55 + 0.30 * rng.random()
+        z = rng.uniform(np.cos(np.radians(85.0)), np.cos(np.radians(5.0)))
+        theta = rng.uniform(0.0, 2 * np.pi)
+        radius = np.sqrt(max(0.0, 1.0 - z * z))
+        direction = np.array([radius * np.cos(theta), radius * np.sin(theta),
+                              z], dtype=np.float32)
+        sigma = PX_RAD * (1.3 + 1.3 * rng.random())
+        tint = STAR_TINTS[rng.integers(len(STAR_TINTS))]
+        splat_star(img, mask, direction, brightness, sigma, tint)
+
+
+def apply_horizon_fade(img):
+    """Replace the pure-sky files' empty lower half with a soft horizon
+    haze: the per-column sky colour just above the horizon, darkened
+    towards the nadir like the view down from altitude."""
+    horizon = HEIGHT // 2
+    haze = img[horizon - 48:horizon - 4].mean(axis=0)
+    t = np.linspace(0.0, 1.0, HEIGHT - horizon)[:, None, None]
+    fade = 1.0 - FADE_DROP * (t * t * (3.0 - 2.0 * t))
+    img[horizon:] = haze[None, :, :] * fade
+
+
+def report(img, name):
+    upper = luminance(img[:HEIGHT // 2])
+    print(f"{name}: upper-half lum p10 %.3f p50 %.3f p90 %.3f p99 %.3f "
+          f"max %.3f, clipped %.4f%%"
+          % (*np.percentile(upper, [10, 50, 90, 99]), upper.max(),
+             100.0 * (upper >= 0.995).mean()))
+    lower = luminance(img[HEIGHT // 2:])
+    print(f"{name}: lower-half lum mean %.3f max %.3f"
+          % (lower.mean(), lower.max()))
+
+
+def render(asset_id, out_path, night):
+    hdr = load_hdri(asset_id)
+    exposure = tone_map(hdr)
+    print(f"exposure {exposure:.4f} (anchor {EXPOSURE_ANCHOR})")
+    if night:
+        direction, az, theta = find_sun(hdr)
+        print(f"sun at az {np.degrees(az):.1f} deg from zenith, "
+              f"theta {np.degrees(theta):.1f} deg")
+    img = downsample(hdr)
+    del hdr
+    if night:
+        grade_night(img)
+        suppress_sun(img, direction, az, theta)
+        add_moon(img, direction, az, theta)
+        add_stars(img)
+    apply_horizon_fade(img)
+    report(img, out_path.name)
+    out = Image.fromarray((np.clip(img, 0.0, 1.0) * 255.0).astype(np.uint8))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    size = 0
+    for quality, subsampling in ((QUALITY, 0), (QUALITY, 1), (QUALITY, 2),
+                                 (86, 1), (82, 2)):
+        out.save(out_path, "JPEG", quality=quality, subsampling=subsampling,
+                 optimize=False)
+        size = out_path.stat().st_size
+        print(f"jpeg quality {quality} subsampling {subsampling}: {size} bytes",
+              file=sys.stderr)
+        if size <= MAX_BYTES:
+            print(f"wrote {out_path} ({WIDTH}x{HEIGHT}, quality {quality}, "
+                  f"subsampling {subsampling}, {size} bytes)")
+            return
+    raise SystemExit(f"{out_path}: still {size} bytes over the {MAX_BYTES} cap")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("asset", help="Poly Haven asset id, e.g. "
+                        "kloofendal_48d_partly_cloudy_puresky")
+    parser.add_argument("out", type=Path, help="output JPEG path")
+    parser.add_argument("--night", action="store_true",
+                        help="day-for-night grade with moon and stars")
+    parser.add_argument("--preview", metavar="PATH",
+                        help="also write a 1920x960 preview JPEG")
+    args = parser.parse_args()
+    render(args.asset, args.out, args.night)
+    if args.preview:
+        with Image.open(args.out) as picture:
+            picture.resize((1920, 960), Image.LANCZOS).save(
+                args.preview, "JPEG", quality=QUALITY)
+        print(f"wrote preview {args.preview} (1920x960)")
+
+
+if __name__ == "__main__":
+    main()

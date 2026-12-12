@@ -1,4 +1,6 @@
-# spaced-space.jpg credits
+# Skybox credits
+
+## spaced-space.jpg
 
 Star data: NASA/Goddard Space Flight Center Scientific Visualization
 Studio, "Deep Star Maps 2020"
@@ -16,3 +18,14 @@ Rendered by `scripts/render-skybox-space.py`: the sphere is rotated so the
 Carina Nebula sits at the horizon centre, a filmic tone map with a black
 point lifts the dust lanes and stars, and a soft glow tinted with the
 dominant colours of `roman-carina-nebula.jpg` is blended around Carina.
+
+## Photographic skies
+
+Rendered by `scripts/render-skybox-sky.py` from Poly Haven HDRI photographs
+(https://polyhaven.com). All three assets are CC0 public domain, so no
+credit is required; the lines are kept anyway.
+
+- win7-clouds.jpg - Kloofendal 48d Partly Cloudy (Pure Sky), Poly Haven, CC0
+- winxp-clouds.jpg - Sunflowers (Pure Sky), Poly Haven, CC0
+- win7-dark-moonlit.jpg - Kloofendal 38d Partly Cloudy (Pure Sky), Poly
+  Haven, CC0, day-for-night graded with a synthetic moon and star field
