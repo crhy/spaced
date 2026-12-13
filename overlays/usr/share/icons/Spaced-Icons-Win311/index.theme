@@ -1,6 +1,6 @@
 [Icon Theme]
 Name=Spaced Windows 3.11 folder icons
-Comment=Spaced Windows 3.11 folder color over Papirus Dark
+Comment=Spaced Windows 3.11 folder color over Papirus Light
 Inherits=Spaced-Menu-On-Light,Papirus-Light,hicolor
 Directories=48x48/places,scalable/places
 

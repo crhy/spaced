@@ -86,6 +86,21 @@ class ThemeQualityTests(unittest.TestCase):
                             "Papirus" if panel == "Dark" else "Papirus-Light")
                 self.assertEqual(parents, [f"Spaced-Menu-On-{panel}", fallback, "hicolor"])
 
+    def test_icon_comment_matches_the_fallback_variant(self):
+        # The Comment records which Papirus variant a theme draws over. When
+        # Inherits changed but the Comment did not, the metadata claimed the
+        # wrong variant and the icons looked missing or invisible (#461).
+        for theme in self.themes:
+            with self.subTest(theme=theme["id"]):
+                icon_name = theme["gtk_theme"].replace("Spaced-", "Spaced-Icons-", 1)
+                metadata = (OVERLAY / "usr/share/icons" / icon_name / "index.theme").read_text()
+                parents = re.search(r"^Inherits=(.+)$", metadata, re.MULTILINE).group(1).split(",")
+                comment = re.search(r"^Comment=(.+)$", metadata, re.MULTILINE).group(1)
+                fallback = parents[1]
+                self.assertTrue(
+                    comment.endswith(f"over {fallback.replace('-', ' ')}"),
+                    f"{icon_name}: Comment '{comment}' does not match Inherits '{fallback}'")
+
     def test_panel_icon_polarity_matches_actual_panel_colors(self):
         # A light application theme can still have a dark panel (XP/GeoWorks).
         # Using only theme.dark makes fixed-color tray icons disappear there.
