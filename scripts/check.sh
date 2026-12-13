@@ -1660,9 +1660,10 @@ assert 'WIN7_RULES = (("class=Brisk-menu", 90), ("type=Dock", 78))' in opacity_h
     and '"class=Brisk-menu", "type=Dock"' in opacity_helper \
     and 'if match not in OWNED_MATCHES' in opacity_helper, \
     "Windows 7 compositor glass rules are missing or overwrite user rules"
-assert 'marco-theme-active-opacity", 0.64' in opacity_helper \
-    and 'marco-theme-opacity", 0.54' in opacity_helper \
-    and 'marco-theme-active-opacity", 1.0' in opacity_helper, \
+assert 'return (0.64, 0.54)' in opacity_helper \
+    and 'return (1.0, 1.0)' in opacity_helper \
+    and 'settings.set_double("marco-theme-active-opacity", active)' in opacity_helper \
+    and 'settings.set_double("marco-theme-opacity", inactive)' in opacity_helper, \
     "Windows 7 decoration glass or its opaque fallback is missing"
 palette_helper_path = root / "usr/local/bin/spaced-theme-palette"
 palette_helper = palette_helper_path.read_text(encoding="utf-8")
