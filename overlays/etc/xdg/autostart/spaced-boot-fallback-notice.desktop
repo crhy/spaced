@@ -6,4 +6,5 @@ Exec=/usr/bin/python3 /usr/lib/spaced-linux/spaced-boot-fallback-notice.py
 Terminal=false
 NoDisplay=true
 X-MATE-Autostart-enabled=true
+X-MATE-Autostart-Delay=5
 OnlyShowIn=MATE;
