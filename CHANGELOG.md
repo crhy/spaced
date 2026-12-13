@@ -42,6 +42,15 @@
   package revision of the desktop settings (spaced-mate-default-settings),
   which carries Spaced Update and the bundled keyring.
 
+- The wallpaper chooser lists every image once, and each wallpaper group has
+  a slideshow stack like the Cosmos one (#463). The .png alias symlinks next
+  to the .jpg files could make MATE show the same wallpaper twice when an old
+  profile still carried an alias entry; the symlinks are gone, and the login
+  migration rewrites those selections to the canonical .jpg. The Spaced,
+  Windows, other-systems and sky groups each gain a slideshow entry with the
+  Cosmos timings; the GRUB wallpaper stays a single picture. Delivered as an
+  APT package revision of the wallpapers (spaced-wallpapers 2026.12-2).
+
 ## 12.26.1 - 2026-12-11
 
 - Fixed a black screen after login (#459), seen on AMD graphics. Compiz waited

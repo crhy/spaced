@@ -11,8 +11,6 @@ wallpapers=overlays/usr/share/backgrounds/spaced
 for source in "$wallpapers"/*.jpg; do
     magick "$source" -resize '3840x3840>' -strip -quality 85 "$source"
 done
-# Preserve wallpaper selections in existing user profiles without duplicating
-# image bytes in the ISO payload.
-for name in spaced-orbit-4k SpacedBack SpacedBackLight; do
-    ln -sfn "$name.jpg" "$wallpapers/$name.png"
-done
+# No .png alias symlinks: they let one image appear twice in the wallpaper
+# chooser (#463). Accounts that still had an alias selected are rewritten to
+# the canonical .jpg by migrate-desktop.py at login.
