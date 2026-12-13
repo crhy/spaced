@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Render the HyprSpaced skybox "Into the Cavity" (issue #462).
 
-An 8192x4096 equirectangular skydome picture for the HyprSpaced theme,
-generated entirely from the palette of Spaced's own wallpaper
+Equirectangular skydome pictures for the HyprSpaced theme, generated
+entirely from the palette of Spaced's own wallpaper
 (spaced-oxidized-s-nebula.jpg, its 8 dominant colours as `magick -colors 8`
-gives them - rhY approved this design 2026-12-12):
+gives them - rhY approved this design 2026-12-12).  Every render ships two
+sizes (task r1262s 3c): the 16384x8192 picture at the output path and an
+8192x4096 <stem>-8k.jpg sibling that weak graphics fall back to; the star
+sigmas are fixed in radians, so both sizes look the same on the cube.
 
+Design:
 - the ZENITH is a glowing "eye" of the wallpaper's brightest cool colour,
   fading outward, with a white-hot core and a faint iris ring;
 - a ring of the wallpaper's warm/dust colours billows around the horizon as
@@ -31,15 +35,17 @@ import numpy as np
 from PIL import Image
 
 SEED = 20261212
-WIDTH, HEIGHT = 8192, 4096
+SIZES = ((16384, 8192), (8192, 4096))  # 16k primary + 8k fall-back (task r1262s 3c)
 QUALITY = 88
-MAX_BYTES = 6 * 1024 * 1024
+MAX_BYTES = 6 * 1024 * 1024  # the 8192x4096 cap, scaled by pixel count
 REPO = Path(__file__).resolve().parents[1]
 WALLPAPER = REPO / "overlays/usr/share/backgrounds/spaced/spaced-oxidized-s-nebula.jpg"
 OUT = REPO / "overlays/usr/share/backgrounds/spaced/skybox/hyprspaced-cavity.jpg"
 BAND = 512
 
-PX_RAD = 2 * np.pi / WIDTH  # radians per output pixel column
+# Star sigmas are fixed in radians at the 8k reference column width, so a
+# star covers the same sky angle - and looks the same - at every output size.
+PX_RAD = 2 * np.pi / 8192
 
 # Slight stellar tints: white, blue-white, warm white, orange, pale blue.
 TINTS = np.array([[1.00, 1.00, 1.00], [0.82, 0.90, 1.12], [1.12, 0.96, 0.82],
@@ -202,22 +208,23 @@ def splat(img, star):
     """Add one star by angular distance on the sphere, so it stays round on
     the cube however the equirectangular stretch distorts the flat picture."""
     direction, brightness, sigma, tint, spike = star
+    height, width = img.shape[:2]
     az_s = np.arccos(np.clip(direction[2], -1.0, 1.0))
     th_s = np.arctan2(direction[1], direction[0]) % (2 * np.pi)
     spike_reach = spike[1] if spike else 0.0
     reach = min(sigma * 4.0 + spike_reach, np.pi / 2)
-    y0 = max(0, int((az_s - reach) / np.pi * HEIGHT))
-    y1 = min(HEIGHT, int((az_s + reach) / np.pi * HEIGHT) + 1)
-    x_c = th_s / (2 * np.pi) * WIDTH
+    y0 = max(0, int((az_s - reach) / np.pi * height))
+    y1 = min(height, int((az_s + reach) / np.pi * height) + 1)
+    x_c = th_s / (2 * np.pi) * width
     for y in range(y0, y1):
-        az_y = (y + 0.5) / HEIGHT * np.pi
+        az_y = (y + 0.5) / height * np.pi
         sin_az = max(np.sin(az_y), 1e-4)
-        half = int(np.ceil((sigma * 4.0 + spike_reach) / sin_az / (2 * np.pi) * WIDTH))
-        if half * 2 >= WIDTH:
-            cols = np.arange(WIDTH)
+        half = int(np.ceil((sigma * 4.0 + spike_reach) / sin_az / (2 * np.pi) * width))
+        if half * 2 >= width:
+            cols = np.arange(width)
         else:
-            cols = (int(round(x_c)) + np.arange(-half, half + 1)) % WIDTH
-        theta_x = (cols + 0.5) / WIDTH * 2 * np.pi
+            cols = (int(round(x_c)) + np.arange(-half, half + 1)) % width
+        theta_x = (cols + 0.5) / width * 2 * np.pi
         az_row = np.full(cols.shape, az_y, dtype=np.float32)
         n = np.empty((cols.shape[0], 3), dtype=np.float32)
         n[:, 0] = np.sin(az_row) * np.cos(theta_x)
@@ -227,19 +234,38 @@ def splat(img, star):
         dist = np.arccos(dot)
         glow = brightness * np.exp(-(dist / sigma) ** 2)
         if spike is not None and np.sin(az_s) > 0.2:
-            amp, length, width = spike
+            amp, length, spike_w = spike
             d_az = np.abs(az_row - az_s)
             d_th = (theta_x - th_s + np.pi) % (2 * np.pi) - np.pi
             along_th = d_th * np.sin(az_s)
             glow = (glow
-                    + amp * np.exp(-(d_az / width) ** 2) * np.exp(-np.abs(along_th) / length)
-                    + amp * np.exp(-(along_th / width) ** 2) * np.exp(-np.abs(d_az) / length))
+                    + amp * np.exp(-(d_az / spike_w) ** 2) * np.exp(-np.abs(along_th) / length)
+                    + amp * np.exp(-(along_th / spike_w) ** 2) * np.exp(-np.abs(d_az) / length))
         if glow.max() <= 0.002:
             continue
         img[y, cols] = np.clip(img[y, cols] + glow[:, None] * tint, 0.0, 1.0)
 
 
-def render():
+def save_jpeg(img, out_path, width, height):
+    """Write the picture as JPEG, stepping quality/subsampling down until it
+    fits the size-scaled cap (MAX_BYTES at 8192x4096, four times that at
+    16384x8192)."""
+    cap = int(MAX_BYTES * width * height / (8192 * 4096))
+    out = Image.fromarray((np.clip(img, 0.0, 1.0) * 255.0).astype(np.uint8))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    size = 0
+    for quality, subsampling in ((QUALITY, 0), (QUALITY, 1), (86, 1)):
+        out.save(out_path, "JPEG", quality=quality, subsampling=subsampling,
+                 optimize=False)
+        size = out_path.stat().st_size
+        if size <= cap:
+            print(f"wrote {out_path} ({width}x{height}, quality {quality}, "
+                  f"subsampling {subsampling}, {size} bytes)")
+            return
+    raise SystemExit(f"{out_path}: still {size} bytes over the {cap} cap")
+
+
+def render(width, height, out_path):
     palette = sample_palette(WALLPAPER)
     eye, walls, nadir = assign_roles(palette)
     print(f"palette: {['#%02x%02x%02x' % c for c in palette]}")
@@ -260,15 +286,15 @@ def render():
     zenith_anchor = dark_violet * 0.6
     hot = eye_c * 0.5 + 0.5
 
-    img = np.empty((HEIGHT, WIDTH, 3), dtype=np.float32)
-    for y0 in range(0, HEIGHT, BAND):
-        y1 = min(y0 + BAND, HEIGHT)
+    img = np.empty((height, width, 3), dtype=np.float32)
+    for y0 in range(0, height, BAND):
+        y1 = min(y0 + BAND, height)
         yy, xx = np.meshgrid(np.arange(y0, y1, dtype=np.float32),
-                             np.arange(WIDTH, dtype=np.float32), indexing="ij")
-        az = (yy + 0.5) / HEIGHT * np.pi
-        theta = (xx + 0.5) / WIDTH * 2 * np.pi
+                             np.arange(width, dtype=np.float32), indexing="ij")
+        az = (yy + 0.5) / height * np.pi
+        theta = (xx + 0.5) / width * 2 * np.pi
         sin_az = np.sin(az)
-        n = np.empty((y1 - y0, WIDTH, 3), dtype=np.float32)
+        n = np.empty((y1 - y0, width, 3), dtype=np.float32)
         n[..., 0] = sin_az * np.cos(theta)
         n[..., 1] = sin_az * np.sin(theta)
         n[..., 2] = np.cos(az)
@@ -305,23 +331,13 @@ def render():
             * (band * billow * 0.45)[:, :, None]
 
         img[y0:y1] = base
-        print(f"band {y0 // BAND + 1}/{HEIGHT // BAND}", file=sys.stderr)
+        print(f"band {y0 // BAND + 1}/{(height + BAND - 1) // BAND}",
+              file=sys.stderr)
 
     for star in stars:
         splat(img, star)
 
-    out = Image.fromarray((np.clip(img, 0.0, 1.0) * 255.0).astype(np.uint8))
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    size = 0
-    for quality, subsampling in ((QUALITY, 0), (QUALITY, 1), (86, 1)):
-        out.save(OUT, "JPEG", quality=quality, subsampling=subsampling,
-                 optimize=False)
-        size = OUT.stat().st_size
-        if size <= MAX_BYTES:
-            print(f"wrote {OUT} ({WIDTH}x{HEIGHT}, quality {quality}, "
-                  f"subsampling {subsampling}, {size} bytes)")
-            return
-    raise SystemExit(f"{OUT}: still {size} bytes over the {MAX_BYTES} cap")
+    save_jpeg(img, out_path, width, height)
 
 
 def main():
@@ -329,7 +345,10 @@ def main():
     parser.add_argument("--preview", metavar="PATH",
                         help="also write a 1920x960 preview JPEG")
     args = parser.parse_args()
-    render()
+    for width, height in SIZES:
+        out = OUT if width == SIZES[0][0] else OUT.with_name(
+            OUT.stem + "-8k" + OUT.suffix)
+        render(width, height, out)
     if args.preview:
         with Image.open(OUT) as picture:
             picture.resize((1920, 960), Image.LANCZOS).save(

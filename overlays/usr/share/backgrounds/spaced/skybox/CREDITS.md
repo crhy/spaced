@@ -26,6 +26,6 @@ Rendered by `scripts/render-skybox-sky.py` from Poly Haven HDRI photographs
 credit is required; the lines are kept anyway.
 
 - win7-clouds.jpg - Kloofendal 48d Partly Cloudy (Pure Sky), Poly Haven, CC0
-- winxp-clouds.jpg - Sunflowers (Pure Sky), Poly Haven, CC0
+- winxp-clouds.jpg - Kloofendal 43d Clear (Pure Sky), Poly Haven, CC0
 - win7-dark-moonlit.jpg - Kloofendal 38d Partly Cloudy (Pure Sky), Poly
   Haven, CC0, day-for-night graded with a synthetic moon and star field

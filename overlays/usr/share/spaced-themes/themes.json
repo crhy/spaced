@@ -98,7 +98,7 @@
         "#ece9d8"
       ],
       "skydome_image": "/usr/share/backgrounds/spaced/skybox/winxp-clouds.jpg",
-      "skydome_animated": true
+      "skydome_animated": false
     },
     {
       "id": "win7",
@@ -118,7 +118,7 @@
         "#edf4fa"
       ],
       "skydome_image": "/usr/share/backgrounds/spaced/skybox/win7-clouds.jpg",
-      "skydome_animated": true
+      "skydome_animated": false
     },
     {
       "id": "win7-aero-dark",
@@ -138,7 +138,7 @@
         "#05080c"
       ],
       "skydome_image": "/usr/share/backgrounds/spaced/skybox/win7-dark-moonlit.jpg",
-      "skydome_animated": true
+      "skydome_animated": false
     },
     {
       "id": "ubuntu",
@@ -272,7 +272,7 @@
         "#150d1a"
       ],
       "skydome_image": "/usr/share/backgrounds/spaced/skybox/hyprspaced-cavity.jpg",
-      "skydome_animated": true
+      "skydome_animated": false
     }
   ]
 }

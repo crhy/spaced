@@ -31,6 +31,18 @@ SKY_THEMES = {
     "win7-aero-dark": ("win7-dark-moonlit.jpg", "#1f4f7a", "#05080c"),
 }
 
+# Fake desktop GPU facts for the 16k/8k skydome pick (task r1262s 3c): a
+# 610M-like APU (512 MB VRAM + bigboy's 47738 MB shared GTT, enabled port)
+# and a 4070-like card (8 GB dedicated VRAM, connected port).  Both have at
+# least 4 GB of desktop memory, so with a 16384 px texture limit they keep
+# the 16k picture; a 512 MB APU without GTT falls back to the 8k sibling.
+APU_610M = [{"vram_total": 512, "gtt_total": 47738,
+             "connectors": [{"enabled": "enabled"}]}]
+GPU_4070 = [{"vram_total": 8192, "gtt_total": 0,
+             "connectors": [{"status": "connected"}]}]
+APU_NO_GTT = [{"vram_total": 512, "gtt_total": 0,
+               "connectors": [{"enabled": "enabled"}]}]
+
 
 def jpeg_size(path):
     data = path.read_bytes()
@@ -107,11 +119,12 @@ class SkySkyboxTests(unittest.TestCase):
         # under test points at the same files inside the overlay tree.
         self.tmp = Path(tempfile.mkdtemp())
         self.registry = self.tmp / "themes.json"
+        # The four sky themes are still pictures now (task r1262s 3c).
         self.registry.write_text(json.dumps({"themes": [
             {"id": theme_id,
              "skydome": [start, end],
              "skydome_image": str(SKYBOX / name),
-             "skydome_animated": True}
+             "skydome_animated": False}
             for theme_id, (name, start, end) in SKY_THEMES.items()
         ]}))
         self.module = load_opacity_helper("spaced_theme_opacity_sky_skyboxes")
@@ -122,15 +135,22 @@ class SkySkyboxTests(unittest.TestCase):
     def test_render_script_exists(self):
         self.assertTrue((ROOT / "scripts/render-skybox-sky.py").is_file())
 
-    def test_skyboxes_are_equirectangular_8k_and_small(self):
+    def test_skyboxes_are_equirectangular_16k_with_an_8k_sibling(self):
         for theme_id, (name, _start, _end) in SKY_THEMES.items():
             skybox = SKYBOX / name
+            sibling = SKYBOX / (Path(name).stem + "-8k.jpg")
             with self.subTest(theme=theme_id):
                 self.assertTrue(skybox.is_file(), name)
+                self.assertTrue(sibling.is_file(), sibling.name)
                 # 2:1 equirectangular so the cube's skydome maps it without
-                # stretch, and under the 6 MiB shipped-picture cap.
-                self.assertEqual((8192, 4096), jpeg_size(skybox))
-                self.assertLess(skybox.stat().st_size, 6 * 1024 * 1024)
+                # stretch: the 16k primary and its 8k fall-back sibling
+                # (task r1262s 3c).
+                self.assertEqual((16384, 8192), jpeg_size(skybox))
+                self.assertEqual((8192, 4096), jpeg_size(sibling))
+                # The shipped-picture cap is 6 MiB at 8192x4096, scaled by
+                # pixel count - the same cap the renderers enforce.
+                self.assertLess(skybox.stat().st_size, 24 * 1024 * 1024)
+                self.assertLess(sibling.stat().st_size, 6 * 1024 * 1024)
 
     def test_themes_name_their_skybox_and_keep_the_gradient(self):
         for theme_id, (name, start, end) in SKY_THEMES.items():
@@ -138,19 +158,39 @@ class SkySkyboxTests(unittest.TestCase):
             with self.subTest(theme=theme_id):
                 self.assertEqual(f"/usr/share/backgrounds/spaced/skybox/{name}",
                                  entry["skydome_image"])
-                self.assertTrue(entry["skydome_animated"])
+                # Still pictures (task r1262s 3c): rhY wants the higher-res
+                # sky without the slow rotation.
+                self.assertFalse(entry["skydome_animated"])
                 self.assertEqual([start, end], entry["skydome"])
 
     def test_switching_to_a_sky_theme_sets_the_cube_picture(self):
         for theme_id, (name, _start, _end) in SKY_THEMES.items():
             context = FakeContext()
-            self.module.set_skydome(context, theme_id, str(self.registry))
+            # A desktop that can hold the 16k picture: 4 GB+ of desktop
+            # memory and a 16384 px texture limit (task r1262s 3c).
+            self.module.set_skydome(context, theme_id, str(self.registry),
+                                    gpus=APU_610M, max_texture=16384)
             screen = self.screen(context)
             with self.subTest(theme=theme_id):
                 self.assertTrue(screen["skydome"].Value)
                 self.assertEqual(str(SKYBOX / name),
                                  screen["skydome_image"].Value)
-                self.assertTrue(screen["skydome_animated"].Value)
+                self.assertFalse(screen["skydome_animated"].Value)
+
+    def test_a_desktop_that_cannot_hold_16k_gets_the_8k_sibling(self):
+        context = FakeContext()
+        self.module.set_skydome(context, "win7", str(self.registry),
+                                gpus=APU_NO_GTT, max_texture=16384)
+        screen = self.screen(context)
+        self.assertEqual(str(SKYBOX / "win7-clouds-8k.jpg"),
+                         screen["skydome_image"].Value)
+
+        context = FakeContext()
+        self.module.set_skydome(context, "win7", str(self.registry),
+                                gpus=GPU_4070, max_texture=8192)
+        screen = self.screen(context)
+        self.assertEqual(str(SKYBOX / "win7-clouds-8k.jpg"),
+                         screen["skydome_image"].Value)
 
     def test_a_picture_the_user_chose_themselves_is_never_replaced(self):
         own = "/home/user/Pictures/my-cube-sky.jpg"
@@ -163,7 +203,7 @@ class SkySkyboxTests(unittest.TestCase):
     def test_credits_name_the_poly_haven_sources(self):
         credits = (SKYBOX / "CREDITS.md").read_text(encoding="utf-8")
         for name in ("Kloofendal 48d Partly Cloudy (Pure Sky)",
-                     "Sunflowers (Pure Sky)",
+                     "Kloofendal 43d Clear (Pure Sky)",
                      "Kloofendal 38d Partly Cloudy (Pure Sky)"):
             with self.subTest(name=name):
                 self.assertIn(name, credits)

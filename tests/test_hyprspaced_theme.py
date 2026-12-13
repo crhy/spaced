@@ -124,18 +124,26 @@ class HyprSpacedThemeTests(unittest.TestCase):
                    / "spaced-linux.xml").read_text(encoding="utf-8")
         self.assertIn("/usr/share/backgrounds/spaced/spaced-oxidized-s-nebula.jpg", catalog)
 
-    def test_skybox_is_equirectangular_8k_and_small(self):
+    def test_skybox_is_equirectangular_16k_with_an_8k_sibling(self):
         skybox = OVERLAY / "usr/share/backgrounds/spaced/skybox/hyprspaced-cavity.jpg"
+        sibling = OVERLAY / "usr/share/backgrounds/spaced/skybox/hyprspaced-cavity-8k.jpg"
         width, height = jpeg_size(skybox)
-        # 2:1 equirectangular so the cube's skydome maps it without stretch.
-        self.assertEqual((8192, 4096), (width, height))
-        self.assertLess(skybox.stat().st_size, 6 * 1024 * 1024)
+        # 2:1 equirectangular so the cube's skydome maps it without stretch:
+        # the 16k primary and its 8k fall-back sibling (task r1262s 3c).
+        self.assertEqual((16384, 8192), (width, height))
+        self.assertEqual((8192, 4096), jpeg_size(sibling))
+        # The shipped-picture cap is 6 MiB at 8192x4096, scaled by pixel
+        # count - the same cap the renderers enforce.
+        self.assertLess(skybox.stat().st_size, 24 * 1024 * 1024)
+        self.assertLess(sibling.stat().st_size, 6 * 1024 * 1024)
 
     def test_skydome_spec_names_the_skybox_picture(self):
         entry = self.themes["hyprspaced"]
         self.assertEqual("/usr/share/backgrounds/spaced/skybox/hyprspaced-cavity.jpg",
                          entry["skydome_image"])
-        self.assertTrue(entry["skydome_animated"])
+        # Still picture now (task r1262s 3c): rhY wants the higher-res sky
+        # without the slow rotation.
+        self.assertFalse(entry["skydome_animated"])
 
     def test_the_default_theme_is_spaced_clear(self):
         # r1262k promoted Spaced Clear to the registry default; HyprSpaced

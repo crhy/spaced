@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Apply the compositor opacity rules owned by Spaced desktop themes."""
 
+import ctypes
 import json
 import os
 import re
@@ -63,6 +64,16 @@ FORCE_BLUR_MARKER = os.path.join(CONFIG_DIR, "hyprland-force-blur")
 # than WIDE_SCREEN_PX.  Translucency for dock/menu stays either way.
 WEAK_DESKTOP_VRAM_MIB = 2048
 WIDE_SCREEN_PX = 2560
+# The 16k skydome picture (task r1262s 3c): one 16384x8192 RGBA texture is
+# 512 MB, so it needs a card whose GL_MAX_TEXTURE_SIZE reaches 16384 and 4 GB
+# of VRAM+GTT to hold it.  Measured 2026-12-12 on bigboy's Radeon 610M driving
+# 3840x2160 (bench-skydome, offscreen GLX PBuffer): rotating-cube skydome
+# sampling runs ~2650 fps with the 8k picture and ~1169 fps with the 16k - both
+# far above the 50 fps floor - and the 16k texture spills ~1 GB to shared GTT
+# while VRAM stays put.  So an integrated APU that meets the texture and memory
+# limits keeps the 16k; there is no separate integrated-GPU exclusion.
+SKYDOME_16K_TEXTURE = 16384
+SKYDOME_16K_MEM_MIB = 4096
 
 
 THEMES_JSON = "/usr/share/spaced-themes/themes.json"
@@ -96,6 +107,139 @@ def skydome_colors(theme_id, path=THEMES_JSON):
                 colors.append([int(value[i:i + 2], 16) * 257 for i in (0, 2, 4)] + [65535])
             return colors
     return None
+
+
+def gl_max_texture_size():
+    """GL_MAX_TEXTURE_SIZE of the desktop's GL context, or None when it
+    cannot be queried.  glxinfo does not report the limit and the
+    distribution ships no Python GL binding, so the probe asks the driver
+    directly through the same GLX connection the compositor uses.  The
+    context is made current on an offscreen PBuffer and nothing is drawn,
+    so no window appears on the desktop; any failure returns None (the
+    caller then falls back to the 8k picture, never guessing)."""
+    try:
+        x11 = ctypes.CDLL("libX11.so.6")
+        gl = ctypes.CDLL("libGL.so.1")
+    except OSError:
+        return None
+
+    GLX_DRAWABLE_TYPE, GLX_RENDER_TYPE = 0x8010, 0x8011
+    GLX_PBUFFER_BIT, GLX_RGBA_BIT = 0x00000004, 0x00000001
+    GLX_PBUFFER_WIDTH, GLX_PBUFFER_HEIGHT = 0x8041, 0x8040
+    GL_MAX_TEXTURE_SIZE = 0x0D33
+
+    dpy = ctx = pb = cfg0 = None
+    try:
+        x11.XOpenDisplay.restype = ctypes.c_void_p
+        x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+        dpy = x11.XOpenDisplay(None)
+        if not dpy:
+            return None
+
+        attribs = (ctypes.c_int * 15)(
+            GLX_DRAWABLE_TYPE, GLX_PBUFFER_BIT,
+            GLX_RENDER_TYPE, GLX_RGBA_BIT,
+            8, 8, 9, 8, 10, 8, 11, 8, 12, 24, 0)
+        n = ctypes.c_int(0)
+        gl.glXChooseFBConfig.restype = ctypes.c_void_p
+        gl.glXChooseFBConfig.argtypes = [ctypes.c_void_p, ctypes.c_int,
+                                         ctypes.POINTER(ctypes.c_int),
+                                         ctypes.POINTER(ctypes.c_int)]
+        cfg = gl.glXChooseFBConfig(dpy, 0, attribs, ctypes.byref(n))
+        if not cfg or n.value < 1:
+            return None
+        cfg0 = ctypes.cast(cfg, ctypes.POINTER(ctypes.c_void_p))[0]
+
+        gl.glXGetVisualFromFBConfig.restype = ctypes.c_void_p
+        gl.glXGetVisualFromFBConfig.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        vi = gl.glXGetVisualFromFBConfig(dpy, cfg0)
+        if not vi:
+            return None
+
+        gl.glXCreateContext.restype = ctypes.c_void_p
+        gl.glXCreateContext.argtypes = [ctypes.c_void_p, ctypes.c_void_p,
+                                        ctypes.c_void_p, ctypes.c_bool]
+        ctx = gl.glXCreateContext(dpy, vi, None, True)
+        if not ctx:
+            return None
+
+        pb_attribs = (ctypes.c_int * 5)(GLX_PBUFFER_WIDTH, 1,
+                                        GLX_PBUFFER_HEIGHT, 1, 0)
+        gl.glXCreatePbuffer.restype = ctypes.c_void_p
+        gl.glXCreatePbuffer.argtypes = [ctypes.c_void_p, ctypes.c_void_p,
+                                        ctypes.POINTER(ctypes.c_int)]
+        pb = gl.glXCreatePbuffer(dpy, cfg0, pb_attribs)
+        if not pb:
+            return None
+
+        gl.glXMakeCurrent.restype = ctypes.c_bool
+        gl.glXMakeCurrent.argtypes = [ctypes.c_void_p, ctypes.c_void_p,
+                                      ctypes.c_void_p]
+        if not gl.glXMakeCurrent(dpy, pb, ctx):
+            return None
+
+        val = ctypes.c_int(0)
+        gl.glGetIntegerv.restype = None
+        gl.glGetIntegerv.argtypes = [ctypes.c_int, ctypes.POINTER(ctypes.c_int)]
+        gl.glGetIntegerv(GL_MAX_TEXTURE_SIZE, ctypes.byref(val))
+        return val.value
+    except Exception:
+        return None
+    finally:
+        try:
+            if ctx is not None and dpy:
+                gl.glXMakeCurrent(dpy, None, None)
+                gl.glXDestroyContext.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+                gl.glXDestroyContext(dpy, ctx)
+            if pb is not None and cfg0 is not None and dpy:
+                gl.glXDestroyPbuffer.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+                gl.glXDestroyPbuffer(dpy, pb)
+            if dpy:
+                x11.XCloseDisplay(dpy)
+        except Exception:
+            pass
+
+
+def desktop_memory_mib(gpus):
+    """Total MiB of VRAM+GTT across the cards driving the desktop, or None
+    when no card drives the desktop or its memory facts are missing.  An
+    NVIDIA card reports no gtt_total, so only its VRAM counts there."""
+    if not gpus:
+        return None
+    total = 0
+    found = False
+    for gpu in gpus:
+        if not drives_desktop(gpu):
+            continue
+        found = True
+        vram = gpu.get("vram_total")
+        gtt = gpu.get("gtt_total")
+        if vram is None and gtt is None:
+            return None
+        total += (vram or 0) + (gtt or 0)
+    return total if found else None
+
+
+def skydome_picture(image, gpus=None, max_texture=None):
+    """The skydome picture to load for `image`: the 8k sibling when the
+    desktop cannot comfortably hold the 16k original, else the original.
+    The 16k picture is kept only when the driver accepts a 16384 px texture
+    and the desktop cards have at least 4 GB of VRAM+GTT; anything unknown
+    falls back to the 8k picture, never guessing.  An image without an 8k
+    sibling (Spaced's own space picture) is returned unchanged."""
+    if not image or not os.path.isfile(image):
+        return image
+    stem, ext = os.path.splitext(image)
+    sibling = f"{stem}-8k{ext}"
+    if not os.path.isfile(sibling):
+        return image
+    if max_texture is None:
+        max_texture = gl_max_texture_size()
+    memory = desktop_memory_mib(gpus)
+    if (max_texture is not None and max_texture >= SKYDOME_16K_TEXTURE
+            and memory is not None and memory >= SKYDOME_16K_MEM_MIB):
+        return image
+    return sibling
 
 
 def is_spaced_skybox(value):
@@ -158,12 +302,14 @@ def enable_imgjpeg_plugin(path=None):
         return
 
 
-def set_skydome(context, theme_id, path=THEMES_JSON):
+def set_skydome(context, theme_id, path=THEMES_JSON, gpus=None,
+                max_texture=None):
     """Match the cube's background to the theme: a theme carrying a
     skydome_image turns the cube's skydome to that Spaced skybox picture
     (animated as the theme says), a theme without one restores the
     two-colour gradient.  A picture the user chose themselves - not one of
-    Spaced's skybox files - is never replaced."""
+    Spaced's skybox files - is never replaced.  A 16k skybox goes to the
+    8k sibling when the desktop cannot hold it (skydome_picture)."""
     spec = skydome_spec(theme_id, path)
     colors = skydome_colors(theme_id, path)
     plugin = context.Plugins.get("cube")
@@ -175,6 +321,7 @@ def set_skydome(context, theme_id, path=THEMES_JSON):
         if current and not is_spaced_skybox(current):
             return  # the user's own skydome picture wins
         image, animated = spec if spec is not None else (None, False)
+        image = skydome_picture(image, gpus, max_texture)
         if image and os.path.isfile(image):
             screen["skydome"].Value = True
             screen["skydome_image"].Value = image
@@ -334,8 +481,9 @@ def main():
     # graphics at a wide screen blur stays off (#445), and the frames then wear
     # Win7's clearer translucency so the Aero art carries the glass instead of
     # going flat grey.
+    gpus = discover_gpus()
     blur = frosted
-    if frosted and not force_blur() and blur_on_weak_gpu(discover_gpus(), screen_width()):
+    if frosted and not force_blur() and blur_on_weak_gpu(gpus, screen_width()):
         # Weak built-in graphics at a wide screen: blur off, translucency
         # (dock/menu) stays; say why once, only when this actually turns
         # blur off (the marker proves Spaced had it on).
@@ -370,7 +518,7 @@ def main():
     matches_setting.Value = [match for match, _value in rules]
     values_setting.Value = [value for _match, value in rules]
     set_blur(context, blur)
-    set_skydome(context, theme_id)
+    set_skydome(context, theme_id, gpus=gpus)
     context.Write()
     return 0
 

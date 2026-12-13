@@ -1,22 +1,31 @@
 #!/usr/bin/env python3
 """Render a photographic sky skybox from a Poly Haven HDRI (task r1262l).
 
-An 8192x4096 equirectangular skydome picture from a Poly Haven HDRI
+An equirectangular skydome picture from a Poly Haven HDRI
 (https://polyhaven.com, CC0), tone-mapped like a photograph: the median sky
 maps to a natural sRGB blue through a Narkowicz ACES fit, cloud highlights
-roll off instead of clipping, and the pure-sky files' empty lower half is
-replaced by a soft horizon haze so the cube's underside reads as the view
-down from altitude.
+roll off instead of clipping.  Every render ships two sizes: the 16384x8192
+picture at the output path and an 8192x4096 <stem>-8k.jpg sibling that weak
+graphics fall back to (task r1262s 3c).
+
+The pure-sky files' empty lower half becomes a sea of clouds seen from above
+(task r1262s 3b): the upper sky is mirrored below the horizon with the
+distance from the horizon compressed nonlinearly, a soft haze blend at the
+horizon so there is no seam, and haze thickening towards the nadir like the
+view down from altitude.  The old per-column horizon smear read as grey
+vertical streaks in the cube.
 
 The 16k Radiance .hdr is decoded with the embedded RLE reader (no OpenEXR
 needed) and downloaded into the repo's ignored build/ folder on first use;
 it is never committed.  --night applies the Windows 7 Dark day-for-night
 grade: desaturated, darker, navy sky, silver cloud edges, the sun's glow
 turned into a small white moon through the clouds, and a seeded faint star
-field only in the clear gaps.
+field only in the clear gaps.  --bright (task r1262s 3) raises the exposure
+anchor and the saturation lift so the sky is a saturated mid-blue day sky
+with white cumulus, without touching the night path.
 
-Usage: scripts/render-skybox-sky.py <polyhaven-id> <out.jpg> [--night]
-                                    [--preview PATH]
+Usage: scripts/render-skybox-sky.py <polyhaven-id> <out-16k.jpg> [--night]
+                                    [--bright] [--preview PATH]
 """
 
 import argparse
@@ -31,9 +40,10 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 SEED = 20261212
-WIDTH, HEIGHT = 8192, 4096
 QUALITY = 88
-MAX_BYTES = 6 * 1024 * 1024
+MAX_BYTES = 6 * 1024 * 1024  # the 8192x4096 shipped-picture cap; scaled by
+                             # pixel count for the 16k sibling
+SIZES = ((16384, 8192), (8192, 4096))  # every render: 16k primary, 8k fall-back
 REPO = Path(__file__).resolve().parents[1]
 HDRI_DIR = REPO / "build" / "hdri"
 API = "https://api.polyhaven.com/files/"
@@ -43,9 +53,29 @@ API = "https://api.polyhaven.com/files/"
 EXPOSURE_ANCHOR = 0.16
 SATURATION = 1.2
 
-# The lower half of a pure-sky file becomes horizon haze: the per-column
-# sky colour just above the horizon, darkened towards the nadir.
-FADE_DROP = 0.45
+# --bright (task r1262s 3): the Windows XP / Windows 7 Light sky is a
+# saturated mid-blue day sky with white cumulus.  The higher anchor lifts the
+# whole sky towards the zenith target (#2f6fd0..#4a8ae6) and the stronger
+# saturation lift deepens the blue and the pale horizon band without tinting
+# the near-white clouds.  Near the horizon the lift is stronger still
+# (HORIZON_LIFT over HORIZON_DEEPEN degrees): the cube shows the horizon band
+# most, and it must read as blue sky and white cloud, not grey haze.
+BRIGHT_EXPOSURE_ANCHOR = 0.22
+BRIGHT_SATURATION = 2.4
+HORIZON_LIFT = 0.8
+HORIZON_DEEPEN = 18.0  # degrees of elevation the extra lift reaches over
+
+# The lower half of a pure-sky file becomes a sea of clouds seen from above
+# (task r1262s 3b).  SEA_HAZE_BAND is the band of sky just above the horizon
+# whose per-column colour is the haze; the mirrored source rows are compressed
+# by SEA_COMPRESS (depth t below the horizon samples t*(2-t) of the way up the
+# upper sky, so content stretches towards the nadir like the view down from
+# altitude); the horizon join blends into the haze over SEA_HORIZON_BLEND of
+# the lower half, and haze thickens to SEA_NADIR_HAZE at the nadir.
+SEA_HAZE_BAND = 0.012
+SEA_COMPRESS = 2.0
+SEA_HORIZON_BLEND = 0.045
+SEA_NADIR_HAZE = 0.30
 
 # Day-for-night grade (win7-dark-moonlit): desaturate towards luminance,
 # darken with a gamma, infuse the darks with navy, and lift the clouds with
@@ -76,10 +106,8 @@ STAR_COUNT = 2600
 STAR_MASK_LOW = 0.13
 STAR_MASK_HIGH = 0.26
 STAR_TINTS = np.array([[1.00, 1.00, 1.00], [0.85, 0.90, 1.12],
-                       [1.12, 0.95, 0.82], [0.90, 0.86, 1.15]],
-                       dtype=np.float32)
-
-PX_RAD = 2 * np.pi / WIDTH  # radians per output pixel column
+                        [1.12, 0.95, 0.82], [0.90, 0.86, 1.15]],
+                        dtype=np.float32)
 
 
 def download_hdri(asset_id):
@@ -204,26 +232,28 @@ def smoothstep(low, high, x):
     return t * t * (3.0 - 2.0 * t)
 
 
-def tone_map(hdr):
+def tone_map(hdr, anchor=EXPOSURE_ANCHOR, saturation=SATURATION):
     """Photographic exposure from the median sky, per-channel ACES, sRGB
-    encode and a gentle saturation lift, in place, band by band."""
+    encode and a saturation lift, in place, band by band."""
     upper = hdr[:hdr.shape[0] // 2]
     p50 = float(np.percentile(luminance(upper[::3, ::3]), 50))
-    exposure = EXPOSURE_ANCHOR / p50
+    exposure = anchor / p50
     for y0 in range(0, hdr.shape[0], 1024):
         y1 = min(y0 + 1024, hdr.shape[0])
         band = filmic(hdr[y0:y1] * exposure) ** (1.0 / 2.2)
         lum = luminance(band)
-        band = lum[..., None] + SATURATION * (band - lum[..., None])
+        band = lum[..., None] + saturation * (band - lum[..., None])
         hdr[y0:y1] = np.clip(band, 0.0, 1.0)
         print(f"band {y0 // 1024 + 1}/{(hdr.shape[0] + 1023) // 1024}",
               file=sys.stderr)
     return exposure
 
 
-def downsample(hdr):
-    """Area-average 16384x8192 to 8192x4096."""
-    return hdr.reshape(HEIGHT, 2, WIDTH, 2, 3).mean(axis=(1, 3))
+def downsample(hdr, width, height):
+    """Area-average the decoded picture to (width, height)."""
+    rows, cols = hdr.shape[0], hdr.shape[1]
+    return hdr.reshape(height, rows // height, width, cols // width,
+                       3).mean(axis=(1, 3))
 
 
 def find_sun(hdr):
@@ -321,23 +351,24 @@ def grade_night(img):
 def splat_star(img, mask, direction, brightness, sigma, tint):
     """Add one star by angular distance, scaled by the clear-sky mask so
     stars only show in the gaps between clouds."""
+    height, width = img.shape[:2]
     az_s = np.arccos(np.clip(direction[2], -1.0, 1.0))
     theta_s = np.arctan2(direction[1], direction[0]) % (2 * np.pi)
     reach = sigma * 4.0
-    y0 = max(0, int((az_s - reach) / np.pi * HEIGHT))
-    y1 = min(HEIGHT, int((az_s + reach) / np.pi * HEIGHT) + 1)
-    x_c = theta_s / (2 * np.pi) * WIDTH
+    y0 = max(0, int((az_s - reach) / np.pi * height))
+    y1 = min(height, int((az_s + reach) / np.pi * height) + 1)
+    x_c = theta_s / (2 * np.pi) * width
     sin_az_s = max(np.sin(az_s), 1e-4)
-    half = int(np.ceil(reach / sin_az_s / (2 * np.pi) * WIDTH))
+    half = int(np.ceil(reach / sin_az_s / (2 * np.pi) * width))
     for y in range(y0, y1):
-        az_y = (y + 0.5) / HEIGHT * np.pi
+        az_y = (y + 0.5) / height * np.pi
         sin_az = max(np.sin(az_y), 1e-4)
-        span = min(half, int(np.ceil(reach / sin_az / (2 * np.pi) * WIDTH)))
-        if span * 2 >= WIDTH:
-            cols = np.arange(WIDTH)
+        span = min(half, int(np.ceil(reach / sin_az / (2 * np.pi) * width)))
+        if span * 2 >= width:
+            cols = np.arange(width)
         else:
-            cols = (int(round(x_c)) + np.arange(-span, span + 1)) % WIDTH
-        theta_x = (cols + 0.5) / WIDTH * 2 * np.pi
+            cols = (int(round(x_c)) + np.arange(-span, span + 1)) % width
+        theta_x = (cols + 0.5) / width * 2 * np.pi
         az_row = np.full(cols.shape, az_y, dtype=np.float32)
         n = np.empty((cols.shape[0], 3), dtype=np.float32)
         n[:, 0] = np.sin(az_row) * np.cos(theta_x)
@@ -353,7 +384,9 @@ def splat_star(img, mask, direction, brightness, sigma, tint):
 def add_stars(img):
     """A seeded faint star field over the upper sky, kept out of the cloud
     by a mask of the graded picture's own luminance."""
-    lum = luminance(img[:HEIGHT // 2])
+    height, width = img.shape[:2]
+    px_rad = 2 * np.pi / width  # radians per output pixel column
+    lum = luminance(img[:height // 2])
     mask = np.clip((STAR_MASK_HIGH - lum)
                    / (STAR_MASK_HIGH - STAR_MASK_LOW), 0.0, 1.0) ** 1.2
     rng = np.random.default_rng(SEED)
@@ -370,50 +403,68 @@ def add_stars(img):
         radius = np.sqrt(max(0.0, 1.0 - z * z))
         direction = np.array([radius * np.cos(theta), radius * np.sin(theta),
                               z], dtype=np.float32)
-        sigma = PX_RAD * (1.3 + 1.3 * rng.random())
+        sigma = px_rad * (1.3 + 1.3 * rng.random())
         tint = STAR_TINTS[rng.integers(len(STAR_TINTS))]
         splat_star(img, mask, direction, brightness, sigma, tint)
 
 
-def apply_horizon_fade(img):
-    """Replace the pure-sky files' empty lower half with a soft horizon
-    haze: the per-column sky colour just above the horizon, darkened
-    towards the nadir like the view down from altitude."""
-    horizon = HEIGHT // 2
-    haze = img[horizon - 48:horizon - 4].mean(axis=0)
-    t = np.linspace(0.0, 1.0, HEIGHT - horizon)[:, None, None]
-    fade = 1.0 - FADE_DROP * (t * t * (3.0 - 2.0 * t))
-    img[horizon:] = haze[None, :, :] * fade
+def horizon_deepen(img, lift, drop_deg):
+    """Strengthen the saturation lift near the horizon (task r1262s 3b): the
+    horizon band is what the cube shows most, and the pale aerosol haze of a
+    pure-sky HDRI must read as blue sky and white cloud there.  Value is
+    preserved, so the cloud whites stay white."""
+    height = img.shape[0]
+    mid = (height - 1) / 2.0
+    depth = np.abs(np.arange(height) - mid) / mid * 90.0  # degrees from horizon
+    boost = 1.0 + lift * smoothstep(drop_deg, 0.0, depth)
+    lum = luminance(img)
+    img[:] = np.clip(lum[..., None]
+                     + boost[:, None, None] * (img - lum[..., None]), 0.0, 1.0)
+
+
+def apply_cloud_sea(img):
+    """Fill the pure-sky files' empty lower half with a sea of clouds seen
+    from above (task r1262s 3b): the upper sky mirrored below the horizon with
+    the depth compressed nonlinearly, a soft haze blend at the horizon so the
+    join is seamless, and haze thickening towards the nadir like the view down
+    from altitude.  No smear, no hard seam."""
+    height = img.shape[0]
+    horizon = height // 2
+    band = max(1, round(height * SEA_HAZE_BAND))
+    haze = img[horizon - band:horizon - 2].mean(axis=0)  # per-column sky colour
+    t = np.arange(1, horizon + 1, dtype=np.float64) / horizon
+    j = np.round((horizon - 1) * (1.0 - (1.0 - t) ** SEA_COMPRESS)).astype(int)
+    mirrored = img[horizon - 1 - j]
+    # Soft haze at the horizon join, thickening towards the nadir.
+    weight = (1.0 - smoothstep(0.0, SEA_HORIZON_BLEND, t)
+              + SEA_NADIR_HAZE * smoothstep(0.55, 1.0, t))
+    weight = np.clip(weight, 0.0, 1.0)[:, None, None]
+    img[horizon:] = (mirrored * (1.0 - weight)
+                     + haze[None, :, :] * weight)
 
 
 def report(img, name):
-    upper = luminance(img[:HEIGHT // 2])
+    height = img.shape[0]
+    upper = luminance(img[:height // 2])
     print(f"{name}: upper-half lum p10 %.3f p50 %.3f p90 %.3f p99 %.3f "
           f"max %.3f, clipped %.4f%%"
           % (*np.percentile(upper, [10, 50, 90, 99]), upper.max(),
              100.0 * (upper >= 0.995).mean()))
-    lower = luminance(img[HEIGHT // 2:])
+    lower = luminance(img[height // 2:])
     print(f"{name}: lower-half lum mean %.3f max %.3f"
           % (lower.mean(), lower.max()))
 
 
-def render(asset_id, out_path, night):
-    hdr = load_hdri(asset_id)
-    exposure = tone_map(hdr)
-    print(f"exposure {exposure:.4f} (anchor {EXPOSURE_ANCHOR})")
-    if night:
-        direction, az, theta = find_sun(hdr)
-        print(f"sun at az {np.degrees(az):.1f} deg from zenith, "
-              f"theta {np.degrees(theta):.1f} deg")
-    img = downsample(hdr)
-    del hdr
-    if night:
-        grade_night(img)
-        suppress_sun(img, direction, az, theta)
-        add_moon(img, direction, az, theta)
-        add_stars(img)
-    apply_horizon_fade(img)
-    report(img, out_path.name)
+def sibling_8k(out_path):
+    """The 8k fall-back name of an output picture: <stem>-8k.jpg."""
+    return out_path.with_name(out_path.stem + "-8k" + out_path.suffix)
+
+
+def save_jpeg(img, out_path, width, height):
+    """Write the picture as JPEG, stepping quality/subsampling down until it
+    fits the size-scaled cap (MAX_BYTES at 8192x4096, four times that at
+    16384x8192)."""
+    cap = int(MAX_BYTES * width * height / (8192 * 4096))
     out = Image.fromarray((np.clip(img, 0.0, 1.0) * 255.0).astype(np.uint8))
     out_path.parent.mkdir(parents=True, exist_ok=True)
     size = 0
@@ -424,24 +475,60 @@ def render(asset_id, out_path, night):
         size = out_path.stat().st_size
         print(f"jpeg quality {quality} subsampling {subsampling}: {size} bytes",
               file=sys.stderr)
-        if size <= MAX_BYTES:
-            print(f"wrote {out_path} ({WIDTH}x{HEIGHT}, quality {quality}, "
+        if size <= cap:
+            print(f"wrote {out_path} ({width}x{height}, quality {quality}, "
                   f"subsampling {subsampling}, {size} bytes)")
             return
-    raise SystemExit(f"{out_path}: still {size} bytes over the {MAX_BYTES} cap")
+    raise SystemExit(f"{out_path}: still {size} bytes over the {cap} cap")
+
+
+def render(asset_id, out_path, night, bright):
+    """Render one HDRI at every size in SIZES: the 16k picture at out_path
+    and the 8k fall-back beside it."""
+    hdr = load_hdri(asset_id)
+    anchor = BRIGHT_EXPOSURE_ANCHOR if bright else EXPOSURE_ANCHOR
+    saturation = BRIGHT_SATURATION if bright else SATURATION
+    exposure = tone_map(hdr, anchor, saturation)
+    print(f"exposure {exposure:.4f} (anchor {anchor}, saturation {saturation})")
+    if bright:
+        horizon_deepen(hdr, HORIZON_LIFT, HORIZON_DEEPEN)
+    direction = az = theta = None
+    if night:
+        direction, az, theta = find_sun(hdr)
+        print(f"sun at az {np.degrees(az):.1f} deg from zenith, "
+              f"theta {np.degrees(theta):.1f} deg")
+    # The 8k picture is copied before the 16k pass edits the sky in place.
+    small = downsample(hdr, SIZES[1][0], SIZES[1][1])
+    for width, height in SIZES:
+        img = hdr if width == SIZES[0][0] else small
+        if night:
+            grade_night(img)
+            suppress_sun(img, direction, az, theta)
+            add_moon(img, direction, az, theta)
+        apply_cloud_sea(img)
+        if night:
+            add_stars(img)  # splats only land above the horizon
+        report(img, f"{out_path.name} {width}x{height}")
+        target = out_path if width == SIZES[0][0] else sibling_8k(out_path)
+        save_jpeg(img, target, width, height)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("asset", help="Poly Haven asset id, e.g. "
                         "kloofendal_48d_partly_cloudy_puresky")
-    parser.add_argument("out", type=Path, help="output JPEG path")
+    parser.add_argument("out", type=Path,
+                        help="output JPEG path (16384x8192); the 8192x4096 "
+                             "fall-back is written beside it as <stem>-8k.jpg")
     parser.add_argument("--night", action="store_true",
                         help="day-for-night grade with moon and stars")
+    parser.add_argument("--bright", action="store_true",
+                        help="saturated mid-blue day sky with white cumulus "
+                             "(Windows XP / Windows 7 Light)")
     parser.add_argument("--preview", metavar="PATH",
                         help="also write a 1920x960 preview JPEG")
     args = parser.parse_args()
-    render(args.asset, args.out, args.night)
+    render(args.asset, args.out, args.night, args.bright)
     if args.preview:
         with Image.open(args.out) as picture:
             picture.resize((1920, 960), Image.LANCZOS).save(
