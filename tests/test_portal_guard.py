@@ -166,17 +166,38 @@ class PortalGuardTests(unittest.TestCase):
             time.sleep(0.2)
         self.fail('guard outlived the end of its parent session')
 
-    def test_xsession_fragment_repairs_then_keeps_watching(self):
+    def test_xsession_fragment_repairs_in_background_then_keeps_watching(self):
         self.doc.mkdir()  # mount missing at login: Brave-style, repaired once
         script = XSESSION.read_text(encoding='utf-8').replace(
             '/usr/lib/spaced-linux/spaced-portal-guard', str(GUARD))
-        started = time.monotonic()
-        subprocess.run(['sh', '-ec', script], env=self.env, check=True,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
-        self.assertLess(time.monotonic() - started, 5)
-        calls = self.calls_text()
-        self.assertIn('portal', calls)
-        self.assertEqual(self.log_text().count('repaired document portal mount'), 1)
+        # Keep the fake session (the guard's parent) alive the way an X
+        # session lives on after login, and mark where the fragment ends so
+        # the blocking behaviour can be measured.
+        script += '\necho FRAGMENT_DONE\nsleep 10\n'
+        proc = subprocess.Popen(['sh', '-ec', script], env=self.env,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                text=True)
+        try:
+            line = proc.stdout.readline()
+            self.assertEqual(line.strip(), 'FRAGMENT_DONE')
+            # The repair must not sit on the login path: the fragment returns
+            # before the watcher's first repair cycle can log (the repair
+            # waits at least a second for the mount), so at this point the
+            # log must still be empty. A synchronous fragment would have
+            # already logged here.
+            self.assertNotIn('repaired', self.log_text(),
+                             'the fragment blocked the login on the portal repair')
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline:
+                if 'repaired document portal mount' in self.log_text():
+                    break
+                time.sleep(0.2)
+            self.assertIn('portal', self.calls_text())
+            self.assertEqual(self.log_text().count('repaired document portal mount'), 1)
+        finally:
+            proc.stdout.close()
+            proc.terminate()
+            proc.wait(timeout=15)
         # The background watcher must be shut down after the test.
         lock = self.rt / 'spaced-portal-guard.lock'
         deadline = time.monotonic() + 5

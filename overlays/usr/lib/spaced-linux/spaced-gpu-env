@@ -5,6 +5,9 @@
 --game     rule 2: render-offload env for the Games card (game launcher)
 --explain  plain-language lines for the GPU Manager UI
 
+--session results are cached per boot and per roles-file state, so the
+gpu-guard's boot-time pre-warm keeps GPU discovery off the login path.
+
 Never fails the login: errors produce no export lines and one log line.
 """
 import json
@@ -19,6 +22,7 @@ import spaced_gpu as gpu
 
 LOG = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'spaced' / 'gpu-roles.log'
 ROLES_FILE = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local' / 'share') / 'spaced-linux' / 'gpu-roles.json'
+CACHE_FILE = LOG.parent / 'gpu-session-env.sh'
 
 
 def log(reason):
@@ -30,24 +34,86 @@ def log(reason):
         pass
 
 
-def exports(env):
+def export_lines(env):
+    lines = []
     for key, value in sorted(env.items()):
         if key.startswith('_'):
             continue
-        print(f'export {key}={shlex.quote(str(value))}')
+        lines.append(f'export {key}={shlex.quote(str(value))}')
+    return lines
+
+
+def exports(env):
+    for line in export_lines(env):
+        print(line)
+
+
+def roles_stamp():
+    """Identify the roles file so a changed assignment invalidates the cache."""
+    try:
+        st = ROLES_FILE.stat()
+        return f'{st.st_mtime_ns}:{st.st_size}'
+    except OSError:
+        return 'absent'
+
+
+def cache_header():
+    """A cache is only valid for one boot and one state of the roles file."""
+    boot = ''
+    try:
+        boot = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+    except OSError:
+        pass
+    return f'# spaced-gpu-env-cache {boot} {roles_stamp()}'
+
+
+def cached_session():
+    """The cached --session output for this boot and roles file, or None."""
+    try:
+        text = CACHE_FILE.read_text()
+    except (OSError, ValueError):  # unreadable or corrupt: treat as a miss
+        return None
+    lines = text.split('\n')
+    if lines and lines[0] == cache_header():
+        return '\n'.join(lines[1:])
+    return None
+
+
+def store_session(body):
+    """Cache the --session output, empty results included; a broken cache
+    never fails the login."""
+    try:
+        CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = CACHE_FILE.parent / 'gpu-session-env.sh.tmp'
+        tmp.write_text(cache_header() + '\n' + body)
+        os.replace(tmp, CACHE_FILE)
+    except OSError:
+        pass
 
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else '--session'
+    if mode == '--session':
+        cached = cached_session()
+        if cached is not None:
+            # A cache hit skips GPU discovery entirely; an empty cached
+            # result (no cards, no roles) is just as valid as a full one.
+            if cached:
+                print(cached)
+            return
     try:
         gpus = gpu.discover()
     except Exception as error:
         log(f'gpu-env discover failed: {error}')
         return
     if not gpus:
+        if mode == '--session':
+            store_session('')
         return
     roles = gpu.load_roles(ROLES_FILE)
     if not roles:
+        if mode == '--session':
+            store_session('')
         return
     desktop = gpu.desktop_gpu(gpus)
 
@@ -55,7 +121,10 @@ def main():
         env = gpu.session_environment(gpus, roles)
         for reason in env.get('_reasons', []):
             log(reason)
-        exports(env)
+        lines = export_lines(env)
+        store_session('\n'.join(lines))
+        for line in lines:
+            print(line)
     elif mode == '--game':
         env = gpu.game_environment(gpus, roles, desktop)
         for reason in env.get('_reasons', []):

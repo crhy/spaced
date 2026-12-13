@@ -3,7 +3,9 @@ Xsession script safety, steam.desktop override. crhy/spaced#426/#439."""
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,6 +28,51 @@ def amd_card(pci='0000:10:00.0', name='AMD Radeon 610M', vram=512):
     return dict(pci=pci, driver='amdgpu', vendor='AMD', uuid=None,
                 name=name, vram_total=vram,
                 connectors=[dict(status='connected', enabled='disabled', name='HDMI-A-2')])
+
+
+# A stand-in spaced_gpu for subprocess runs of spaced-gpu-env: it records how
+# often each stage runs, so a cache hit is observable as "no new discovery".
+FAKE_GPU_MODULE = """
+import os
+
+
+def _record(name):
+    with open(os.environ['SPACED_TEST_GPU_CALLS'], 'a') as handle:
+        handle.write(name + '\\n')
+
+
+def discover():
+    _record('discover')
+    if os.environ.get('SPACED_TEST_GPU_NO_CARDS'):
+        return []
+    return [dict(pci='0000:01:00.0', driver='nvidia', vendor='NVIDIA',
+                 uuid='GPU-b38e5856-b893-b0e3-5e2e-74253b1fe303',
+                 name='NVIDIA GeForce RTX 4070 Ti SUPER', vram_total=16384,
+                 connectors=[])]
+
+
+def load_roles(path):
+    _record('roles')
+    if os.environ.get('SPACED_TEST_GPU_NO_ROLES'):
+        return {}
+    return {'0000:01:00.0': ['AI & compute']}
+
+
+def desktop_gpu(gpus):
+    return gpus[0]
+
+
+def session_environment(gpus, roles):
+    _record('session')
+    return {'CUDA_DEVICE_ORDER': 'PCI_BUS_ID',
+            'CUDA_VISIBLE_DEVICES': 'GPU-b38e5856-b893-b0e3-5e2e-74253b1fe303',
+            '_reasons': []}
+
+
+def game_environment(gpus, roles, desktop):
+    _record('game')
+    return {'DRI_PRIME': '1', '_reasons': []}
+"""
 
 
 class SessionEnvironmentTests(unittest.TestCase):
@@ -225,6 +272,127 @@ class XsessionScriptTests(unittest.TestCase):
         self.assertIn('-x /usr/lib/spaced-linux/spaced-gpu-env', text)
         self.assertIn('2>/dev/null', text)
         self.assertIn('|| true', text)
+
+
+class SessionEnvCacheTests(unittest.TestCase):
+    """spaced-gpu-env --session caches per boot and per roles-file state, so
+    the login path skips GPU discovery on a cache hit (issue #424, r1262c)."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.base = Path(self.temp.name)
+        self.lib = self.base / 'lib'
+        self.lib.mkdir()
+        shutil.copy2(ROOT / 'overlays/usr/lib/spaced-linux/spaced-gpu-env',
+                     self.lib / 'spaced-gpu-env')
+        (self.lib / 'spaced_gpu.py').write_text(FAKE_GPU_MODULE)
+        self.calls = self.base / 'calls'
+        self.cache = self.base / 'cache'
+        self.data = self.base / 'data'
+        self.boot_id = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+        self.env = {
+            'PATH': os.environ['PATH'],
+            'HOME': str(self.base),
+            'XDG_CACHE_HOME': str(self.cache),
+            'XDG_DATA_HOME': str(self.data),
+            'SPACED_TEST_GPU_CALLS': str(self.calls),
+        }
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def run_env(self, mode='--session', extra_env=None):
+        env = dict(self.env, **(extra_env or {}))
+        return subprocess.run([str(self.lib / 'spaced-gpu-env'), mode],
+                              env=env, capture_output=True, text=True)
+
+    def call_count(self, name):
+        text = self.calls.read_text() if self.calls.exists() else ''
+        return text.count(name + '\n')
+
+    def cache_path(self):
+        return self.cache / 'spaced' / 'gpu-session-env.sh'
+
+    def test_first_run_discovers_caches_and_replays(self):
+        first = self.run_env()
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertIn('export CUDA_VISIBLE_DEVICES=GPU-b38e5856', first.stdout)
+        self.assertEqual(self.call_count('discover'), 1)
+        self.assertTrue(self.cache_path().is_file())
+        header = self.cache_path().read_text().split('\n', 1)[0]
+        self.assertTrue(header.startswith(f'# spaced-gpu-env-cache {self.boot_id} '),
+                        header)
+        second = self.run_env()
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(second.stdout, first.stdout)
+        self.assertEqual(self.call_count('discover'), 1)
+
+    def test_empty_result_is_cached_too(self):
+        first = self.run_env(extra_env={'SPACED_TEST_GPU_NO_CARDS': '1'})
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertEqual(first.stdout, '')
+        self.assertTrue(self.cache_path().is_file())
+        second = self.run_env(extra_env={'SPACED_TEST_GPU_NO_CARDS': '1'})
+        self.assertEqual(second.stdout, '')
+        self.assertEqual(self.call_count('discover'), 1)
+
+    def test_roles_change_invalidates_the_cache(self):
+        self.run_env()
+        roles = self.data / 'spaced-linux' / 'gpu-roles.json'
+        roles.parent.mkdir(parents=True, exist_ok=True)
+        roles.write_text('{}')
+        third = self.run_env()
+        self.assertEqual(third.returncode, 0, third.stderr)
+        self.assertEqual(self.call_count('discover'), 2)
+
+    def test_cache_from_another_boot_is_ignored(self):
+        self.run_env()
+        body = self.cache_path().read_text().partition('\n')[2]
+        self.cache_path().write_text(
+            f'# spaced-gpu-env-cache 00000000-0000-0000-0000-000000000000 absent\n{body}')
+        third = self.run_env()
+        self.assertEqual(third.returncode, 0, third.stderr)
+        self.assertEqual(self.call_count('discover'), 2)
+
+    def test_a_corrupt_cache_never_fails_the_login(self):
+        (self.cache / 'spaced').mkdir(parents=True)
+        self.cache_path().write_bytes(b'\x00\xff not text')
+        result = self.run_env()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('export CUDA_VISIBLE_DEVICES=GPU-b38e5856', result.stdout)
+        self.assertEqual(self.call_count('discover'), 1)
+
+    def test_game_mode_is_never_cached(self):
+        self.run_env()
+        game = self.run_env('--game')
+        self.assertEqual(game.returncode, 0, game.stderr)
+        self.assertIn('export DRI_PRIME=1', game.stdout)
+        self.assertEqual(self.call_count('discover'), 2)
+
+
+class BootPrewarmTests(unittest.TestCase):
+    """spaced-gpu-guard warms every user's env cache at boot, detached, so the
+    first login does not pay GPU discovery (issue #424, r1262c)."""
+
+    def setUp(self):
+        self.script = ROOT / 'overlays/etc/init.d/spaced-gpu-guard'
+        self.text = self.script.read_text()
+
+    def test_script_is_valid_sh(self):
+        result = subprocess.run(['sh', '-n', str(self.script)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_start_still_launches_the_watchdog_helper_first(self):
+        self.assertIn('--startas /usr/lib/spaced-linux/spaced-gpu-helper', self.text)
+        self.assertIn('X-Start-Before:    lightdm', self.text)
+
+    def test_prewarm_warms_every_home_and_never_blocks_start(self):
+        self.assertIn('/home/*', self.text)
+        self.assertIn('spaced-gpu-env --session', self.text)
+        self.assertIn('XDG_DATA_HOME=', self.text)  # the user's roles file
+        # The pre-warm runs in a detached subshell: start returns at once.
+        self.assertIn(') >/dev/null 2>&1 &', self.text)
 
 
 class SteamOverrideTests(unittest.TestCase):

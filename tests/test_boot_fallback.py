@@ -468,6 +468,12 @@ class ScriptStyleTests(unittest.TestCase):
         self.assertIn('spaced-boot-fallback-notice.py', text)
         self.assertIn('OnlyShowIn=MATE;', text)
 
+    def test_notice_is_delayed_off_the_login_path(self):
+        # The notice is a one-shot announcement: it must not compete with the
+        # session for CPU right after login (issue #424, r1262c).
+        text = AUTOSTART.read_text()
+        self.assertIn('X-MATE-Autostart-Delay=5', text)
+
 
 if __name__ == '__main__':
     unittest.main()
