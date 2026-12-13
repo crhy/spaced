@@ -23,4 +23,4 @@ from `overlays/usr/share/spaced-themes/themes.json`.
 `sources.sha256` pins the Devuan source archives. Build with `make marco`, or
 prepare the patched source without compiling with
 `scripts/iso/build-mate-control-center.sh --prepare-only`. The package version
-is `1.28.1-1+spaced12.26`.
+is `1.28.1-1+spaced12.26.2`.
