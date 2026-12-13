@@ -16,6 +16,20 @@
 #   --no-ssh-idle                     spaced: start the sampler detached with
 #                                     nohup and disconnect, so no SSH session
 #                                     is open while the sample runs
+#   --deep                            task r1262m: ssh guests only; collect the
+#                                     timer-relevant guest configuration BEFORE
+#                                     the window (/proc/cmdline, lsmod, sorted
+#                                     sysctl -a, transparent_hugepage, damon/
+#                                     cpuidle/cpufreq module parameters,
+#                                     clocksource), have the sampler dump
+#                                     /proc/interrupts per CPU at window start
+#                                     and end, and snapshot /proc/timer_list
+#                                     right AFTER the window. The sampling
+#                                     window itself stays quiet (the sampler
+#                                     runs detached, no SSH session open).
+#                                     Files land as build/bench/idle-<os>-<label>
+#                                     -deep-<item>.txt and -intr-{before,after}
+#                                     .txt next to the totals.
 #
 # Results land on the host as
 #   build/bench/idle-<os>-<label>.tsv          pid comm cpu_pct ctxt_per_s args
@@ -28,6 +42,10 @@
 # Usage: idle-investigate.sh <os-label> <run-label> [OPTION]...
 #   --suspect '<one guest command>'  one guest command run before the sample
 #   --no-ssh-idle                    ssh guests: sampler detached, session closed
+#   --deep                           ssh guests: timer-config diff support
+#                                    (pre-window config, per-CPU /proc/interrupts
+#                                    at window start/end, /proc/timer_list right
+#                                    after the window); implies --no-ssh-idle
 #   --wait-until SECONDS             sample only after this uptime (default 180)
 #   --window SECONDS                 sample length (default 60)
 #
@@ -72,12 +90,14 @@ RUN_LABEL=$2
 shift 2
 SUSPECT=''
 NO_SSH_IDLE=0
+DEEP=0
 WAIT_UNTIL=180
 WINDOW=60
 while [ $# -gt 0 ]; do
     case "$1" in
         --suspect) SUSPECT=$2; shift 2 ;;
         --no-ssh-idle) NO_SSH_IDLE=1; shift ;;
+        --deep) DEEP=1; NO_SSH_IDLE=1; shift ;;
         --wait-until) WAIT_UNTIL=$2; shift 2 ;;
         --window) WINDOW=$2; shift 2 ;;
         -h|--help) usage; exit 0 ;;
@@ -131,7 +151,7 @@ if [ ! -f "$iso" ]; then
     exit 1
 fi
 if [ "$access" != ssh ] && [ $NO_SSH_IDLE -eq 1 ]; then
-    echo "SKIP: --no-ssh-idle needs an access=ssh guest" >&2
+    echo "SKIP: --no-ssh-idle/--deep need an access=ssh guest" >&2
     exit 1
 fi
 
@@ -200,6 +220,22 @@ def read_interrupts():
     return out
 
 
+def read_interrupts_raw():
+    try:
+        with open('/proc/interrupts', encoding='ascii') as handle:
+            return handle.read()
+    except OSError:
+        return ''
+
+
+def read_interrupts_raw():
+    try:
+        with open('/proc/interrupts', encoding='ascii') as handle:
+            return handle.read()
+    except OSError:
+        return ''
+
+
 def read_procs():
     out = {}
     for path in glob.glob('/proc/[0-9]*'):
@@ -249,6 +285,8 @@ def main():
     parser.add_argument('--label', required=True)
     parser.add_argument('--out-prefix', required=True)
     parser.add_argument('--post', default='')
+    parser.add_argument('--dump-interrupts', action='store_true',
+                        help='also dump /proc/interrupts at window start/end')
     parser.add_argument('--wait-until', type=float, default=180)
     parser.add_argument('--window', type=float, default=60)
     args = parser.parse_args()
@@ -264,6 +302,7 @@ def main():
     ctxt0 = read_stat('ctxt')
     intr0 = read_stat('intr')
     ints0 = read_interrupts()
+    intr_raw0 = read_interrupts_raw() if args.dump_interrupts else ''
     procs0 = read_procs()
     started = time.monotonic()
     time.sleep(args.window)
@@ -272,6 +311,7 @@ def main():
     ctxt1 = read_stat('ctxt')
     intr1 = read_stat('intr')
     ints1 = read_interrupts()
+    intr_raw1 = read_interrupts_raw() if args.dump_interrupts else ''
     procs1 = read_procs()
 
     total = sum(b - a for a, b in zip(cpu0, cpu1))
@@ -312,10 +352,20 @@ def main():
         handle.write('sum_of_process_cpu_pct %.1f\n' % sum_pct)
         handle.write('top_interrupts %s\n'
                      % ' '.join('%s:+%d' % (k, v) for k, v in int_delta))
+    if args.dump_interrupts:
+        before = args.out_prefix + '-intr-before.txt'
+        after = args.out_prefix + '-intr-after.txt'
+        with open(before, 'w', encoding='ascii') as handle:
+            handle.write(intr_raw0)
+        with open(after, 'w', encoding='ascii') as handle:
+            handle.write(intr_raw1)
     leaf = 'idle-%s-%s' % (args.os, args.label)
     post(args.post, leaf + '.tsv', open(tsv, encoding='utf-8').read())
     post(args.post, leaf + '-totals.txt',
-         open(totals, encoding='utf-8').read())
+          open(totals, encoding='utf-8').read())
+    if args.dump_interrupts:
+        post(args.post, leaf + '-intr-before.txt', intr_raw0)
+        post(args.post, leaf + '-intr-after.txt', intr_raw1)
     post(args.post, leaf + '.done', 'ok')
 
 
@@ -326,6 +376,44 @@ guest_ssh() {
     SSHPASS=$ROOT_PASSWORD sshpass -e ssh -p "$VM_SSH_PORT" \
         -o ConnectTimeout=10 -o StrictHostKeyChecking=no \
         -o UserKnownHostsFile=/dev/null root@127.0.0.1 "$@"
+}
+
+# --deep: the timer-relevant guest configuration, collected BEFORE the window
+# starts so the window itself stays quiet (task r1262m, issue #424).
+deep_pre_collect() {
+    guest_ssh 'cat /proc/cmdline' > "$OUT_DIR/$STEM-deep-cmdline.txt" \
+        || echo "NOTE: deep cmdline collect failed" >&2
+    guest_ssh 'lsmod' > "$OUT_DIR/$STEM-deep-lsmod.txt" \
+        || echo "NOTE: deep lsmod collect failed" >&2
+    guest_ssh 'sysctl -a 2>/dev/null | sort' > "$OUT_DIR/$STEM-deep-sysctl.txt" \
+        || echo "NOTE: deep sysctl collect failed" >&2
+    guest_ssh 'for f in /sys/kernel/mm/transparent_hugepage/*; do \
+        [ -f "$f" ] && { echo "== $f"; cat "$f" 2>/dev/null; }; done' \
+        > "$OUT_DIR/$STEM-deep-thp.txt" \
+        || echo "NOTE: deep thp collect failed" >&2
+    guest_ssh 'for m in /sys/module/damon* /sys/module/cpuidle* /sys/module/cpufreq* \
+        /sys/module/intel_pstate* /sys/module/acpi_cpufreq*; do \
+        [ -d "$m" ] || continue; echo "== $m"; \
+        [ -d "$m/parameters" ] || continue; \
+        for p in "$m"/parameters/*; do \
+            [ -f "$p" ] && { printf "%s=" "$(basename "$p")"; cat "$p" 2>/dev/null; echo; }; \
+        done; done' \
+        > "$OUT_DIR/$STEM-deep-module-params.txt" \
+        || echo "NOTE: deep module params collect failed" >&2
+    guest_ssh 'echo "== clocksource"; \
+        cat /sys/devices/system/clocksource/clocksource0/current_clocksource 2>/dev/null; \
+        cat /sys/devices/system/clocksource/clocksource0/available_clocksource 2>/dev/null; \
+        echo "== cpufreq governor"; \
+        cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null; \
+        cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors 2>/dev/null; \
+        echo "== cpuidle"; \
+        cat /sys/devices/system/cpu/cpuidle/current_driver 2>/dev/null; \
+        for s in /sys/devices/system/cpu/cpu0/cpuidle/state*/; do \
+            [ -d "$s" ] && { printf "%s " "$(cat "$s/name" 2>/dev/null)"; \
+                cat "$s/latency" 2>/dev/null; echo; }; \
+        done' \
+        > "$OUT_DIR/$STEM-deep-clocks.txt" \
+        || echo "NOTE: deep clocks collect failed" >&2
 }
 
 ssh_is_ready() {
@@ -521,12 +609,18 @@ if [ "$access" = ssh ]; then
         guest_ssh "$SUSPECT" || echo "NOTE: suspect command returned non-zero"
         sleep 2
     fi
-    sampler_args="python3 - --os $OS --label $RUN_LABEL --out-prefix /tmp/ii-$RUN_LABEL --post http://10.0.2.2:$HTTP_PORT/$OS --wait-until $WAIT_UNTIL --window $WINDOW"
+    if [ "$DEEP" = 1 ]; then
+        echo "DEEP: collecting pre-window timer configuration"
+        deep_pre_collect
+    fi
+    dump_flag=''
+    [ "$DEEP" = 1 ] && dump_flag='--dump-interrupts'
+    sampler_args="python3 - --os $OS --label $RUN_LABEL --out-prefix /tmp/ii-$RUN_LABEL --post http://10.0.2.2:$HTTP_PORT/$OS --wait-until $WAIT_UNTIL --window $WINDOW $dump_flag"
     if [ "$NO_SSH_IDLE" = 1 ]; then
         # The sampler runs detached; the SSH session closes before the
         # window starts, so an open session cannot be what is measured.
         guest_ssh "cat > /tmp/ii-$RUN_LABEL.py" < "$SAMPLER"
-        guest_ssh "nohup python3 /tmp/ii-$RUN_LABEL.py --os $OS --label $RUN_LABEL --out-prefix /tmp/ii-$RUN_LABEL --post http://10.0.2.2:$HTTP_PORT/$OS --wait-until $WAIT_UNTIL --window $WINDOW >/tmp/ii-$RUN_LABEL.log 2>&1 </dev/null & exit"
+        guest_ssh "nohup python3 /tmp/ii-$RUN_LABEL.py --os $OS --label $RUN_LABEL --out-prefix /tmp/ii-$RUN_LABEL --post http://10.0.2.2:$HTTP_PORT/$OS --wait-until $WAIT_UNTIL --window $WINDOW $dump_flag >/tmp/ii-$RUN_LABEL.log 2>&1 </dev/null & exit"
         echo "RUN: sampler detached with nohup, SSH session closed"
     else
         echo "RUN: sampler over the open SSH session"
@@ -563,10 +657,30 @@ else
     echo "SKIP: $STEM results never posted (cap ${cap}s)" >&2
     exit 1
 fi
+
+if [ "$DEEP" = 1 ]; then
+    for part in intr-before intr-after; do
+        src="$INBOX/$OS/idle-$OS-$RUN_LABEL-$part.txt"
+        if [ -f "$src" ]; then
+            cp "$src" "$OUT_DIR/$STEM-$part.txt"
+        elif vm_alive; then
+            guest_ssh "cat /tmp/ii-$RUN_LABEL-$part.txt" \
+                > "$OUT_DIR/$STEM-$part.txt" 2>/dev/null \
+                || rm -f "$OUT_DIR/$STEM-$part.txt"
+        fi
+    done
+    if vm_alive; then
+        echo "DEEP: snapshotting /proc/timer_list right after the window"
+        guest_ssh 'cat /proc/timer_list' \
+            > "$OUT_DIR/$STEM-deep-timer_list.txt" \
+            || echo "NOTE: timer_list snapshot failed" >&2
+    fi
+fi
 {
     printf 'ran_os %s\n' "$OS"
     printf 'ran_label %s\n' "$RUN_LABEL"
     printf 'access %s\n' "$access"
+    if [ "$DEEP" = 1 ]; then printf 'deep yes\n'; else printf 'deep no\n'; fi
     if [ -n "$SUSPECT" ]; then
         printf 'suspect_cmd %s\n' "$SUSPECT"
     else
