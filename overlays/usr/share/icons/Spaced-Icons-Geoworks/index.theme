@@ -1,6 +1,6 @@
 [Icon Theme]
 Name=Spaced GeoWorks folder icons
-Comment=Spaced GeoWorks folder color over Papirus Dark
+Comment=Spaced GeoWorks folder color over Papirus
 Inherits=Spaced-Menu-On-Dark,Papirus,hicolor
 Directories=48x48/places,scalable/places,scalable/devices
 

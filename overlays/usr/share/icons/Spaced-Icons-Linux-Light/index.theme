@@ -1,8 +1,8 @@
 [Icon Theme]
 Name=Spaced Linux Light folder icons
-Comment=Spaced Linux Light folder color over Papirus Dark
+Comment=Spaced Linux Light folder color over Papirus Light
 Inherits=Spaced-Menu-On-Light,Papirus-Light,hicolor
-Directories=48x48/places,scalable/places,scalable/status,scalable/devices,scalable/apps
+Directories=48x48/places,scalable/places,scalable/status,scalable/devices,scalable/apps,scalable/mimetypes
 
 [48x48/places]
 Size=48
@@ -33,6 +33,13 @@ MaxSize=256
 [scalable/apps]
 Size=64
 Context=Applications
+Type=Scalable
+MinSize=16
+MaxSize=256
+
+[scalable/mimetypes]
+Size=48
+Context=MimeTypes
 Type=Scalable
 MinSize=16
 MaxSize=256

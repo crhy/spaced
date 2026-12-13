@@ -51,6 +51,7 @@ mate-control-center ($VERSION) unstable; urgency=medium
 
   * Launch chosen applications by desktop ID and add a shortcut file picker.
   * Backport upstream's fix for libsystemd auto-detection.
+  * Show each theme's shipped preview tile in the theme chooser.
 
  -- Spaced Linux Developers <dev@spacedlinux.com>  Mon, 26 Oct 2026 00:00:00 +0000
 

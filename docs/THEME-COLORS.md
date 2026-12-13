@@ -41,7 +41,7 @@ Paths in this document are repository paths beneath `overlays/`. Remove the lead
 | Compiz cube/skydome | `etc/skel/.config/compiz/compizconfig/Default.ini` |
 | Qt Quick Controls | `etc/xdg/QtProject/qtquickcontrols2.conf` |
 | LightDM | `etc/lightdm/lightdm-gtk-greeter.conf` |
-| Appearance theme cards | static `usr/share/themes/Spaced-*/preview.png` |
+| Appearance theme cards | generated `usr/share/themes/Spaced-*/preview.png` and `preview@2x.png` |
 
 ## GTK3 palette roles
 
@@ -621,12 +621,22 @@ The selected desktop metatheme does not alter the greeter.
 
 ## Static Appearance previews
 
-Each theme directory currently includes `preview.png`. These PNGs are independent of live GTK CSS and icon resolution.
+Each theme directory includes generated `preview.png` (128x128) and
+`preview@2x.png` (256x256) tiles. `scripts/render-theme-previews.py`
+composes them from `themes.json`: the wallpaper centre crop, the panel colour
+strip in the panel's real position (the registry `panel_color`, or the GTK3
+`panel_bg_color` when the registry omits it), the skybox gradient, and the
+folder icon from the theme's icon set. The MATE Control Center patch
+`0003-show-shipped-theme-previews.patch` shows them in Appearance
+Preferences. The tiles are independent of live GTK CSS and icon resolution.
 
 A control-color change can therefore produce either of these mismatches:
 
 - live controls are correct but the Appearance card is stale;
 - the card looks correct but the installed live CSS is stale.
+
+Regenerate the tiles with `scripts/render-theme-previews.py`; a test requires
+the committed bytes to match the generator's output.
 
 Always test both artifacts. Do not use the card alone to diagnose GTK rendering.
 
@@ -673,7 +683,7 @@ These are defaults for new profiles. Existing user dconf values take precedence.
 | Change Compiz cube/skydome | skel Compiz `Default.ini` |
 | Change Qt Quick appearance | `qtquickcontrols2.conf` |
 | Change login screen | `lightdm-gtk-greeter.conf` |
-| Change Appearance card | static `preview.png` |
+| Change Appearance card | regenerate with `scripts/render-theme-previews.py` |
 
 ## Verification checklist
 
@@ -689,4 +699,4 @@ After a visual change:
 7. Test `gtk-window-decorator` titlebars.
 8. Test the panel and any special Brisk rules.
 9. Refresh and test the Flatpak export.
-10. Inspect and update `preview.png` separately.
+10. Regenerate `preview.png` and `preview@2x.png` with `scripts/render-theme-previews.py`.

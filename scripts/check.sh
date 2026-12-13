@@ -1858,6 +1858,9 @@ assert all(needle in mcc_devuan_patch for needle in
            ('[auto], [PKG_CHECK_MODULES(SYSTEMD,', '[have_systemd=no])',
             'Origin: upstream, https://github.com/mate-desktop/mate-control-center/commit/')), \
     "the MATE Control Center patch no longer backports init-neutral libsystemd detection"
+mcc_preview_patch = Path("patches/mate-control-center/0003-show-shipped-theme-previews.patch").read_text(encoding="utf-8")
+assert "theme_load_preview" in mcc_preview_patch and "preview@2x.png" in mcc_preview_patch, \
+    "the MATE Control Center patch lost the shipped theme preview tiles (issue #461)"
 mcc_build = Path("scripts/iso/build-mate-control-center.sh").read_text(encoding="utf-8")
 assert "usr/share/mate-time-admin/" in mcc_build, \
     "the MATE Control Center build must omit systemd-only time-admin data"

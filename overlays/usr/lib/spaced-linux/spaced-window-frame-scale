@@ -10,8 +10,10 @@ variant there overrides the installed theme without putting --marco-theme on
 the decorator's command line (that argument freezes Marco's live theme
 reload). The variant doubles the frame distances and borders, centres the
 glyphs with the object_height expression, and symlinks the 2x artwork from
-/usr/share/spaced-themes/hidpi-2x. A scale change applies at the next
-decorator start, like the dock preset.
+/usr/share/spaced-themes/hidpi-2x. It also symlinks the installed gtk-2.0
+and gtk-3.0 directories so Appearance Preferences accepts the variant as a
+complete theme instead of warning that the GTK+ theme is missing (#461).
+A scale change applies at the next decorator start, like the dock preset.
 """
 import argparse
 import os
@@ -24,6 +26,7 @@ from pathlib import Path
 MARKER = ".spaced-frame-scale"
 DEFAULT_THEMES = Path("/usr/share/themes")
 DEFAULT_ASSETS = Path("/usr/share/spaced-themes/hidpi-2x")
+GTK_SUBDIRS = ("gtk-2.0", "gtk-3.0")
 
 DISTANCE_RE = re.compile(r'(<distance\b[^>]*\bvalue=")(\d+)(")')
 BORDER_RE = re.compile(r'<border\b[^>]*>')
@@ -99,6 +102,20 @@ def write_variant(theme_name, base_dir, assets_dir, out_root, scale):
         if link.is_symlink() or link.exists():
             link.unlink()
         link.symlink_to(scaled if scaled.is_file() else glyph)
+    # Appearance Preferences warns when a listed theme has no GTK part
+    # (issue #461). Symlink the installed GTK directories so the variant
+    # validates as a complete theme; Marco still draws the scaled frames
+    # from metacity-1 above.
+    for subdir in GTK_SUBDIRS:
+        source = base_dir.parent / subdir
+        link = variant.parent / subdir
+        if not source.is_dir():
+            continue
+        if link.is_symlink():
+            link.unlink()
+        elif link.exists():
+            continue  # a real directory the user owns; never replace it
+        link.symlink_to(source)
     marker.write_text(f"scale={scale}\n")
 
 
@@ -107,6 +124,10 @@ def clear_variant(theme_name, out_root):
     variant = out_root / ".themes" / theme_name / "metacity-1"
     if variant.is_dir() and (variant / MARKER).is_file():
         shutil.rmtree(variant)
+        for subdir in GTK_SUBDIRS:
+            link = variant.parent / subdir
+            if link.is_symlink():
+                link.unlink()
         try:
             variant.parent.rmdir()
         except OSError:

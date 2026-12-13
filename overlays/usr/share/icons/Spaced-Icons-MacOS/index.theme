@@ -1,6 +1,6 @@
 [Icon Theme]
 Name=Spaced Mac OS X folder icons
-Comment=Spaced Mac OS X folder color over Papirus Dark
+Comment=Spaced Mac OS X folder color over Papirus Light
 Inherits=Spaced-Menu-On-Light,Papirus-Light,hicolor
 Directories=48x48/places,scalable/places
 
