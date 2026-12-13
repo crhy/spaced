@@ -388,7 +388,7 @@ deep_pre_collect() {
     guest_ssh 'sysctl -a 2>/dev/null | sort' > "$OUT_DIR/$STEM-deep-sysctl.txt" \
         || echo "NOTE: deep sysctl collect failed" >&2
     guest_ssh 'for f in /sys/kernel/mm/transparent_hugepage/*; do \
-        [ -f "$f" ] && { echo "== $f"; cat "$f" 2>/dev/null; }; done' \
+        [ -f "$f" ] && { echo "== $f"; cat "$f" 2>/dev/null; }; done; true' \
         > "$OUT_DIR/$STEM-deep-thp.txt" \
         || echo "NOTE: deep thp collect failed" >&2
     guest_ssh 'for m in /sys/module/damon* /sys/module/cpuidle* /sys/module/cpufreq* \
@@ -397,7 +397,7 @@ deep_pre_collect() {
         [ -d "$m/parameters" ] || continue; \
         for p in "$m"/parameters/*; do \
             [ -f "$p" ] && { printf "%s=" "$(basename "$p")"; cat "$p" 2>/dev/null; echo; }; \
-        done; done' \
+        done; done; true' \
         > "$OUT_DIR/$STEM-deep-module-params.txt" \
         || echo "NOTE: deep module params collect failed" >&2
     guest_ssh 'echo "== clocksource"; \
@@ -411,7 +411,7 @@ deep_pre_collect() {
         for s in /sys/devices/system/cpu/cpu0/cpuidle/state*/; do \
             [ -d "$s" ] && { printf "%s " "$(cat "$s/name" 2>/dev/null)"; \
                 cat "$s/latency" 2>/dev/null; echo; }; \
-        done' \
+        done; true' \
         > "$OUT_DIR/$STEM-deep-clocks.txt" \
         || echo "NOTE: deep clocks collect failed" >&2
 }
