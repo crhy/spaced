@@ -26,6 +26,7 @@ is on the Input page and the user pressed the listening button
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import subprocess
@@ -150,6 +151,34 @@ def parse_volume(text: str, default: int = 100) -> int:
     return int(m.group(1)) if m else default
 
 
+def _json_ports(item: dict) -> tuple[list[Port], list[str]]:
+    """Ports in human words for the UI, plus the raw ALSA tokens the naming
+    layer reads (issue #467: show "Line Out", never "analog-output-lineout")."""
+    ports: list[Port] = []
+    tokens: list[str] = []
+    for port in item.get("ports") or []:
+        if not isinstance(port, dict):
+            continue
+        raw_name = str(port.get("name", ""))
+        human = str(port.get("description") or "").strip() or raw_name
+        availability = str(port.get("availability", "")).lower()
+        ports.append(Port(name=human,
+                          available=availability != "not available",
+                          kind=str(port.get("type", ""))))
+        tokens.append(raw_name)
+    return ports, tokens
+
+
+def _json_volume(item: dict) -> int:
+    for section in ("volume", "base_volume"):
+        data = item.get(section)
+        if isinstance(data, dict):
+            for channel in data.values():
+                if isinstance(channel, dict) and channel.get("value_percent"):
+                    return parse_volume(str(channel["value_percent"]))
+    return 100
+
+
 def _split_blocks(blob: str) -> list[str]:
     blocks, cur = [], []
     for line in blob.splitlines():
@@ -190,18 +219,87 @@ class PactlBackend(Backend):
         }
 
     def devices(self) -> list[Device]:
-        out: list[Device] = []
         default_sink = self._run(["get-default-sink"]).strip()
         default_source = self._run(["get-default-source"]).strip()
-        for blob in _split_blocks(self._run(["list", "sinks"])):
-            out.append(self._device(blob, is_input=False,
-                                    default_name=default_sink))
-        for blob in _split_blocks(self._run(["list", "sources"])):
-            if _first(blob, "Kind") == "monitor":
-                continue
-            out.append(self._device(blob, is_input=True,
-                                    default_name=default_source))
+        out: list[Device] = []
+        out.extend(self._list_json_then_text(
+            ["-f", "json", "list", "sinks"], ["list", "sinks"],
+            is_input=False, default_name=default_sink))
+        out.extend(self._list_json_then_text(
+            ["-f", "json", "list", "sources"], ["list", "sources"],
+            is_input=True, default_name=default_source))
         return out
+
+    def _list_json_then_text(self, json_args, text_args, *, is_input,
+                             default_name) -> list[Device]:
+        """Prefer ``pactl -f json`` (issue #467): its device.description,
+        port descriptions and availability give the human names, while the
+        text form only yields ALSA strings. The text parser stays as the
+        fallback for servers without ``-f json``."""
+        text = None
+        try:
+            text = self._run(json_args)
+        except BackendUnavailable:
+            text = None
+        if text is not None:
+            try:
+                data = json.loads(text)
+            except ValueError:
+                data = None
+            if isinstance(data, list):
+                out = []
+                for item in data:
+                    if not isinstance(item, dict):
+                        continue
+                    if is_input and str(item.get("name", "")).endswith(
+                            ".monitor"):
+                        continue  # a monitor is not a microphone
+                    out.append(self._device_from_json(
+                        item, is_input=is_input, default_name=default_name))
+                return out
+        out = []
+        for blob in _split_blocks(self._run(text_args)):
+            if is_input and _first(blob, "Kind") == "monitor":
+                continue
+            out.append(self._device(blob, is_input=is_input,
+                                    default_name=default_name))
+        return out
+
+    @staticmethod
+    def _device_from_json(item: dict, *, is_input: bool,
+                          default_name: str) -> Device:
+        raw = str(item.get("name", ""))
+        props = item.get("properties")
+        if not isinstance(props, dict):
+            props = {}
+        desc = str(props.get("device.description")
+                   or item.get("description") or "").strip()
+        driver = str(props.get("alsa.driver_name", ""))
+        bus = str(props.get("device.bus", "")) or (
+            "usb" if "usb" in raw.lower() else "pci")
+        product = str(props.get("device.product.name")
+                      or props.get("alsa.card_name") or "").strip()
+        ports, port_tokens = _json_ports(item)
+        descriptor = {"name": raw, "description": desc, "driver": driver,
+                      "bus": bus, "product": product, "ports": port_tokens,
+                      "media_class": "source" if is_input else "sink"}
+        classified, kind = spaced_sound_names.classify(descriptor)
+        if ports:
+            detail = " · ".join(
+                p.name if p.available else "%s (nothing plugged in)" % p.name
+                for p in ports)
+        else:
+            detail = str(props.get("device.profile.description") or "")
+        return Device(
+            raw=raw, friendly=desc or classified, icon_kind=kind,
+            is_input=is_input, detail=detail, ports=tuple(ports),
+            volume=_json_volume(item),
+            muted=bool(item.get("mute")),
+            is_default=(raw == default_name),
+            available=any(p.available for p in ports) if ports else True,
+            profile=str(props.get("device.profile.description")
+                        or props.get("device.profile.name") or ""),
+        )
 
     def _device(self, blob: str, *, is_input: bool,
                 default_name: str) -> Device:
@@ -245,6 +343,33 @@ class PactlBackend(Backend):
 
     def set_default_output(self, raw: str) -> None:
         self._run(["set-default-sink", raw])
+        # Issue #467: streams already playing must follow the switch, so
+        # moving from a USB DAC to the speakers works with the DAC still in.
+        for stream in self._sink_inputs():
+            try:
+                self._run(["move-sink-input", stream, raw])
+            except BackendUnavailable:
+                pass  # one busy stream must not break the whole switch
+
+    def _sink_inputs(self) -> list[str]:
+        try:
+            text = self._run(["-f", "json", "list", "sink-inputs"])
+        except BackendUnavailable:
+            return []
+        try:
+            data = json.loads(text)
+        except ValueError:
+            return []
+        ids = []
+        if isinstance(data, list):
+            for item in data:
+                if not isinstance(item, dict):
+                    continue
+                if "index" in item:
+                    ids.append(str(item["index"]))
+                elif "id" in item:
+                    ids.append(str(item["id"]))
+        return ids
 
     def set_default_input(self, raw: str) -> None:
         self._run(["set-default-source", raw])
