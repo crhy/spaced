@@ -284,6 +284,167 @@ CLEANUP_CACHE_ONLY_STATUS=3
 # NOPASSWD sudo. Re-invoking the already-root helper for each step needs no
 # sudo. The read-only refresh stays a separate password-free pkexec (#277).
 
+# crhy/spaced#468: the Spaced APT source is the only channel through which a
+# running system learns about a newer Spaced release. When its file, its
+# Enabled state, or its signing keyring is missing, an update can never advance
+# the release marker — and it used to report success anyway. Detect the broken
+# state here (root, where APT runs) and in the GUI, warn instead of pretending,
+# and let the GUI restore the package-owned files with one click.
+SPACED_APT_SOURCE_DIR=/etc/apt/sources.list.d
+SPACED_APT_KEYRING=/usr/share/keyrings/spaced-archive-keyring.gpg
+SPACED_BUNDLED_KEYRING=/usr/lib/spaced-linux/spaced-archive-keyring.gpg
+SPACED_APT_SOURCE_URI=https://crhy.github.io/spaced-apt
+SPACED_APT_SUITE=spaced
+SPACED_APT_COMPONENT=main
+
+# Prints healthy, no-keyring, disabled or missing for the Spaced APT source,
+# scanning the package-owned spaced-apt.list and a deb822 spaced-apt.sources.
+# An active source whose keyring exists is healthy; an active source whose
+# keyring is absent is no-keyring; source files that exist but carry no active
+# spaced entry are disabled; no spaced source file at all is missing. The test
+# hooks redirect the scan and the keyring check (pkexec strips test variables,
+# so the production path is never redirected).
+spaced_source_status() {
+  local sources_dir keyring_default file line field value stanza types suites
+  local enabled signed_by type first second third uri suite active_flag cand_keyring
+  local state=missing seen_file=0 active_count=0 keyring_present=0 index
+  local -a candidates=() blocks=()
+  sources_dir=${SPACED_UPDATE_TEST_SOURCES_DIR:-$SPACED_APT_SOURCE_DIR}
+  keyring_default=${SPACED_UPDATE_TEST_KEYRING:-$SPACED_APT_KEYRING}
+  for file in "$sources_dir/spaced-apt.list" "$sources_dir/spaced-apt.sources"; do
+    [[ -f $file ]] || continue
+    seen_file=1
+    if [[ $file == *.sources ]]; then
+      stanza=''
+      while IFS= read -r line || [[ -n $line ]]; do
+        if [[ -z ${line//[[:space:]]/} ]]; then
+          if [[ -n $stanza ]]; then blocks+=("$stanza"); fi
+          stanza=''
+        else
+          stanza+="$line"$'\n'
+        fi
+      done < "$file"
+      if [[ -n $stanza ]]; then blocks+=("$stanza"); fi
+      for stanza in "${blocks[@]}"; do
+        types=''; suites=''; enabled=''; signed_by=''
+        while IFS= read -r field value; do
+          case $field in
+            Types:) types=$value ;;
+            Suites:) suites=$value ;;
+            Enabled:) enabled=$value ;;
+            Signed-By:) signed_by=$value ;;
+          esac
+        done <<< "$stanza"
+        [[ $types == *deb* && $suites == *spaced* ]] || continue
+        if [[ $enabled == no ]]; then
+          candidates+=("0 ${signed_by:-$keyring_default}")
+        else
+          candidates+=("1 ${signed_by:-$keyring_default}")
+        fi
+      done
+      blocks=()
+    else
+      while IFS= read -r line || [[ -n $line ]]; do
+        line=${line#"${line%%[![:space:]]*}"}
+        [[ -n $line && ${line:0:1} != '#' ]] || continue
+        read -r type first second third _ <<< "$line"
+        [[ $type == deb || $type == deb-src ]] || continue
+        signed_by=''
+        if [[ $first == "["* ]]; then
+          if [[ $first =~ signed-by=([^]]+) ]]; then signed_by=${BASH_REMATCH[1]}; fi
+          signed_by=${signed_by%%,*}
+          uri=$second; suite=$third
+        else
+          uri=$first; suite=$second
+        fi
+        [[ $suite == spaced ]] || continue
+        candidates+=("1 ${signed_by:-$keyring_default}")
+      done < "$file"
+    fi
+  done
+  for (( index = 0; index < ${#candidates[@]}; index++ )); do
+    read -r active_flag cand_keyring <<< "${candidates[$index]}"
+    [[ $active_flag == 1 ]] || continue
+    active_count=$((active_count + 1))
+    if [[ -f $cand_keyring ]]; then keyring_present=$((keyring_present + 1)); fi
+  done
+  if (( keyring_present > 0 )); then
+    state=healthy
+  elif (( active_count > 0 )); then
+    state=no-keyring
+  elif (( seen_file )); then
+    state=disabled
+  else
+    state=missing
+  fi
+  printf '%s' "$state"
+}
+
+# Logs one SPACED_WARNING line when the Spaced APT source cannot deliver a
+# newer release, so an update is never reported as a success that cannot
+# advance the release marker (crhy/spaced#468). Silent when healthy.
+warn_spaced_source() {
+  local state
+  state=$(spaced_source_status)
+  case "$state" in
+    healthy) return 0 ;;
+    missing)
+      log 'SPACED_WARNING:The Spaced package source is missing, so updates cannot deliver a newer Spaced release. Restore it in Spaced Update, then update again.'
+      ;;
+    disabled)
+      log 'SPACED_WARNING:The Spaced package source is disabled, so updates cannot deliver a newer Spaced release. Restore it in Spaced Update, then update again.'
+      ;;
+    no-keyring)
+      log 'SPACED_WARNING:The Spaced package source signing key is missing, so APT cannot use the Spaced repository. Restore it in Spaced Update, then update again.'
+      ;;
+  esac
+  return 0
+}
+
+# Restores the package-owned Spaced APT source and its keyring: installs the
+# bundled keyring when the signed-by file is absent and writes spaced-apt.list
+# when no active spaced source exists. Idempotent; never touches any other
+# source file (crhy/spaced#468).
+restore_spaced_source() {
+  local sources_dir keyring bundled state line
+  sources_dir=${SPACED_UPDATE_TEST_SOURCES_DIR:-$SPACED_APT_SOURCE_DIR}
+  keyring=${SPACED_UPDATE_TEST_KEYRING:-$SPACED_APT_KEYRING}
+  bundled=${SPACED_UPDATE_TEST_BUNDLED_KEY:-$SPACED_BUNDLED_KEYRING}
+  state=$(spaced_source_status)
+  if [[ $state == healthy ]]; then
+    log 'The Spaced package source is already in place.'
+    return 0
+  fi
+  # Keyring first: the source line is only usable with its signing key.
+  if [[ ! -f $keyring ]]; then
+    if [[ ! -f $bundled ]]; then
+      log 'The bundled Spaced archive keyring is missing; reinstall Spaced Update.'
+      return 1
+    fi
+    install -d -m 0755 "$(dirname "$keyring")"
+    install -m 0644 "$bundled" "$keyring"
+    log 'Installed the Spaced archive signing keyring.'
+  fi
+  if [[ $state == missing || $state == disabled ]]; then
+    # Build the line around the keyring this run ensures, so the restored
+    # source always matches the keyring installed beside it. In production
+    # $keyring is the packaged signed-by path, giving exactly the package-owned
+    # line; the test hook only redirects it in an isolated run.
+    line="deb [signed-by=$keyring] $SPACED_APT_SOURCE_URI $SPACED_APT_SUITE $SPACED_APT_COMPONENT"
+    install -d -m 0755 "$sources_dir"
+    printf '%s\n' "$line" > "$sources_dir/spaced-apt.list"
+    log 'Restored the Spaced package source.'
+  fi
+  state=$(spaced_source_status)
+  if [[ $state == healthy ]]; then
+    log 'The Spaced package source is restored; updates can deliver a newer release.'
+  else
+    log "The Spaced package source is still $state; review Technical details."
+    return 1
+  fi
+  return 0
+}
+
 SCOPE=''
 FLATPAK_REFS=()
 
@@ -295,7 +456,7 @@ validate_mode_args() {
   local mode=$1; shift
   local package scope ref arg
   case "$mode" in
-    apt-refresh|cleanup-plan|cleanup-apply) [ "$#" -eq 0 ] || { log 'Unexpected update arguments.'; return 2; } ;;
+    apt-refresh|cleanup-plan|cleanup-apply|restore-source) [ "$#" -eq 0 ] || { log 'Unexpected update arguments.'; return 2; } ;;
     all)
       # crhy/spaced#449: the only extra argument is the user's explicit
       # choice to update without a restore point.
@@ -418,6 +579,14 @@ if [[ $MODE == run-plan ]]; then
   exit $?
 fi
 validate_mode_args "$MODE" "$@" || exit $?
+
+# crhy/spaced#468: restoring the package-owned APT source is a quick,
+# idempotent file repair. It touches no packages or services and needs no
+# transaction lock, so it runs before the lock and session guard below.
+if [[ $MODE == restore-source ]]; then
+  restore_spaced_source || exit $?
+  exit 0
+fi
 
 # The patched elogind runtime is published as one coordinated set. In
 # particular, libpam-elogind depends on the exact elogind version and elogind
@@ -661,6 +830,9 @@ fi
 
 step 5 'Refreshing APT package lists'
 apt_run update
+# crhy/spaced#468: say why the release marker cannot advance before spending
+# the upgrade on it; a source-less update must never look like a success.
+warn_spaced_source
 if [[ $MODE == apt-refresh ]]; then
   step 100 'Package lists refreshed'
   exit 0

@@ -302,6 +302,97 @@ def read_installed_version():
     return None
 
 
+SPACED_APT_SOURCE_DIR = "/etc/apt/sources.list.d"
+SPACED_APT_KEYRING = "/usr/share/keyrings/spaced-archive-keyring.gpg"
+
+
+def _spaced_source_candidates(sources_dir):
+    """One (active, keyring_path) entry per Spaced source found.
+
+    Scans the package-owned spaced-apt.list (one deb line per entry) and a
+    deb822 spaced-apt.sources. Mirrors the root helper's spaced_source_status
+    so the GUI and the helper never disagree about the source state.
+    """
+    candidates = []
+    list_path = os.path.join(sources_dir, "spaced-apt.list")
+    if os.path.isfile(list_path):
+        try:
+            with open(list_path, encoding="utf-8", errors="replace") as source:
+                for line in source:
+                    line = line.strip()
+                    if not line or line.startswith("#"):
+                        continue
+                    parts = line.split()
+                    if parts[0] not in ("deb", "deb-src"):
+                        continue
+                    fields = parts[1:]
+                    signed_by = ""
+                    if fields and fields[0].startswith("["):
+                        match = re.search(r"signed-by=([^]]+)", fields[0])
+                        if match:
+                            signed_by = match.group(1).split(",", 1)[0]
+                        fields = fields[1:]
+                    if len(fields) < 2 or fields[1] != "spaced":
+                        continue
+                    candidates.append((True, signed_by))
+        except OSError:
+            pass
+    sources_path = os.path.join(sources_dir, "spaced-apt.sources")
+    if os.path.isfile(sources_path):
+        blocks = []
+        stanza = {}
+        try:
+            with open(sources_path, encoding="utf-8", errors="replace") as source:
+                for line in source:
+                    if not line.strip():
+                        if stanza:
+                            blocks.append(stanza)
+                        stanza = {}
+                        continue
+                    if not line[0].isspace() and ":" in line:
+                        field, _, value = line.partition(":")
+                        stanza[field] = value.strip()
+        except OSError:
+            pass
+        if stanza:
+            blocks.append(stanza)
+        for stanza in blocks:
+            if "deb" not in stanza.get("Types", ""):
+                continue
+            if "spaced" not in stanza.get("Suites", ""):
+                continue
+            active = stanza.get("Enabled", "yes").strip() != "no"
+            candidates.append((active, stanza.get("Signed-By", "")))
+    return candidates
+
+
+def spaced_source_status(sources_dir=SPACED_APT_SOURCE_DIR,
+                         keyring=SPACED_APT_KEYRING):
+    """Spaced APT source state: healthy, no-keyring, disabled or missing.
+
+    crhy/spaced#468: the package source is the only channel through which a
+    running system learns about a newer release. When it is missing, disabled,
+    or its signing keyring is absent, an update can never advance the release
+    marker — and it used to report success anyway. Pure and unprivileged:
+    /etc/apt/sources.list.d is world-readable, and callers pass fixture
+    directories to test every state.
+    """
+    candidates = _spaced_source_candidates(sources_dir)
+    seen_file = any(
+        os.path.isfile(os.path.join(sources_dir, name))
+        for name in ("spaced-apt.list", "spaced-apt.sources")
+    )
+    active = [keyring_path or keyring for is_active, keyring_path in candidates
+              if is_active]
+    if any(os.path.isfile(path) for path in active):
+        return "healthy"
+    if active:
+        return "no-keyring"
+    if seen_file:
+        return "disabled"
+    return "missing"
+
+
 def host(command):
     # The Flatpak build runs inside a sandbox that cannot see the host's APT,
     # Flatpak installation, or pkexec helper. Spawn them on the host through
@@ -1910,6 +2001,66 @@ class App(Gtk.Window):
         dialog.connect("response", lambda response_dialog, _r: response_dialog.destroy())
         dialog.show_all()
 
+    def do_restore_source(self, *_):
+        # crhy/spaced#468: one click re-installs the package-owned Spaced APT
+        # source and its keyring through the root helper, then re-checks.
+        if self._busy:
+            return
+        self._set_busy(True)
+        self.os_tab.restorebtn.set_sensitive(False)
+        threading.Thread(target=self._restore_source_worker, daemon=True).start()
+
+    def _restore_source_worker(self):
+        tab = self.os_tab
+        try:
+            stage(self, "Restoring the Spaced package source",
+                  "Re-installing the package-owned APT source and signing key…")
+            # No GUI timeout: pkexec execv()s the root helper (f620), so a
+            # user-level timeout could only orphan it.
+            output = run_capture(["pkexec", HELPER, "restore-source"], timeout=None)
+            for line in output.splitlines():
+                if line.strip():
+                    tab.logline(line)
+            GLib.idle_add(self._restore_source_done, spaced_source_status())
+        except Exception as error:
+            GLib.idle_add(self._restore_source_failed, error)
+        finally:
+            GLib.idle_add(self._set_busy, False)
+
+    def _restore_source_done(self, state):
+        tab = self.os_tab
+        tab.restorebtn.set_sensitive(True)
+        if state == "healthy":
+            tab.restorebtn.hide()
+            tab.set_message(
+                "emblem-ok-symbolic",
+                "Spaced package source restored",
+                "System updates can now deliver a newer Spaced release. Use "
+                "Check Release, then Update System.",
+            )
+            tab.logline("Spaced APT source: healthy")
+            notify_desktop(self, "Source restored",
+                           "The Spaced package source is in place.")
+        else:
+            tab.set_message(
+                "dialog-warning-symbolic",
+                "The Spaced package source is still not usable",
+                "Review Technical details, then try again or reinstall "
+                "Spaced Update.",
+            )
+            tab.details.set_expanded(True)
+
+    def _restore_source_failed(self, error):
+        tab = self.os_tab
+        tab.restorebtn.set_sensitive(True)
+        tab.details.set_expanded(True)
+        tab.set_message(
+            "dialog-error-symbolic",
+            f"Restore failed: {shorten(error, 120)}",
+            "Review Technical details, then try again.",
+        )
+        tab.logline(f"ERROR: {error}")
+
     def do_os_update(self, *_):
         if self._busy:
             return
@@ -2074,10 +2225,40 @@ class OsUpdateTab(Gtk.Box):
         self.notesbtn.hide()
         self.notesbtn.set_no_show_all(True)
         self.notesbtn.connect("clicked", self.show_release_notes)
+        # crhy/spaced#468: shown only when the Spaced APT source is broken, so
+        # the user can restore the package-owned files with one click.
+        self.restorebtn = add_style(Gtk.Button(label="Restore it"), "spaced-action")
+        self.restorebtn.hide()
+        self.restorebtn.set_no_show_all(True)
+        self.restorebtn.connect("clicked", self.app.do_restore_source)
         actions.pack_end(self.updatebtn, False, False, 0)
         actions.pack_end(self.checkbtn, False, False, 0)
         actions.pack_end(self.notesbtn, False, False, 0)
+        actions.pack_end(self.restorebtn, False, False, 0)
         self.pack_end(actions, False, False, 0)
+        self.check_spaced_source()
+
+    def check_spaced_source(self):
+        # crhy/spaced#468: surface a missing/disabled/keyring-less Spaced APT
+        # source here, because an update can never advance the release marker
+        # until it is restored. Pure filesystem read; the helper restores it.
+        state = spaced_source_status()
+        if state == "healthy":
+            self.restorebtn.hide()
+            return
+        self.restorebtn.show()
+        titles = {
+            "missing": "The Spaced package source is missing",
+            "disabled": "The Spaced package source is disabled",
+            "no-keyring": "The Spaced package source signing key is missing",
+        }
+        self.set_message(
+            "dialog-warning-symbolic",
+            titles[state],
+            "System updates cannot deliver a newer Spaced release until it is "
+            "restored. Use Restore it, then Check Release and Update System.",
+        )
+        self.logline(f"Spaced APT source: {state}")
 
     def set_message(self, icon, title, detail):
         self.message_icon.set_from_icon_name(icon, Gtk.IconSize.DIALOG)
@@ -2221,6 +2402,9 @@ class OsUpdateTab(Gtk.Box):
                 "You can still safely update from the configured repositories.",
             )
             self.updatebtn.set_sensitive(not self.app._busy)
+        # crhy/spaced#468: a broken Spaced APT source outranks the release
+        # message, because no release can be delivered until it is restored.
+        self.check_spaced_source()
 
     def offer_notes_button(self, version):
         self.notesbtn.set_label(f"What's new in {version}")
