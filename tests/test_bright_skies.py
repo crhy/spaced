@@ -186,6 +186,40 @@ class BrightSkiesTests(unittest.TestCase):
                 self.assertLessEqual(hue, 225)
                 self.assertGreaterEqual(saturation, 0.3)
 
+    def test_no_second_sun_below_the_horizon(self):
+        # The cloud-sea underside is lit by the sky, not by a second sun:
+        # the brightest 0.1% of the whole picture all sits in the upper
+        # half.  The moonlit sky's stars used to leak past the glare blank
+        # onto the underside (task r1262t, rhY: "no second sun").
+        for theme_id in ("winxp", "win7", "win7-aero-dark"):
+            im = load_rgb(SKYBOX / SKYBOXES[theme_id])
+            height = im.shape[0]
+            luma = (0.299 * im[..., 0] + 0.587 * im[..., 1]
+                    + 0.114 * im[..., 2])
+            threshold = np.percentile(luma, 99.9)
+            above = luma >= threshold
+            below = above[height // 2:].sum() / max(above.sum(), 1)
+            with self.subTest(theme=theme_id):
+                self.assertEqual(0.0, below)
+
+    def test_the_lower_hemisphere_is_not_a_mirror_of_the_upper(self):
+        # The underside used to be the upper half dragged down - a mirror
+        # with the sun in the wrong place.  A sea of cloud tops seen from
+        # above has its own structure, so the correlation between the lower
+        # half and the vertically flipped upper half is weak (task r1262t).
+        for theme_id in ("winxp", "win7", "win7-aero-dark"):
+            im = load_rgb(SKYBOX / SKYBOXES[theme_id])
+            height = im.shape[0]
+            luma = (0.299 * im[..., 0] + 0.587 * im[..., 1]
+                    + 0.114 * im[..., 2])
+            lower = luma[height // 2:].ravel()
+            upper = luma[:height // 2][::-1].ravel()
+            a = lower - lower.mean()
+            b = upper - upper.mean()
+            ncc = float((a * b).sum() / np.sqrt((a * a).sum() * (b * b).sum()))
+            with self.subTest(theme=theme_id):
+                self.assertLess(ncc, 0.5)
+
     def test_spaced_clear_glass_titles_clear_4_5_1_over_carina(self):
         # Spaced Clear reads as Win7 Aero glass with Compiz blur OFF (#466):
         # the frame wears Win7's 0.64 opacity and the frame art carries the
