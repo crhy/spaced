@@ -1,7 +1,31 @@
 # Changelog
 
-## 12.26.1-2 (APT package revision, unreleased)
+## 12.26.2 - 2026-12-13
 
+### Themes and wallpapers
+
+- Spaced Clear is the new default theme (#466): a clear glass panel and Brisk
+  menu in pure greys with Win7 Aero gloss on the panel bar, the menu and the
+  frame top edge, a light inner border and a reflection streak on the
+  metacity frame, and frame opacity 0.64/0.54 when blur is off. Its default
+  wallpaper is rhY's Roman Carina Nebula, and its skybox is the generated
+  real-space sky from NASA SVS Gaia DR2 star maps. It is registered as the
+  default among the sixteen themes, with proof renders and tests.
+- HyprSpaced joins the theme list (#462): Hyprland colours and glass on the
+  Spaced bottom panel, the Oxidized S nebula wallpaper, and the generated
+  Into the Cavity skybox with a per-theme skydome picture.
+- Every wallpaper ships at 4K (#466, #462): the 3840x2160 originals are
+  restored, the eight Spaced-* wallpapers are replaced with the 12.26 4K art,
+  rhY's Roman Orion/Carina and the Spaced Oxidized S nebulae are added, the
+  Euclid imagery is dropped, and accounts that still carried a Euclid
+  wallpaper move to their theme's default at login. optimize-wallpapers caps
+  at 3840 px and quality 85.
+- Windows 7 Light, Windows XP and Windows 7 Dark get photographic cloud
+  skyboxes (#466): Poly Haven cumulus HDRIs tone-mapped like photos into
+  16k/8k equirectangles with a horizon-haze underside, the XP sky over Table
+  Mountain 1, the dark theme graded into moonlight through clouds with a
+  seeded faint star field, and brighter blue skies; the gradients stay as
+  fallback and the skyboxes stay 16k+8k.
 - The desktop wallpaper is sharp on 4K screens again (#460). With a 2x window
   scale the desktop drew every wallpaper at half its resolution and stretched
   it, so 4K art appeared as blurry 1080p. The desktop now renders the
@@ -10,12 +34,22 @@
   Delivered as an APT package revision of Caja (1.26.4-3+spaced12.26.1);
   `scripts/vm/4k-wallpaper-rmse.sh` measures the result in a 3840x2160 VM and
   `docs/HIDPI.md` records the numbers and the remaining scaling knobs.
-
-- The live USB session picks the Letter or A4 print test page too (issue
-  #455): `spaced-testpage-live` runs the test-page selector at boot, ordered
-  before cups. The live image still carries no locale or region, so it falls
-  back to A4 until a hint exists; installed systems are unchanged.
-
+- The wallpaper chooser lists every image once, and each wallpaper group has
+  a slideshow stack like the Cosmos one (#463). The .png alias symlinks next
+  to the .jpg files could make MATE show the same wallpaper twice when an old
+  profile still carried an alias entry; the symlinks are gone, and the login
+  migration rewrites those selections to the canonical .jpg. The Spaced,
+  Windows, other-systems and sky groups each gain a slideshow entry with the
+  Cosmos timings; the GRUB wallpaper stays a single picture. Delivered as an
+  APT package revision of the wallpapers (spaced-wallpapers 2026.12-2).
+- The theme chooser shows a rendered preview tile for every theme (#461):
+  square tiles generated from the theme registry answer "what will it look
+  like" instead of listing names. The eight icon themes that inherited a
+  Papirus variant but still said "over Papirus Dark" no longer make a light
+  theme's action icons look missing or invisible, and the scaled-window
+  variant now symlinks the installed GTK directories, so the chooser stops
+  claiming "the required GTK+ theme is not installed" for every theme at
+  scale 2.
 - Compiz loads the .jpg skyboxes again (#466). Every Spaced skybox picture
   is a JPEG, but imgjpeg was missing from the active plug-in list, so the
   cube could not decode its skydome image and showed no skybox at all. The
@@ -27,6 +61,20 @@
   (measured 2026-12-12). Delivered as an APT package revision of the desktop
   settings (spaced-mate-default-settings), which carries the seed profile,
   the migration and the Xsession fragment.
+
+### Desktop
+
+- Login is faster (#424): portal repair and GPU environment generation moved
+  off the login critical path, so the desktop appears without waiting for
+  them.
+- The Compiz hot corner is off by default and only the top-panel themes
+  (Mac OS X, Android, Ubuntu) keep it (#464).
+- The live USB session picks the Letter or A4 print test page too (issue
+  #455): `spaced-testpage-live` runs the test-page selector at boot, ordered
+  before cups. The live image still carries no locale or region, so it falls
+  back to A4 until a hint exists; installed systems are unchanged.
+
+### Spaced Update
 
 - Spaced Update no longer calls an update successful when the Spaced APT
   source is missing, disabled, or missing its signing key (issue #468). That
@@ -41,15 +89,39 @@
   beside Spaced Update so the restore needs no network. Delivered as an APT
   package revision of the desktop settings (spaced-mate-default-settings),
   which carries Spaced Update and the bundled keyring.
+- The update transaction lock can never outlive its helper run (#454): a
+  killed or crashed helper no longer leaves the lock behind, so the next
+  update is not blocked.
 
-- The wallpaper chooser lists every image once, and each wallpaper group has
-  a slideshow stack like the Cosmos one (#463). The .png alias symlinks next
-  to the .jpg files could make MATE show the same wallpaper twice when an old
-  profile still carried an alias entry; the symlinks are gone, and the login
-  migration rewrites those selections to the canonical .jpg. The Spaced,
-  Windows, other-systems and sky groups each gain a slideshow entry with the
-  Cosmos timings; the GRUB wallpaper stays a single picture. Delivered as an
-  APT package revision of the wallpapers (spaced-wallpapers 2026.12-2).
+### Sound
+
+- The Sound Manager lists and switches audio outputs (#467): sinks and sources
+  are read through `pactl -f json` for human names, the output list is
+  selectable, and the dead About and old-preferences buttons are wired -
+  About shows the name, version, licence and website.
+
+### Languages
+
+- Chinese, Japanese and Korean text renders natively (#456): fonts-noto-cjk
+  ships (89 MB installed, one package covering zh/ja/ko), so Brave and Caja
+  no longer draw squares. The package's own fontconfig prefers Noto CJK for
+  zh/ja/ko only, so Latin rendering is unchanged. Installed systems get it on
+  upgrade, Recommended from spaced-meta.
+
+### Speed and reliability
+
+- No duplicate file-sharing daemon and no duplicate D-Bus session bus
+  (#424). The rc runlevel link and the NetworkManager dispatcher both called
+  `spaced-wsdd start` from the same DHCP event, so a race or a stale pidfile
+  spawned a second ~42 MiB daemon in 2 of 3 boots; and the portal guard ran
+  before the session-bus fragment, autolaunching a second session bus (and
+  its `xdg-permission-store`) on every boot. The start path now holds an
+  exclusive lock, skips when a daemon is already running, and the backgrounded
+  daemon closes the lock descriptor; the guard moved after the fragment that
+  sets the session bus. Proven over three live-VM boots of the fixed ISO: one
+  wsdd, one session bus, one permission-store, no autolaunch, idle at
+  11.26.3-level memory (mean 1100.4 MiB vs 12.26.1's 1112.5). The release
+  gate fails when a singleton daemon runs twice.
 
 ## 12.26.1 - 2026-12-11
 
