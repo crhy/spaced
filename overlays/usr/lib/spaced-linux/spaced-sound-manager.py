@@ -23,6 +23,8 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
+import subprocess
 import sys
 import time
 from dataclasses import dataclass
@@ -59,6 +61,50 @@ KIND_ICON = {
     "microphone": "microphone", "webcam": "webcam",
     "hdmi_output": "hdmi_output", "digital": "digital", None: "generic",
 }
+
+# Issue #467: the About button and the old-preferences button were dead.
+APP_NAME = "Spaced Sound Manager"
+APP_WEBSITE = "https://github.com/crhy/spaced"
+# The old C app stays installed as mate-volume-control-classic; the plain
+# mate-volume-control name is the compatibility launcher, so it is the fallback.
+OLD_SOUND_APPS = ("mate-volume-control-classic", "mate-volume-control")
+
+
+def _about_details(release_path="/etc/os-release") -> dict:
+    """Name, version, licence and website for the About dialog (#467).
+
+    The version and website come from the installed system's os-release
+    (the same source spaced-update.py reads); a source tree falls back to
+    the VERSION file beside the checkout.
+    """
+    version = ""
+    website = APP_WEBSITE
+    try:
+        with open(release_path, encoding="utf-8") as source:
+            for line in source:
+                if line.startswith("VERSION_ID=") and not version:
+                    version = line.split("=", 1)[1].strip().strip('"')
+                elif line.startswith("HOME_URL="):
+                    website = line.split("=", 1)[1].strip().strip('"') or website
+    except OSError:
+        pass
+    if not version:
+        try:
+            with open(os.path.normpath(os.path.join(
+                    _HERE, "..", "..", "..", "..", "VERSION")),
+                    encoding="utf-8") as fh:
+                version = fh.read().strip()
+        except OSError:
+            version = "unknown"
+    return {"name": APP_NAME, "version": version,
+            "license": "GNU General Public License v3 or later",
+            "website": website}
+
+
+def _detached_spawn(argv):
+    """Launch a GUI app detached: it must outlive this window (#467)."""
+    subprocess.Popen(argv, start_new_session=True,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 # --------------------------------------------------------------- colour tokens
@@ -301,10 +347,14 @@ def _value_pill(text):
 
 # ------------------------------------------------------------------ the app
 class SoundManager:
-    def __init__(self, backend: Backend, pal: Palette, preview=False):
+    def __init__(self, backend: Backend, pal: Palette, preview=False,
+                 launcher=None, which=None):
         self.backend = backend
         self.pal = pal
         self.preview = preview
+        # Injectable so the tests can capture the argv without spawning (#467).
+        self._spawn = launcher or _detached_spawn
+        self._which = which or shutil.which
         self.current_page = "output"
         self._listening_raw = None
         self._tick_id = None
@@ -371,6 +421,7 @@ class SoundManager:
         info_btn.add(info)
         info_btn.get_style_context().add_class("icon-btn")
         info_btn.set_tooltip_text("About Spaced Sound Manager")
+        info_btn.connect("clicked", self._show_about)
         band.pack_start(info_btn, False, False, 0)
         refresh = _line_icon(self.pal, "refresh", 18)
         refresh_btn = Gtk.Button()
@@ -442,13 +493,24 @@ class SoundManager:
         foot.set_margin_end(16)
         foot.set_margin_top(8)
         foot.set_margin_bottom(10)
-        foot.pack_start(_dot("dot-ok"), False, False, 0)
-        foot.pack_start(_lbl("Sound is working", "page-sub"), False, False, 0)
+        # One status line that always says what is going on (issue #467
+        # step 4): a failed switch paints its error here, never silently.
+        self._status_dot = _dot("dot-ok")
+        self._status_label = _lbl("Sound is working", "page-sub")
+        foot.pack_start(self._status_dot, False, False, 0)
+        foot.pack_start(self._status_label, False, False, 0)
         link = Gtk.Button(label="Manage app volumes")
         link.get_style_context().add_class("link")
         link.connect("clicked", self._switch_page, "applications")
         foot.pack_end(link, False, False, 0)
         return foot
+
+    def _set_status(self, text, kind="ok"):
+        self._status_label.set_text(text)
+        ctx = self._status_dot.get_style_context()
+        for cls in ("dot-ok", "dot-warn"):
+            ctx.remove_class(cls)
+        ctx.add_class("dot-warn" if kind == "warn" else "dot-ok")
 
     # ----- pages -----------------------------------------------------------
     def _page(self, name):
@@ -589,8 +651,9 @@ class SoundManager:
         box.pack_start(card, False, False, 0)
         card = self._card()
         card.pack_start(_lbl("Trouble", "dev-name-sm"), False, False, 0)
-        card.pack_start(Gtk.Button(label="Open the old Sound Preferences"),
-                        False, False, 0)
+        old_btn = Gtk.Button(label="Open the old Sound Preferences")
+        old_btn.connect("clicked", self._open_old_sound_preferences)
+        card.pack_start(old_btn, False, False, 0)
         card.pack_start(_lbl("Spaced 11.26.4 does not install an equaliser "
                              "with the PulseAudio release.", "detail"), False,
                         False, 0)
@@ -766,11 +829,54 @@ class SoundManager:
 
     # ----- actions ---------------------------------------------------------
     def _use_device(self, _btn, raw, is_input):
-        if is_input:
-            self.backend.set_default_input(raw)
-        else:
-            self.backend.set_default_output(raw)
+        # Issue #467: the switch must report its result in the window.
+        name = raw
+        try:
+            for d in self._devices():
+                if d.raw == raw:
+                    name = d.friendly
+                    break
+        except Exception:
+            pass
+        try:
+            if is_input:
+                self.backend.set_default_input(raw)
+            else:
+                self.backend.set_default_output(raw)
+        except Exception as exc:
+            self._set_status("Could not switch to %s: %s" % (name, exc),
+                             "warn")
+            return
+        where = "record from" if is_input else "go to"
+        self._set_status("Sound now %s the %s." % (where, name), "ok")
         self._reload()
+
+    # ----- the two buttons issue #467 reported dead -------------------------
+    def _show_about(self, _btn=None):
+        dlg = self._build_about_dialog(parent=self.win)
+        dlg.run()
+        dlg.destroy()
+
+    def _build_about_dialog(self, parent=None):
+        info = _about_details()
+        dlg = Gtk.AboutDialog(transient_for=parent)
+        dlg.set_program_name(info["name"])
+        dlg.set_version(info["version"])
+        dlg.set_license(info["license"])
+        dlg.set_website(info["website"])
+        dlg.set_comments("Choose your speakers and microphones, set levels, "
+                         "and fix sound that stopped working.")
+        return dlg
+
+    def _open_old_sound_preferences(self, _btn=None):
+        for exe in OLD_SOUND_APPS:
+            path = self._which(exe)
+            if path:
+                self._spawn([path])
+                self._set_status("Opened the old Sound Preferences", "ok")
+                return
+        self._set_status("The old Sound Preferences app is not installed "
+                         "on this system.", "warn")
 
     def _toggle_mute(self, _btn, raw):
         d = next((x for x in self._devices() if x.raw == raw), None)
