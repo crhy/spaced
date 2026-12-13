@@ -290,7 +290,23 @@ def notify_blur_off():
         pass
 
 
-def set_decorator_opacity(translucent, frosted=False):
+def frame_opacity(translucent, frosted, blur):
+    """The (active, inactive) GWD decoration opacity for these facts.
+
+    A frosted theme keeps the deep frost (0.45/0.35) only while Compiz blur is
+    actually on - blur is what turns the faint frames into glass.  With blur off
+    (#445 weak graphics at 4K) the frost would read as flat grey, so the frosted
+    theme wears Win7's clearer translucency (0.64/0.54) and its frame art carries
+    the Aero glass instead (#466).  A plain translucent theme (Windows 7) keeps
+    0.64/0.54 either way; anything else is fully opaque."""
+    if frosted and blur:
+        return (0.45, 0.35)
+    if translucent:
+        return (0.64, 0.54)
+    return (1.0, 1.0)
+
+
+def set_decorator_opacity(translucent, frosted=False, blur=False):
     """Use GWD's decoration-only opacity; application contents stay opaque."""
     try:
         from gi.repository import Gio
@@ -299,17 +315,9 @@ def set_decorator_opacity(translucent, frosted=False):
     except Exception:
         return
 
-    if frosted:
-        # Hyprland's frames are clearer still; Compiz blur keeps them legible.
-        settings.set_double("marco-theme-active-opacity", 0.45)
-        settings.set_double("marco-theme-opacity", 0.35)
-    elif translucent:
-        # Windows 7 Aero kept the active frame clearer than background frames.
-        settings.set_double("marco-theme-active-opacity", 0.64)
-        settings.set_double("marco-theme-opacity", 0.54)
-    else:
-        settings.set_double("marco-theme-active-opacity", 1.0)
-        settings.set_double("marco-theme-opacity", 1.0)
+    active, inactive = frame_opacity(translucent, frosted, blur)
+    settings.set_double("marco-theme-active-opacity", active)
+    settings.set_double("marco-theme-opacity", inactive)
     settings.set_boolean("marco-theme-active-shade-opacity", True)
     settings.set_boolean("marco-theme-shade-opacity", True)
     Gio.Settings.sync()
@@ -320,7 +328,24 @@ def main():
 
     translucent = theme_id in TRANSLUCENT_THEME_IDS
     frosted = theme_id in FROSTED_THEME_IDS
-    set_decorator_opacity(translucent, frosted)
+
+    # Decide blur before the frame opacity (#466): a frosted theme's frame
+    # only reads as glass while Compiz blur is actually on.  On weak built-in
+    # graphics at a wide screen blur stays off (#445), and the frames then wear
+    # Win7's clearer translucency so the Aero art carries the glass instead of
+    # going flat grey.
+    blur = frosted
+    if frosted and not force_blur() and blur_on_weak_gpu(discover_gpus(), screen_width()):
+        # Weak built-in graphics at a wide screen: blur off, translucency
+        # (dock/menu) stays; say why once, only when this actually turns
+        # blur off (the marker proves Spaced had it on).
+        if os.path.exists(BLUR_MARKER):
+            notify_blur_off()
+        blur = False
+
+    # Blur on keeps the deep frost (0.45/0.35); blur off falls back to Win7's
+    # clearer 0.64/0.54 so the frame art still reads as Aero glass.
+    set_decorator_opacity(translucent, frosted, blur)
 
     try:
         import compizconfig
@@ -344,14 +369,6 @@ def main():
 
     matches_setting.Value = [match for match, _value in rules]
     values_setting.Value = [value for _match, value in rules]
-    blur = frosted
-    if frosted and not force_blur() and blur_on_weak_gpu(discover_gpus(), screen_width()):
-        # Weak built-in graphics at a wide screen: blur off, translucency
-        # (dock/menu) stays; say why once, only when this actually turns
-        # blur off (the marker proves Spaced had it on).
-        if os.path.exists(BLUR_MARKER):
-            notify_blur_off()
-        blur = False
     set_blur(context, blur)
     set_skydome(context, theme_id)
     context.Write()
