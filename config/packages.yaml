@@ -53,6 +53,7 @@ themes:
   - papirus-icon-theme
   - fonts-dejavu-core
   - fonts-roboto-unhinted
+  - fonts-noto-cjk
 dock:
   - cairo-dock-core
 graphics:
