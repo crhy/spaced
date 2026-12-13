@@ -97,6 +97,40 @@ def column_stddev(im, row_start, row_stop):
     return float(luma[row_start:row_stop].std(axis=0).mean())
 
 
+def vertical_gradient(im, row_start, row_stop):
+    """The mean absolute vertical gradient of luma over rows
+    [row_start, row_stop): the band's high-frequency edge content - a soft
+    cloud-top field scores low, jagged stalactites score high (task r1262u)."""
+    luma = (0.299 * im[..., 0] + 0.587 * im[..., 1]
+            + 0.114 * im[..., 2])
+    return float(np.abs(np.diff(luma[row_start:row_stop], axis=0)).mean())
+
+
+def _connected_components(mask):
+    """The 8-connected components of a boolean mask as lists of (row, col)."""
+    height, width = mask.shape
+    seen = np.zeros_like(mask, dtype=bool)
+    components = []
+    for start_y, start_x in zip(*np.nonzero(mask)):
+        if seen[start_y, start_x]:
+            continue
+        stack = [(start_y, start_x)]
+        seen[start_y, start_x] = True
+        cells = []
+        while stack:
+            row, col = stack.pop()
+            cells.append((row, col))
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    ny, nx = row + dy, col + dx
+                    if (0 <= ny < height and 0 <= nx < width
+                            and mask[ny, nx] and not seen[ny, nx]):
+                        seen[ny, nx] = True
+                        stack.append((ny, nx))
+        components.append(cells)
+    return components
+
+
 def relative_luminance(color):
     channels = [int(color[index:index + 2], 16) / 255 for index in (1, 3, 5)]
     channels = [value / 12.92 if value <= 0.04045
@@ -219,6 +253,70 @@ class BrightSkiesTests(unittest.TestCase):
             ncc = float((a * b).sum() / np.sqrt((a * a).sum() * (b * b).sum()))
             with self.subTest(theme=theme_id):
                 self.assertLess(ncc, 0.5)
+
+    def test_the_lower_band_has_no_strong_vertical_edges(self):
+        # Kloofendal's cumulus re-elevated below the horizon used to read as
+        # jagged upside-down cloud stalactites hanging from the horizon
+        # (rows 50-65%, task r1262u).  The underside rows are now softened
+        # by their vertical sharpness, so win7's band gradient stays within
+        # 1.5x winxp's: measured 0.204 vs 0.141 on the shipped files,
+        # ratio 1.45 (before the fix win7 scored 0.320, ratio 2.15).
+        gradients = {}
+        for theme_id in ("winxp", "win7"):
+            im = load_rgb(SKYBOX / SKYBOXES[theme_id])
+            height = im.shape[0]
+            gradients[theme_id] = vertical_gradient(
+                im, int(height * 0.50), int(height * 0.65))
+        with self.subTest(sky="win7"):
+            self.assertLessEqual(gradients["win7"], 1.5 * gradients["winxp"])
+
+    def test_no_isolated_bright_disc_in_the_lower_strip(self):
+        # The glare blank used to fill the underside's sample rows with a
+        # flat pale patch: the half-disc at the bottom of winxp-clouds
+        # (task r1262u).  A disc in the lower 15% would be a connected
+        # region more than 40 levels brighter than the ring 64 px around it
+        # with a circular outline; the brightest 0.1% of the strip is cloud
+        # tops, whose ring excess measures under 4 levels on both skies.
+        for theme_id in ("winxp", "win7"):
+            im = load_rgb(SKYBOX / SKYBOXES[theme_id])
+            height = im.shape[0]
+            luma = (0.299 * im[..., 0] + 0.587 * im[..., 1]
+                    + 0.114 * im[..., 2])
+            strip = luma[int(height * 0.85):]
+            # Scan on an x8 grid: a disc is far wider than 8 px, and the
+            # 16k strip is 20 M pixels.
+            ds = 8
+            rows = strip.shape[0] // ds
+            cols = strip.shape[1] // ds
+            small = strip[:rows * ds, :cols * ds].reshape(
+                rows, ds, cols, ds).mean(axis=(1, 3))
+            mask = small >= np.percentile(small, 99.9)
+            with self.subTest(theme=theme_id):
+                for cells in _connected_components(mask):
+                    area = len(cells)
+                    if area < 4:
+                        continue  # specks, not a disc
+                    ys = [c[0] for c in cells]
+                    xs = [c[1] for c in cells]
+                    y0, y1 = min(ys), max(ys) + 1
+                    x0, x1 = min(xs), max(xs) + 1
+                    fill = area / ((y1 - y0) * (x1 - x0))
+                    aspect = (x1 - x0) / (y1 - y0)
+                    if fill < 0.55 or not 0.6 <= aspect <= 1.7:
+                        continue  # ragged cloud top, not a disc outline
+                    radius = math.sqrt(area * ds * ds / math.pi)
+                    cy = (y0 + y1 - 1) / 2.0 * ds
+                    cx = (x0 + x1 - 1) / 2.0 * ds
+                    yy, xx = np.ogrid[:strip.shape[0], :strip.shape[1]]
+                    d2 = (yy - cy) ** 2 + (xx - cx) ** 2
+                    ring = ((d2 >= (radius + 16) ** 2)
+                            & (d2 <= (radius + 80) ** 2))
+                    if not ring.any():
+                        continue
+                    blob = float(small[y0:y1, x0:x1][
+                        mask[y0:y1, x0:x1]].mean())
+                    with self.subTest(at=(round(cx / ds), round(cy / ds))):
+                        self.assertLess(blob - float(strip[ring].mean()), 40.0)
 
     def test_spaced_clear_glass_titles_clear_4_5_1_over_carina(self):
         # Spaced Clear reads as Win7 Aero glass with Compiz blur OFF (#466):
