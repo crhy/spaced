@@ -177,4 +177,36 @@
     <scolor>#070409</scolor>
     <shade_type>solid</shade_type>
   </wallpaper>
+  <wallpaper deleted="false">
+    <name>Spaced Wallpapers</name>
+    <filename>/usr/share/backgrounds/spaced/slideshows/spaced.xml</filename>
+    <options>zoom</options>
+    <pcolor>#010202</pcolor>
+    <scolor>#010202</scolor>
+    <shade_type>solid</shade_type>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Windows Wallpapers</name>
+    <filename>/usr/share/backgrounds/spaced/slideshows/windows.xml</filename>
+    <options>zoom</options>
+    <pcolor>#808080</pcolor>
+    <scolor>#808080</scolor>
+    <shade_type>solid</shade_type>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Other Systems Wallpapers</name>
+    <filename>/usr/share/backgrounds/spaced/slideshows/other-systems.xml</filename>
+    <options>zoom</options>
+    <pcolor>#1d1d1d</pcolor>
+    <scolor>#1d1d1d</scolor>
+    <shade_type>solid</shade_type>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Sky Wallpapers</name>
+    <filename>/usr/share/backgrounds/spaced/slideshows/sky.xml</filename>
+    <options>zoom</options>
+    <pcolor>#1a3a5c</pcolor>
+    <scolor>#1a3a5c</scolor>
+    <shade_type>solid</shade_type>
+  </wallpaper>
 </wallpapers>

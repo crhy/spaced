@@ -1316,8 +1316,15 @@ assert "spaced-orbit-4k.jpg" in wallpaper_catalog, "Spaced Orbit wallpaper is mi
 orbit_wallpaper = wallpaper_root / "spaced-orbit-4k.jpg"
 assert orbit_wallpaper.is_file() and orbit_wallpaper.read_bytes()[:2] == b"\xff\xd8", \
     "Spaced Orbit wallpaper is not a JPEG"
-assert (wallpaper_root / "spaced-orbit-4k.png").resolve() == orbit_wallpaper.resolve(), \
-    "existing Orbit wallpaper selections lost compatibility"
+# Issue #463 removed the .png alias symlinks that made the picker list the
+# same wallpaper twice. Selections saved under an alias stay compatible through
+# the login migration, not through a shipped symlink.
+migration = Path("overlays/usr/lib/spaced-linux/migrate-desktop.py").read_text(encoding="utf-8")
+assert not (wallpaper_root / "spaced-orbit-4k.png").exists(), \
+    "the Orbit .png alias symlink is back and would duplicate the picker entry"
+assert '"/usr/share/backgrounds/spaced/spaced-orbit-4k.png"' in migration \
+    and '"/usr/share/backgrounds/spaced/spaced-orbit-4k.jpg"' in migration, \
+    "the login migration no longer rewrites Orbit .png selections to the .jpg"
 themes_by_id = {theme["id"]: theme for theme in themes}
 assert "spaced-dark" not in themes_by_id, "duplicate Spaced Dark theme is still selectable"
 assert themes_by_id["win11-dark"]["panel_color"] == "#17243b", \

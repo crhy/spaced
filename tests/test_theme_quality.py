@@ -156,7 +156,7 @@ class ThemeQualityTests(unittest.TestCase):
                    "spaced-orbit-4k.png")
         for name in aliases:
             with self.subTest(alias=name):
-                self.assertTrue((WALLPAPER_ROOT / name).is_symlink())
+                self.assertFalse((WALLPAPER_ROOT / name).exists())
 
         images = [path for path in WALLPAPER_ROOT.iterdir()
                   if path.is_file() and not path.is_symlink()]
