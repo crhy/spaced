@@ -13,11 +13,11 @@ above (task r1262t 2): NOT a mirror of the upper sky.  The upper sky is
 sampled below the horizon with its azimuth rotated (SEA_AZIMUTH_SHIFT) and
 re-elevated from the horizon up to SEA_NADIR_ELEV degrees along the depth
 curve t ** SEA_ELEV_CURVE, so detail compresses towards the nadir like the
-view down from altitude.  The sun's glare cap is blanked out of the source
-and the lower half's brightest pixels are capped below the upper sky's glare
-threshold, so no second sun lands below the horizon; a sun-side lighting
-lifts the side facing the sun; and a haze blend at the horizon join keeps
-the seam soft and blue.  (Task r1262s 3b's mirrored underside read as a
+view down from altitude.  The lower half's brightest pixels are capped below
+the upper sky's glare threshold - the sun's compressed glow reads as the
+sunlit side of the sea - so no second sun lands below the horizon; a sun-side
+lighting lifts the side facing the sun; and a haze blend at the horizon join
+keeps the seam soft and blue.  (Task r1262s 3b's mirrored underside read as a
 reflecting lake with an upside-down sun - rhY/Claude review 2026-12-12.)
 
 The 16k Radiance .hdr is decoded with the embedded RLE reader (no OpenEXR
@@ -78,10 +78,10 @@ HORIZON_DEEPEN = 18.0  # degrees of elevation the extra lift reaches over
 # along t ** SEA_ELEV_CURVE (detail compresses towards the nadir); the
 # bright grade leaves the lowest few degrees of sky purple-ish (measured
 # hue 225-227 at elevation 0-5 deg on win7-clouds), so the underside starts
-# at SEA_HORIZON_ELEV = 6 deg where the sky is blue again.  The sun's cap is
-# blanked within GLARE_BLANK_REACH of its direction, and underside pixels
+# at SEA_HORIZON_ELEV = 6 deg where the sky is blue again.  Underside pixels
 # brighter than SEA_GLARE_CAP of the upper sky's p99.9 are compressed into
-# the band up to SEA_GLARE_CEILING of it, so no second sun (or star) lands
+# the band up to SEA_GLARE_CEILING of it - the sun's compressed glow reads as
+# the sunlit side of the cloud sea - so no second sun (or star) lands
 # below the horizon: the brightest-0.1% test's threshold sits at the upper
 # sky's p99.8, which measures 0.99 * p99.9 on all three skies.  SEA_SUNLIGHT
 # brightens the side of the cloud sea facing the sun.
@@ -92,9 +92,21 @@ SEA_HORIZON_ELEV = 6.0
 SEA_NADIR_ELEV = 50.0
 SEA_ELEV_CURVE = 1.35
 SEA_SUNLIGHT = 0.14
-GLARE_BLANK_REACH = np.radians(22.0)
 SEA_GLARE_CAP = 0.75
 SEA_GLARE_CEILING = 0.90
+# Vertical softening of the cloud sea (task r1262u): a sharp small-cumulus
+# source (win7's Kloofendal) re-elevated below the horizon read as jagged
+# upside-down stalactites, while a softer source (winxp's Table Mountain) was
+# already fine.  The blur sigma is keyed to each row's vertical sharpness,
+# the mean |d(luminance)/dy| of the 0-1 underside (measured 2026-12-13:
+# winxp's horizon-band rows sit at 0.0003-0.0007, win7's cumulus band at
+# 0.0009-0.0013).  The floor between the two keys the cumulus to a larger
+# sigma and leaves the soft sky alone, so win7 softens towards the same cloud
+# tops without smearing winxp's.
+SEA_BLUR_FLOOR = 0.0007
+SEA_BLUR_GAIN = 45000.0
+SEA_BLUR_MAX = 14.0
+SEA_BLUR_SMOOTH = 33
 
 # Day-for-night grade (win7-dark-moonlit): desaturate towards luminance,
 # darken with a gamma, infuse the darks with navy, and lift the clouds with
@@ -441,29 +453,46 @@ def horizon_deepen(img, lift, drop_deg):
                      + boost[:, None, None] * (img - lum[..., None]), 0.0, 1.0)
 
 
-def blank_glare(img, direction, az, theta):
-    """Replace the sun's cap in img with each row's mean of its clear pixels,
-    so no glare can be sampled into the underside (task r1262t 2)."""
-    y0, y1, cols, az_rows, theta_cols = window_around(
-        img, az, theta, GLARE_BLANK_REACH)
-    dist = cap_distance(az_rows, theta_cols, direction)
-    inside = dist <= GLARE_BLANK_REACH
-    for row in range(y1 - y0):
-        mask = inside[row]
-        if not mask.any() or mask.all():
-            continue
-        clear = img[y0 + row, cols[~mask]]
-        if clear.size:
-            img[y0 + row, cols[mask]] = clear.mean(axis=0)
+def _gauss_rows(arr, sigma):
+    """Blur arr along axis 0 with a per-row Gaussian sigma, edge-padded."""
+    height = arr.shape[0]
+    reach = int(np.ceil(3.0 * float(sigma.max())))
+    padded = np.pad(arr, ((reach, reach), (0, 0), (0, 0)), mode="edge")
+    out = np.zeros_like(arr)
+    wsum = np.zeros(height, dtype=np.float64)
+    for offset in range(-reach, reach + 1):
+        weight = np.exp(-0.5 * (offset / np.maximum(sigma, 1e-6)) ** 2)
+        out += padded[reach + offset:reach + offset + height] * weight[:, None, None]
+        wsum += weight
+    return out / wsum[:, None, None]
+
+
+def soften_cloud_sea(lower):
+    """Smooth the cloud sea's sharp vertical edges so small cumulus does not
+    read as jagged upside-down stalactites when it is re-elevated below the
+    horizon (task r1262u).  The sigma is keyed to each row's vertical
+    sharpness: a soft sky stays under SEA_BLUR_FLOOR and is left alone, a sharp
+    cumulus field is softened towards the cloud tops the sea should read as."""
+    lum = luminance(lower)
+    sharp = np.abs(np.diff(lum, axis=0)).mean(axis=1)
+    sharp = np.concatenate([sharp[:1], sharp])  # the horizon row has no diff
+    kernel = np.ones(SEA_BLUR_SMOOTH) / SEA_BLUR_SMOOTH
+    sharp = np.convolve(np.pad(sharp, SEA_BLUR_SMOOTH // 2, mode="edge"),
+                        kernel, mode="valid")[:lower.shape[0]]
+    sigma = np.clip(SEA_BLUR_GAIN * np.maximum(0.0, sharp - SEA_BLUR_FLOOR),
+                    0.0, SEA_BLUR_MAX)
+    if float(sigma.max()) < 0.05:
+        return lower
+    return _gauss_rows(lower, sigma)
 
 
 def apply_cloud_sea(img, direction=None):
     """Fill the pure-sky files' empty lower half with a sea of cloud tops seen
     from above (task r1262t 2): the upper sky rotated in azimuth and
     re-elevated below the horizon with the depth compressed towards the nadir,
-    the sun's cap blanked and the brightest pixels capped so no second sun
-    lands below the horizon, sun-side lighting, and a haze blend at the
-    horizon join.  No smear, no mirrored cloud shapes, no hard seam."""
+    the brightest pixels capped so no second sun lands below the horizon,
+    sun-side lighting, and a haze blend at the horizon join.  No smear, no
+    mirrored cloud shapes, no hard seam."""
     height, width = img.shape[:2]
     horizon = height // 2
 
@@ -472,14 +501,15 @@ def apply_cloud_sea(img, direction=None):
 
     theta_sun = None
     if direction is not None:
-        az = float(np.arccos(np.clip(direction[2], -1.0, 1.0)))
         theta_sun = float(np.arctan2(direction[1], direction[0]) % (2 * np.pi))
-        # Blank the sun's cap in a copy of the source: the shipped sky keeps
-        # its sun, only the underside's sample source loses the glare.
-        source = img[:horizon].copy()
-        blank_glare(source, direction, az, theta_sun)
-    else:
-        source = img[:horizon]
+    # The underside samples the sky as it is, sun glow included: the glare cap
+    # below compresses anything brighter than the upper sky's p99.9 so no
+    # second sun lands below the horizon (task r1262t), and the compressed glow
+    # reads as the sunlit side of the cloud sea.  Blanking the cap instead
+    # filled the underside's sample rows with a flat patch - the pale half-disc
+    # at the bottom of winxp-clouds (task r1262u) - so the underside source is
+    # no longer blanked.
+    source = img[:horizon]
 
     # Depth t below the horizon -> elevation -> source row, compressed
     # towards the nadir; columns rotated in azimuth.
@@ -500,6 +530,10 @@ def apply_cloud_sea(img, direction=None):
     # Soft haze at the horizon join so the seam is neither visible nor grey.
     weight = (1.0 - smoothstep(0.0, SEA_HORIZON_BLEND, t))[:, None, None]
     lower = lower * (1.0 - weight) + haze[None, :, :] * weight
+
+    # Soften sharp cloud edges so they read as soft cloud tops seen from above,
+    # not jagged stalactites (task r1262u).
+    lower = soften_cloud_sea(lower)
 
     # Cap the underside's brightest pixels below the upper sky's glare
     # threshold: no second sun (or star) below the horizon.  Only pixels
@@ -573,7 +607,7 @@ def render(asset_id, out_path, night, bright,
     if bright:
         horizon_deepen(hdr, bright_horizon_lift, HORIZON_DEEPEN)
     # The sun's direction: the night path turns it into the moon, and the
-    # cloud-sea underside blanks its cap so no glare lands below the horizon.
+    # cloud sea's glare cap keeps no second sun below the horizon.
     direction, az, theta = find_sun(hdr)
     if night:
         print(f"sun at az {np.degrees(az):.1f} deg from zenith, "
