@@ -135,20 +135,25 @@
 
 <draw_ops name="titlebar_fill_focused">
 	<gradient type="vertical" x="0" y="0" width="width" height="height">
-		<color value="shade/gtk:custom(wm_bg,gtk:bg[NORMAL])/1.07"/>
+		<color value="shade/gtk:custom(wm_bg,gtk:bg[NORMAL])/1.15"/>
 		<color value="shade/gtk:custom(wm_bg,gtk:bg[NORMAL])/1.0"/>
 	</gradient>
+	<!-- Aero glass light top highlight band (issue 466): a bright 1 px edge
+	 * along the top of the titlebar, clipped by the rounded top corners. -->
+	<line color="#c0c0c0" x1="0" y1="0" x2="width" y2="0" />
 </draw_ops>
 
 <draw_ops name="titlebar_fill_attached_focused">
 	<include name="entire_background_focused" />
+	<line color="#c0c0c0" x1="0" y1="0" x2="width" y2="0" />
 </draw_ops>
 
 <draw_ops name="titlebar_fill_unfocused">
 	<gradient type="vertical" x="0" y="0" width="width" height="height">
-		<color value="shade/gtk:custom(wm_bg,gtk:bg[NORMAL])/1.07"/>
+		<color value="shade/gtk:custom(wm_bg,gtk:bg[NORMAL])/1.15"/>
 		<color value="shade/gtk:custom(wm_bg,gtk:bg[NORMAL])/1.0"/>
 	</gradient>
+	<line color="#c0c0c0" x1="0" y1="0" x2="width" y2="0" />
 </draw_ops>
 
 <draw_ops name="titlebar_focused">

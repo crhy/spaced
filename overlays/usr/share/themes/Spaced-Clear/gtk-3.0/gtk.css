@@ -53,18 +53,23 @@
 @import url("../../Spaced-Dark/gtk-3.0/spaced-overrides.css");
 
 /* Aero glass: mate-panel supplies the translucent neutral toplevel and these
- * rules keep every out-of-process applet from painting an opaque rectangle
- * over it. */
+ * rules paint the Windows 7 gloss vocabulary in Spaced Clear's neutral greys -
+ * a light top highlight band, a diagonal reflection streak, a bright 1 px inner
+ * edge along the top and a dark outer edge along the bottom - so the panel bar
+ * reads as glass even with Compiz blur off (#466).  The edges are box-shadow
+ * insets so the 30 px panel geometry never shifts. */
 .mate-panel, .mate-panel > box, .mate-panel > grid,
 .mate-panel menubar, .mate-panel menubar > menuitem,
 .mate-panel-menu-bar, .gnome-panel-menu-bar,
 #MatePanelWidget, #MatePanelPopupWindow {
-    /* panel bar: a faint flat tint, no Aero gradient or rim. */
-    background-color: rgba(22,22,22,0.30);
-    background-image: none;
+    background-color: rgba(22,22,22,0.56);
+    background-image:
+        linear-gradient(112deg, transparent 36%, rgba(255,255,255,0.10) 50%, transparent 64%),
+        linear-gradient(to bottom, rgba(255,255,255,0.26), rgba(140,140,140,0.12) 48%, rgba(0,0,0,0.34));
     color: #ffffff;
     border-color: transparent;
-    box-shadow: none;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.42),
+                inset 0 -1px 0 rgba(0,0,0,0.55);
 }
 
 .mate-panel-menu-bar #PanelApplet,
@@ -85,37 +90,48 @@ PanelApplet, MatePanelApplet, NaTrayApplet,
 #PanelApplet togglebutton:not(.brisk-button),
 #PanelApplet button, #showdesktop-button,
 button.brisk-button, button.brisk-button-vertical {
-    /* Flat panel bar buttons: no outline, no bevel. */
-    background-color: transparent;
-    background-image: none;
+    /* Aero glass keys on the bar: a faint top-lit bevel over the panel tint in
+     * the same neutral grey family, so they read as glass rather than flat
+     * rectangles (#466).  The bevel is a box-shadow inset, so button geometry
+     * and the 30 px panel height never shift. */
+    background-color: rgba(255,255,255,0.05);
+    background-image: linear-gradient(to bottom, rgba(255,255,255,0.16), rgba(70,70,70,0.10));
     color: #ffffff;
     border-color: transparent;
     border-width: 0;
-    border-radius: 8px;
-    box-shadow: none;
+    border-radius: 5px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.30);
     outline: none;
 }
 
 #PanelApplet button:hover, #showdesktop-button:hover,
 button.brisk-button:hover, button.brisk-button:checked {
-    background-color: rgba(255,255,255,0.10);
+    background-color: rgba(255,255,255,0.14);
+    background-image: linear-gradient(to bottom, rgba(255,255,255,0.28), rgba(120,120,120,0.14));
     border-color: transparent;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.45);
 }
 
 window.background.brisk-menu, window.brisk-menu, .brisk-menu {
     /* Keep the GTK surface opaque and let Compiz apply the theme's 90%
-     * whole-window opacity, avoiding two stacked transparency passes. */
+     * whole-window opacity, avoiding two stacked transparency passes.  The same
+     * Aero gloss as the panel bar - a diagonal reflection streak and a bright
+     * inner top edge over the neutral gradient - so the menu matches the panel
+     * (#466). */
     background-color: #161616;
-    background-image: linear-gradient(
-        to bottom,
-        #3d3d3d,
-        #262626 44%,
-        #161616
-    );
+    background-image:
+        linear-gradient(112deg, transparent 40%, rgba(255,255,255,0.08) 52%, transparent 66%),
+        linear-gradient(
+            to bottom,
+            #3d3d3d,
+            #262626 44%,
+            #161616
+        );
     color: #ffffff;
     border: 2px solid rgba(170,170,170,0.90);
     border-radius: 7px 7px 0 0;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.42);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.30),
+                0 4px 12px rgba(0,0,0,0.42);
 }
 
 window.background.brisk-menu > box, .brisk-menu > box {
