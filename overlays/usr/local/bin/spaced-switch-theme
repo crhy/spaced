@@ -29,7 +29,7 @@ with open(sys.argv[1], encoding="utf-8") as source:
 
 for theme in themes:
     if theme["id"] == sys.argv[2]:
-        for key in ("name", "gtk_theme", "wallpaper", "panel_layout", "panel_position", "panel_size", "panel_color", "panel_opacity", "panel_dark", "cairo_dock", "dark"):
+        for key in ("name", "gtk_theme", "wallpaper", "panel_layout", "panel_position", "panel_size", "panel_color", "panel_opacity", "panel_dark", "cairo_dock", "dark", "hot_corner"):
             print(f"{key}={shlex.quote(str(theme.get(key, '')))}")
         break
 else:
@@ -160,6 +160,51 @@ done
 # Brisk popup as opaque top-level windows. Apply only the compositor rules
 # owned by the active Spaced theme, preserving any other user opacity rules.
 /usr/local/bin/spaced-theme-opacity "$THEME_ID" 2>/dev/null || true
+
+# Issue #464: the top-left hot corner belongs only to themes whose panel sits
+# along the top edge. Spaced's corner is the Window Picker's scale edge - the
+# plug-in every profile keeps loaded - and only the value of that edge binding
+# changes per theme. The switcher never rewrites a corner the user chose in
+# ccsm: it only ever replaces an empty or TopLeft corner (Spaced's own values),
+# never removes the plug-in, hides the option or locks it, and leaves every
+# keyboard shortcut and the active plug-in list untouched.
+python3 - "${XDG_CONFIG_HOME:-$HOME/.config}/compiz/compizconfig/Default.ini" \
+    "${hot_corner:-}" <<'PY' 2>/dev/null || true
+import configparser
+import io
+import os
+import sys
+import tempfile
+
+path, wanted = sys.argv[1], sys.argv[2].strip().lower()
+if wanted not in ("true", "false") or not os.path.exists(path):
+    sys.exit(0)
+parser = configparser.ConfigParser(interpolation=None, strict=False)
+parser.optionxform = str
+parser.read(path, encoding="utf-8")
+if not parser.has_section("scale"):
+    sys.exit(0)
+current = parser["scale"].get("as_initiate_edge", "")
+if current not in ("", "TopLeft"):
+    # A corner the user set in ccsm is theirs; it survives every switch.
+    sys.exit(0)
+value = "TopLeft" if wanted == "true" else ""
+if current == value:
+    sys.exit(0)
+parser["scale"]["as_initiate_edge"] = value
+stream = io.StringIO()
+parser.write(stream)
+fd, name = tempfile.mkstemp(prefix=".Default.ini.", dir=os.path.dirname(path))
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as out:
+        out.write(stream.getvalue())
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(name, path)
+finally:
+    if os.path.exists(name):
+        os.unlink(name)
+PY
 
 if [ "$cairo_dock" = True ]; then
     # A theme with its own dock preset (Hyprland, #445) gets its own dock

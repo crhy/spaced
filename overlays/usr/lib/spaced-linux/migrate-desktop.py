@@ -309,6 +309,34 @@ def migrate_imgjpeg_once(config):
         atomic_write(marker, "12.26.2\n")
 
 
+def migrate_hot_corner(path, hot_corner):
+    """Give an existing account the top-left hot corner its theme asks for (#464).
+
+    Spaced's corner is the scale Window Picker's edge; older profiles also
+    carry the expo edge that corner used to live on. Only the values Spaced
+    itself writes are ever rewritten - an empty or TopLeft corner follows the
+    theme's hot_corner value - so a corner the user chose in ccsm is kept.
+    The plug-in is never disabled, the option stays editable in ccsm, and the
+    keyboard shortcuts and active plug-in list are never touched."""
+    if not path.exists():
+        return
+    parser = read_ini(path)
+    changed = False
+    if parser.has_section("expo") and parser["expo"].get("as_expo_edge", "") == "TopLeft":
+        # The old default corner; the scale edge below carries it forward.
+        parser["expo"]["as_expo_edge"] = ""
+        changed = True
+    if parser.has_section("scale"):
+        current = parser["scale"].get("as_initiate_edge", "")
+        if current in ("", "TopLeft"):
+            value = "TopLeft" if hot_corner else ""
+            if current != value:
+                parser["scale"]["as_initiate_edge"] = value
+                changed = True
+    if changed:
+        save_ini(path, parser)
+
+
 DEFAULT_HOTKEYS = (
     ("spaced-hotkey-action voxa", "<Control><Alt>v"),
     ("spaced-hotkey-action close-window", "<Control><Alt>x"),
@@ -436,6 +464,27 @@ def theme_default_background():
     return DEFAULT_BACKGROUND
 
 
+def current_theme_hot_corner():
+    """The hot_corner value of the active Spaced theme, per themes.json.
+
+    None when the active theme is not a known Spaced theme or the theme table
+    predates the hot_corner field: the corner migration then waits for a login
+    where the table can answer instead of guessing."""
+    gtk_theme = get_gtk_theme()
+    if not gtk_theme:
+        return None
+    try:
+        themes = json.loads(THEMES_JSON.read_text(encoding="utf-8"))["themes"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    for theme in themes:
+        if theme.get("gtk_theme") == gtk_theme:
+            if "hot_corner" not in theme:
+                return None
+            return bool(theme["hot_corner"])
+    return None
+
+
 def migrate_removed_backgrounds(config):
     """Point accounts whose removed Euclid wallpaper got the theme default."""
     picture = get_picture_filename()
@@ -561,6 +610,17 @@ def migrate(config):
         # imgjpeg plug-in is active (#466). The Xsession fragment normally
         # runs this before Compiz starts; this is the backstop.
         migrate_imgjpeg_once(config)
+        # #464: the top-left hot corner belongs only to themes whose panel sits
+        # along the top edge. Accounts still carry Spaced's old TopLeft corner;
+        # it follows the active theme's hot_corner value. The marker is written
+        # only once the theme table can answer, so an account whose theme is
+        # unknown yet keeps its corner and retries at the next login.
+        hot_corner_marker = state / "desktop-migration-12.26.2-hot-corner-v1"
+        if not hot_corner_marker.exists():
+            hot_corner = current_theme_hot_corner()
+            if hot_corner is not None:
+                migrate_hot_corner(config / "compiz/compizconfig/Default.ini", hot_corner)
+                atomic_write(hot_corner_marker, "12.26.2\n")
         migrate_spelling(config)
         migrate_menu_editor(config / "menus/mate-applications.menu")
         marker = state / "desktop-migration-9.26.2-v1"

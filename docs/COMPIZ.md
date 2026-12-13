@@ -89,6 +89,7 @@ uses four horizontal workspaces and one vertical workspace. Useful defaults:
 | MATE screenshot selection | Shift + Print, `mate-screenshot --area` |
 | Terminal | Ctrl + Alt + T, `matecompat` |
 | Grid tiling | Ctrl + Alt + Numpad_1 … Numpad_9 to align a window to the matching screen edge/corner, centre `Numpad_5`, maximise `Numpad_0`, or drag a window's title bar to a screen edge/corner, `grid` |
+| Hot corner | Top-left corner opens the window picker only on themes with a top panel (issue [#464](https://github.com/crhy/spaced/issues/464)); every other theme has no corner action. The binding is the `scale` plug-in's edge, so the option stays editable in ccsm and a corner the user set there survives every theme switch |
 
 The `grid` plug-in ships with no `[grid]` section: the upstream
 compiz-plugins-extra defaults are exactly the behaviour above, so the seed only
