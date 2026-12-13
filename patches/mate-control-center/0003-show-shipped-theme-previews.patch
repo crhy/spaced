@@ -1,0 +1,86 @@
+From: Spaced Linux Developers <dev@spacedlinux.com>
+Subject: Show each theme shipped preview tile in the theme chooser
+
+--- a/capplets/appearance/appearance-themes.c
++++ b/capplets/appearance/appearance-themes.c
+@@ -138,6 +138,62 @@
+ 	return thumb;
+ }
+ 
++/* Spaced themes ship a pre-rendered square preview tile in the metatheme
++ * directory (preview.png at 1x, preview@2x.png for HiDPI screens).  The stock
++ * capplet renders a live Marco mockup instead, which shows neither the
++ * wallpaper nor the panel (#461).  Prefer the shipped tile when the theme
++ * carries one; themes without it keep the stock render. */
++static GdkPixbuf* theme_load_tile(GFile* theme_dir, const char* name)
++{
++	GFile* tile = g_file_get_child(theme_dir, name);
++	GdkPixbuf* pixbuf = NULL;
++
++	if (g_file_query_exists(tile, NULL))
++	{
++		gchar* filename = g_file_get_path(tile);
++		pixbuf = gdk_pixbuf_new_from_file(filename, NULL);
++		g_free(filename);
++	}
++
++	g_object_unref(tile);
++	return pixbuf;
++}
++
++static GdkPixbuf* theme_load_preview(MateThemeMetaInfo* info)
++{
++	GdkPixbuf* pixbuf;
++	GFile* theme_file;
++	GFile* theme_dir;
++	GdkDisplay* display;
++	GdkMonitor* monitor;
++	gint scale;
++
++	/* The custom theme is assembled from GSettings and has no directory. */
++	if (info->path == NULL)
++		return NULL;
++
++	theme_file = g_file_new_for_path(info->path);
++	theme_dir = g_file_get_parent(theme_file);
++	g_object_unref(theme_file);
++	if (theme_dir == NULL)
++		return NULL;
++
++	display = gdk_display_get_default();
++	monitor = display != NULL ? gdk_display_get_monitor(display, 0) : NULL;
++	scale = monitor != NULL ? gdk_monitor_get_scale_factor(monitor) : 1;
++	if (monitor != NULL)
++		g_object_unref(monitor);
++
++	pixbuf = scale >= 2 ? theme_load_tile(theme_dir, "preview@2x.png")
++	                    : theme_load_tile(theme_dir, "preview.png");
++	if (pixbuf == NULL)
++		pixbuf = scale >= 2 ? theme_load_tile(theme_dir, "preview.png")
++		                     : theme_load_tile(theme_dir, "preview@2x.png");
++
++	g_object_unref(theme_dir);
++	return pixbuf;
++}
++
+ static void
+ theme_thumbnail_done_cb (GdkPixbuf *pixbuf, gchar *theme_name, AppearanceData *data)
+ {
+@@ -146,7 +202,16 @@
+ 
+ static void theme_thumbnail_generate(MateThemeMetaInfo* info, AppearanceData* data)
+ {
+-	GdkPixbuf* thumb = theme_get_thumbnail_from_cache(info, data);
++	GdkPixbuf* thumb = theme_load_preview(info);
++
++	if (thumb != NULL)
++	{
++		theme_thumbnail_update(thumb, info->name, data, TRUE);
++		g_object_unref(thumb);
++		return;
++	}
++
++	thumb = theme_get_thumbnail_from_cache(info, data);
+ 
+ 	if (thumb != NULL)
+ 	{
