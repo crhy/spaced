@@ -89,6 +89,17 @@
   beside Spaced Update so the restore needs no network. Delivered as an APT
   package revision of the desktop settings (spaced-mate-default-settings),
   which carries Spaced Update and the bundled keyring.
+- Spaced Update removes the debug-symbol packages that block an upgrade
+  (issue #468): an orphaned `elogind-dbgsym` from Devuan's debug archive
+  depends on the exact old elogind version, so the newer Spaced elogind
+  forced its removal and the `--no-remove` transaction stopped with
+  "Packages need to be removed but remove is disabled." When the plan's only
+  removals are debug-symbol packages, the helper says so ("Removing debug
+  symbols that block the update: ..." on the status card), removes exactly
+  those packages and reruns the same transaction. Any other removal keeps
+  the refusal, and nothing is ever removed broadly. Delivered as an APT
+  package revision of the desktop settings (spaced-mate-default-settings),
+  which carries Spaced Update.
 - The update transaction lock can never outlive its helper run (#454): a
   killed or crashed helper no longer leaves the lock behind, so the next
   update is not blocked.

@@ -681,6 +681,58 @@ apt_run_status() {
     sed -u -e 's/^\(dlstatus\|pmstatus\):/STATUS &/'
 }
 
+# crhy/spaced#468: an orphaned debug-symbol package (Devuan's debug archive,
+# for example elogind-dbgsym) Depends on the exact version it shipped with, so
+# a newer Spaced package forces its removal and --no-remove turns that into
+# "Packages need to be removed but remove is disabled." Detect that failure
+# and list the removals: only debug-symbol packages may be removed on their
+# own; any other removal keeps the refusal. Returns 0 and fills
+# DEBUG_BLOCKERS when every package the plan must remove is one.
+DEBUG_BLOCKERS=()
+plan_blocked_only_by_debug_removals() {
+  local plan=$1 line package found=0 collecting=0
+  DEBUG_BLOCKERS=()
+  [[ $plan == *"need to be removed but remove is disabled"* ]] || return 1
+  while IFS= read -r line; do
+    if [[ $line == "The following packages will be REMOVED:" ]]; then
+      collecting=1
+      continue
+    fi
+    if [[ $collecting == 1 ]]; then
+      if [[ $line == [[:space:]]* ]]; then
+        # One line can carry several names; strip an :architecture suffix.
+        for package in $line; do
+          DEBUG_BLOCKERS+=("${package%%:*}")
+          found=$((found + 1))
+        done
+      else
+        collecting=0
+      fi
+    fi
+  done <<< "$plan"
+  if (( found == 0 )); then
+    return 1
+  fi
+  for package in "${DEBUG_BLOCKERS[@]}"; do
+    is_debug_symbols_package "$package" || return 1
+  done
+  return 0
+}
+
+# A debug-symbol package: a -dbgsym/-dbg name, Section: debug, or text that
+# says debug symbols (crhy/spaced#468).
+is_debug_symbols_package() {
+  local package=$1 details
+  if [[ $package == *-dbgsym || $package == *-dbg ]]; then
+    return 0
+  fi
+  details=$(apt-cache show "$package" 2>/dev/null) || return 1
+  if grep -qE '^Section: *debug|debug symbols' <<< "$details"; then
+    return 0
+  fi
+  return 1
+}
+
 # crhy/spaced#449 item 1: a Timeshift restore point before every upgrade, so
 # the upgrade can be undone. It is taken after the upgrade plan is accepted
 # (step 15, where the package count is known) and before anything is
@@ -854,10 +906,20 @@ else
 fi
 
 step 15 'Checking the upgrade plan'
-if PLAN=$(apt_run --simulate "${TRANSACTION[@]}" 2>&1); then
-  :
-else
-  PLAN_STATUS=$?
+PLAN_STATUS=0
+PLAN=$(apt_run --simulate "${TRANSACTION[@]}" 2>&1) || PLAN_STATUS=$?
+if (( PLAN_STATUS != 0 )) && plan_blocked_only_by_debug_removals "$PLAN"; then
+  # crhy/spaced#468: the plan is blocked only because orphaned debug-symbol
+  # packages must be removed. Remove exactly those, then re-check the same
+  # transaction. Any other removal keeps the refusal below; the removal is
+  # never broader than the debug-symbol packages this listed.
+  log "SPACED_WARNING:Removing debug symbols that block the update: ${DEBUG_BLOCKERS[*]}"
+  ensure_session_guard
+  apt_run -y remove "${DEBUG_BLOCKERS[@]}"
+  PLAN_STATUS=0
+  PLAN=$(apt_run --simulate "${TRANSACTION[@]}" 2>&1) || PLAN_STATUS=$?
+fi
+if (( PLAN_STATUS != 0 )); then
   log "$PLAN"
   log 'APT could not produce a safe upgrade plan. No upgrade packages were installed by this attempt.'
   log 'The repositories may be between coordinated uploads. Do not force the upgrade from a terminal; wait for the mirrors to settle, refresh, and retry Spaced Update.'
