@@ -89,6 +89,7 @@ metacity-1/index.theme
 metacity-1/metacity-theme-1.xml
 metacity-1/metacity-theme-3.xml
 preview.png
+preview@2x.png
 ```
 
 `Spaced-Dark` contains the shared GTK2/GTK3 engine, Metacity assets, and a preview, but no top-level selectable metatheme metadata.
@@ -287,14 +288,39 @@ Per-theme tail rules choose the checked fill, border, and glyph color. Windows 3
 
 ### Static preview images
 
-Each theme directory currently ships `preview.png`. This is a static Appearance Preferences card and is independent of live GTK CSS.
+Each metatheme directory ships `preview.png` (128x128) and `preview@2x.png`
+(256x256). `scripts/render-theme-previews.py` generates both from the
+`themes.json` registry: the theme's wallpaper as a centre crop, the panel
+colour strip in the panel's real position, the Compiz skybox gradient at the
+opposite edge, and one open-folder window in the theme's window colours with
+the folder icon from its icon set. The tiles are committed, and
+`tests/test_theme_previews.py` requires the committed bytes to equal the
+generator's output, so they can never drift from the registry.
 
-Changing `gtk.css`, `gtk-widgets-assets.css`, icons, or window decorations does **not** edit `preview.png`. After a visual change, verify both:
+The MATE Control Center patch
+`patches/mate-control-center/0003-show-shipped-theme-previews.patch` makes
+Appearance Preferences show these tiles instead of the live Marco window
+mockup, picking the 2x tile on a scale-2 screen and caching the card for Caja.
+Themes without a shipped tile keep the stock render.
 
-1. a newly launched live GTK application;
-2. the committed preview image.
+The tiles are selection aids, not live render tests. Changing `gtk.css`,
+`gtk-widgets-assets.css`, icons, or window decorations does **not** update
+them; regenerate with `scripts/render-theme-previews.py` after such a change,
+and still verify a newly launched live GTK application.
 
-Regenerate or replace the preview separately when the card should reflect the new appearance.
+### The theme chooser and the fork question
+
+Issue #461 asked whether Appearance Preferences must be forked to show what a
+theme delivers. It does not. The capplet already ships as a patched source
+package (`patches/mate-control-center/`, applied by
+`scripts/iso/build-mate-control-center.sh`), and its card display is one
+function: `theme_thumbnail_generate` in
+`capplets/appearance/appearance-themes.c`. Patch 0003 hooks the generated
+tiles into that function in about 60 lines — no fork of
+`mate-appearance-properties`, no second capplet, and the change stays small
+enough to offer upstream. Forking the whole appearance capplet would duplicate
+every MATE setting for one display change; the patch route delivers the same
+result through the normal package pipeline.
 
 ## GTK2
 
@@ -454,17 +480,17 @@ Update these components together:
    - top-level `index.theme`;
    - `gtk-2.0/gtkrc`;
    - `gtk-3.0/gtk.css` and `gtk-3.0/index.theme`;
-   - `metacity-1/index.theme` and both XML theme versions;
-   - `preview.png`.
+   - `metacity-1/index.theme` and both XML theme versions.
 2. Define the GTK3 semantic palette before the shared imports.
 3. Use relative imports from `../../Spaced-Dark/gtk-3.0/`.
 4. Add only the theme-specific tail rules needed for OS emulation.
 5. Create a matching `Spaced-Icons-<Name>` overlay and point the metatheme to it.
 6. Add or select a wallpaper and fallback background color.
 7. Add one exact `themes.json` entry.
-8. Reuse an existing panel layout unless the initial orientation truly differs.
-9. Run `make check`.
-10. Test GTK3, GTK2, window decorations, the panel, the preview image, icons, wallpaper, terminal, and Flatpak behavior.
+8. Run `scripts/render-theme-previews.py` to generate `preview.png` and `preview@2x.png`, and commit both tiles (a test enforces the bytes).
+9. Reuse an existing panel layout unless the initial orientation truly differs.
+10. Run `make check`.
+11. Test GTK3, GTK2, window decorations, the panel, the preview image, icons, wallpaper, terminal, and Flatpak behavior.
 
 Avoid adding a second complete copy of the shared GTK engine.
 
@@ -483,7 +509,7 @@ Use this ownership rule:
 | GTK2 palette | that theme's `gtk-2.0/gtkrc` |
 | Titlebar/frame palette | `wm_*` values in that theme's GTK3 palette, plus Metacity XML only when geometry or drawing logic changes |
 | Folder/home icon color | matching `Spaced-Icons-*` SVGs |
-| Preview card | the theme's static `preview.png` |
+| Preview card | generated: run `scripts/render-theme-previews.py` after palette or asset changes |
 | Wallpaper or panel/dock behavior | `themes.json`; metathemes carry only a fallback `BackgroundColor` |
 
 ## Installing documentation or theme changes on a running system
