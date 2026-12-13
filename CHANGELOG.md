@@ -28,6 +28,20 @@
   settings (spaced-mate-default-settings), which carries the seed profile,
   the migration and the Xsession fragment.
 
+- Spaced Update no longer calls an update successful when the Spaced APT
+  source is missing, disabled, or missing its signing key (issue #468). That
+  source is the only channel through which a running system learns about a
+  newer release, so when it was absent "Update System" completed without ever
+  seeing a newer `spaced-meta` and the system stayed on the old release with
+  no explanation. Spaced Update now checks the source when it opens and after
+  each release check, says exactly what is wrong, and offers a one-click
+  "Restore it" that re-installs the package-owned `spaced-apt.list` and the
+  archive keyring. The root helper also warns - instead of staying silent -
+  whenever an upgrade runs without a usable source. The keyring is bundled
+  beside Spaced Update so the restore needs no network. Delivered as an APT
+  package revision of the desktop settings (spaced-mate-default-settings),
+  which carries Spaced Update and the bundled keyring.
+
 ## 12.26.1 - 2026-12-11
 
 - Fixed a black screen after login (#459), seen on AMD graphics. Compiz waited
