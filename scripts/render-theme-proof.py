@@ -11,7 +11,9 @@ management.
           no top highlight - the washed-out grey rhY saw on the 610M.
   after   this task:    the Win7 gloss vocabulary on the panel (top highlight
           band, diagonal reflection streak, bright inner edge, dark outer edge)
-          and a 0.64 frame carrying the Aero top highlight, so both read as
+          and a 0.64 frame carrying the Aero glass highlight (band over the
+          top third of the titlebar, reflection streak, bright top edge,
+          light inner border over the dark outer edge), so both read as
           glass with Compiz blur off.
 
 Usage: scripts/render-theme-proof.py [--scale 1 2] [--out DIR]
@@ -36,7 +38,10 @@ PANEL_H = 30
 PANEL_RGB = (0x16, 0x16, 0x16)          # themes.json panel_color
 WM_BG = (0x2a, 0x2a, 0x2a)              # gtk.css wm_bg (frame/titlebar fill)
 TITLE_FG = (0xde, 0xde, 0xde)           # gtk.css wm_title_focused
-HIGHLIGHT = (0xc0, 0xc0, 0xc0)          # the metacity top highlight band
+HIGHLIGHT = (0xc0, 0xc0, 0xc0)          # the metacity bright top edge line
+BAND = (0x6a, 0x6a, 0x6a)               # metacity glass band: wm_bg + 30% white
+STREAK = (0x7c, 0x7c, 0x7c)             # the diagonal reflection streak
+INNER = (0x54, 0x54, 0x54)              # the light 1 px inner border edge
 BORDER = (0x1d, 0x1d, 0x1d)             # shade of wm_bg, the outer dark edge
 
 # The two variants: panel gloss + frame opacity + frame top highlight.
@@ -112,17 +117,37 @@ def frame_overlay(width, height, variant):
     overlay[y0:y0 + frame_h, x0:x0 + frame_w, :3] = WM_BG
     overlay[y0:y0 + frame_h, x0:x0 + frame_w, 3] = opacity * 255
 
+    # The metacity glass highlight band (titlebar_glass_highlight) over the
+    # top third of the titlebar, at the frame opacity.  Painted into the
+    # overlay array so it replaces the base fill instead of stacking alpha.
+    if variant["frame_highlight"]:
+        overlay[y0:y0 + title_h // 3, x0:x0 + frame_w, :3] = BAND
+
     img = Image.fromarray(np.clip(overlay, 0, 255).astype(np.uint8), "RGBA")
     draw = ImageDraw.Draw(img)
 
-    # Titlebar gloss: the metacity top highlight band.
+    # Titlebar gloss: the reflection streak across the band, then the bright
+    # 1 px top edge (the metacity top line, drawn opaque as before).
     if variant["frame_highlight"]:
+        band_h = title_h // 3
+        for frac in (0.2, 1 / 3):
+            sx = x0 + int(frame_w * frac)
+            draw.line([(sx, y0), (sx + band_h, y0 + band_h - 1)],
+                      fill=STREAK + (int(opacity * 255),), width=max(1, scale))
         draw.line([(x0 + 5 * scale, y0), (x0 + frame_w - 6 * scale, y0)],
                   fill=HIGHLIGHT + (255,), width=max(1, scale))
 
     # Outer dark edge (the frame border).
     draw.rectangle([x0, y0, x0 + frame_w - 1, y0 + frame_h - 1],
                    outline=BORDER + (255,), width=max(1, scale))
+
+    # Light 1 px inner border just inside the dark outer edge (the metacity
+    # Aero glass edge), at the frame opacity.
+    if variant["frame_highlight"]:
+        draw.rectangle([x0 + scale, y0 + scale,
+                        x0 + frame_w - 1 - scale, y0 + frame_h - 1 - scale],
+                       outline=INNER + (int(opacity * 255),),
+                       width=max(1, scale))
 
     # Title text.
     title = "Spaced Clear - glass proof"

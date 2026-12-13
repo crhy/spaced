@@ -133,19 +133,28 @@
 	<include name="entire_background_focused" />
 </draw_ops>
 
+<draw_ops name="titlebar_glass_highlight">
+	<!-- Aero glass highlight (issue 466): the top third of the titlebar
+	 * lifted toward white (wm_bg plus 30% white), a diagonal reflection
+	 * streak sweeping across it, and the bright 1 px top edge, all clipped
+	 * by the rounded top corners. -->
+	<rectangle color="#6a6a6a" x="0" y="0" width="width" height="height/3" filled="true" />
+	<line color="#7c7c7c" x1="width/5" y1="0" x2="width/5 + height/3" y2="height/3" />
+	<line color="#7c7c7c" x1="width/3" y1="0" x2="width/3 + height/3" y2="height/3" />
+	<line color="#c0c0c0" x1="0" y1="0" x2="width" y2="0" />
+</draw_ops>
+
 <draw_ops name="titlebar_fill_focused">
 	<gradient type="vertical" x="0" y="0" width="width" height="height">
 		<color value="shade/gtk:custom(wm_bg,gtk:bg[NORMAL])/1.15"/>
 		<color value="shade/gtk:custom(wm_bg,gtk:bg[NORMAL])/1.0"/>
 	</gradient>
-	<!-- Aero glass light top highlight band (issue 466): a bright 1 px edge
-	 * along the top of the titlebar, clipped by the rounded top corners. -->
-	<line color="#c0c0c0" x1="0" y1="0" x2="width" y2="0" />
+	<include name="titlebar_glass_highlight" />
 </draw_ops>
 
 <draw_ops name="titlebar_fill_attached_focused">
 	<include name="entire_background_focused" />
-	<line color="#c0c0c0" x1="0" y1="0" x2="width" y2="0" />
+	<include name="titlebar_glass_highlight" />
 </draw_ops>
 
 <draw_ops name="titlebar_fill_unfocused">
@@ -153,7 +162,7 @@
 		<color value="shade/gtk:custom(wm_bg,gtk:bg[NORMAL])/1.15"/>
 		<color value="shade/gtk:custom(wm_bg,gtk:bg[NORMAL])/1.0"/>
 	</gradient>
-	<line color="#c0c0c0" x1="0" y1="0" x2="width" y2="0" />
+	<include name="titlebar_glass_highlight" />
 </draw_ops>
 
 <draw_ops name="titlebar_focused">
@@ -170,10 +179,14 @@
 
 <draw_ops name="border_focused">
 	<rectangle color="C_border_focused" x="0" y="0" width="width-1" height="height-1" filled="false" />
+	<!-- Aero glass edge (issue 466): a light 1 px inner border just inside
+	 * the dark outer border, clipped by the frame shape. -->
+	<rectangle color="#545454" x="1" y="1" width="width-3" height="height-3" filled="false" />
 </draw_ops>
 
 <draw_ops name="border_unfocused">
 	<rectangle color="C_border_unfocused" x="0" y="0" width="width-1" height="height-1" filled="false" />
+	<rectangle color="#545454" x="1" y="1" width="width-3" height="height-3" filled="false" />
 </draw_ops>
 
 <draw_ops name="border_attached_focused">
@@ -190,6 +203,8 @@
 	<!-- double arcs for darker borders -->
 	<arc color="C_border_focused" x="0" y="0" width="11" height="11"  start_angle="270" extent_angle="90" />
 	<arc color="C_border_focused" x="width-12" y="0" width="11" height="11"  start_angle="0" extent_angle="90" />
+	<!-- Aero glass edge: the light 1 px inner border (issue 466). -->
+	<rectangle color="#545454" x="1" y="1" width="width-3" height="height-3" filled="false" />
 </draw_ops>
 
 <draw_ops name="rounded_border_unfocused">
@@ -202,6 +217,8 @@
 	<!-- double arcs for darker borders -->
 	<arc color="C_border_unfocused" x="0" y="0" width="11" height="11"  start_angle="270" extent_angle="90" />
 	<arc color="C_border_unfocused" x="width-12" y="0" width="11" height="11"  start_angle="0" extent_angle="90" />
+	<!-- Aero glass edge: the light 1 px inner border (issue 466). -->
+	<rectangle color="#545454" x="1" y="1" width="width-3" height="height-3" filled="false" />
 </draw_ops>
 
 <draw_ops name="border_right_focused">
