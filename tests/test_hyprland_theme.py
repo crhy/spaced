@@ -710,6 +710,19 @@ class WindowFrameScaleTests(unittest.TestCase):
         self.assertTrue(glyph.is_symlink())
         self.assertEqual(glyph.resolve(), (self.ASSETS / "close_focused_normal.png").resolve())
 
+    def test_the_variant_symlinks_the_installed_gtk_directories(self):
+        # Issue #461: Appearance Preferences warns when a ~/.themes variant
+        # has no GTK part, so the variant must carry the installed GTK dirs.
+        self.run_tool("--scale", "2")
+        theme_dir = self.tmp / ".themes/Spaced-Hyprland"
+        for subdir in ("gtk-2.0", "gtk-3.0"):
+            link = theme_dir / subdir
+            self.assertTrue(link.is_symlink(), subdir)
+            self.assertEqual(link.resolve(),
+                             (THEME_ROOT / "Spaced-Hyprland" / subdir).resolve())
+        self.assertTrue((theme_dir / "gtk-2.0/gtkrc").is_file())
+        self.assertTrue((theme_dir / "gtk-3.0/gtk.css").is_file())
+
     def test_scale_one_removes_the_variants_again(self):
         self.run_tool("--scale", "2")
         self.assertTrue((self.tmp / ".themes/Spaced-Hyprland/metacity-1"
@@ -725,6 +738,7 @@ class WindowFrameScaleTests(unittest.TestCase):
         self.assertEqual("<metacity_theme/>", (own / "metacity-theme-3.xml").read_text())
         self.assertFalse((own / ".spaced-frame-scale").exists())
         self.assertEqual([], list(own.glob("*.png")))
+        self.assertFalse((self.tmp / ".themes/Spaced-Hyprland/gtk-3.0").exists())
 
     def test_the_shipped_glyph_assets_are_twice_the_installed_size(self):
         # PNG IHDR: width and height are big-endian uint32 at offsets 16 and 20.
