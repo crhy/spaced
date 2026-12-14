@@ -312,8 +312,25 @@ class SessionTests(unittest.TestCase):
                         XDG_RUNTIME_DIR=str(self.state),
                         DISPLAY=':spaced-test', TEST_STATE=str(self.state),
                         PATH=str(self.fakebin) + os.pathsep + os.environ['PATH'])
-        self.command('logger', 'exit 0')
-        self.command('xprop', 'exit "${XPROP_STATUS:-0}"')
+        self.command('logger', 'printf "%s\\n" "$*" >> "$TEST_STATE/logger-calls"')
+        # xprop answers the window-manager queries from TEST_STATE files; every
+        # other call keeps the plain exit-status default so existing tests are
+        # unaffected.
+        self.command('xprop', '''case "$*" in
+  "-root _NET_SUPPORTING_WM_CHECK")
+    cat "$TEST_STATE/wm-check" 2>/dev/null || echo "_NET_SUPPORTING_WM_CHECK:  not found."
+    ;;
+  "-root")
+    exit "${XPROP_STATUS:-0}"
+    ;;
+  -id*)
+    case "$*" in
+      *_NET_WM_NAME) cat "$TEST_STATE/wm-name" 2>/dev/null || echo "_NET_WM_NAME:  not found." ;;
+      *WM_CLASS) cat "$TEST_STATE/wm-class" 2>/dev/null || echo "WM_CLASS:  not found." ;;
+    esac
+    ;;
+esac
+exit "${XPROP_STATUS:-0}"''')
         self.command('glxinfo', "printf 'direct rendering: Yes\\nOpenGL renderer string: test\\n'")
         self.command('sleep', 'printf "%s\\n" "$1" >> "$TEST_STATE/delays"')
 
@@ -335,6 +352,10 @@ class SessionTests(unittest.TestCase):
                                args=['--screensaver-transition', str(prev), str(new)])
 
     def test_compiz_recovers_with_capped_backoff(self):
+        # The final clean exit must be a real handover: a clean exit with no
+        # window manager now restarts Compiz instead of ending the session.
+        (self.state / 'wm-check').write_text('_NET_SUPPORTING_WM_CHECK(WINDOW): window id # 0xabc\n')
+        (self.state / 'wm-name').write_text('_NET_WM_NAME(UTF8_STRING) = "marco"\n')
         self.crash_program('compiz', 7)
         self.assertEqual(self.run_helper('spaced-window-manager').returncode, 0)
         self.assertEqual((self.state / 'count').read_text().strip(), '8')
@@ -354,6 +375,45 @@ class SessionTests(unittest.TestCase):
                 self.assertEqual(self.run_helper(helper).returncode, 139)
                 self.assertEqual((self.state / 'count').read_text().strip(), '1')
                 self.assertFalse((self.state / 'delays').exists())
+
+    def test_clean_compiz_exit_with_no_window_manager_restarts(self):
+        # A clean Compiz exit while X stays up and no other manager owns the
+        # root is not a logout: MATE never respawns a required component that
+        # exits 0, so the launcher must restart Compiz, not leave the desktop
+        # unmanaged. The second start hands over to a replacement so the loop
+        # ends instead of spinning.
+        self.command('compiz', 'n=$(cat "$TEST_STATE/count" 2>/dev/null || echo 0)\n'
+                               'n=$((n+1))\necho "$n" > "$TEST_STATE/count"\n'
+                               'if [ "$n" -ge 2 ]; then\n'
+                               '    echo "_NET_SUPPORTING_WM_CHECK(WINDOW): window id # 0xabc" > "$TEST_STATE/wm-check"\n'
+                               '    echo \'_NET_WM_NAME(UTF8_STRING) = "marco"\' > "$TEST_STATE/wm-name"\n'
+                               'fi\n'
+                               'exit 0')
+        self.assertEqual(self.run_helper('spaced-window-manager').returncode, 0)
+        self.assertEqual((self.state / 'count').read_text().strip(), '2')
+        self.assertEqual((self.state / 'delays').read_text().splitlines(), ['1'])
+        logger = (self.state / 'logger-calls').read_text()
+        self.assertIn('Compiz exited with status 0 with no window manager; restarting in 1s', logger)
+
+    def test_clean_compiz_exit_with_a_replacement_manager_exits(self):
+        self.crash_program('compiz', 0)
+        (self.state / 'wm-check').write_text('_NET_SUPPORTING_WM_CHECK(WINDOW): window id # 0xabc\n')
+        (self.state / 'wm-name').write_text('_NET_WM_NAME(UTF8_STRING) = "marco"\n')
+        self.assertEqual(self.run_helper('spaced-window-manager').returncode, 0)
+        self.assertEqual((self.state / 'count').read_text().strip(), '1')
+        self.assertFalse((self.state / 'delays').exists())
+        logger = (self.state / 'logger-calls').read_text()
+        self.assertIn('marco replaced it', logger)
+        self.assertNotIn('restarting', logger)
+
+    def test_clean_compiz_exit_after_x_closed_does_not_restart(self):
+        self.crash_program('compiz', 0)
+        self.env['XPROP_STATUS'] = '1'
+        self.assertEqual(self.run_helper('spaced-window-manager').returncode, 0)
+        self.assertEqual((self.state / 'count').read_text().strip(), '1')
+        self.assertFalse((self.state / 'delays').exists())
+        self.assertIn('Compiz exited with status 0 after X closed',
+                      (self.state / 'logger-calls').read_text())
 
     def test_clean_decorator_replacement_does_not_restart(self):
         self.crash_program('gtk-window-decorator', 0)
