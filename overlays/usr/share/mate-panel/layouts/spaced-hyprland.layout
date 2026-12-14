@@ -46,7 +46,7 @@ locked=true
 object-type=applet
 applet-iid=WnckletFactory::ShowDesktopApplet
 toplevel-id=bottom
-position=0
+position=60
 relative-to-edge=end
 locked=true
 

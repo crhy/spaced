@@ -111,7 +111,12 @@ spaced-geoworks.layout
 
 Linux Dark, Linux Light, and HyprSpaced all use `spaced-linux.layout`; Windows 7 Aero and Win7Aero Dark both use `spaced-win7.layout`. Every file keeps the same applets in the same order; the exception is
 Hyprland, whose layout centres the clock (`relative-to-edge=center`,
-position 0) so it stays centred at any panel width (#473). macOS, Android, and Hyprland start at the top (Hyprland uses a thin 26 px bar), Ubuntu starts with a 72 px left panel, both Windows 7 variants start with a 40 px bottom panel, and the others start with a 30 px bottom panel.
+position 0) so it stays centred at any panel width (#473). Centring the clock
+leaves the end slot it vacated empty, so Hyprland parks Show Desktop in it
+(`position=60`, end-relative) and the end group stays flush (#472). macOS,
+Android, and Hyprland start at the top (Hyprland uses a thin 26 px bar), Ubuntu
+starts with a 72 px left panel, both Windows 7 variants start with a 40 px
+bottom panel, and the others start with a 30 px bottom panel.
 
 The layouts establish a new profile. Normal theme switching does not reload or replace the layout. Instead, `spaced-switch-theme` moves and resizes the existing panel.
 
