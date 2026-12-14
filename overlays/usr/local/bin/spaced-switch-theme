@@ -307,6 +307,13 @@ if command -v flatpak >/dev/null 2>&1; then
             rsync -a --checksum --delete "$theme_dir/" "$theme_export/${theme_dir##*/}/" 2>/dev/null \
                 || export_ok=false
         done
+        # Issue #478: the rsync above writes the installed (unscaled) metacity
+        # frames, and Marco reads this export before ~/.themes, so refresh the
+        # scaled frames here too or the close/minimize/maximize buttons stay
+        # tiny on a HiDPI desktop after a package upgrade.
+        /usr/lib/spaced-linux/spaced-window-frame-scale \
+            --home "$HOME" --export-root "$theme_export" \
+            >/dev/null 2>&1 || true
         flatpak override --user --filesystem=xdg-data/themes:ro >/dev/null 2>&1 || export_ok=false
         # A partial export must retry on the next switch, not cache success.
         if "$export_ok"; then
