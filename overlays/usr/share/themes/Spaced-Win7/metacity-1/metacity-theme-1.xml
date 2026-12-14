@@ -105,15 +105,15 @@
 <!-- ::: TITLEBAR ::: -->
 <draw_ops name="titlebar_gradient">
 	<gradient type="vertical" x="0" y="0" width="width" height="height">
-		<color value="#ffffff"/>
-		<color value="#ececec"/>
+		<color value="#bcd7ea"/>
+		<color value="#8db2d2"/>
 	</gradient>
 </draw_ops>
 
 <draw_ops name="titlebar_gradient_unfocused">
 	<gradient type="vertical" x="0" y="0" width="width" height="height">
-		<color value="#f5f5f5"/>
-		<color value="#e5e5e5"/>
+		<color value="#d7dee5"/>
+		<color value="#b3c0cb"/>
 	</gradient>
 </draw_ops>
 
