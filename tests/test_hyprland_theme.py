@@ -412,9 +412,9 @@ class PanelArrangeTests(unittest.TestCase):
 
 class TrayOrderMigrationTests(unittest.TestCase):
     """The one-time tray-order migration of spaced-panel-arrange against a
-    fake gsettings/dconf store: a panel that already exists with the volume
-    applet left of the tray is swapped once, marked done, and never touched
-    again."""
+    fake gsettings/dconf store: a panel that already exists in the old order
+    is moved once to the documented [tray] [volume] [clock] [show desktop]
+    order, marked done, and never touched again (#472)."""
 
     def setUp(self):
         import tempfile
@@ -426,14 +426,19 @@ class TrayOrderMigrationTests(unittest.TestCase):
             "org.mate.panel|toplevel-id-list": "['bottom']",
             self.obj + "notification-area/|applet-iid": "'NotificationAreaAppletFactory::NotificationArea'",
             self.obj + "notification-area/|toplevel-id": "'bottom'",
-            self.obj + "notification-area/|position": "0",
+            self.obj + "notification-area/|position": "63",
             self.obj + "notification-area/|relative-to-edge": "'end'",
             self.obj + "notification-area/|locked": "true",
             self.obj + "volume-control-applet/|applet-iid": "'GvcAppletFactory::GvcApplet'",
             self.obj + "volume-control-applet/|toplevel-id": "'bottom'",
-            self.obj + "volume-control-applet/|position": "1",
+            self.obj + "volume-control-applet/|position": "60",
             self.obj + "volume-control-applet/|relative-to-edge": "'end'",
             self.obj + "volume-control-applet/|locked": "true",
+            self.obj + "clock/|applet-iid": "'ClockAppletFactory::ClockApplet'",
+            self.obj + "clock/|toplevel-id": "'bottom'",
+            self.obj + "clock/|position": "66",
+            self.obj + "clock/|relative-to-edge": "'end'",
+            self.obj + "clock/|locked": "true",
         }))
         bin_dir = self.tmp / "bin"
         bin_dir.mkdir()
@@ -464,7 +469,7 @@ class TrayOrderMigrationTests(unittest.TestCase):
             tool.chmod(0o755)
         self.env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}",
                         XDG_CONFIG_HOME=str(self.tmp / "config"))
-        self.marker = self.tmp / "config" / "spaced" / "panel-tray-order-v1"
+        self.marker = self.tmp / "config" / "spaced" / "panel-tray-order-v2"
 
     def run_arrange(self, *args):
         subprocess.run([str(OVERLAY / "usr/local/bin/spaced-panel-arrange"), *args],
@@ -472,10 +477,25 @@ class TrayOrderMigrationTests(unittest.TestCase):
         return json.loads(self.store.read_text())
 
     def test_old_order_is_swapped_once_and_the_marker_is_written(self):
-        # rhY's panel before the fix: tray end-position 0, volume end-position 1.
+        # rhY's 12.26.1 panel: tray 63, volume 60, clock 66 - the tray sat
+        # between two icons, so its drag handle strip stayed visible (#472).
         d = self.run_arrange("win7")
-        self.assertEqual("1", d[self.obj + "notification-area/|position"])
-        self.assertEqual("0", d[self.obj + "volume-control-applet/|position"])
+        self.assertEqual("66", d[self.obj + "notification-area/|position"])
+        self.assertEqual("63", d[self.obj + "volume-control-applet/|position"])
+        self.assertEqual("60", d[self.obj + "clock/|position"])
+        self.assertTrue(self.marker.is_file())
+
+    def test_a_centred_clock_is_left_alone_while_the_end_group_moves(self):
+        # Hyprland keeps its clock centred (#445): the migration moves the
+        # tray and volume but never forces the centred clock into the group.
+        store = json.loads(self.store.read_text())
+        store[self.obj + "clock/|relative-to-edge"] = "'center'"
+        self.store.write_text(json.dumps(store))
+        d = self.run_arrange("win7")
+        self.assertEqual("66", d[self.obj + "notification-area/|position"])
+        self.assertEqual("63", d[self.obj + "volume-control-applet/|position"])
+        self.assertEqual("66", d[self.obj + "clock/|position"])
+        self.assertEqual("'center'", d[self.obj + "clock/|relative-to-edge"])
         self.assertTrue(self.marker.is_file())
 
     def test_second_run_does_nothing(self):
@@ -491,7 +511,7 @@ class TrayOrderMigrationTests(unittest.TestCase):
             "['brisk-menu', 'window-list', 'notification-area', 'clock', 'show-desktop']"
         self.store.write_text(json.dumps(store))
         d = self.run_arrange("win7")
-        self.assertEqual("0", d[self.obj + "notification-area/|position"])
+        self.assertEqual("63", d[self.obj + "notification-area/|position"])
         self.assertFalse(self.marker.is_file())
 
 

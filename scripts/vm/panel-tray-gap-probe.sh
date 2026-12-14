@@ -6,13 +6,19 @@
 #
 # Starts Xvfb, a private D-Bus session and an isolated dconf database, loads
 # the named Spaced layout into a fresh mate-panel profile, registers one tray
-# icon in the notification area, then prints the volume and tray slot geometry
-# and the gap between them:
+# icon in the notification area, then prints the end-group slot geometry and
+# the gaps between the icons:
 #
 #   SLOT volume x=<x> w=<w>
 #   SLOT tray x=<x> w=<w>
-#   GAP <n>      (horizontal distance between the two slot icons, whichever
-#                 order they sit in; 0 means the icons are flush)
+#   SLOT clock x=<x> w=<w>          (when the slot is found)
+#   SLOT show-desktop x=<x> w=<w>   (when the slot is found)
+#   GAP <n>      (horizontal distance between the volume and tray slot icons,
+#                 whichever order they sit in; 0 means the icons are flush)
+#   GAP_END <n>  (the widest gap between two neighbouring end-group icons;
+#                 pairs more than 40 px apart are not neighbours - a centred
+#                 clock leaves the end group - and are skipped; 0 means every
+#                 neighbouring pair is flush)
 #
 # The layout file is taken from overlays/usr/share/mate-panel/layouts when it
 # exists there, otherwise from /usr/share/mate-panel/layouts. The probe never
@@ -150,6 +156,25 @@ slot_geom() {
     }'
 }
 
+# Print "<abs-x> <width>" of the rightmost descendant window whose quoted name
+# matches the extended regex.  The show-desktop slot needs this: the window
+# list shares the Wnck name and sits at the other end of the panel.
+slot_geom_rightmost() {
+    local pattern=$1
+    panel_descendants | grep -E "\"($pattern)\"" | awk '{
+        x = ""; w = ""
+        for (i = 1; i <= NF; i++) {
+            if ($i ~ /^[0-9]+x[0-9]+\+[0-9]+\+[0-9]+$/) {
+                split($i, g, /[x+]/); w = g[1]
+            }
+            if ($i ~ /^\+[0-9]+\+[0-9]+$/) {
+                split($i, p, /[+]/); x = p[2]
+            }
+        }
+        if (x != "" && (best == "" || x + 0 >= best + 0)) { best = x; bestw = w }
+    } END { if (best != "") print best, bestw }'
+}
+
 # A fresh profile is built from the layout when the dconf database is empty.
 gsettings set org.mate.panel default-layout "$layout_file"
 
@@ -209,6 +234,9 @@ if [ "$gap" -lt 0 ]; then
     gap=$((vol_x - tray_x - tray_w))
 fi
 
+clock_geom=$(slot_geom_rightmost 'Clock-applet|clock-applet')
+show_geom=$(slot_geom_rightmost 'wnck-applet|Wnck-applet|show-desktop|ShowDesktop')
+
 if [ "${PANEL_TRAY_GAP_DEBUG:-0}" = 1 ]; then
     echo "--- raw panel subtree (debug) ---" >&2
     panel_descendants >&2
@@ -225,9 +253,30 @@ if [ "${PANEL_TRAY_GAP_DEBUG:-0}" = 1 ]; then
     done
 fi
 
+# The widest gap between two neighbouring end-group icons.  Pairs further
+# apart than 40 px are not neighbours (a centred clock leaves the end group)
+# and are skipped, so GAP_END stays 0 while the clock is centred.
+end_slots=""
+for geom in "$vol_geom" "$tray_geom" "$clock_geom" "$show_geom"; do
+    [ -n "$(awk '{print $1}' <<<"$geom")" ] && end_slots="${end_slots}${geom}
+"
+done
+gap_end=$(sort -n <<<"$end_slots" | awk '
+    {
+        if (NR > 1) {
+            g = $1 - (prev_x + prev_w)
+            if (g >= 0 && g <= 40 && g > max) max = g
+        }
+        prev_x = $1; prev_w = $2
+    }
+    END { print max + 0 }')
+
 echo "SLOT volume x=$vol_x w=$vol_w"
 echo "SLOT tray x=$tray_x w=$tray_w"
+[ -n "$(awk '{print $1}' <<<"$clock_geom")" ] && echo "SLOT clock x=$(awk '{print $1}' <<<"$clock_geom") w=$(awk '{print $2}' <<<"$clock_geom")"
+[ -n "$(awk '{print $1}' <<<"$show_geom")" ] && echo "SLOT show-desktop x=$(awk '{print $1}' <<<"$show_geom") w=$(awk '{print $2}' <<<"$show_geom")"
 echo "GAP $gap"
+echo "GAP_END $gap_end"
 
 kill "$icon_pid" 2>/dev/null
 kill "$panel_pid" 2>/dev/null

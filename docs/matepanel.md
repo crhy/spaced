@@ -70,19 +70,25 @@ locked=true
 
 All objects are locked. Theme changes do not add, remove, or reorder applets.
 
-The notification area sits just left of the volume applet (position 63 vs 60).
-mate-panel gives the notification-area applet a 10 px drag handle on its left
-edge (`HANDLE_SIZE` in `panel-applet-frame.c`), so the tray icon starts 10 px
-inside its own slot. With the volume applet left of the tray that handle leaves
-a 10 px empty strip between the two icons; with the tray left of the volume the
-volume icon sits flush against the tray icon.
+The end group reads [Notification Area] [Volume] [Clock] [Show Desktop] from
+left to right: the tray takes the outermost end slot (position 66), then the
+volume applet (63), the clock (60) and Show Desktop (0). mate-panel gives the
+notification-area applet a 10 px drag handle on its left edge (`HANDLE_SIZE`
+in `panel-applet-frame.c`), so the tray icon starts 10 px inside its own slot.
+With the tray between two icons that handle leaves a 10 px empty strip between
+them - the gap rhY kept seeing on 12.26.1 even after the tray moved left of
+the volume (#472). With the documented order the tray is the outermost end
+applet, so its handle strip faces the empty middle of the panel and every
+neighbouring pair of icons sits flush.
 
 Panels that already exist keep the old order, because a layout only applies to
 a new or reset profile. The next theme switch migrates them once:
-`spaced-panel-arrange` reloads both applets with the tray left of the volume
-and records the one-time marker `~/.config/spaced/panel-tray-order-v1`. A
-panel is left alone when either applet is missing, when either is not
-end-relative, or when the tray already sits left of the volume.
+`spaced-panel-arrange` reloads the end-group applets to the documented order
+and records the one-time marker `~/.config/spaced/panel-tray-order-v2`. A
+panel is left alone when the tray or the volume applet is missing, when either
+is not end-relative, or when the order is already canonical. The clock joins
+the migration only while it is end-relative on the same toplevel; Hyprland
+keeps its clock centred (#445).
 
 ## Layout files
 
