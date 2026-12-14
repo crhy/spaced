@@ -4,6 +4,7 @@ import json
 import subprocess
 import os
 import re
+import shutil
 import struct
 import sys
 import tempfile
@@ -101,6 +102,13 @@ class HyprlandThemeTests(unittest.TestCase):
                   / "spaced-hyprland.layout").read_text(encoding="utf-8")
         self.assertIn("orientation=top", layout)
         self.assertIn("size=26", layout)
+
+    def test_the_clock_is_centred_not_parked_at_the_end(self):
+        layout = (OVERLAY / "usr/share/mate-panel/layouts"
+                  / "spaced-hyprland.layout").read_text(encoding="utf-8")
+        clock = layout.split("[Object clock]")[1].split("[")[0]
+        self.assertIn("relative-to-edge=center", clock)
+        self.assertIn("position=0", clock)
 
     def test_wallpaper_is_4k_and_catalogued(self):
         wallpaper = OVERLAY / "usr/share/backgrounds/spaced/hyprland.jpg"
@@ -772,3 +780,32 @@ class WindowFrameScaleTests(unittest.TestCase):
     def test_decorator_refreshes_the_variants_before_it_starts(self):
         script = (BIN / "spaced-window-decorator").read_text()
         self.assertIn("spaced-window-frame-scale", script)
+
+
+@unittest.skipUnless(shutil.which('Xvfb') and shutil.which('mate-panel'),
+                     'requires Xvfb and mate-panel')
+class PanelClockCentreTests(unittest.TestCase):
+    """#473: the Hyprland top bar keeps the clock centred at every panel
+    width.  The probe starts mate-panel under Xvfb at the given width, reads
+    the panel and clock window geometries, and prints CENTER_OFFSET (clock
+    centre minus panel centre)."""
+
+    PROBE = ROOT / "scripts" / "vm" / "panel-clock-centre-probe.sh"
+
+    def probe(self, width):
+        result = subprocess.run(['bash', str(self.PROBE), str(width)],
+                                capture_output=True, text=True, timeout=180)
+        if result.returncode == 2:
+            self.skipTest(result.stdout.strip() or 'probe cannot run')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        offsets = [line.split()[1] for line in result.stdout.splitlines()
+                   if line.startswith('CENTER_OFFSET ')]
+        self.assertEqual(len(offsets), 1, result.stdout)
+        offset = int(offsets[0])
+        self.assertLessEqual(abs(offset), 2, result.stdout)
+
+    def test_the_clock_is_centred_at_1920(self):
+        self.probe(1920)
+
+    def test_the_clock_is_centred_at_3840(self):
+        self.probe(3840)
