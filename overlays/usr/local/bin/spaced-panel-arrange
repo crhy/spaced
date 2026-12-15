@@ -15,6 +15,7 @@ Usage: spaced-panel-arrange THEME_ID [PANEL_SIZE] [PANEL_COLOR] [PANEL_OPACITY]
 import ast
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -27,6 +28,11 @@ CONFIG_DIR = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduse
                           'spaced')
 STASH = os.path.join(CONFIG_DIR, 'panel-stash')
 TRAY_ORDER_MARKER = os.path.join(CONFIG_DIR, 'panel-tray-order-v1')
+# Same pending-marker directory spaced-panel-applet-repair reads: a reload
+# interrupted here is recovered at the next login (#479 review).
+STATE_DIR = os.environ.get('SPACED_APPLET_REPAIR_STATE') or os.path.join(
+    os.environ.get('XDG_STATE_HOME') or os.path.expanduser('~/.local/state'),
+    'spaced-panel-applet-repair', 'pending')
 
 
 def gs(*args):
@@ -49,17 +55,50 @@ def get_list(key):
 
 
 def set_list(key, items):
-    gset('org.mate.panel', key, str(items) if items else '@as []')
+    """Write a panel list key; True only when gsettings accepted the write."""
+    return subprocess.run(
+        ['gsettings', 'set', 'org.mate.panel', key,
+         str(items) if items else '@as []'], check=False,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
 
 
 def obj_schema(oid):
     return f'org.mate.panel.object:{OBJ}{oid}/'
 
 
+def mark_pending(oid, objects):
+    """Record a removal before it happens so an interrupted reload can be
+    recovered at the next login by spaced-panel-applet-repair (#479 review)."""
+    try:
+        os.makedirs(STATE_DIR, exist_ok=True)
+        with open(os.path.join(STATE_DIR, oid), 'w', encoding='utf-8') as handle:
+            handle.write(str(objects))
+    except OSError:
+        pass
+
+
+def clear_pending(oid):
+    try:
+        os.unlink(os.path.join(STATE_DIR, oid))
+    except OSError:
+        pass
+
+
+def _terminate(signum, _frame):
+    # The default disposition would end the process mid-reload with the
+    # finally block unrun; raising unwinds it so the id goes back (#479).
+    raise SystemExit(128 + int(signum))
+
+
 def reload_object(oid, settings):
     """MATE reads an applet's placement only when it loads the applet. Removing
     an id makes MATE wipe that applet's keys, so save them, apply the new
-    values, take the id off the list, write the keys back and add it again."""
+    values, take the id off the list, write the keys back and add it again.
+
+    Crash-safe (#479 review): a pending marker records the removal before it
+    happens, SIGTERM/SIGINT unwind through the finally, and the id is restored
+    against the latest list rather than the stale capture, so a concurrent
+    panel change is never overwritten."""
     dump = subprocess.run(['dconf', 'dump', f'{OBJ}{oid}/'], capture_output=True,
                           text=True, check=False).stdout
     keys = {}
@@ -71,16 +110,31 @@ def reload_object(oid, settings):
     objects = get_list('object-id-list')
     if oid not in objects or not keys.get('applet-iid'):
         return
-    set_list('object-id-list', [item for item in objects if item != oid])
+    index = objects.index(oid)
+    mark_pending(oid, objects)
     try:
-        time.sleep(1)
-        body = ''.join(f'{key}={value}\n' for key, value in keys.items())
-        subprocess.run(['dconf', 'load', f'{OBJ}{oid}/'], input='[/]\n' + body,
-                       text=True, check=False)
+        if set_list('object-id-list', [item for item in objects if item != oid]):
+            time.sleep(1)
+            body = ''.join(f'{key}={value}\n' for key, value in keys.items())
+            subprocess.run(['dconf', 'load', f'{OBJ}{oid}/'], input='[/]\n' + body,
+                           text=True, check=False)
+        else:
+            print('could not take %s off the panel list; reload skipped' % oid,
+                  file=sys.stderr)
     finally:
         # Always put the id back: a failure or interrupt during the reload must
-        # not leave the applet permanently off the panel (#479).
-        set_list('object-id-list', objects)
+        # not leave the applet permanently off the panel (#479). Restore
+        # against the latest list; when the write fails the marker stays and
+        # the next login recovers the id.
+        latest = get_list('object-id-list')
+        if oid in latest or set_list(
+                'object-id-list',
+                latest[:min(index, len(latest))] + [oid]
+                + latest[min(index, len(latest)):]):
+            clear_pending(oid)
+        else:
+            print('could not restore %s to the panel list; recovery stays '
+                  'pending' % oid, file=sys.stderr)
 
 
 def migrate_tray_order():
@@ -190,6 +244,8 @@ def restore():
 
 
 def main(argv):
+    signal.signal(signal.SIGTERM, _terminate)
+    signal.signal(signal.SIGINT, _terminate)
     if len(argv) < 2:
         print(__doc__.strip().splitlines()[-1], file=sys.stderr)
         return 2

@@ -55,10 +55,18 @@ esac''')
     def run_repair(self, **extra):
         env = dict(os.environ, TEST_STATE=str(self.state),
                    SPACED_APPLET_REPAIR_WAIT='1', DEAD='',
+                   # Keep pending markers and the panel lock inside the temp
+                   # dir so a test never touches rhY's real state or lock.
+                   SPACED_APPLET_REPAIR_STATE=str(self.state / 'pending'),
+                   XDG_RUNTIME_DIR=str(self.state / 'run'),
                    PATH=str(self.fakebin) + os.pathsep + os.environ['PATH'])
         env.update(extra)
         return subprocess.run([str(BIN / 'spaced-panel-applet-repair')],
                               env=env, capture_output=True, text=True, timeout=20)
+
+    def pending(self):
+        path = self.state / 'pending'
+        return sorted(p.name for p in path.iterdir()) if path.exists() else []
 
     def set_calls(self):
         path = self.state / 'set-calls'
@@ -120,6 +128,91 @@ esac''')
         self.assertIn('X-MATE-Autostart-Phase=Applications', desktop)
         self.assertIn('NoDisplay=true', desktop)
         self.assertTrue(os.access(BIN / 'spaced-panel-applet-repair', os.X_OK))
+
+    def test_sigterm_unwinds_so_the_id_goes_back(self):
+        # The helper installs a SIGTERM handler that raises, so the finally
+        # block runs and the repaired id is restored before the process exits.
+        # compile/exec avoids the import machinery so no bytecode is written
+        # into the source tree.
+        import signal
+        source = (BIN / 'spaced-panel-applet-repair').read_text(encoding='utf-8')
+        namespace = {'__name__': 'spaced_panel_applet_repair_under_test'}
+        exec(compile(source, str(BIN / 'spaced-panel-applet-repair'), 'exec'),
+             namespace)
+        with self.assertRaises(SystemExit):
+            namespace['_terminate'](signal.SIGTERM, None)
+
+    def test_interrupted_reload_marker_is_recovered(self):
+        # A kill -9, crash or power loss between removing the id and putting
+        # it back leaves a pending marker; the next run re-adds the id from it
+        # without needing a full reload.
+        pending = self.state / 'pending'
+        pending.mkdir(parents=True, exist_ok=True)
+        (pending / 'brisk-menu').write_text(str(APPLET_IDS))
+        (self.state / 'list').write_text(
+            str([i for i in APPLET_IDS if i != 'brisk-menu']))
+        result = self.run_repair()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('brisk-menu', self.listed())
+        self.assertEqual(sorted(self.listed()), sorted(APPLET_IDS))
+        self.assertEqual(self.pending(), [])
+        self.assertIn('recovered brisk-menu', (self.state / 'log-calls').read_text())
+
+    def test_concurrent_add_is_preserved_on_restore(self):
+        # A theme switch or user action can rewrite object-id-list while the
+        # reload sleeps. The id is restored against the latest list, so the
+        # concurrent change is not overwritten (issue #479 review).
+        self.command('dconf', r'''
+case "$1" in
+  dump) printf "[\/]\napplet-iid='SomeFactory::SomeApplet'\n" ;;
+  load)
+    cat >> "$TEST_STATE/load-calls"
+    printf "%s\n" "['window-list', 'notification-area', 'volume-control-applet', 'clock', 'show-desktop', 'new-launcher']" > "$TEST_STATE/list"
+    ;;
+esac''')
+        result = self.run_repair(DEAD='brisk-menu')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        listed = self.listed()
+        self.assertIn('brisk-menu', listed)
+        self.assertIn('new-launcher', listed)
+
+    def test_helper_skips_writes_while_theme_lock_is_held(self):
+        # The repair holds spaced-switch-theme's lock; when a writer holds it
+        # and does not release in time, the writes are skipped, not raced.
+        import fcntl
+        run_dir = self.state / 'run'
+        run_dir.mkdir(parents=True, exist_ok=True)
+        lock = open(run_dir / 'spaced-switch-theme.lock', 'w')
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        self.addCleanup(lock.close)
+        result = self.run_repair(DEAD='brisk-menu',
+                                 SPACED_APPLET_REPAIR_WAIT='0',
+                                 SPACED_APPLET_REPAIR_LOCK_WAIT='0.2')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.set_calls(), [])
+        self.assertIn('theme-switch lock is held',
+                      (self.state / 'log-calls').read_text())
+
+    def test_late_starting_applet_is_not_reloaded(self):
+        # brisk-menu is still starting for the first two polls and comes up by
+        # the third; the helper waits for it instead of reloading a healthy
+        # applet. The pgrep counter flips after two brisk-menu probes, so this
+        # does not depend on wall-clock timing.
+        self.command('pgrep', r'''
+args="$*"
+case "$args" in
+  *brisk-menu*)
+    cf="$TEST_STATE/brisk-count"
+    n=0; [ -f "$cf" ] && n=$(cat "$cf")
+    n=$((n+1)); printf '%s\n' "$n" > "$cf"
+    [ "$n" -le 2 ] && exit 1
+    exit 0 ;;
+esac
+exit 0''')
+        result = self.run_repair(DEAD='brisk-menu', SPACED_APPLET_REPAIR_WAIT='3')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.set_calls(), [])
+        self.assertFalse((self.state / 'load-calls').exists())
 
 
 if __name__ == '__main__':

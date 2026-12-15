@@ -1789,9 +1789,17 @@ assert "finally" in applet_repair, \
 applet_repair_autostart = (root / "etc/xdg/autostart/spaced-panel-applet-repair.desktop").read_text(encoding="utf-8")
 assert "Exec=/usr/local/bin/spaced-panel-applet-repair" in applet_repair_autostart, \
     "panel applet repair autostart does not run the helper (issues #479, #484)"
+assert "signal" in applet_repair and "SIGTERM" in applet_repair, \
+    "panel applet repair does not handle signals, so an interrupt can drop an applet (issue #479)"
+assert "recover_pending" in applet_repair, \
+    "panel applet repair cannot recover an interrupted reload after a kill or crash (issue #479)"
+assert "spaced-switch-theme.lock" in applet_repair, \
+    "panel applet repair does not serialize with the theme switch on the panel lock (issue #479)"
 panel_arrange = (root / "usr/local/bin/spaced-panel-arrange").read_text(encoding="utf-8")
 assert "finally" in panel_arrange, \
     "panel migration reload can drop an applet when interrupted (issues #479, #484)"
+assert "signal" in panel_arrange and "mark_pending" in panel_arrange, \
+    "panel arrange reload is not crash-safe against an interrupt (issue #479)"
 
 system_mimeapps = (root / "usr/share/applications/mimeapps.list").read_text(encoding="utf-8")
 skel_mimeapps = (root / "etc/skel/.config/mimeapps.list").read_text(encoding="utf-8")
