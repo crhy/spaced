@@ -2,7 +2,7 @@
 process. When one fails to start at login, MATE never respawns it, so its panel
 space stays missing until an applet reload. spaced-panel-applet-repair checks
 each listed applet's process and reloads only the ones that did not start,
-restoring the id in a finally block so a failed reload cannot drop it."""
+journalling the complete settings so interrupted or failed reloads can recover."""
 import ast
 import os
 import subprocess
@@ -40,7 +40,7 @@ done
 exit 0''')
         self.command('dconf', r'''
 case "$1" in
-  dump) printf "[\/]\napplet-iid='SomeFactory::SomeApplet'\n" ;;
+  dump) printf "[/]\napplet-iid='SomeFactory::SomeApplet'\n" ;;
   load)
     cat >> "$TEST_STATE/load-calls"
     [ -z "${LOAD_FAIL:-}" ] || exit 1 ;;
@@ -59,6 +59,7 @@ esac''')
                    # dir so a test never touches rhY's real state or lock.
                    SPACED_APPLET_REPAIR_STATE=str(self.state / 'pending'),
                    XDG_RUNTIME_DIR=str(self.state / 'run'),
+                   XDG_CONFIG_HOME=str(self.state / 'config'),
                    PATH=str(self.fakebin) + os.pathsep + os.environ['PATH'])
         env.update(extra)
         return subprocess.run([str(BIN / 'spaced-panel-applet-repair')],
@@ -116,11 +117,15 @@ esac''')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.set_calls(), [])
 
-    def test_failed_reload_still_restores_the_id(self):
+    def test_failed_load_retains_full_recovery_until_retry(self):
         result = self.run_repair(DEAD='brisk-menu', LOAD_FAIL='1')
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertNotIn('brisk-menu', self.listed())
+        self.assertEqual(self.pending(), ['brisk-menu'])
+        result = self.run_repair()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('brisk-menu', self.listed())
         self.assertEqual(sorted(self.listed()), sorted(APPLET_IDS))
+        self.assertEqual(self.pending(), [])
 
     def test_autostart_wiring(self):
         desktop = (ROOT / 'overlays/etc/xdg/autostart/spaced-panel-applet-repair.desktop').read_text()
@@ -136,7 +141,8 @@ esac''')
         # into the source tree.
         import signal
         source = (BIN / 'spaced-panel-applet-repair').read_text(encoding='utf-8')
-        namespace = {'__name__': 'spaced_panel_applet_repair_under_test'}
+        namespace = {'__name__': 'spaced_panel_applet_repair_under_test',
+                     '__file__': str(BIN / 'spaced-panel-applet-repair')}
         exec(compile(source, str(BIN / 'spaced-panel-applet-repair'), 'exec'),
              namespace)
         with self.assertRaises(SystemExit):
@@ -164,7 +170,7 @@ esac''')
         # concurrent change is not overwritten (issue #479 review).
         self.command('dconf', r'''
 case "$1" in
-  dump) printf "[\/]\napplet-iid='SomeFactory::SomeApplet'\n" ;;
+  dump) printf "[/]\napplet-iid='SomeFactory::SomeApplet'\n" ;;
   load)
     cat >> "$TEST_STATE/load-calls"
     printf "%s\n" "['window-list', 'notification-area', 'volume-control-applet', 'clock', 'show-desktop', 'new-launcher']" > "$TEST_STATE/list"
@@ -188,10 +194,39 @@ esac''')
         result = self.run_repair(DEAD='brisk-menu',
                                  SPACED_APPLET_REPAIR_WAIT='0',
                                  SPACED_APPLET_REPAIR_LOCK_WAIT='0.2')
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(self.set_calls(), [])
         self.assertIn('theme-switch lock is held',
                       (self.state / 'log-calls').read_text())
+
+    def test_another_session_does_not_mask_missing_applet(self):
+        from unittest import mock
+        source = (BIN / 'spaced-panel-applet-repair').read_text()
+        namespace = {'__name__': 'repair_test', '__file__': str(BIN / 'spaced-panel-applet-repair')}
+        exec(compile(source, namespace['__file__'], 'exec'), namespace)
+        result = subprocess.CompletedProcess([], 0, stdout='123\n')
+        with mock.patch.dict(os.environ, DISPLAY=':88', DBUS_SESSION_BUS_ADDRESS='unix:path=/test-bus'), \
+             mock.patch.object(subprocess, 'run', return_value=result), \
+             mock.patch.object(Path, 'read_bytes', return_value=b'DISPLAY=:77\0DBUS_SESSION_BUS_ADDRESS=unix:path=/other-bus\0'):
+            self.assertFalse(namespace['running']('window-list'))
+        with mock.patch.dict(os.environ, DISPLAY=':88', DBUS_SESSION_BUS_ADDRESS='unix:path=/test-bus'), \
+             mock.patch.object(subprocess, 'run', return_value=result), \
+             mock.patch.object(Path, 'read_bytes', return_value=b'DISPLAY=:88\0DBUS_SESSION_BUS_ADDRESS=unix:path=/test-bus\0'):
+            self.assertTrue(namespace['running']('window-list'))
+
+    def test_parent_theme_lock_is_reused_without_deadlock(self):
+        run_dir = self.state / 'run'
+        run_dir.mkdir()
+        env = dict(os.environ, XDG_RUNTIME_DIR=str(run_dir),
+                   SPACED_APPLET_REPAIR_LOCK_WAIT='0.2')
+        module_dir = ROOT / 'overlays/usr/lib/spaced-linux'
+        child = "import sys; sys.path.insert(0, sys.argv[1]); import spaced_panel_recovery as r;\nwith r.panel_lock(): print('locked')"
+        result = subprocess.run(
+            ['bash', '-c', 'exec 7> "$1/spaced-switch-theme.lock"; flock -x 7; exec python3 -B -c "$2" "$3"',
+             'test', str(run_dir), child, str(module_dir)],
+            env=env, capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), 'locked')
 
     def test_late_starting_applet_is_not_reloaded(self):
         # brisk-menu is still starting for the first two polls and comes up by

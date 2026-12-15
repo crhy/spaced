@@ -1,14 +1,9 @@
 #!/usr/bin/python3
 """Per-theme panel arrangement on top of Spaced's one stable MATE panel (issue #445).
 
-Hyprland wants a bar with nothing but the menu button on the left, the clock in
-the middle and the tray on the right, with the dock (Cairo-Dock) doing the
-window list's job. MATE cannot centre an applet inside a panel, so the clock
-moves to a small extra panel that MATE itself keeps centred (x-centered).
-
-The window list and Show Desktop are not deleted: their settings are saved
-under ~/.config/spaced/panel-stash/ and every other theme puts them, and the
-clock, back exactly where they were. Running it twice is harmless.
+Every theme retains Window List and Show Desktop, so minimized windows stay
+reachable even when Cairo-Dock is unavailable (#484). Hyprland centres the
+clock on the same panel; other themes restore its saved placement.
 
 Usage: spaced-panel-arrange THEME_ID [PANEL_SIZE] [PANEL_COLOR] [PANEL_OPACITY]
 """
@@ -18,23 +13,18 @@ import os
 import signal
 import subprocess
 import sys
-import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lib/spaced-linux'))
+import spaced_panel_recovery as recovery
 
 CENTRE = 'spaced-centre'
-HIDDEN = ('window-list', 'show-desktop')
 OBJ = '/org/mate/panel/objects/'
 TOP = '/org/mate/panel/toplevels/'
 CONFIG_DIR = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'),
                           'spaced')
 STASH = os.path.join(CONFIG_DIR, 'panel-stash')
 TRAY_ORDER_MARKER = os.path.join(CONFIG_DIR, 'panel-tray-order-v1')
-# Same pending-marker directory spaced-panel-applet-repair reads: a reload
-# interrupted here is recovered at the next login (#479 review).
-STATE_DIR = os.environ.get('SPACED_APPLET_REPAIR_STATE') or os.path.join(
-    os.environ.get('XDG_STATE_HOME') or os.path.expanduser('~/.local/state'),
-    'spaced-panel-applet-repair', 'pending')
-
-
 def gs(*args):
     return subprocess.run(['gsettings', *args], capture_output=True, text=True,
                           check=False).stdout.strip()
@@ -66,24 +56,6 @@ def obj_schema(oid):
     return f'org.mate.panel.object:{OBJ}{oid}/'
 
 
-def mark_pending(oid, objects):
-    """Record a removal before it happens so an interrupted reload can be
-    recovered at the next login by spaced-panel-applet-repair (#479 review)."""
-    try:
-        os.makedirs(STATE_DIR, exist_ok=True)
-        with open(os.path.join(STATE_DIR, oid), 'w', encoding='utf-8') as handle:
-            handle.write(str(objects))
-    except OSError:
-        pass
-
-
-def clear_pending(oid):
-    try:
-        os.unlink(os.path.join(STATE_DIR, oid))
-    except OSError:
-        pass
-
-
 def _terminate(signum, _frame):
     # The default disposition would end the process mid-reload with the
     # finally block unrun; raising unwinds it so the id goes back (#479).
@@ -91,50 +63,7 @@ def _terminate(signum, _frame):
 
 
 def reload_object(oid, settings):
-    """MATE reads an applet's placement only when it loads the applet. Removing
-    an id makes MATE wipe that applet's keys, so save them, apply the new
-    values, take the id off the list, write the keys back and add it again.
-
-    Crash-safe (#479 review): a pending marker records the removal before it
-    happens, SIGTERM/SIGINT unwind through the finally, and the id is restored
-    against the latest list rather than the stale capture, so a concurrent
-    panel change is never overwritten."""
-    dump = subprocess.run(['dconf', 'dump', f'{OBJ}{oid}/'], capture_output=True,
-                          text=True, check=False).stdout
-    keys = {}
-    for line in dump.splitlines():
-        if '=' in line and not line.startswith('['):
-            key, value = line.split('=', 1)
-            keys[key] = value
-    keys.update(settings)
-    objects = get_list('object-id-list')
-    if oid not in objects or not keys.get('applet-iid'):
-        return
-    index = objects.index(oid)
-    mark_pending(oid, objects)
-    try:
-        if set_list('object-id-list', [item for item in objects if item != oid]):
-            time.sleep(1)
-            body = ''.join(f'{key}={value}\n' for key, value in keys.items())
-            subprocess.run(['dconf', 'load', f'{OBJ}{oid}/'], input='[/]\n' + body,
-                           text=True, check=False)
-        else:
-            print('could not take %s off the panel list; reload skipped' % oid,
-                  file=sys.stderr)
-    finally:
-        # Always put the id back: a failure or interrupt during the reload must
-        # not leave the applet permanently off the panel (#479). Restore
-        # against the latest list; when the write fails the marker stays and
-        # the next login recovers the id.
-        latest = get_list('object-id-list')
-        if oid in latest or set_list(
-                'object-id-list',
-                latest[:min(index, len(latest))] + [oid]
-                + latest[min(index, len(latest)):]):
-            clear_pending(oid)
-        else:
-            print('could not restore %s to the panel list; recovery stays '
-                  'pending' % oid, file=sys.stderr)
+    return recovery.reload_object(oid, settings)
 
 
 def migrate_tray_order():
@@ -193,18 +122,6 @@ def drop_centre_panel():
 def arrange_hyprland(size, color, opacity):
     os.makedirs(STASH, exist_ok=True)
     objects = get_list('object-id-list')
-    for oid in HIDDEN:
-        path = os.path.join(STASH, oid + '.ini')
-        if oid in objects:
-            dump = subprocess.run(['dconf', 'dump', f'{OBJ}{oid}/'], capture_output=True,
-                                  text=True, check=False).stdout
-            if not dump.strip():
-                continue  # nothing saved means nothing to restore: leave it on the bar
-            with open(path, 'w', encoding='utf-8') as handle:
-                handle.write(dump)
-            objects.remove(oid)
-    set_list('object-id-list', objects)
-
     clock_state = os.path.join(STASH, 'clock.json')
     if 'clock' in objects and not os.path.exists(clock_state):
         schema = obj_schema('clock')
@@ -222,24 +139,12 @@ def arrange_hyprland(size, color, opacity):
 
 
 def restore():
-    objects = get_list('object-id-list')
     clock_state = os.path.join(STASH, 'clock.json')
     if os.path.exists(clock_state):
         with open(clock_state, encoding='utf-8') as handle:
             saved = {key: value for key, value in json.load(handle).items() if value}
-        reload_object('clock', saved)
-        os.remove(clock_state)
-        objects = get_list('object-id-list')
-    for oid in HIDDEN:
-        path = os.path.join(STASH, oid + '.ini')
-        if not os.path.exists(path):
-            continue
-        with open(path, encoding='utf-8') as handle:
-            subprocess.run(['dconf', 'load', f'{OBJ}{oid}/'], stdin=handle, check=False)
-        if oid not in objects:
-            objects.append(oid)
-        os.remove(path)
-    set_list('object-id-list', objects)
+        if reload_object('clock', saved):
+            os.remove(clock_state)
     drop_centre_panel()
 
 
@@ -249,15 +154,22 @@ def main(argv):
     if len(argv) < 2:
         print(__doc__.strip().splitlines()[-1], file=sys.stderr)
         return 2
-    theme = argv[1]
-    migrate_tray_order()
-    if theme == 'hyprland':
-        size = argv[2] if len(argv) > 2 and argv[2] else '26'
-        color = argv[3] if len(argv) > 3 else ''
-        opacity = argv[4] if len(argv) > 4 else ''
-        arrange_hyprland(size, color, opacity)
-    else:
-        restore()
+    try:
+        with recovery.panel_lock():
+            theme = argv[1]
+            recovery.recover_pending()
+            recovery.restore_stashed_applets()
+            migrate_tray_order()
+            if theme == 'hyprland':
+                size = argv[2] if len(argv) > 2 and argv[2] else '26'
+                color = argv[3] if len(argv) > 3 else ''
+                opacity = argv[4] if len(argv) > 4 else ''
+                arrange_hyprland(size, color, opacity)
+            else:
+                restore()
+    except recovery.ERRORS as error:
+        print('panel arrangement skipped: %s' % error, file=sys.stderr)
+        return 1
     return 0
 
 
