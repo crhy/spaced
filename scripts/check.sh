@@ -2165,6 +2165,29 @@ assert "self.cleanupbtn.set_sensitive(not busy)" in update_app \
 assert not list(Path("overlays").rglob("spaced-upgrade-testing.sh")), \
     "the testing-channel bootstrap is a host script and must not stage into the ISO"
 
+# Issue #480: the Sound Manager's dead controls, test sound and icon.
+sound_app = (root / "usr/lib/spaced-linux/spaced-sound-manager.py").read_text(encoding="utf-8")
+assert 'dev_btn.connect("clicked", self._device_settings' in sound_app \
+    and 'make.connect("clicked", self._use_device' in sound_app \
+    and 'move.connect("clicked", self._move_stream' in sound_app, \
+    "Sound Manager buttons are dead (issue #480)"
+assert 'combo.connect("changed", self._set_port' in sound_app \
+    and 'combo.connect("changed", self._set_profile' in sound_app, \
+    "Sound Manager connector/profile combos are dead (issue #480)"
+assert "--device=%s.monitor" not in sound_app \
+    and 'self._spawn([paplay, "--device=%s" % raw, TEST_SOUND])' in sound_app, \
+    "Sound Manager test sound must play on the sink, never a monitor (issue #480)"
+assert 'dlg.set_logo_icon_name("spaced-sound-manager")' in sound_app \
+    and 'self.win.set_icon_name("spaced-sound-manager")' in sound_app, \
+    "Sound Manager does not carry its own icon (issue #480)"
+desktop_sound = (root / "usr/share/applications/spaced-sound-manager.desktop").read_text(encoding="utf-8")
+assert "Icon=spaced-sound-manager" in desktop_sound, \
+    "Sound Manager launcher does not use the app icon (issue #480)"
+assert (root / "usr/share/icons/hicolor/scalable/apps/spaced-sound-manager.svg").is_file(), \
+    "Sound Manager hicolor icon is missing (issue #480)"
+assert (root / "usr/share/sounds/spaced/sound-test.wav").is_file(), \
+    "Sound Manager test sound file is missing (issue #480)"
+
 open_target_path = root / "usr/local/bin/spaced-open-target"
 assert open_target_path.is_file() and open_target_path.stat().st_mode & 0o111, \
     "keyboard-shortcut target launcher is missing or not executable (issue #351)"

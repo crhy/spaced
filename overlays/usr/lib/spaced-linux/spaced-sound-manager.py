@@ -68,6 +68,9 @@ APP_WEBSITE = "https://github.com/crhy/spaced"
 # The old C app stays installed as mate-volume-control-classic; the plain
 # mate-volume-control name is the compatibility launcher, so it is the fallback.
 OLD_SOUND_APPS = ("mate-volume-control-classic", "mate-volume-control")
+# Issue #480: the test sound ships with the app; the old path was never
+# installed, so the button failed silently.
+TEST_SOUND = "/usr/share/sounds/spaced/sound-test.wav"
 
 
 def _about_details(release_path="/etc/os-release") -> dict:
@@ -360,6 +363,8 @@ class SoundManager:
         self._tick_id = None
         self._visible = True
         self.win = Gtk.Window(title="Spaced Sound Manager")
+        # Issue #480: the launcher and window carry the app's own icon.
+        self.win.set_icon_name("spaced-sound-manager")
         self.win.set_default_size(900, 680)
         self.win.set_size_request(720, 540)
         self.win.connect("destroy", Gtk.main_quit)
@@ -640,9 +645,23 @@ class SoundManager:
             col.pack_start(_lbl(d.raw, "raw"), False, False, 0)
             row.pack_start(col, True, True, 0)
             combo = Gtk.ComboBoxText()
-            for p in (d.profile or "Analog Stereo", "Off"):
-                combo.append_text(p)
-            combo.set_active(0)
+            # Issue #480: the combo was dead and invented its entries; it now
+            # lists the card's real profiles and switches on change. Without
+            # profile data from the server it keeps the previous display.
+            try:
+                profiles = self.backend.profiles(d.raw)
+            except Exception:
+                profiles = []
+            if profiles:
+                for _name, desc, _active in profiles:
+                    combo.append_text(desc or _name)
+                combo.set_active(next((i for i, p in enumerate(profiles)
+                                      if p[2]), 0))
+                combo.connect("changed", self._set_profile, d.raw)
+            else:
+                for p in (d.profile or "Analog Stereo", "Off"):
+                    combo.append_text(p)
+                combo.set_active(0)
             row.pack_start(combo, False, False, 0)
             card.pack_start(row, False, False, 0)
         card.pack_start(_lbl("Changing this turns the sound off for a second "
@@ -727,7 +746,12 @@ class SoundManager:
                 combo.append_text(port.name +
                                   (" (nothing plugged in)"
                                    if not port.available else ""))
-            combo.set_active(0)
+            # Issue #480: the combo was dead and always showed the first
+            # entry; it now shows the active port and switches on change.
+            active = next((i for i, p in enumerate(d.ports)
+                           if p.raw and p.raw == d.active_port), 0)
+            combo.set_active(active)
+            combo.connect("changed", self._set_port, d.raw)
             conn.pack_start(combo, False, False, 0)
             card.pack_start(conn, False, False, 0)
 
@@ -741,6 +765,7 @@ class SoundManager:
         actions.pack_start(test, False, False, 0)
         dev_btn = Gtk.Button(label="Device settings")
         dev_btn.get_style_context().add_class("outline")
+        dev_btn.connect("clicked", self._device_settings, d.raw)
         actions.pack_start(dev_btn, False, False, 0)
         # The default card already IS the one apps use, so it does not offer to
         # make itself the default (issue #429 review, S5).
@@ -749,6 +774,9 @@ class SoundManager:
                 label="Make this the one apps use" if not d.is_input
                 else "Make this the one apps record from")
             make.get_style_context().add_class("primary")
+            # Issue #480: the button was dead; it makes this device the default
+            # (and moves the streams that are playing, issue #467).
+            make.connect("clicked", self._use_device, d.raw, d.is_input)
             actions.pack_end(make, False, False, 0)
         card.pack_start(actions, False, False, 0)
         return card
@@ -796,6 +824,9 @@ class SoundManager:
         move = Gtk.Button(label="Move to…")
         move.get_style_context().add_class("outline")
         move.set_valign(Gtk.Align.CENTER)
+        # Issue #480: the button was dead; it moves the stream to another
+        # device through a picker dialog.
+        move.connect("clicked", self._move_stream, s)
         row.pack_start(move, False, False, 0)
         return row
 
@@ -851,6 +882,202 @@ class SoundManager:
         self._set_status("Sound now %s the %s." % (where, name), "ok")
         self._reload()
 
+    # ----- issue #480: the dead controls of the big card and Advanced ------
+    def _set_port(self, _combo, raw):
+        # The connector combo switches the plugged connector (set-sink-port).
+        d = next((x for x in self._devices() if x.raw == raw), None)
+        if d is None or not d.ports:
+            return  # the device vanished between build and click (#480)
+        idx = _combo.get_active()
+        if idx is None or idx < 0 or idx >= len(d.ports):
+            return
+        port = d.ports[idx]
+        if port.raw and port.raw == d.active_port:
+            return
+        try:
+            self.backend.set_port(raw, port.raw)
+        except Exception as exc:
+            self._set_status("Could not switch to %s: %s" % (port.name, exc),
+                             "warn")
+            return
+        self._set_status("Sound now goes through %s." % port.name, "ok")
+        # Deferred so GTK never touches the combo after the rebuild removes it.
+        GLib.idle_add(self._reload)
+
+    def _set_profile(self, _combo, raw):
+        # The Advanced combo switches the sound card's profile.
+        try:
+            profiles = self.backend.profiles(raw)
+        except Exception as exc:
+            self._set_status("Could not read the card profiles: %s" % exc,
+                             "warn")
+            return
+        idx = _combo.get_active()
+        if not profiles or idx is None or idx < 0 or idx >= len(profiles):
+            return
+        name, desc, active = profiles[idx]
+        if active:
+            return
+        try:
+            self.backend.set_profile(raw, name)
+        except Exception as exc:
+            self._set_status("Could not switch profile: %s" % exc, "warn")
+            return
+        self._set_status("Profile switched to %s." % (desc or name), "ok")
+        GLib.idle_add(self._reload)
+
+    def _device_settings(self, _btn, raw):
+        # The "Device settings" button was dead (issue #480); it opens the
+        # device's real settings: its connector and its card profiles.
+        d = next((x for x in self._devices() if x.raw == raw), None)
+        if d is None:
+            self._set_status("That device is no longer connected.", "warn")
+            return
+        dlg = Gtk.Dialog(title="Device settings", transient_for=self.win,
+                         modal=True)
+        dlg.add_button("Close", Gtk.ResponseType.CLOSE)
+        dlg.set_default_response(Gtk.ResponseType.CLOSE)
+        box = dlg.get_content_area()
+        box.set_spacing(8)
+        box.set_margin_start(12)
+        box.set_margin_end(12)
+        box.set_margin_top(12)
+        box.set_margin_bottom(12)
+        box.pack_start(_lbl(d.friendly, "dev-name-sm"), False, False, 0)
+        if d.detail:
+            box.pack_start(_lbl(d.detail, "detail"), False, False, 0)
+        port_combo = None
+        if d.ports:
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            row.pack_start(_lbl("Connector:", "detail"), False, False, 0)
+            port_combo = Gtk.ComboBoxText()
+            for port in d.ports:
+                port_combo.append_text(
+                    port.name + (" (nothing plugged in)"
+                                 if not port.available else ""))
+            port_combo.set_active(next(
+                (i for i, p in enumerate(d.ports)
+                 if p.raw and p.raw == d.active_port), 0))
+            row.pack_start(port_combo, True, True, 0)
+            box.pack_start(row, False, False, 0)
+        profile_combo = None
+        try:
+            profiles = self.backend.profiles(raw)
+        except Exception:
+            profiles = []
+        if profiles:
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            row.pack_start(_lbl("Profile:", "detail"), False, False, 0)
+            profile_combo = Gtk.ComboBoxText()
+            for _name, desc, _active in profiles:
+                profile_combo.append_text(desc or _name)
+            profile_combo.set_active(next(
+                (i for i, p in enumerate(profiles) if p[2]), 0))
+            row.pack_start(profile_combo, True, True, 0)
+            box.pack_start(row, False, False, 0)
+        apply_btn = Gtk.Button(label="Apply")
+        apply_btn.get_style_context().add_class("primary")
+        apply_btn.connect("clicked", self._device_settings_apply,
+                          raw, d, port_combo, profile_combo)
+        box.pack_start(apply_btn, False, False, 0)
+        dlg.show_all()
+        dlg.run()
+        dlg.destroy()
+
+    def _device_settings_apply(self, _btn, raw, d, port_combo, profile_combo):
+        # Split from the dialog so the tests can drive it without a display.
+        changed = False
+        if port_combo is not None:
+            idx = port_combo.get_active()
+            if idx is not None and 0 <= idx < len(d.ports):
+                port = d.ports[idx]
+                if not (port.raw and port.raw == d.active_port):
+                    try:
+                        self.backend.set_port(raw, port.raw)
+                        changed = True
+                    except Exception as exc:
+                        self._set_status(
+                            "Could not switch connector: %s" % exc, "warn")
+                        return
+        profiles = []
+        if profile_combo is not None:
+            try:
+                profiles = self.backend.profiles(raw)
+            except Exception as exc:
+                self._set_status("Could not read the card profiles: %s" % exc,
+                                 "warn")
+                return
+            idx = profile_combo.get_active()
+            if profiles and idx is not None and 0 <= idx < len(profiles):
+                name, _desc, active = profiles[idx]
+                if not active:
+                    try:
+                        self.backend.set_profile(raw, name)
+                        changed = True
+                    except Exception as exc:
+                        self._set_status(
+                            "Could not switch profile: %s" % exc, "warn")
+                        return
+        if changed:
+            self._set_status("Device settings updated.", "ok")
+            self._reload()
+
+    def _move_stream(self, _btn, stream):
+        # The "Move to…" button was dead (issue #480); it picks another
+        # device and moves the stream there.
+        targets = (self._inputs() if stream.get("kind") == "recording"
+                   else self._outputs())
+        if not targets:
+            self._set_status("There is no other device to move the sound "
+                             "to.", "warn")
+            return
+        dlg = Gtk.Dialog(title="Move to…", transient_for=self.win,
+                         modal=True)
+        dlg.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dlg.set_default_response(Gtk.ResponseType.CANCEL)
+        box = dlg.get_content_area()
+        box.set_spacing(8)
+        box.set_margin_start(12)
+        box.set_margin_end(12)
+        box.set_margin_top(12)
+        box.set_margin_bottom(12)
+        box.pack_start(_lbl("Move “%s” to:" % stream.get("name", "this sound"),
+                            "dev-name-sm"), False, False, 0)
+        combo = Gtk.ComboBoxText()
+        for d in targets:
+            combo.append_text(d.friendly)
+        combo.set_active(0)
+        box.pack_start(combo, False, False, 0)
+        move_btn = Gtk.Button(label="Move")
+        move_btn.get_style_context().add_class("primary")
+        move_btn.connect("clicked", self._move_stream_apply, stream,
+                         combo, targets)
+        box.pack_start(move_btn, False, False, 0)
+        dlg.show_all()
+        dlg.run()
+        dlg.destroy()
+
+    def _move_stream_apply(self, _btn, stream, combo, targets):
+        # Split from the dialog so the tests can drive it without a display.
+        idx = combo.get_active()
+        if idx is None or idx < 0 or idx >= len(targets):
+            return
+        target = targets[idx]
+        stream_id = stream.get("id") or stream.get("index")
+        if not stream_id:
+            self._set_status("This sound cannot be moved: the server gave "
+                             "it no stream id.", "warn")
+            return
+        kind = stream.get("kind", "playing")
+        try:
+            self.backend.move_stream(kind, stream_id, target.raw)
+        except Exception as exc:
+            self._set_status("Could not move the sound: %s" % exc, "warn")
+            return
+        self._set_status("Moved %s to %s." % (stream.get("name", "the sound"),
+                                              target.friendly), "ok")
+        self._reload()
+
     # ----- the two buttons issue #467 reported dead -------------------------
     def _show_about(self, _btn=None):
         dlg = self._build_about_dialog(parent=self.win)
@@ -864,6 +1091,8 @@ class SoundManager:
         dlg.set_version(info["version"])
         dlg.set_license(info["license"])
         dlg.set_website(info["website"])
+        # Issue #480: the dialog showed no logo; it carries the app icon.
+        dlg.set_logo_icon_name("spaced-sound-manager")
         dlg.set_comments("Choose your speakers and microphones, set levels, "
                          "and fix sound that stopped working.")
         return dlg
@@ -890,12 +1119,26 @@ class SoundManager:
             return  # renders and tests never play sound
         self._play_test_sound(raw)
 
-    @staticmethod
-    def _play_test_sound(raw):  # pragma: no cover - never reached in tests
-        import subprocess
-        subprocess.run(["paplay", "--device=%s.monitor" % raw,
-                        "/usr/share/sounds/spaced/sound-test.wav"],
-                       timeout=5, check=False)
+    def _play_test_sound(self, raw):
+        # Issue #480: play on the sink itself — a ".monitor" source is a
+        # capture, so the old command played nowhere — never block the UI,
+        # and report the result in the status line.
+        d = next((x for x in self._devices() if x.raw == raw), None)
+        name = d.friendly if d else raw
+        paplay = self._which("paplay")
+        if paplay is None:
+            self._set_status("No sound player is installed; the test sound "
+                             "cannot play.", "warn")
+            return
+        if not os.path.exists(TEST_SOUND):
+            self._set_status("The test sound file is missing.", "warn")
+            return
+        try:
+            self._spawn([paplay, "--device=%s" % raw, TEST_SOUND])
+        except OSError as exc:
+            self._set_status("Could not play the test sound: %s" % exc, "warn")
+            return
+        self._set_status("Playing the test sound on %s." % name, "ok")
 
     def _reload(self):
         # Rebuild the pages from the backend without leaking the old widgets.

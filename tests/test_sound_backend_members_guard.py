@@ -47,7 +47,8 @@ class FakeStreamsTests(unittest.TestCase):
         self.assertEqual(first, {
             "name": "Firefox", "media": "Firefox", "kind": "playing",
             "route": "LG monitor (HDMI on RTX 4070 Ti SUPER)", "volume": 70,
-            "muted": False, "levels": (0.51, 0.47), "icon": "firefox-esr"})
+            "muted": False, "levels": (0.51, 0.47), "icon": "firefox-esr",
+            "id": "sink-input-1"})
 
     def test_streams_are_fresh_copies(self):
         streams = self.fb.streams()

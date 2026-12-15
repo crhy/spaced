@@ -104,6 +104,8 @@ SETTINGS_PATHS=(
     usr/share/spaced-linux
     usr/share/spaced-gpu-manager
     usr/share/spaced-sound-manager
+    # Issue #480: the Sound Manager test sound, played by paplay on a click.
+    usr/share/sounds/spaced
     usr/share/spaced-xsessions
     usr/share/polkit-1/actions/com.spacedlinux.nvidia.policy
     usr/share/polkit-1/actions/com.spacedlinux.gpu.policy
