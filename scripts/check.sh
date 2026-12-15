@@ -2124,6 +2124,10 @@ assert update_helper.count("verify_package_health '") == 2 and "dpkg --audit" in
 assert "APT::Status-Fd=3" in update_helper and '3>&1' in update_helper \
     and "APT::Status-Fd=1" not in update_helper, \
     "APT progress must not close maintainer-script stdout during updates (issue #373)"
+assert "restore_point_filter" in update_helper \
+    and "Taking a restore point… " in update_helper \
+    and "PIPESTATUS[0]" in update_helper, \
+    "Timeshift restore-point progress must collapse into one updating step (issue #470)"
 assert "dpkg --force-confdef --force-confold --configure --pending" in update_helper \
     and "dpkg --triggers-only --pending" in update_helper \
     and update_helper.index("apt_run_status -y \"${TRANSACTION[@]}\"") < \

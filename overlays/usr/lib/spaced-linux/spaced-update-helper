@@ -742,6 +742,32 @@ RESTORE_POINT_STATUS=4
 SNAPSHOT_MARKER='Spaced update:'
 SNAPSHOT_KEEP=3
 
+# Issue #470: while a snapshot is taken Timeshift repeats its progress line
+# (rsync/btrfs output, often carriage-return updated), so "Technical details"
+# filled with endless "0.00% complete (??? remaining)" lines and the status
+# never showed a percentage. This filter collapses the repeated progress into
+# one updating step ("Taking a restore point… N%", emitted only when the
+# integer percent changes) and lets every other line through untouched. A line
+# without a usable percentage never invents one.
+restore_point_filter() {
+  local line ipct last=-1
+  while IFS= read -r line || [[ -n $line ]]; do
+    # Timeshift's own progress carries a leading decimal percentage
+    # ("%6.2f%% %s (%s %s)", e.g. " 12.34% copying (1.2GB 5.6GB)" or
+    # "0.00% complete (??? remaining)"). The captured integer becomes the
+    # step percent.
+    if [[ $line =~ ^[[:space:]]*([0-9]+)\.[0-9]+% ]]; then
+      ipct=${BASH_REMATCH[1]}
+      if [[ $ipct != $last ]]; then
+        last=$ipct
+        step 17 "Taking a restore point… ${ipct}%"
+      fi
+    else
+      printf '%s\n' "$line"
+    fi
+  done
+}
+
 # Take one restore point covering $1 packages, in rsync mode like the
 # first-boot snapshot; home folders are never part of it (Timeshift's own
 # defaults exclude them). Returns non-zero when no snapshot was taken.
@@ -757,14 +783,17 @@ take_restore_point() {
     }
   fi
   comment="$SNAPSHOT_MARKER Before update $(date '+%Y-%m-%d %H:%M'), $count packages"
+  # Issue #470: Timeshift's stdout+stderr go through the progress filter, so
+  # its repeated progress collapses into one updating step instead of flooding
+  # "Technical details". pipefail plus PIPESTATUS[0] keep the failed snapshot's
+  # own status, as in the first-boot snapshot script.
   if timeout --signal=TERM --kill-after=30 7200 \
       timeshift --create --comments "$comment" --tags O \
-      --snapshot-device "$device" --rsync --yes --scripted --quiet; then
+      --snapshot-device "$device" --rsync --yes --scripted --quiet 2>&1 |
+      tr '\r' '\n' | restore_point_filter; then
     log 'A restore point was taken before the update.'
   else
-    # Inside else, $? is the failed snapshot's own status, as in the
-    # first-boot snapshot script.
-    status=$?
+    status=${PIPESTATUS[0]}
     log "The restore point could not be taken (status $status); nothing was installed."
     return 1
   fi
