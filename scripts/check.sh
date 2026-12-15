@@ -1771,6 +1771,36 @@ for object_id in ("brisk-menu", "window-list", "notification-area",
                   "volume-control-applet", "clock", "show-desktop"):
     assert object_id in first_login_repair, f"panel migration does not repair {object_id}"
 
+# Issues #479 and #484: an out-of-process panel applet (Brisk, notification
+# area, volume, clock, Wncklet) can fail to activate at boot and MATE never
+# respawns it, so its panel space stays missing until an applet reload. The
+# login repair must check that each listed applet actually runs, reload only
+# the ones that did not, and never leave an applet off the list on failure.
+applet_repair_path = root / "usr/local/bin/spaced-panel-applet-repair"
+applet_repair = applet_repair_path.read_text(encoding="utf-8")
+assert applet_repair_path.stat().st_mode & 0o111, "panel applet repair helper is not executable"
+assert "object-id-list" in applet_repair and "pgrep" in applet_repair, \
+    "panel applet repair does not check whether the listed applets actually started (issues #479, #484)"
+for object_id in ("brisk-menu", "notification-area", "volume-control-applet",
+                  "clock", "window-list", "show-desktop"):
+    assert object_id in applet_repair, f"panel applet repair does not cover {object_id}"
+assert "finally" in applet_repair, \
+    "panel applet repair can drop an applet when a reload fails (issues #479, #484)"
+applet_repair_autostart = (root / "etc/xdg/autostart/spaced-panel-applet-repair.desktop").read_text(encoding="utf-8")
+assert "Exec=/usr/local/bin/spaced-panel-applet-repair" in applet_repair_autostart, \
+    "panel applet repair autostart does not run the helper (issues #479, #484)"
+assert "signal" in applet_repair and "SIGTERM" in applet_repair, \
+    "panel applet repair does not handle signals, so an interrupt can drop an applet (issue #479)"
+assert "recover_pending" in applet_repair, \
+    "panel applet repair cannot recover an interrupted reload after a kill or crash (issue #479)"
+assert "spaced-switch-theme.lock" in applet_repair, \
+    "panel applet repair does not serialize with the theme switch on the panel lock (issue #479)"
+panel_arrange = (root / "usr/local/bin/spaced-panel-arrange").read_text(encoding="utf-8")
+assert "finally" in panel_arrange, \
+    "panel migration reload can drop an applet when interrupted (issues #479, #484)"
+assert "signal" in panel_arrange and "mark_pending" in panel_arrange, \
+    "panel arrange reload is not crash-safe against an interrupt (issue #479)"
+
 system_mimeapps = (root / "usr/share/applications/mimeapps.list").read_text(encoding="utf-8")
 skel_mimeapps = (root / "etc/skel/.config/mimeapps.list").read_text(encoding="utf-8")
 for mimeapps in (system_mimeapps, skel_mimeapps):
@@ -2094,6 +2124,10 @@ assert update_helper.count("verify_package_health '") == 2 and "dpkg --audit" in
 assert "APT::Status-Fd=3" in update_helper and '3>&1' in update_helper \
     and "APT::Status-Fd=1" not in update_helper, \
     "APT progress must not close maintainer-script stdout during updates (issue #373)"
+assert "restore_point_filter" in update_helper \
+    and "Taking a restore point… " in update_helper \
+    and "PIPESTATUS[0]" in update_helper, \
+    "Timeshift restore-point progress must collapse into one updating step (issue #470)"
 assert "dpkg --force-confdef --force-confold --configure --pending" in update_helper \
     and "dpkg --triggers-only --pending" in update_helper \
     and update_helper.index("apt_run_status -y \"${TRANSACTION[@]}\"") < \
@@ -2130,6 +2164,29 @@ assert "self.cleanupbtn.set_sensitive(not busy)" in update_app \
     "Spaced Update cleanup does not respect the busy flag (issue #217)"
 assert not list(Path("overlays").rglob("spaced-upgrade-testing.sh")), \
     "the testing-channel bootstrap is a host script and must not stage into the ISO"
+
+# Issue #480: the Sound Manager's dead controls, test sound and icon.
+sound_app = (root / "usr/lib/spaced-linux/spaced-sound-manager.py").read_text(encoding="utf-8")
+assert 'dev_btn.connect("clicked", self._device_settings' in sound_app \
+    and 'make.connect("clicked", self._use_device' in sound_app \
+    and 'move.connect("clicked", self._move_stream' in sound_app, \
+    "Sound Manager buttons are dead (issue #480)"
+assert 'combo.connect("changed", self._set_port' in sound_app \
+    and 'combo.connect("changed", self._set_profile' in sound_app, \
+    "Sound Manager connector/profile combos are dead (issue #480)"
+assert "--device=%s.monitor" not in sound_app \
+    and 'self._spawn([paplay, "--device=%s" % raw, TEST_SOUND])' in sound_app, \
+    "Sound Manager test sound must play on the sink, never a monitor (issue #480)"
+assert 'dlg.set_logo_icon_name("spaced-sound-manager")' in sound_app \
+    and 'self.win.set_icon_name("spaced-sound-manager")' in sound_app, \
+    "Sound Manager does not carry its own icon (issue #480)"
+desktop_sound = (root / "usr/share/applications/spaced-sound-manager.desktop").read_text(encoding="utf-8")
+assert "Icon=spaced-sound-manager" in desktop_sound, \
+    "Sound Manager launcher does not use the app icon (issue #480)"
+assert (root / "usr/share/icons/hicolor/scalable/apps/spaced-sound-manager.svg").is_file(), \
+    "Sound Manager hicolor icon is missing (issue #480)"
+assert (root / "usr/share/sounds/spaced/sound-test.wav").is_file(), \
+    "Sound Manager test sound file is missing (issue #480)"
 
 open_target_path = root / "usr/local/bin/spaced-open-target"
 assert open_target_path.is_file() and open_target_path.stat().st_mode & 0o111, \

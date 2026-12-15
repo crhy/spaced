@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Spaced Linux Panel Applet Repair
+Comment=Reload any panel applet that failed to start at login
+Exec=/usr/local/bin/spaced-panel-applet-repair
+OnlyShowIn=MATE;
+NoDisplay=true
+X-MATE-Autostart-Phase=Applications

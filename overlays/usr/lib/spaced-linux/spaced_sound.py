@@ -51,6 +51,7 @@ class Port:
     name: str                 # "HDMI 1", "Green jack", "Speaker"
     available: bool = True    # nothing plugged in -> False
     kind: str = ""            # "HDMI", "3.5 mm jack", "Optical", "USB"
+    raw: str = ""             # the server token (issue #480: set-sink-port)
 
 
 @dataclass
@@ -70,6 +71,7 @@ class Device:
     peak_db: float | None = None      # dBFS peak, None when unknown
     available: bool = True            # plugged in / present
     profile: str = ""
+    active_port: str = ""             # server token of the plugged connector
     gpu: str = ""                     # GPU an HDMI/DP output belongs to
     connectors_detail: str = ""
 
@@ -120,6 +122,20 @@ class Backend:
     def set_mute(self, raw: str, muted: bool) -> None:
         raise NotImplementedError
 
+    # ----- issue #480: connectors, card profiles, stream moves ------------
+    def set_port(self, raw: str, port: str) -> None:
+        raise NotImplementedError
+
+    def set_profile(self, raw: str, profile: str) -> None:
+        raise NotImplementedError
+
+    def profiles(self, raw: str) -> list:
+        """[(profile name, description, is_active), ...] for the device's card."""
+        raise NotImplementedError
+
+    def move_stream(self, kind: str, stream_id: str, target: str) -> None:
+        raise NotImplementedError
+
     # ----- microphone-listening guard -------------------------------------
     # The only path that may open a capture monitor. It is refused unless
     # ``on_input_page`` and ``user_authorized`` are both true (DESIGN.md §7).
@@ -164,7 +180,8 @@ def _json_ports(item: dict) -> tuple[list[Port], list[str]]:
         availability = str(port.get("availability", "")).lower()
         ports.append(Port(name=human,
                           available=availability != "not available",
-                          kind=str(port.get("type", ""))))
+                          kind=str(port.get("type", "")),
+                          raw=raw_name))
         tokens.append(raw_name)
     return ports, tokens
 
@@ -176,6 +193,17 @@ def _json_volume(item: dict) -> int:
             for channel in data.values():
                 if isinstance(channel, dict) and channel.get("value_percent"):
                     return parse_volume(str(channel["value_percent"]))
+    return 100
+
+
+def _json_stream_volume(item: dict) -> int:
+    # A stream's own volume; older servers omit value_percent, so 100 is the
+    # safe default (issue #480).
+    data = item.get("volume")
+    if isinstance(data, dict):
+        for channel in data.values():
+            if isinstance(channel, dict) and channel.get("value_percent"):
+                return parse_volume(str(channel["value_percent"]))
     return 100
 
 
@@ -299,6 +327,7 @@ class PactlBackend(Backend):
             available=any(p.available for p in ports) if ports else True,
             profile=str(props.get("device.profile.description")
                         or props.get("device.profile.name") or ""),
+            active_port=str(item.get("active_port") or ""),
         )
 
     def _device(self, blob: str, *, is_input: bool,
@@ -313,8 +342,11 @@ class PactlBackend(Backend):
                                  blob, re.M):
                 name = m.group(1).replace("_", " ")
                 avail = m.group(2).lower() == "yes"
-                ports.append(Port(name=name, available=avail))
+                ports.append(Port(name=name, available=avail,
+                                  raw=m.group(1)))
             available = any(p.available for p in ports) if ports else True
+            active_port = _first(blob, "active port")
+            active_port = re.sub(r"^<(.*)>$", r"\1", active_port)
             descriptor = {"name": raw, "description": desc, "driver": driver,
                           "bus": bus,
                           "media_class": "source" if is_input else "sink"}
@@ -326,20 +358,149 @@ class PactlBackend(Backend):
                 muted=_first(blob, "Mute").lower() in ("yes", "true"),
                 is_default=(raw == default_name),
                 available=available,
+                active_port=active_port,
                 profile=_first(blob, "Active Profile") or _first(blob, "Profile"),
             )
 
     def streams(self) -> list[dict]:
+        # Issue #480: the Applications page paints route, volume, levels and
+        # needs the stream id to move a stream, so the live backend used to
+        # raise KeyError on a real system. JSON is preferred (the same
+        # fallback pattern as devices()); the text parser stays for servers
+        # without -f json and fills every key the UI reads.
+        by_index = self._index_to_names()
         out = []
-        for blob in _split_blocks(self._run(["list", "sink-inputs"])):
-            out.append({"name": _first(blob, "application-name"),
-                        "media": _first(blob, "media.name"),
-                        "kind": "playing"})
-        for blob in _split_blocks(self._run(["list", "source-outputs"])):
-            out.append({"name": _first(blob, "application-name"),
-                        "media": _first(blob, "media.name"),
-                        "kind": "recording"})
+        data = self._json_or_none(["-f", "json", "list", "sink-inputs"])
+        if isinstance(data, list):
+            for item in data:
+                if isinstance(item, dict):
+                    out.append(self._stream_from_json(
+                        item, by_index, kind="playing", index_key="sink"))
+        else:
+            for blob in _split_blocks(self._run(["list", "sink-inputs"])):
+                out.append(self._stream_from_text(
+                    blob, by_index, kind="playing", index_key="Sink"))
+        data = self._json_or_none(["-f", "json", "list", "source-outputs"])
+        if isinstance(data, list):
+            for item in data:
+                if isinstance(item, dict):
+                    out.append(self._stream_from_json(
+                        item, by_index, kind="recording", index_key="source"))
+        else:
+            for blob in _split_blocks(self._run(["list", "source-outputs"])):
+                out.append(self._stream_from_text(
+                    blob, by_index, kind="recording", index_key="Source"))
         return out
+
+    def _json_or_none(self, args):
+        try:
+            return json.loads(self._run(args))
+        except (BackendUnavailable, ValueError):
+            return None
+
+    def _index_to_names(self) -> dict:
+        """Sink/source index -> human name, for the stream route line."""
+        names: dict[str, str] = {}
+        for args in (["-f", "json", "list", "sinks"],
+                     ["-f", "json", "list", "sources"]):
+            try:
+                data = json.loads(self._run(args))
+            except (BackendUnavailable, ValueError):
+                continue
+            if not isinstance(data, list):
+                continue
+            for item in data:
+                if not isinstance(item, dict):
+                    continue
+                name = str(item.get("description")
+                           or item.get("name") or "")
+                if "index" in item and name:
+                    names[str(item["index"])] = name
+        return names
+
+    def _stream_from_json(self, item: dict, by_index: dict, *, kind: str,
+                          index_key: str) -> dict:
+        props = item.get("properties")
+        if not isinstance(props, dict):
+            props = {}
+        route = by_index.get(str(item.get(index_key, "")), "")
+        stream = {
+            "name": str(props.get("application.name")
+                        or item.get("name") or ""),
+            "media": str(props.get("media.name") or ""),
+            "kind": kind,
+            "id": str(item.get("id") or item.get("index") or ""),
+            "route": route,
+            "volume": _json_stream_volume(item),
+            "levels": (),
+        }
+        icon = str(props.get("application.icon_name") or "")
+        if icon:  # absent, never empty: the UI falls back to its own icon
+            stream["icon"] = icon
+        return stream
+
+    def _stream_from_text(self, blob: str, by_index: dict, *, kind: str,
+                          index_key: str) -> dict:
+        sink = _first(blob, index_key)
+        return {
+            "name": _first(blob, "application-name"),
+            "media": _first(blob, "media.name"),
+            "kind": kind,
+            "id": _first(blob, "Index"),
+            "route": by_index.get(sink, ""),
+            "volume": parse_volume(_first(blob, "Volume") or ""),
+            "levels": (),
+        }
+
+    @staticmethod
+    def _card_for(raw: str) -> str:
+        # alsa_output.pci-0000_10_00.6.analog-stereo -> alsa_card.pci-0000_10_00.6
+        for prefix in ("alsa_output.", "alsa_input."):
+            if raw.startswith(prefix):
+                return "alsa_card." + raw[len(prefix):].rsplit(".", 1)[0]
+        return ""
+
+    def set_port(self, raw: str, port: str) -> None:
+        verb = ("set-source-port" if raw.startswith("alsa_input.")
+                else "set-sink-port")
+        self._run([verb, raw, port])
+
+    def set_profile(self, raw: str, profile: str) -> None:
+        card = self._card_for(raw)
+        if not card:
+            raise BackendUnavailable("no sound card for %s" % raw)
+        self._run(["set-card-profile", card, profile])
+
+    def profiles(self, raw: str) -> list:
+        card = self._card_for(raw)
+        if not card:
+            return []
+        try:
+            data = json.loads(self._run(["-f", "json", "list", "cards"]))
+        except (BackendUnavailable, ValueError):
+            return []
+        if not isinstance(data, list):
+            return []
+        for item in data:
+            if not isinstance(item, dict) or item.get("name") != card:
+                continue
+            active = str(item.get("active_profile") or "")
+            out = []
+            profiles = item.get("profiles")
+            if isinstance(profiles, dict):
+                for name, info in profiles.items():
+                    desc = ""
+                    if isinstance(info, dict):
+                        desc = str(info.get("description") or "")
+                    out.append((str(name), desc, str(name) == active))
+            return out
+        return []
+
+    def move_stream(self, kind: str, stream_id: str, target: str) -> None:
+        if kind == "recording":
+            self._run(["move-source-output", stream_id, target])
+        else:
+            self._run(["move-sink-input", stream_id, target])
 
     def set_default_output(self, raw: str) -> None:
         self._run(["set-default-sink", raw])
@@ -450,13 +611,16 @@ FAKE_INPUTS = [
 FAKE_STREAMS = [
     dict(name="Firefox", media="Firefox", kind="playing",
          route="LG monitor (HDMI on RTX 4070 Ti SUPER)", volume=70,
-         muted=False, levels=(0.51, 0.47), icon="firefox-esr"),
+         muted=False, levels=(0.51, 0.47), icon="firefox-esr",
+         id="sink-input-1"),
     dict(name="VLC media player", media="VLC input", kind="playing",
          route="LG monitor (HDMI on RTX 4070 Ti SUPER)", volume=100,
-         muted=False, levels=(0.83, 0.79), icon="vlc"),
+         muted=False, levels=(0.83, 0.79), icon="vlc",
+         id="sink-input-2"),
     dict(name="Voice2Text", media="microphone capture", kind="recording",
          route="Blue Yeti microphone (USB)", volume=85, muted=False,
-         levels=(0.44,), icon="audio-input-microphone-symbolic"),
+         levels=(0.44,), icon="audio-input-microphone-symbolic",
+         id="source-output-3"),
 ]
 
 
@@ -521,6 +685,24 @@ class FakeBackend(Backend):
         d = self._find(raw)
         if d:
             d.muted = bool(muted)
+
+    def set_port(self, raw: str, port: str) -> None:
+        self.calls.append(("set-port", raw, port))
+
+    def set_profile(self, raw: str, profile: str) -> None:
+        self.calls.append(("set-profile", raw, profile))
+
+    def profiles(self, raw: str) -> list:
+        d = self._find(raw)
+        if d is None:
+            return []
+        # Deterministic: the deterministic profile plus Off, so the Advanced
+        # page and the device-settings dialog render the same everywhere.
+        return [("analog-stereo", "Analog Stereo", True),
+                ("off", "Off", False)]
+
+    def move_stream(self, kind: str, stream_id: str, target: str) -> None:
+        self.calls.append(("move-stream", kind, stream_id, target))
 
     def _open_monitor(self, raw: str) -> bool:
         self.opened_microphone = True

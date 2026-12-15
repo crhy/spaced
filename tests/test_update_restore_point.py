@@ -79,7 +79,9 @@ esac
         self.command('timeshift', r'''
 printf 'timeshift %s\n' "$*" >> "$TEST_STATE/commands"
 case "$1" in
-  --create) exit "${CREATE_STATUS:-0}" ;;
+  --create)
+    [ -n "${CREATE_OUTPUT:-}" ] && printf '%s' "$CREATE_OUTPUT"
+    exit "${CREATE_STATUS:-0}" ;;
   --list) cat "$TEST_STATE/list" 2>/dev/null ;;
 esac
 exit 0
@@ -161,6 +163,57 @@ exit 0
         self.assertNotIn('SPACED_STEP:20', result.stdout)
         self.assertFalse(any('--download-only' in line
                              for line in self.lines('apt-get ')))
+
+    def test_restore_point_progress_collapses_and_shows_percent(self):
+        # Issue #470: Timeshift repeats its progress line; each distinct
+        # integer percent becomes one updating step and the raw progress must
+        # not flood "Technical details".
+        result = self.run_helper('all', CREATE_OUTPUT=(
+            '  0.00% complete (??? remaining)\n'
+            '  0.00% complete (??? remaining)\n'
+            ' 25.00% copying (1.2GB 5.6GB)\n'
+            ' 25.00% copying (1.2GB 5.6GB)\n'
+            ' 60.00% copying (3.4GB 5.6GB)\n'
+            ' 100.00% complete (0B 0B)\n'))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        out = result.stdout
+        order = [int(m) for m in re.findall(r'Taking a restore point… (\d+)%', out)]
+        self.assertEqual(order, [0, 25, 60, 100])
+        self.assertEqual(out.count('Taking a restore point… 25%'), 1)
+        self.assertNotIn(' 0.00% complete', out)
+        self.assertNotIn(' 25.00% copying', out)
+
+    def test_restore_point_progress_handles_carriage_returns(self):
+        # Timeshift updates progress in place with carriage returns; each
+        # update still collapses into the one advancing step line.
+        result = self.run_helper('all', CREATE_OUTPUT=(
+            '  0.00% complete\r 33.00% copying\r 66.00% copying\r100.00% complete\n'))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        order = [int(m) for m in re.findall(r'Taking a restore point… (\d+)%',
+                                            result.stdout)]
+        self.assertEqual(order, [0, 33, 66, 100])
+
+    def test_restore_point_without_progress_invents_no_percent(self):
+        # When Timeshift supplies no usable percentage the step stays as it
+        # was; no percent is invented (issue #470 acceptance).
+        result = self.run_helper('all', CREATE_OUTPUT='Creating the snapshot now\n')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('Creating the snapshot now', result.stdout)
+        self.assertNotIn('… 0%', result.stdout)
+        self.assertIn('SPACED_STEP:17:Taking a restore point\n', result.stdout)
+
+    def test_failed_snapshot_with_progress_reports_failure_not_success(self):
+        # A snapshot that fails partway shows its real progress but reports
+        # the failure, never a 100% success or a skipped step (issue #470).
+        result = self.run_helper('all',
+                                 CREATE_OUTPUT=' 40.00% copying (2.0GB 5.6GB)\n',
+                                 CREATE_STATUS='42')
+        self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+        self.assertIn('The restore point could not be taken (status 42); '
+                      'nothing was installed.', result.stdout)
+        self.assertIn('Taking a restore point… 40%', result.stdout)
+        self.assertNotIn('SPACED_STEP:20', result.stdout)
+        self.assertNotIn('SPACED_STEP:100', result.stdout)
 
     def test_no_restore_point_proceeds_without_a_snapshot(self):
         result = self.run_helper('all', '--no-restore-point')
