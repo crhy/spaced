@@ -1,0 +1,116 @@
+#!/usr/bin/python3
+"""Reload panel applets that failed to start at login (issues #479 and #484).
+
+Brisk, the notification area, the volume applet, the clock and the Wncklet run
+as their own process and are D-Bus activated by mate-panel. When one fails to
+activate on a boot, mate-panel does not respawn it: the applet's panel space
+stays empty until something rewrites object-id-list, which is why switching to a
+theme that reloads applets appeared to "restore" it.
+
+Wait briefly for each applet to appear on its own. Only when the panel still
+lists an applet but its process is not running, reload just that applet: save
+its keys, take its id off object-id-list, write the keys back and add the id
+again so mate-panel activates it once more. The id is restored in a finally
+block, so an interrupted or failing reload can never drop the applet for good.
+
+object-id-list is written only when an applet is actually missing, so a healthy
+login leaves the panel untouched and user-added launchers and placement survive.
+"""
+import ast
+import os
+import subprocess
+import sys
+import time
+
+PANEL = 'org.mate.panel'
+WAIT = float(os.environ.get('SPACED_APPLET_REPAIR_WAIT', '15'))
+# object id -> the pgrep arguments that find the process mate-panel started for
+# it. window-list and show-desktop are two applets of one Wncklet process;
+# notification-area-applet is truncated in /proc/comm, so match its path.
+APPLETS = (
+    ('brisk-menu', ['-x', 'brisk-menu']),
+    ('notification-area', ['-f', 'mate-panel/notification-area-applet']),
+    ('volume-control-applet', ['-f', 'mate-volume-control-applet']),
+    ('clock', ['-x', 'clock-applet']),
+    ('window-list', ['-x', 'wnck-applet']),
+    ('show-desktop', ['-x', 'wnck-applet']),
+)
+MATCH = dict(APPLETS)
+
+
+def run(cmd, **kwargs):
+    return subprocess.run(cmd, capture_output=True, text=True, check=False, **kwargs)
+
+
+def panel_objects():
+    raw = run(['gsettings', 'get', PANEL, 'object-id-list']).stdout.strip()
+    raw = raw.replace('@as ', '')
+    try:
+        return list(ast.literal_eval(raw))
+    except (ValueError, SyntaxError):
+        return []
+
+
+def set_objects(items):
+    value = str(items) if items else '@as []'
+    run(['gsettings', 'set', PANEL, 'object-id-list', value])
+
+
+def running(oid):
+    try:
+        return run(['pgrep', *MATCH[oid]]).returncode == 0
+    except OSError:
+        # Cannot tell whether it is running: leave the panel alone.
+        return True
+
+
+def log(message):
+    try:
+        run(['logger', '-t', 'spaced-panel-applet-repair', message])
+    except OSError:
+        pass
+
+
+def reload_applet(oid, objects):
+    obj = f'/org/mate/panel/objects/{oid}/'
+    keys = {}
+    for line in run(['dconf', 'dump', obj]).stdout.splitlines():
+        if '=' in line and not line.startswith('['):
+            key, value = line.split('=', 1)
+            keys[key] = value
+    set_objects([item for item in objects if item != oid])
+    try:
+        time.sleep(1)
+        body = ''.join(f'{key}={value}\n' for key, value in keys.items())
+        run(['dconf', 'load', obj], input='[/]\n' + body)
+    finally:
+        # Always put the id back: a failure or interrupt in the middle of the
+        # reload must not leave the applet permanently off the panel.
+        set_objects(objects)
+
+
+def missing_applets(objects):
+    return [oid for oid, _ in APPLETS if oid in objects and not running(oid)]
+
+
+def main():
+    deadline = time.monotonic() + WAIT
+    while True:
+        objects = panel_objects()
+        missing = missing_applets(objects)
+        if not missing or time.monotonic() >= deadline:
+            break
+        time.sleep(0.5)
+    if not missing:
+        return 0
+    log('applets listed but not running after login: %s' % ' '.join(missing))
+    for oid in missing:
+        objects = panel_objects()
+        if oid in objects and not running(oid):
+            reload_applet(oid, objects)
+            log('reloaded %s' % oid)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

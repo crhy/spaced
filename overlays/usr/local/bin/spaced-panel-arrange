@@ -72,11 +72,15 @@ def reload_object(oid, settings):
     if oid not in objects or not keys.get('applet-iid'):
         return
     set_list('object-id-list', [item for item in objects if item != oid])
-    time.sleep(1)
-    body = ''.join(f'{key}={value}\n' for key, value in keys.items())
-    subprocess.run(['dconf', 'load', f'{OBJ}{oid}/'], input='[/]\n' + body,
-                   text=True, check=False)
-    set_list('object-id-list', objects)
+    try:
+        time.sleep(1)
+        body = ''.join(f'{key}={value}\n' for key, value in keys.items())
+        subprocess.run(['dconf', 'load', f'{OBJ}{oid}/'], input='[/]\n' + body,
+                       text=True, check=False)
+    finally:
+        # Always put the id back: a failure or interrupt during the reload must
+        # not leave the applet permanently off the panel (#479).
+        set_list('object-id-list', objects)
 
 
 def migrate_tray_order():

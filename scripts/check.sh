@@ -1771,6 +1771,28 @@ for object_id in ("brisk-menu", "window-list", "notification-area",
                   "volume-control-applet", "clock", "show-desktop"):
     assert object_id in first_login_repair, f"panel migration does not repair {object_id}"
 
+# Issues #479 and #484: an out-of-process panel applet (Brisk, notification
+# area, volume, clock, Wncklet) can fail to activate at boot and MATE never
+# respawns it, so its panel space stays missing until an applet reload. The
+# login repair must check that each listed applet actually runs, reload only
+# the ones that did not, and never leave an applet off the list on failure.
+applet_repair_path = root / "usr/local/bin/spaced-panel-applet-repair"
+applet_repair = applet_repair_path.read_text(encoding="utf-8")
+assert applet_repair_path.stat().st_mode & 0o111, "panel applet repair helper is not executable"
+assert "object-id-list" in applet_repair and "pgrep" in applet_repair, \
+    "panel applet repair does not check whether the listed applets actually started (issues #479, #484)"
+for object_id in ("brisk-menu", "notification-area", "volume-control-applet",
+                  "clock", "window-list", "show-desktop"):
+    assert object_id in applet_repair, f"panel applet repair does not cover {object_id}"
+assert "finally" in applet_repair, \
+    "panel applet repair can drop an applet when a reload fails (issues #479, #484)"
+applet_repair_autostart = (root / "etc/xdg/autostart/spaced-panel-applet-repair.desktop").read_text(encoding="utf-8")
+assert "Exec=/usr/local/bin/spaced-panel-applet-repair" in applet_repair_autostart, \
+    "panel applet repair autostart does not run the helper (issues #479, #484)"
+panel_arrange = (root / "usr/local/bin/spaced-panel-arrange").read_text(encoding="utf-8")
+assert "finally" in panel_arrange, \
+    "panel migration reload can drop an applet when interrupted (issues #479, #484)"
+
 system_mimeapps = (root / "usr/share/applications/mimeapps.list").read_text(encoding="utf-8")
 skel_mimeapps = (root / "etc/skel/.config/mimeapps.list").read_text(encoding="utf-8")
 for mimeapps in (system_mimeapps, skel_mimeapps):

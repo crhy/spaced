@@ -71,6 +71,7 @@ SETTINGS_PATHS=(
     etc/xdg/autostart/spaced-gpu-trial.desktop
     etc/xdg/autostart/spaced-nvidia-postboot.desktop
     etc/xdg/autostart/spaced-gpu-trial.desktop
+    etc/xdg/autostart/spaced-panel-applet-repair.desktop
     etc/xdg/autostart/spaced-theme-monitor.desktop
     etc/xdg/autostart/spaced-window-decorator.desktop
     etc/xdg/QtProject/qtquickcontrols2.conf

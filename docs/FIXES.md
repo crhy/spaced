@@ -279,3 +279,14 @@ Delivered in the 10.26.6 ISO and `10.26.6-1` settings package.
   and drop only the account when they differ (#413).
   `tests/test_calamares_live_user.py` runs the real script line against fake
   `id`, `userdel` and `stat` commands.
+- Several panel applets (Brisk, the notification area, the volume applet, the
+  clock and the Wncklet behind window-list and Show Desktop) are out-of-process
+  and D-Bus activated, so when one fails to activate on a boot, mate-panel never
+  respawns it: its panel space stays missing until `object-id-list` changes,
+  which is why switching to a theme that reloads applets appeared to "restore"
+  it. `spaced-panel-applet-repair` runs at login and, only when the panel still
+  lists an applet but its process is not running, reloads just that applet. It
+  writes `object-id-list` only when an applet is actually missing, and restores
+  the id in a `finally` block so a failed reload cannot drop it for good; a
+  healthy login leaves the panel and any user-added launchers untouched (#479,
+  #484). `spaced-panel-arrange`'s applet reload is crash-safe the same way.
