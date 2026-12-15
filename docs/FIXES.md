@@ -290,3 +290,8 @@ Delivered in the 10.26.6 ISO and `10.26.6-1` settings package.
   the id in a `finally` block so a failed reload cannot drop it for good; a
   healthy login leaves the panel and any user-added launchers untouched (#479,
   #484). `spaced-panel-arrange`'s applet reload is crash-safe the same way.
+  The 12.26.2 test-machine fixes (#479, the Timeshift restore-point progress
+  #470 and the Sound Manager controls, test sound and icon #480) reach
+  installed systems as the `12.26.2-2` package revision of
+  `spaced-mate-default-settings` and `spaced-themes` — an APT package
+  revision, not a new ISO; see the CHANGELOG's 12.26.2-2 section.

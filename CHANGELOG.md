@@ -1,5 +1,29 @@
 # Changelog
 
+## 12.26.2-2 - 2026-12-15
+
+Delivered to installed systems through the `12.26.2-2` APT packages
+(`spaced-meta`, `spaced-mate-default-settings`, `spaced-themes`,
+`spaced-nm-focus`). This is a Debian package revision, not a new ISO: the
+12.26.2 ISO and the reported release version are unchanged. The remaining
+12.26.2 test-machine bugs (issues #479, #470, #480) are fixed by it.
+
+- The Brisk menu no longer goes missing after a reboot (#479). Delivered in
+  `spaced-mate-default-settings`: a login-time repair reloads any panel
+  applet that is still listed but whose process failed to start, crash-safe
+  (an interrupted reload is recovered on the next run) and serialized with
+  theme switches, and `spaced-panel-arrange`'s applet reload is crash-safe
+  the same way.
+- Spaced Update shows Timeshift restore-point progress again (#470).
+  Delivered in `spaced-mate-default-settings`: the update helper collapses
+  Timeshift's carriage-return progress stream into one
+  "Taking a restore point… N%" step and keeps Timeshift's real exit status.
+- Every Sound Manager control acts again (#480). Delivered in
+  `spaced-mate-default-settings` (device settings, make-default, move,
+  connector and profile controls wired to the sound backend, and a test
+  sound that plays on the output sink with a shipped WAV) and in
+  `spaced-themes` (the app ships and uses its own hicolor icon).
+
 ## 12.26.2 - 2026-12-13
 
 ### Themes and wallpapers
