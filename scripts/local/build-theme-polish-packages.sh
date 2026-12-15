@@ -9,7 +9,8 @@
 # The local revision suffix keeps different bytes from reusing a published
 # version; the default below is this task's, chosen 2026-12-14.
 set -euo pipefail
-ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+export SPACED_SCRIPT_ROOT="$ROOT"
 LOCAL_VERSION_SUFFIX="${LOCAL_VERSION_SUFFIX:-+local.s1227b}"
 LOCAL_PACKAGE_OUTPUT="${LOCAL_PACKAGE_OUTPUT:-$ROOT/build/local-packages}"
 export LOCAL_PACKAGE_OUTPUT
@@ -18,8 +19,11 @@ mkdir -p "$ROOT/build/tmp-stage"
 export TMPDIR="$ROOT/build/tmp-stage"
 # The canonical builder's setup, path lists and helpers, without its
 # unconditional stage calls (everything from stage_wallpapers on is skipped).
+# Its ROOT is resolved from its own script location, which process
+# substitution would break, so pin it to this checkout while extracting.
 # shellcheck disable=SC1091
-source <(sed '/^stage_wallpapers$/,$d' "$ROOT/scripts/iso/build-local-packages.sh")
+source <(sed -e 's|^ROOT=.*|ROOT="$SPACED_SCRIPT_ROOT"|' -e '/^stage_wallpapers$/,$d' \
+    "$ROOT/scripts/iso/build-local-packages.sh")
 ver="12.26.2-1${LOCAL_VERSION_SUFFIX}"
 
 # spaced-themes: the same staging as stage_themes(), with the local revision.
