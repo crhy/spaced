@@ -409,12 +409,16 @@ class DialogRenderTests(unittest.TestCase):
             "sys.path.insert(0, %r)\n"
             "spec = importlib.util.spec_from_file_location('app', %r)\n"
             "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n"
+            # Read Spaced's own os-release, not the host's: on a build or CI
+            # machine /etc/os-release names another distribution's website.
+            "import functools\n"
+            "m._about_details = functools.partial(m._about_details, %r)\n"
             "import spaced_sound, spaced_family_style as family\n"
             "app = m.SoundManager(spaced_sound.FakeBackend(), family.palette_for(True))\n"
             "dlg = app._build_about_dialog()\n"
             "print(json.dumps([dlg.get_program_name(), dlg.get_version(),\n"
             "                  dlg.get_license(), dlg.get_website()]))\n"
-            % (str(LIB), str(APP))
+            % (str(LIB), str(APP), str(ROOT / "overlays/etc/os-release"))
         )
         proc = subprocess.run(
             ["xvfb-run", "-a", sys.executable, "-c", script],

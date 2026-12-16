@@ -61,7 +61,9 @@ deps: ## Install host build and test dependencies
 	$(ROOT_RUN) apt-get install -y \
 		live-build debootstrap xorriso squashfs-tools grub-common \
 		qemu-system-x86 qemu-utils qemu-system-gui ovmf rsync curl gnupg sshpass \
-		python3-yaml desktop-file-utils apt-utils python3-gi gir1.2-gtk-3.0 xvfb bubblewrap
+		python3-yaml desktop-file-utils apt-utils python3-gi gir1.2-gtk-3.0 xvfb bubblewrap \
+		python3-numpy python3-pil imagemagick librsvg2-common pulseaudio-utils \
+		system-config-printer-common
 
 check: ## Validate configuration, scripts, themes, and desktop entries
 	$(HOST_RUN) scripts/tests/test-duplicate-apt-source.sh
