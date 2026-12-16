@@ -62,7 +62,7 @@ class Serial:
         # searched only in bytes received after the call started, so echoed
         # command text can never satisfy it.
         deadline = time.time() + timeout
-        regex = re.compile(pattern) if isinstance(pattern, str) else pattern
+        regex = re.compile(pattern)
         socket_gone = 0
         while time.time() < deadline:
             self.pump()
