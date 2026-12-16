@@ -42,8 +42,11 @@ MILESTONES = [
      re.compile(rb'^Using makefile-style concurrent boot in runlevel 2')),
 ]
 # Every sysvinit service start is a milestone too; the labels come from the
-# log itself ("Starting <description>: <script>.").
+# log itself ("Starting <description>: <script>."). The rcS/rc2 steps that
+# report "<step>...done." are milestones as well; lines interleaved with
+# kernel output never match the anchored patterns and are skipped.
 SERVICE_RE = re.compile(rb'^Starting [^\r\n:]+:\s+\S+\.\s*$')
+DONE_STEP_RE = re.compile(rb'^(.{3,100}?)\.\.\.done\.\s*$')
 MARKER_RE = re.compile(rb'SPACED-BOOT-MARKER[^\r\n]*')
 KERNEL_TS_RE = re.compile(rb'^\[\s*([0-9]+\.[0-9]+)\]')
 
@@ -84,6 +87,10 @@ def timeline(raw, arrivals, poweron_epoch):
                 break
         if label is None and SERVICE_RE.match(clean):
             label = 'service: ' + clean.decode('utf-8', 'replace')[9:-1]
+        if label is None:
+            m = DONE_STEP_RE.match(clean)
+            if m:
+                label = 'rc step: ' + m.group(1).decode('utf-8', 'replace')
         if label is None and MARKER_RE.search(piece):
             label = 'desktop session up (marker)'
         if label is None:
@@ -94,7 +101,11 @@ def timeline(raw, arrivals, poweron_epoch):
             kernel_seconds = float(m.group(1))
         out.append({
             'milestone': label,
-            'host_epoch': round(epoch_at(arrivals, end), 6),
+            # end - 1 is the line's own newline: the chunk that carried it
+            # completed the line. end would fall into the next chunk when
+            # the newline ended its chunk (the marker did), misdating the
+            # milestone by the following quiet period.
+            'host_epoch': round(epoch_at(arrivals, end - 1), 6),
             'guest_kernel_seconds': kernel_seconds,
             'line': clean.decode('utf-8', 'replace')[:160],
         })
