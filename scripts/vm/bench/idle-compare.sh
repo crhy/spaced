@@ -85,14 +85,8 @@ for value in "$RAM" "$CPUS" "$VM_SSH_PORT" "$VNC_DISPLAY" "$BOOT_TIMEOUT" \
              "$DESKTOP_TIMEOUT" "$WAIT_UNTIL"; do
     [[ "$value" =~ ^[0-9]+$ ]] || { echo "Invalid numeric setting: $value" >&2; exit 2; }
 done
-for tool in qemu-system-x86_64 qemu-img sshpass ssh python3 awk; do
-    command -v "$tool" >/dev/null || { echo "$tool is required for the idle comparison" >&2; exit 2; }
-done
-if [ ! -e /dev/kvm ]; then
-    echo "The idle comparison needs KVM (/dev/kvm)" >&2
-    exit 2
-fi
-
+# A missing ISO is a SKIP (exit 1) whatever this machine has installed,
+# so it is checked before the VM tools.
 if [ -n "$ISO_OVERRIDE" ]; then
     iso=$ISO_OVERRIDE
 else
@@ -101,6 +95,14 @@ fi
 if [ ! -f "$iso" ]; then
     echo "SKIP: no iso at $iso" >&2
     exit 1
+fi
+
+for tool in qemu-system-x86_64 qemu-img sshpass ssh python3 awk; do
+    command -v "$tool" >/dev/null || { echo "$tool is required for the idle comparison" >&2; exit 2; }
+done
+if [ ! -e /dev/kvm ]; then
+    echo "The idle comparison needs KVM (/dev/kvm)" >&2
+    exit 2
 fi
 
 mkdir -p "$OUT_DIR"

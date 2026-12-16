@@ -35,9 +35,13 @@ class HelperLockTests(unittest.TestCase):
         payload.chmod(0o755)
         fakebin = self.dir / 'bin'
         fakebin.mkdir()
-        # ensure_session_guard is the first thing the locked helper runs and it
-        # calls stat on the payload: the fake stat records what the helper (its
-        # parent) and a process it starts (itself) hold, then stops the run.
+        # The locked helper first checks its APT transaction guard (a stub,
+        # as in the other update tests) with stat: the fake stat records what
+        # the helper (its parent) and a process it starts (itself) hold, then
+        # stops the run.
+        guard = self.dir / 'spaced-update-apt-guard'
+        guard.write_text('#!/bin/sh\nexit 0\n')
+        guard.chmod(0o755)
         stat = fakebin / 'stat'
         stat.write_text(textwrap.dedent(f'''\
             #!/bin/bash
@@ -51,6 +55,7 @@ class HelperLockTests(unittest.TestCase):
         self.env = {**os.environ, 'SPACED_UPDATE_TEST': '1',
                     'SPACED_UPDATE_TEST_LOCK': str(self.lock),
                     'SPACED_UPDATE_TEST_SESSION_PAYLOAD': str(payload),
+                    'SPACED_UPDATE_TEST_GUARD': str(guard),
                     'SPACED_UPDATE_TEST_SESSION_POLICY': str(self.dir / 'policy-rc.d'),
                     'PATH': f'{fakebin}:{os.environ["PATH"]}'}
         self.env.pop('SPACED_UPDATE_LOCK_HELD', None)

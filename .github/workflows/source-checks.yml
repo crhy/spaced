@@ -19,10 +19,17 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      # scripts/release.sh derives the previous release from the newest v*
+      # tag and test_release_command runs its dry run, so the tags are needed
+      # (checkout's fetch-tags does not fetch them for a pull request's ref).
+      - name: Fetch release tags
+        run: git fetch --depth=1 --filter=tree:0 origin '+refs/tags/v*:refs/tags/v*'
       - name: Install validation dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-yaml python3-gi gir1.2-gtk-3.0 desktop-file-utils xvfb bubblewrap dpkg-dev
+          sudo apt-get install -y python3-yaml python3-gi gir1.2-gtk-3.0 desktop-file-utils xvfb bubblewrap dpkg-dev \
+            python3-numpy python3-pil imagemagick librsvg2-common pulseaudio-utils \
+            system-config-printer-common qemu-utils
       - name: Enable isolated user namespaces on this disposable runner
         run: |
           if sysctl kernel.apparmor_restrict_unprivileged_userns >/dev/null 2>&1; then

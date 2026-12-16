@@ -26,7 +26,8 @@ RCS = 'PATH=/sbin:/bin\n'
 # their host paths, so the migrations themselves are exercised unchanged.
 FAKE_PATHS = (
     '/etc/lightdm/lightdm.conf', '/etc/lightdm/lightdm-gtk-greeter.conf',
-    '/etc/default/rcS', '/etc/sysctl.d/60-spaced-coredump.conf',
+    '/etc/default/rcS', '/etc/default/grub', '/boot/grub',
+    '/etc/sysctl.d/60-spaced-coredump.conf',
     '/etc/init.d/spaced-boot-good', '/etc/init.d/spaced-first-boot-snapshot', '/etc/init.d/spaced-wsdd',
     '/usr/lib/spaced-linux/spaced-clean-duplicate-apt-source',
     '/usr/lib/spaced-linux/spaced-repair-devuan-mirror',
@@ -52,7 +53,7 @@ def write_stub(bin_dir, name, body):
 
 class FakeRootConfigureTests(unittest.TestCase):
     def configure(self, temp, *, fail_sed_for=None, fail_cat=False, crash_is_file=False,
-                  foreign_policy=None):
+                  foreign_policy=None, grub_default=None):
         root = temp / 'root'
         for directory in ('etc/lightdm', 'etc/default', 'usr/sbin', 'var'):
             (root / directory).mkdir(parents=True, exist_ok=True)
@@ -62,11 +63,14 @@ class FakeRootConfigureTests(unittest.TestCase):
         (root / 'etc/default/rcS').write_text(RCS)
         if foreign_policy is not None:
             (root / 'usr/sbin/policy-rc.d').write_text(foreign_policy)
+        if grub_default is not None:
+            (root / 'etc/default/grub').write_text(f'GRUB_DEFAULT={grub_default}\n')
         if crash_is_file:
             (root / 'var/crash').write_text('not a directory\n')
         bin_dir = temp / 'bin'
         bin_dir.mkdir(exist_ok=True)
         write_stub(bin_dir, 'update-rc.d', 'exit 0')
+        write_stub(bin_dir, 'update-grub', 'exit 0')
         if fail_sed_for:
             write_stub(bin_dir, 'sed', (
                 'for arg in "$@"; do\n'
@@ -118,6 +122,13 @@ class FakeRootConfigureTests(unittest.TestCase):
             self.assertIn(f'default-user-image={OLD_IMAGE}',
                           (root / 'etc/lightdm/lightdm-gtk-greeter.conf').read_text())
             self.assertTrue((root / 'var/crash').is_dir())
+
+    def test_stock_grub_default_moves_to_saved_in_the_scratch_root(self):
+        with tempfile.TemporaryDirectory() as temp:
+            result, root = self.configure(Path(temp), grub_default='0')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual('GRUB_DEFAULT=saved\n',
+                             (root / 'etc/default/grub').read_text())
 
     def test_crash_directory_failure_still_configures_the_package(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -188,6 +199,7 @@ class SessionGuardTests(unittest.TestCase):
             bin_dir = Path(temp) / 'bin'
             bin_dir.mkdir()
             write_stub(bin_dir, 'update-rc.d', 'exit 0')
+            write_stub(bin_dir, 'update-grub', 'exit 0')
             env = dict(os.environ, PATH=f'{bin_dir}{os.pathsep}{os.environ["PATH"]}')
             result = subprocess.run(['sh', '-c', in_fake_root(POSTINST, root), 'sh', 'configure'],
                                     env=env, capture_output=True, text=True)
