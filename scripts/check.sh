@@ -1410,17 +1410,61 @@ for layout_path in panel_layouts:
     assert "locked=true" in text, f"{layout_path.name}: panel applets are not locked"
 
 # Every theme shares the same single-panel applet composition. A theme may
-# change only panel geometry (orientation and size).
+# change only panel geometry (orientation and size). The single documented
+# exception is Hyprland (#473, docs/matepanel.md): it centres its clock, so the
+# clock stays centred at any panel width, and show desktop moves into the end
+# slot the centred clock leaves (#472) so the end group stays flush. Both are
+# placements of those two applets, not changes to the applet set or order.
 canonical_layout = (root / "usr/share/mate-panel/layouts/spaced-linux.layout").read_text(encoding="utf-8")
 def without_panel_geometry(layout):
     return [line for line in layout.splitlines()
             if line and not line.startswith(("orientation=", "size="))]
 
+def section_placement(lines, section):
+    """position and relative-to-edge of one [Object <section>] section."""
+    placement, in_section = {}, False
+    for line in lines:
+        if line.startswith(f"[Object {section}]"):
+            in_section = True
+        elif line.startswith("["):
+            in_section = False
+        if in_section and "=" in line:
+            key, _, value = line.partition("=")
+            if key in ("position", "relative-to-edge"):
+                placement[key] = value
+    return placement
+
+def pin_placement(lines, section, placement):
+    """Force a layout's applet placement to the given values, so a theme may
+    place those two applets differently without changing anything else about
+    the composition."""
+    out, in_section = [], False
+    for line in lines:
+        if line.startswith(f"[Object {section}]"):
+            in_section = True
+        elif line.startswith("["):
+            in_section = False
+        if in_section:
+            key, _, _ = line.partition("=")
+            if key in placement:
+                line = f"{key}={placement[key]}"
+        out.append(line)
+    return out
+
+canonical_lines = without_panel_geometry(canonical_layout)
+
 for layout_path in panel_layouts:
     if layout_path.name == "spaced-linux.layout":
         continue
-    text = layout_path.read_text(encoding="utf-8")
-    assert without_panel_geometry(text) == without_panel_geometry(canonical_layout), \
+    candidate = without_panel_geometry(layout_path.read_text(encoding="utf-8"))
+    if layout_path.name == "spaced-hyprland.layout":
+        # #473 and #472: Hyprland centres its clock and parks show desktop in
+        # the vacated end slot; pin both placements back to the canonical ones
+        # so every other applet still has to match.
+        for section in ("clock", "show-desktop"):
+            candidate = pin_placement(candidate, section,
+                                      section_placement(canonical_lines, section))
+    assert candidate == canonical_lines, \
         f"{layout_path.name} diverges from the single-panel applet layout"
 
 # The panel GvcApplet is the single volume control; mate-media's tray icon must

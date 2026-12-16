@@ -4,6 +4,7 @@ import json
 import subprocess
 import os
 import re
+import shutil
 import struct
 import sys
 import tempfile
@@ -101,6 +102,13 @@ class HyprlandThemeTests(unittest.TestCase):
                   / "spaced-hyprland.layout").read_text(encoding="utf-8")
         self.assertIn("orientation=top", layout)
         self.assertIn("size=26", layout)
+
+    def test_the_clock_is_centred_not_parked_at_the_end(self):
+        layout = (OVERLAY / "usr/share/mate-panel/layouts"
+                  / "spaced-hyprland.layout").read_text(encoding="utf-8")
+        clock = layout.split("[Object clock]")[1].split("[")[0]
+        self.assertIn("relative-to-edge=center", clock)
+        self.assertIn("position=0", clock)
 
     def test_wallpaper_is_4k_and_catalogued(self):
         wallpaper = OVERLAY / "usr/share/backgrounds/spaced/hyprland.jpg"
@@ -412,9 +420,9 @@ class PanelArrangeTests(unittest.TestCase):
 
 class TrayOrderMigrationTests(unittest.TestCase):
     """The one-time tray-order migration of spaced-panel-arrange against a
-    fake gsettings/dconf store: a panel that already exists with the volume
-    applet left of the tray is swapped once, marked done, and never touched
-    again."""
+    fake gsettings/dconf store: a panel that already exists in the old order
+    is moved once to the documented [tray] [volume] [clock] [show desktop]
+    order, marked done, and never touched again (#472)."""
 
     def setUp(self):
         import tempfile
@@ -426,14 +434,19 @@ class TrayOrderMigrationTests(unittest.TestCase):
             "org.mate.panel|toplevel-id-list": "['bottom']",
             self.obj + "notification-area/|applet-iid": "'NotificationAreaAppletFactory::NotificationArea'",
             self.obj + "notification-area/|toplevel-id": "'bottom'",
-            self.obj + "notification-area/|position": "0",
+            self.obj + "notification-area/|position": "63",
             self.obj + "notification-area/|relative-to-edge": "'end'",
             self.obj + "notification-area/|locked": "true",
             self.obj + "volume-control-applet/|applet-iid": "'GvcAppletFactory::GvcApplet'",
             self.obj + "volume-control-applet/|toplevel-id": "'bottom'",
-            self.obj + "volume-control-applet/|position": "1",
+            self.obj + "volume-control-applet/|position": "60",
             self.obj + "volume-control-applet/|relative-to-edge": "'end'",
             self.obj + "volume-control-applet/|locked": "true",
+            self.obj + "clock/|applet-iid": "'ClockAppletFactory::ClockApplet'",
+            self.obj + "clock/|toplevel-id": "'bottom'",
+            self.obj + "clock/|position": "66",
+            self.obj + "clock/|relative-to-edge": "'end'",
+            self.obj + "clock/|locked": "true",
         }))
         bin_dir = self.tmp / "bin"
         bin_dir.mkdir()
@@ -464,7 +477,7 @@ class TrayOrderMigrationTests(unittest.TestCase):
             tool.chmod(0o755)
         self.env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}",
                         XDG_CONFIG_HOME=str(self.tmp / "config"))
-        self.marker = self.tmp / "config" / "spaced" / "panel-tray-order-v1"
+        self.marker = self.tmp / "config" / "spaced" / "panel-tray-order-v2"
 
     def run_arrange(self, *args):
         subprocess.run([str(OVERLAY / "usr/local/bin/spaced-panel-arrange"), *args],
@@ -472,10 +485,25 @@ class TrayOrderMigrationTests(unittest.TestCase):
         return json.loads(self.store.read_text())
 
     def test_old_order_is_swapped_once_and_the_marker_is_written(self):
-        # rhY's panel before the fix: tray end-position 0, volume end-position 1.
+        # rhY's 12.26.1 panel: tray 63, volume 60, clock 66 - the tray sat
+        # between two icons, so its drag handle strip stayed visible (#472).
         d = self.run_arrange("win7")
-        self.assertEqual("1", d[self.obj + "notification-area/|position"])
-        self.assertEqual("0", d[self.obj + "volume-control-applet/|position"])
+        self.assertEqual("66", d[self.obj + "notification-area/|position"])
+        self.assertEqual("63", d[self.obj + "volume-control-applet/|position"])
+        self.assertEqual("60", d[self.obj + "clock/|position"])
+        self.assertTrue(self.marker.is_file())
+
+    def test_a_centred_clock_is_left_alone_while_the_end_group_moves(self):
+        # Hyprland keeps its clock centred (#445): the migration moves the
+        # tray and volume but never forces the centred clock into the group.
+        store = json.loads(self.store.read_text())
+        store[self.obj + "clock/|relative-to-edge"] = "'center'"
+        self.store.write_text(json.dumps(store))
+        d = self.run_arrange("win7")
+        self.assertEqual("66", d[self.obj + "notification-area/|position"])
+        self.assertEqual("63", d[self.obj + "volume-control-applet/|position"])
+        self.assertEqual("66", d[self.obj + "clock/|position"])
+        self.assertEqual("'center'", d[self.obj + "clock/|relative-to-edge"])
         self.assertTrue(self.marker.is_file())
 
     def test_second_run_does_nothing(self):
@@ -491,7 +519,7 @@ class TrayOrderMigrationTests(unittest.TestCase):
             "['brisk-menu', 'window-list', 'notification-area', 'clock', 'show-desktop']"
         self.store.write_text(json.dumps(store))
         d = self.run_arrange("win7")
-        self.assertEqual("0", d[self.obj + "notification-area/|position"])
+        self.assertEqual("63", d[self.obj + "notification-area/|position"])
         self.assertFalse(self.marker.is_file())
 
 
@@ -730,6 +758,61 @@ class WindowFrameScaleTests(unittest.TestCase):
         self.run_tool("--scale", "1")
         self.assertFalse(list((self.tmp / ".themes").glob("Spaced-*")))
 
+    def _seed_export(self, names=("Spaced-Hyprland",)):
+        """Build a Flatpak export tree the way spaced-switch-theme's rsync
+        leaves it: the installed (unscaled) frames copied under the export
+        root, with no frame-scale marker."""
+        export = self.tmp / ".local/share/themes"
+        for name in names:
+            src = THEME_ROOT / name / "metacity-1"
+            dst = export / name / "metacity-1"
+            dst.mkdir(parents=True, exist_ok=True)
+            for xml in ("metacity-theme-1.xml", "metacity-theme-3.xml"):
+                shutil.copy2(src / xml, dst / xml)
+        return export
+
+    def test_scale_two_scales_the_flatpak_export_too(self):
+        # Issue #478: Marco reads ~/.local/share/themes before ~/.themes, so an
+        # unscaled export there shadows the ~/.themes variant and the
+        # close/minimize/maximize buttons stay tiny on a HiDPI desktop.
+        export = self._seed_export()
+        self.run_tool("--scale", "2")
+        variant = export / "Spaced-Hyprland/metacity-1"
+        text = (variant / "metacity-theme-3.xml").read_text()
+        self.assertIn('<distance name="button_width" value="64"/>', text)
+        self.assertIn('<distance name="button_height" value="54"/>', text)
+        self.assertEqual(24, text.count('y="(height - object_height) / 2"'))
+        self.assertNotIn('y="4"', text)
+        glyph = variant / "close_focused_normal.png"
+        self.assertTrue(glyph.is_symlink())
+        self.assertEqual(glyph.resolve(),
+                         (self.ASSETS / "close_focused_normal.png").resolve())
+
+    def test_scale_one_restores_the_export_to_the_installed_frames(self):
+        # A HiDPI -> standard-definition session must not keep enlarged frames.
+        export = self._seed_export()
+        self.run_tool("--scale", "2")
+        self.run_tool("--scale", "1")
+        variant = export / "Spaced-Hyprland/metacity-1"
+        installed = (THEME_ROOT / "Spaced-Hyprland/metacity-1"
+                     / "metacity-theme-3.xml").read_text()
+        self.assertEqual(installed, (variant / "metacity-theme-3.xml").read_text())
+        self.assertFalse((variant / "close_focused_normal.png").is_symlink())
+
+    def test_every_spaced_theme_export_is_scaled(self):
+        # The shadowing export covers all 17 shipped themes, not just one.
+        names = sorted(p.parent.name for p in THEME_ROOT.glob("Spaced-*/metacity-1"))
+        self.assertEqual(17, len(names))
+        export = self._seed_export(names)
+        self.run_tool("--scale", "2")
+        for name in names:
+            text = (export / name / "metacity-1"
+                    / "metacity-theme-3.xml").read_text()
+            with self.subTest(theme=name):
+                self.assertIn('<distance name="button_width" value="64"/>', text)
+                self.assertNotIn('y="4"', text)
+                self.assertIn('y="(height - object_height) / 2"', text)
+
     def test_a_user_theme_directory_is_never_touched(self):
         own = self.tmp / ".themes/Spaced-Hyprland/metacity-1"
         own.mkdir(parents=True)
@@ -752,3 +835,42 @@ class WindowFrameScaleTests(unittest.TestCase):
     def test_decorator_refreshes_the_variants_before_it_starts(self):
         script = (BIN / "spaced-window-decorator").read_text()
         self.assertIn("spaced-window-frame-scale", script)
+        # Issue #478: the decorator must hand the decorator the Flatpak export
+        # root so the scaled frames reach the tree Marco reads first.
+        self.assertIn("--export-root", script)
+
+    def test_theme_switch_rescales_the_export_after_rsync(self):
+        # Issue #478: spaced-switch-theme's rsync rewrites the export with the
+        # installed unscaled frames, so it must rescale them right after.
+        script = (BIN / "spaced-switch-theme").read_text()
+        self.assertIn("spaced-window-frame-scale", script)
+        self.assertIn("--export-root", script)
+
+
+@unittest.skipUnless(shutil.which('Xvfb') and shutil.which('mate-panel'),
+                     'requires Xvfb and mate-panel')
+class PanelClockCentreTests(unittest.TestCase):
+    """#473: the Hyprland top bar keeps the clock centred at every panel
+    width.  The probe starts mate-panel under Xvfb at the given width, reads
+    the panel and clock window geometries, and prints CENTER_OFFSET (clock
+    centre minus panel centre)."""
+
+    PROBE = ROOT / "scripts" / "vm" / "panel-clock-centre-probe.sh"
+
+    def probe(self, width):
+        result = subprocess.run(['bash', str(self.PROBE), str(width)],
+                                capture_output=True, text=True, timeout=180)
+        if result.returncode == 2:
+            self.skipTest(result.stdout.strip() or 'probe cannot run')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        offsets = [line.split()[1] for line in result.stdout.splitlines()
+                   if line.startswith('CENTER_OFFSET ')]
+        self.assertEqual(len(offsets), 1, result.stdout)
+        offset = int(offsets[0])
+        self.assertLessEqual(abs(offset), 2, result.stdout)
+
+    def test_the_clock_is_centred_at_1920(self):
+        self.probe(1920)
+
+    def test_the_clock_is_centred_at_3840(self):
+        self.probe(3840)

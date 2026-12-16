@@ -22,7 +22,7 @@ locked=true
 object-type=applet
 applet-iid=NotificationAreaAppletFactory::NotificationArea
 toplevel-id=bottom
-position=63
+position=66
 relative-to-edge=end
 locked=true
 
@@ -30,7 +30,7 @@ locked=true
 object-type=applet
 applet-iid=GvcAppletFactory::GvcApplet
 toplevel-id=bottom
-position=60
+position=63
 relative-to-edge=end
 locked=true
 
@@ -38,15 +38,15 @@ locked=true
 object-type=applet
 applet-iid=ClockAppletFactory::ClockApplet
 toplevel-id=bottom
-position=66
-relative-to-edge=end
+position=0
+relative-to-edge=center
 locked=true
 
 [Object show-desktop]
 object-type=applet
 applet-iid=WnckletFactory::ShowDesktopApplet
 toplevel-id=bottom
-position=0
+position=60
 relative-to-edge=end
 locked=true
 

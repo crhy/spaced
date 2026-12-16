@@ -141,7 +141,10 @@
 </draw_ops>
 
 <draw_ops name="titlebar_fill_attached_focused">
-	<include name="entire_background_focused" />
+	<gradient type="vertical" x="0" y="0" width="width" height="height">
+		<color value="shade/gtk:custom(wm_bg,gtk:bg[NORMAL])/1.07"/>
+		<color value="shade/gtk:custom(wm_bg,gtk:bg[NORMAL])/1.0"/>
+	</gradient>
 </draw_ops>
 
 <draw_ops name="titlebar_fill_unfocused">

@@ -23,6 +23,36 @@ def load_generator():
     return module
 
 
+class ThemeChooserCardTests(unittest.TestCase):
+    """#476: the chooser grid must stay one uniform, compact grid.  The patch
+    scales every card - shipped tile, cached thumbnail or stock mockup - to the
+    128 px shipped tile at every screen scale (GtkIconView magnifies a pixbuf
+    by the screen scale, so a scale-aware card still filled only two columns
+    on the 4K machine), and reads the desktop scale from a borrowed monitor
+    reference it never unrefs."""
+
+    PATCH = ROOT / "patches" / "mate-control-center" / "0003-show-shipped-theme-previews.patch"
+
+    def setUp(self):
+        self.patch = self.PATCH.read_text(encoding="utf-8")
+
+    def test_every_card_is_scaled_to_the_shipped_tile_size(self):
+        self.assertIn("theme_scale_to_card", self.patch)
+        self.assertIn("const gint card = 128", self.patch)
+
+    def test_all_three_thumbnail_paths_go_through_the_card(self):
+        # the definition plus the shipped-tile, cached-thumbnail and mockup
+        # call sites
+        self.assertEqual(4, self.patch.count("theme_scale_to_card"))
+
+    def test_the_monitor_reference_is_borrowed_and_never_unrefed(self):
+        # gdk_display_get_monitor returns transfer-none; unreffing it frees
+        # the display's monitor and corrupts every later scale lookup (#476).
+        self.assertIn("theme_desktop_scale", self.patch)
+        self.assertNotIn("g_object_unref(monitor)", self.patch)
+        self.assertNotIn("g_object_unref (monitor)", self.patch)
+
+
 class ThemePreviewTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
