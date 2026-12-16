@@ -366,16 +366,18 @@ class PanelArrangeTests(unittest.TestCase):
             tool.write_text(fake)
             tool.chmod(0o755)
         self.env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}",
-                        XDG_CONFIG_HOME=str(self.tmp / "config"))
+                        XDG_CONFIG_HOME=str(self.tmp / "config"),
+                        XDG_STATE_HOME=str(self.tmp / "state"),
+                        XDG_RUNTIME_DIR=str(self.tmp / "run"))
 
     def run_arrange(self, *args):
         subprocess.run([str(OVERLAY / "usr/local/bin/spaced-panel-arrange"), *args],
                        env=self.env, check=True)
         return json.loads(self.store.read_text())
 
-    def test_hyprland_centres_the_clock_and_stashes_the_window_list(self):
+    def test_hyprland_centres_clock_and_keeps_tasks_without_a_dock(self):
         d = self.run_arrange("hyprland", "26", "#0d0a14", "20000")
-        self.assertEqual("['brisk-menu', 'notification-area', 'clock']",
+        self.assertEqual("['brisk-menu', 'window-list', 'notification-area', 'clock', 'show-desktop']",
                          d["org.mate.panel|object-id-list"])
         # One bar only: MATE pushes a second top panel below the first.
         self.assertEqual("['bottom']", d["org.mate.panel|toplevel-id-list"])
@@ -476,7 +478,9 @@ class TrayOrderMigrationTests(unittest.TestCase):
             tool.write_text(fake)
             tool.chmod(0o755)
         self.env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}",
-                        XDG_CONFIG_HOME=str(self.tmp / "config"))
+                        XDG_CONFIG_HOME=str(self.tmp / "config"),
+                        XDG_STATE_HOME=str(self.tmp / "state"),
+                        XDG_RUNTIME_DIR=str(self.tmp / "run"))
         self.marker = self.tmp / "config" / "spaced" / "panel-tray-order-v2"
 
     def run_arrange(self, *args):
