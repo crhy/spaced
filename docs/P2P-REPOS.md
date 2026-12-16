@@ -1,13 +1,13 @@
-# Peer-to-peer repository transport: design only
+# Peer-to-peer release transport
 
 Status: design document for [crhy/spaced#9](https://github.com/crhy/spaced/issues/9)
-("New torrent based repos. With blockchain verification."). **Nothing described in
-this file is implemented.** There is no client code, no configuration key, no
-published torrent, no init script, no scheduled job and no user-facing setting in
-any Spaced repository. Every sentence below is a requirement a later implementation
-must satisfy, not a description of behaviour Spaced Linux has today. The delivery
-contract that actually ships is [APPLICATION-DELIVERY.md](APPLICATION-DELIVERY.md);
-this document only proposes a transport that may sit in front of it.
+("New torrent based repos. With blockchain verification."). Phase 1 now has
+release-side pilot tooling: `scripts/p2p-release.py` and `make p2p-release` can build,
+sign and verify private single-ISO torrent metadata. There is still no published
+torrent, installed client code, repository transport, configuration key, init script,
+scheduled job or user-facing setting in any Spaced release. The delivery contract
+that actually ships is [APPLICATION-DELIVERY.md](APPLICATION-DELIVERY.md); phases 2
+and 3 below remain design requirements, not behaviour Spaced Linux has today.
 
 ## Why this document exists
 
@@ -16,10 +16,10 @@ this document only proposes a transport that may sit in front of it.
 signed metadata, seeding, mirrors and fallback behavior." The issue's own comments
 already phase the work — P2P transport of signed bytes first, then a signed snapshot
 manifest anchored periodically, then a full repository clone — and name this file as
-the first deliverable. So this document is the deliverable: it fixes the vocabulary,
-the trust roots and the threat model, so a later phase can be implemented and tested
-against something written down rather than argued from memory. The overlapping issue
-#51 is closed; #9 stays open for the implementation phases.
+the first deliverable. This document fixes the vocabulary, trust roots and threat
+model. The phase-1 builder implements the narrow ISO case against that contract; it
+does not make P2P part of the installed operating system. The overlapping issue #51
+is closed; #9 stays open for publication, measurement and later phases.
 
 ## What ships today
 
@@ -254,8 +254,8 @@ Resolution order, fixed and testable:
 
 | Phase | Deliverable | Proven by | Risk that must be solved first |
 |---|---|---|---|
-| 0 (this document) | Vocabulary, trust roots, threat model, invariants | `bash scripts/check.sh` still passes; no code changes | none |
-| 1 | P2P distribution of the ISO and large blobs: publish a torrent and its detached signature beside the existing ISO and its `.sha256`; no client change, no repository change | a test that a torrent's file list and chunk digests match the published ISO, and that a tampered torrent is refused | none beyond publishing extra files; verification stays exactly as it is today |
+| 0 | Vocabulary, trust roots, threat model, invariants | `bash scripts/check.sh` passes | none |
+| 1 (pilot tooling implemented; publication pending) | P2P distribution of the ISO and large blobs: publish a private torrent and its detached signature beside the existing ISO and its `.sha256`; no client change, no repository change | `tests/test_p2p_release.py` proves the one-file/private contract, exact SHA-256 chunk map, strict tracker policy, signer identity guard, and refusal of altered metadata or ISO bytes | choose and operate the allow-listed HTTPS tracker, then measure the published pilot; verification stays exactly as it is today |
 | 2 | Signed snapshot manifest plus the anchored log described above; clients verify chain continuity and the entry signature before trusting a peer-supplied index | tests for chain continuity, fork detection, expired-index refusal, and stale-snapshot fallback | anchor publication cadence, key rotation records, retention versus addressability |
 | 3 | Full repository clone or replacement, including the "replace Devuan/Flathub repos" ambition | a hostile-peer suite: substituted index, replayed snapshot, revoked key, partial fetch, deterministic fallback | revocation, key rotation, byzantine-fault tolerance, and the privacy and bandwidth controls above; treat as a separate project |
 
@@ -267,10 +267,10 @@ written answers.
 
 ## Open questions rhY must still answer
 
-1. Is phase 1 acceptable as ISO and blob distribution only, with no OS repository
-   traffic at all, and for how long?
-2. Which transport implementation ships, if any, and who maintains it: a packaged
-   dependency, a script in this repository, or nothing at all for phase 1?
+1. How long phase 1 remains ISO/blob distribution only, with no OS repository
+   traffic. The initial implementation deliberately keeps that boundary.
+2. Which maintained BitTorrent client users should use for the pilot. The release
+   metadata builder lives in this repository, but no client is installed by Spaced.
 3. Where the anchor is published so that a client can reach it over a channel that
    is not the one being verified, and what happens when that channel is unreachable.
 4. Anchor cadence: monthly with the APT republish, or on every snapshot, and how
@@ -281,7 +281,8 @@ written answers.
    reaches installed systems before new signatures appear.
 7. Revocation semantics: tombstones, effective dates, and what an offline client does
    when it cannot prove a snapshot is not revoked.
-8. Peer discovery: allow-listed peers, or nothing public; whether DHT is ever enabled.
+8. Which HTTPS tracker hosts the pilot and which peers it allows. Phase-1 metadata is
+   private, requires an explicit tracker, and publishes neither DHT nodes nor web seeds.
 9. The exact user-facing controls, their defaults, and whether "Never" is one of
    them (if it is, it must be absolute).
 10. Whether Flathub content may be re-seeded at all, given redistribution terms, or
@@ -293,8 +294,13 @@ written answers.
 
 ## Testing and gate expectations
 
-- This document changes no code, configuration, packaging or ISO content. `bash
-  scripts/check.sh` must still print `All source checks passed.` afterwards.
+- Phase 1 changes release-side tooling only; it changes no image content or installed
+  configuration. `bash scripts/check.sh` must still print `All source checks passed.`
+  and `tests/test_p2p_release.py` must pass.
+- `make p2p-release P2P_TRACKER_URL=https://tracker.example/announce` is a release
+  operator action after the ISO and `.sha256` exist. It refuses to publish without
+  the full archive-key fingerprint and secret key, writes `.torrent` plus
+  `.torrent.asc`, and immediately verifies the signature and all artifact bytes.
 - Per [docs/ROADMAP.md](ROADMAP.md) "How to use this list": one GitHub issue per
   item, with the issue number in the row, fixes proven by `make check` and by a test
   that fails without the change. #9 is that issue for this area; it stays open until

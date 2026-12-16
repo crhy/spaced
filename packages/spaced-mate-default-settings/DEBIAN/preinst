@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+
+# Issues #440 and #441: these paths belong to Debian packages, so divert the
+# originals before this package installs the corrected printer-state wrapper
+# and Spaced-branded test page. Future Debian upgrades then update the
+# corresponding .distrib files without replacing the Spaced versions.
+divert_path() {
+    path=$1
+    dpkg-divert --package spaced-mate-default-settings \
+        --divert "${path}.distrib" --rename --add "$path"
+}
+
+divert_path /usr/share/system-config-printer/statereason.py
+divert_path /usr/share/cups/data/default-testpage.pdf
+
+exit 0

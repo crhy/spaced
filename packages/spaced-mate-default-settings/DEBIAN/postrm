@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+
+# Restore the Debian printer files when this package is removed or purged.
+case "${1:-}" in
+    remove|purge)
+        for path in \
+            /usr/share/system-config-printer/statereason.py \
+            /usr/share/cups/data/default-testpage.pdf
+        do
+            dpkg-divert --package spaced-mate-default-settings \
+                --divert "${path}.distrib" --rename --remove "$path"
+        done
+        ;;
+esac
+
+exit 0

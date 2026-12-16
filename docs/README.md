@@ -43,8 +43,9 @@ folders.
   and the Xorg fallback the #298 ABI guard still protects.
 - [APPLICATION-DELIVERY.md](APPLICATION-DELIVERY.md) — Welcome, SpacedBazaar,
   the signed Flatpak catalog, release pins and end-to-end tests.
-- [P2P-REPOS.md](P2P-REPOS.md) — design-only threat model and phased plan for
-  peer-to-peer transport of the signed bytes above; nothing in it is implemented.
+- [P2P-REPOS.md](P2P-REPOS.md) — threat model, phased plan, and phase-1
+  release-side pilot for private-torrent transport of a signed ISO; no client or
+  repository transport is installed.
 - [VOXA-INTEGRATION.md](VOXA-INTEGRATION.md) — the supported v1 boundary for
   Voxa integration (#238, #283): local versus networked accounts and actions,
   credential and transcript storage, confirmation policy, sysvinit service

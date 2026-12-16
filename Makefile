@@ -31,6 +31,8 @@ SPACED_GITHUB_REMOTE_DESCRIPTOR_URL ?=
 SPACED_GITHUB_REMOTE_FILE ?=
 SPACED_GITHUB_REMOTE_SHA256 ?=
 SPACED_GITHUB_GPG_FINGERPRINT ?=
+P2P_TRACKER_URL ?=
+P2P_SIGNING_KEY ?= 6C16F77C2DAE19D262CFD9F0CC05F885576EBB05
 
 # Codex/IDE terminals run inside a Flatpak. On a regular shell this is empty.
 HOST_RUN ?= $(shell command -v flatpak-spawn >/dev/null 2>&1 && printf 'flatpak-spawn --host')
@@ -50,7 +52,7 @@ VM_RUN := $(HOST_RUN) env SPACED_VM_SSH_PORT=$(VM_SSH_PORT) SPACED_VM_XRES=$(VM_
 ISO_SMOKE_RUN := $(HOST_RUN) env SPACED_ISO_SMOKE_TIMEOUT=$(ISO_SMOKE_TIMEOUT) SPACED_VM_THEME_TESTS=$(SPACED_VM_THEME_TESTS)
 VBOX_RUN := $(ISO_SMOKE_RUN) SPACED_VBOX_SSH_PORT=$(VBOX_SSH_PORT)
 
-.PHONY: help check deps clean cache-clean marco prepare lb-config lb-build iso-build iso-test iso-smoke iso-smoke-kvm iso-smoke-kvm-efi iso-smoke-kvm-4k iso-smoke-virtualbox iso-smoke-virtualbox-efi network-services-gate samba-network-gate published-upgrade-network-gate vbox-smoke vbox-smoke-default iso-test-safe iso-test-safe-1024 iso-test-safe-1080 vm-create vm-install vm-start vm-stop release-preflight release apt-repo apt-repo-publish
+.PHONY: help check deps clean cache-clean marco prepare lb-config lb-build iso-build iso-test iso-smoke iso-smoke-kvm iso-smoke-kvm-efi iso-smoke-kvm-4k iso-smoke-virtualbox iso-smoke-virtualbox-efi network-services-gate samba-network-gate published-upgrade-network-gate vbox-smoke vbox-smoke-default iso-test-safe iso-test-safe-1024 iso-test-safe-1080 vm-create vm-install vm-start vm-stop release-preflight release p2p-release apt-repo apt-repo-publish
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | \
@@ -74,7 +76,8 @@ check: ## Validate configuration, scripts, themes, and desktop entries
 clean: ## Remove generated build data for the current release
 	$(ROOT_RUN) rm -rf "$(abspath $(LB_DIR))" "$(abspath $(LOCAL_PACKAGE_DIR))" \
 		"$(abspath $(EXTERNAL_STAGE_DIR))"
-	rm -f $(ISO_DIR)/$(ISO_NAME) $(ISO_DIR)/$(ISO_NAME).sha256
+	rm -f $(ISO_DIR)/$(ISO_NAME) $(ISO_DIR)/$(ISO_NAME).sha256 \
+		$(ISO_DIR)/$(ISO_NAME).torrent $(ISO_DIR)/$(ISO_NAME).torrent.asc
 	find overlays tests scripts -name __pycache__ -prune -exec rm -rf {} +
 
 cache-clean: ## Remove cached live-build packages and bootstrap data
@@ -172,7 +175,8 @@ lb-build: prepare ## Build the live ISO (requires sudo)
 	$(ROOT_RUN) sh -lc 'cd "$(abspath $(LB_DIR))" && exec env MKSQUASHFS_OPTIONS="$(MKSQUASHFS_OPTIONS)" lb build'
 	iso=$$(find $(LB_DIR) -maxdepth 1 -type f -name '*.iso' -print -quit)
 	test -n "$$iso"
-	rm -f $(ISO_DIR)/$(ISO_NAME) $(ISO_DIR)/$(ISO_NAME).sha256
+	rm -f $(ISO_DIR)/$(ISO_NAME) $(ISO_DIR)/$(ISO_NAME).sha256 \
+		$(ISO_DIR)/$(ISO_NAME).torrent $(ISO_DIR)/$(ISO_NAME).torrent.asc
 	cp "$$iso" $(ISO_DIR)/$(ISO_NAME)
 	cd $(ISO_DIR)
 	sha256sum $(ISO_NAME) > $(ISO_NAME).sha256
@@ -268,6 +272,21 @@ release-preflight: check ## Run tests and reject unpublished release inputs
 release: release-preflight ## Test and clean-build the current Spaced Linux ISO
 	$(MAKE) clean
 	$(MAKE) lb-build
+
+p2p-release: ## Build and verify signed private-torrent metadata for the release ISO
+	test -n "$(strip $(P2P_TRACKER_URL))" || { \
+		echo 'Set P2P_TRACKER_URL to the allow-listed HTTPS tracker.' >&2; \
+		exit 2; \
+	}
+	test -f "$(ISO_DIR)/$(ISO_NAME)"
+	test -f "$(ISO_DIR)/$(ISO_NAME).sha256"
+	$(HOST_RUN) python3 scripts/p2p-release.py create \
+		"$(ISO_DIR)/$(ISO_NAME)" \
+		--announce "$(P2P_TRACKER_URL)" \
+		--signing-key "$(P2P_SIGNING_KEY)"
+	$(HOST_RUN) python3 scripts/p2p-release.py verify \
+		"$(ISO_DIR)/$(ISO_NAME).torrent" \
+		"$(ISO_DIR)/$(ISO_NAME)"
 
 APT_REPO_DIR := spaced-apt
 SPACED_APT_KEEP ?= 2
