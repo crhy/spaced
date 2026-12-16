@@ -152,8 +152,11 @@ start_rig_vm() {
         -drive "file=$run_dir/results.raw,if=virtio,format=raw" \
         -rtc base=utc "$@" \
         -serial "unix:$run_dir/serial.sock,server=on" \
-        -qmp "unix:$run_dir/qmp.sock,server=on,wait=off" \
-        -daemonize -pidfile "$run_dir/qemu.pid"
+        -qmp "unix:$run_dir/qmp.sock,server=on,wait=off" &
+    # QEMU 11's -daemonize keeps a supervisor parent that blocks this script,
+    # so the VM is launched in the background and its pid recorded directly.
+    echo $! > "$run_dir/qemu.pid"
+    disown 2>/dev/null || true
 }
 
 ok_runs=0
@@ -242,6 +245,7 @@ for run_index in $(seq 1 "$RUNS"); do
                     ok_runs=$((ok_runs + 1))
                 else
                     python3 "$QMP_TYPE" --qmp "$run_dir/qmp.sock" screen "$run_dir/screen-measure-failed.ppm" >/dev/null 2>&1 || true
+                    stop_vm "$run_dir/qemu.pid"
                     echo "RUN $run_index: FAILED during measurement"
                     failed_runs=$((failed_runs + 1))
                 fi
