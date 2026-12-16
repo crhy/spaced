@@ -96,8 +96,8 @@ write_status running
 wipefs -a "$DISK" >/dev/null 2>&1 || true
 sfdisk "$DISK" <<'EOF'
 label: gpt
-start=2048s, size=614400s, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B
-start=616448s, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4
+start=2048, size=614400, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B
+start=616448, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4
 EOF
 partprobe "$DISK" 2>/dev/null || sleep 3
 EFI_PART="${DISK}1"
@@ -173,6 +173,10 @@ chroot_target "echo '$USER_NAME:$USER_PASSWORD' | chpasswd"
 # --- bootloader (grubcfg inherits the image's /etc/default/grub) ------------
 chroot_target "/usr/sbin/grub-install --target=x86_64-efi --efi-directory=/boot/efi \
     --boot-directory=/boot --bootloader-id=Spaced-Linux --recheck '$DISK'"
+# The image's Calamares bootloader.conf sets installEFIFallback: true, so the
+# ESP also carries the removable-media fallback the real installer writes.
+mkdir -p "$TARGET/boot/efi/EFI/boot"
+cp "$TARGET/boot/efi/EFI/Spaced-Linux/grub.efi" "$TARGET/boot/efi/EFI/boot/bootx64.efi"
 
 # --- packages module: the lean installed system's removals ------------------
 chroot_target "DEBIAN_FRONTEND=noninteractive apt-get remove -y \
