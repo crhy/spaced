@@ -140,6 +140,9 @@ stop_vm() {
 start_rig_vm() {
     # $1: run dir, $2: extra boot arguments (the ISOs for the install phase,
     # none for the measurement phase, which boots the installed disk alone).
+    # wait=off on the serial chardev: QEMU 11 holds a server-mode serial
+    # socket's VM at start until a client connects, and the measurement
+    # console only connects after the installed system is up.
     local run_dir=$1; shift
     rm -f "$run_dir/qmp.sock" "$run_dir/serial.sock" "$run_dir/qemu.pid"
     qemu-system-x86_64 \
@@ -151,8 +154,6 @@ start_rig_vm() {
         -drive "file=$run_dir/disk.qcow2,if=virtio,format=qcow2" \
         -drive "file=$run_dir/results.raw,if=virtio,format=raw" \
         -rtc base=utc "$@" \
-        # wait=off: QEMU 11 holds a server serial chardev's VM at start until
-        # a client connects; the measurement console connects after boot.
         -serial "unix:$run_dir/serial.sock,server=on,wait=off" \
         -qmp "unix:$run_dir/qmp.sock,server=on,wait=off" &
     # QEMU 11's -daemonize keeps a supervisor parent that blocks this script,
