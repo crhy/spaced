@@ -120,6 +120,9 @@ mkdir -p "$TARGET/boot/efi"
 mount "$EFI_PART" "$TARGET/boot/efi"
 
 # The mount module's extraMounts, so chrooted tools behave like the installer.
+# Calamares' mount module creates each mount point on the target before mounting
+# it; a fresh ext4 root has none of them yet.
+mkdir -p "$TARGET/proc" "$TARGET/sys" "$TARGET/dev" "$TARGET/run"
 mount -t proc proc "$TARGET/proc"
 mount -t sysfs sys "$TARGET/sys"
 mount --rbind /dev "$TARGET/dev"
@@ -170,7 +173,11 @@ USER_GROUPS=$(for group in cdrom floppy sudo audio dip video plugdev; do
     chroot_target "getent group $group >/dev/null" && printf '%s,' "$group" || true
 done)
 USER_GROUPS=${USER_GROUPS%,}
-chroot_target "useradd -m -u 1000 -g users -G '$USER_GROUPS' -s /bin/bash $USER_NAME"
+if [ -n "$USER_GROUPS" ]; then
+    chroot_target "useradd -m -u 1000 -g users -G '$USER_GROUPS' -s /bin/bash $USER_NAME"
+else
+    chroot_target "useradd -m -u 1000 -g users -s /bin/bash $USER_NAME"
+fi
 chroot_target "echo '$USER_NAME:$USER_PASSWORD' | chpasswd"
 
 # --- displaymanager: the image already enables lightdm (rc2.d/S05lightdm) ---
