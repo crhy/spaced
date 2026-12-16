@@ -151,7 +151,7 @@ start_rig_vm() {
         -drive "file=$run_dir/disk.qcow2,if=virtio,format=qcow2" \
         -drive "file=$run_dir/results.raw,if=virtio,format=raw" \
         -rtc base=utc "$@" \
-        -serial "unix:$run_dir/serial.sock,server=on,nowait=on" \
+        -serial "unix:$run_dir/serial.sock,server=on" \
         -qmp "unix:$run_dir/qmp.sock,server=on,wait=off" \
         -daemonize -pidfile "$run_dir/qemu.pid"
 }
@@ -168,8 +168,12 @@ for run_index in $(seq 1 "$RUNS"); do
     cp "$OVMF_VARS" "$run_dir/vars.fd"
 
     # --- install phase: the live ISO, driven over QMP -----------------------
-    start_rig_vm "$run_dir" -cdrom "$ISO" -cdrom "$TOOLS_ISO" -boot order=d \
-        > "$run_dir/qemu-install.log" 2>&1
+    # Both optical drives are attached with explicit ide indices: the q35 auto
+    # placement collides with the pflash and virtio drives otherwise.
+    start_rig_vm "$run_dir" \
+        -drive "file=$ISO,media=cdrom,if=ide,index=0" \
+        -drive "file=$TOOLS_ISO,media=cdrom,if=ide,index=1" \
+        -boot order=d > "$run_dir/qemu-install.log" 2>&1
     loadavg=$(cut -d' ' -f1-3 /proc/loadavg)
     strata=no
     pgrep -x strata >/dev/null 2>&1 && strata=yes
