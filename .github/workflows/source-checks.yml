@@ -19,10 +19,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-        with:
-          # scripts/release.sh derives the previous release from the newest
-          # v* tag, and test_release_command runs its dry run.
-          fetch-tags: true
+      # scripts/release.sh derives the previous release from the newest v*
+      # tag and test_release_command runs its dry run, so the tags are needed
+      # (checkout's fetch-tags does not fetch them for a pull request's ref).
+      - name: Fetch release tags
+        run: git fetch --depth=1 --filter=tree:0 origin '+refs/tags/v*:refs/tags/v*'
       - name: Install validation dependencies
         run: |
           sudo apt-get update
