@@ -108,7 +108,7 @@ wait_for_install_status() {
     while (( SECONDS < deadline )); do
         status=$(install_status "$1") || true
         case "$status" in
-            "$3"*) echo "$status"; return 0 ;;
+            "status=$3"*) echo "$status"; return 0 ;;
         esac
         sleep 5
     done
@@ -187,6 +187,16 @@ for run_index in $(seq 1 "$RUNS"); do
     sleep 100
     installed=no
     for attempt in 1 2 3 4 5 6; do
+        if ! vm_alive "$run_dir/qemu.pid"; then
+            # The guest ended on its own: keep whatever status it left so the
+            # outcome below is reported from the install, not from the typing.
+            guest_status=$(install_status "$run_dir") || true
+            case "$guest_status" in
+                status=ok*) installed=yes ;;
+            esac
+            echo "RUN $run_index: the guest is gone (${guest_status:-<no status>}); stopping the recipe attempts"
+            break
+        fi
         echo "RUN $run_index: terminal recipe attempt $attempt"
         python3 "$QMP_TYPE" --qmp "$run_dir/qmp.sock" combo ctrl-alt-t || true
         sleep 3

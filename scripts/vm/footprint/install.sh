@@ -30,6 +30,7 @@ LOG=/var/log/spaced-footprint-install.log
 USER_NAME=user
 USER_PASSWORD=spaced
 DONE=0
+STRAY=0
 
 disk_size=$(blockdev --getsize64 "$DISK")
 if (( disk_size < 25769803776 - 1048576 || disk_size > 25769803776 + 1048576 )); then
@@ -62,6 +63,9 @@ write_status() {
 finish() {
     local rc=$?
     trap - EXIT
+    if [ "$STRAY" = 1 ]; then
+        exit "$rc"
+    fi
     sync
     if [ "$DONE" = 1 ]; then
         write_status ok
@@ -81,6 +85,17 @@ finish() {
     exit "$rc"
 }
 trap finish EXIT
+
+# The desktop recipe may type the install command more than once (a second
+# terminal can open before the first one's install is noticed). A stray copy
+# must exit without repartitioning, overwriting the status, umounting or
+# powering the guest off under the install that holds the lock.
+exec 9>/run/sb2-install.lock
+if ! flock -n 9; then
+    echo "== another sb2 install is running; ignoring this copy"
+    STRAY=1
+    exit 0
+fi
 
 # A hung install must not hold the runner forever; the host reads status=timeout.
 ( sleep 2700; write_status timeout; sync; /sbin/poweroff -f 2>/dev/null || true ) &
