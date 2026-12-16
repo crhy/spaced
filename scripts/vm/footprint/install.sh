@@ -111,8 +111,12 @@ if [ "$(cat /sys/block/$(basename "$DISK")/queue/rotational 2>/dev/null || echo 
 fi
 mkfs.ext4 -F -L rootfs "$ROOT_PART" >/dev/null
 
-mkdir -p "$TARGET" "$TARGET/boot/efi"
+mkdir -p "$TARGET"
 mount "$ROOT_PART" "$TARGET"
+# The root mount hides the boot/efi directory made on the live rootfs, so the
+# EFI mount point is created on the mounted target, as Calamares' mount module
+# effectively does for a fresh unpack.
+mkdir -p "$TARGET/boot/efi"
 mount "$EFI_PART" "$TARGET/boot/efi"
 
 # The mount module's extraMounts, so chrooted tools behave like the installer.
