@@ -151,7 +151,9 @@ start_rig_vm() {
         -drive "file=$run_dir/disk.qcow2,if=virtio,format=qcow2" \
         -drive "file=$run_dir/results.raw,if=virtio,format=raw" \
         -rtc base=utc "$@" \
-        -serial "unix:$run_dir/serial.sock,server=on" \
+        # wait=off: QEMU 11 holds a server serial chardev's VM at start until
+        # a client connects; the measurement console connects after boot.
+        -serial "unix:$run_dir/serial.sock,server=on,wait=off" \
         -qmp "unix:$run_dir/qmp.sock,server=on,wait=off" &
     # QEMU 11's -daemonize keeps a supervisor parent that blocks this script,
     # so the VM is launched in the background and its pid recorded directly.
