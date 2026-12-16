@@ -1,5 +1,21 @@
 # Changelog
 
+## 12.26.2-3 - 2026-12-16
+
+Delivered to installed systems through the `12.26.2-3` APT packages
+(`spaced-meta`, `spaced-mate-default-settings`, `spaced-themes`,
+`spaced-nm-focus`). This is a Debian package revision, not a new ISO: the
+12.26.2 ISO and the reported release version are unchanged. The USB eject
+failure (issue #481) is fixed by it.
+
+- USB eject works from Caja and udisks again (#481). The desktop tried to
+  run `eject "/dev/sdb"` and failed with `"eject" not found` because the
+  Debian `eject` package was never selected. It is now part of the ISO
+  package selection (`config/packages.yaml`, system group) and a hard
+  dependency of `spaced-meta`, so installed systems receive it through the
+  `12.26.2-3` APT revision. Immediate recovery for an affected install:
+  `sudo apt install eject`.
+
 ## 12.26.2-2 - 2026-12-15
 
 Delivered to installed systems through the `12.26.2-2` APT packages
