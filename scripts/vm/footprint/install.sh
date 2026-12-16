@@ -182,12 +182,15 @@ chroot_target "echo '$USER_NAME:$USER_PASSWORD' | chpasswd"
 
 # --- displaymanager: the image already enables lightdm (rc2.d/S05lightdm) ---
 # --- bootloader (grubcfg inherits the image's /etc/default/grub) ------------
+# The image's Calamares bootloader module is the Python one: the bootloader id
+# is branding's "Spaced Linux" run through its " /()" -> "_-__" sanitizer
+# (Spaced_Linux), the x86_64-efi binary names are grubx64.efi/bootx64.efi, and
+# installEFIFallback: true copies the binary to the removable-media fallback
+# path (its main.py: run_grub_install + install_grub).
 chroot_target "/usr/sbin/grub-install --target=x86_64-efi --efi-directory=/boot/efi \
-    --boot-directory=/boot --bootloader-id=Spaced-Linux --recheck '$DISK'"
-# The image's Calamares bootloader.conf sets installEFIFallback: true, so the
-# ESP also carries the removable-media fallback the real installer writes.
+    --bootloader-id=Spaced_Linux --force"
 mkdir -p "$TARGET/boot/efi/EFI/boot"
-cp "$TARGET/boot/efi/EFI/Spaced-Linux/grub.efi" "$TARGET/boot/efi/EFI/boot/bootx64.efi"
+cp "$TARGET/boot/efi/EFI/Spaced_Linux/grubx64.efi" "$TARGET/boot/efi/EFI/boot/bootx64.efi"
 
 # --- packages module: the lean installed system's removals ------------------
 chroot_target "DEBIAN_FRONTEND=noninteractive apt-get remove -y \
