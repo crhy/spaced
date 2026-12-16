@@ -69,6 +69,7 @@ SETTINGS_PATHS=(
     etc/xdg/autostart/spaced-first-login-repair.desktop
     etc/xdg/autostart/spaced-flatpak-desktop-entries.desktop
     etc/xdg/autostart/spaced-gpu-trial.desktop
+    etc/xdg/autostart/spaced-hidpi-scaling.desktop
     etc/xdg/autostart/spaced-nvidia-postboot.desktop
     etc/xdg/autostart/spaced-gpu-trial.desktop
     etc/xdg/autostart/spaced-panel-applet-repair.desktop

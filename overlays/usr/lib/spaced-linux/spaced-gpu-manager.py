@@ -195,6 +195,12 @@ def mode_text(mode):
 # (rhY's 42" TV: native 3840x2160 at ~104 dpi), so the move offers 2x once.
 HIDPI_WIDTH = 3840
 
+# Issue #485: a 7-inch Full HD panel is ~315 dpi and needs 2x even though it
+# is only 1920 wide, while a 27-inch 1080p monitor (~82 dpi) must never be
+# offered it. The screen's own validated EDID size decides, not the pixel
+# count: a density of HIDPI_DPI or more qualifies for the offer on its own.
+HIDPI_DPI = 200
+
 
 def mode_width(mode):
     """'3840x2160' -> 3840; empty or junk -> 0."""
@@ -202,12 +208,55 @@ def mode_width(mode):
     return int(left) if left.isdigit() else 0
 
 
-def should_offer_hidpi(width, factor, marker):
-    """Pure decision for the 4K offer (issue #439 item 7, task r12hd): offer
-    2x scaling when the screen is HIDPI_WIDTH wide or more, still runs 1x
-    scaling (0 = auto or 1), and the user has not answered yet. The GTK prompt
-    stays thin: this function decides, the dialog only asks."""
-    return width >= HIDPI_WIDTH and factor in (0, 1) and not marker
+def mode_height(mode):
+    """'1920x1080+0+0' -> 1080 (xrandr keeps the position suffix); junk -> 0."""
+    _, _, right = str(mode or '').partition('x')
+    left = right.split('+')[0]
+    return int(left) if left.isdigit() else 0
+
+
+def screen_dpi(mode, size_cm):
+    """The diagonal density of a screen: its mode's pixel diagonal over the
+    physical size in centimetres ('1920x1080', (15.5, 8.7) -> 315 for the
+    7-inch panel of issue #485). 0 when either side is missing or the result
+    is not a credible panel density (40-600 dpi), so callers without a
+    validated size stay on the width-only decision."""
+    try:
+        width, height = mode_width(mode), mode_height(mode)
+        size_w, size_h = float(size_cm[0]), float(size_cm[1])
+    except (TypeError, ValueError, IndexError):
+        return 0
+    if not width or not height or size_w <= 0 or size_h <= 0:
+        return 0
+    if not (5.0 <= size_w <= 300.0 and 5.0 <= size_h <= 300.0):
+        return 0
+    diagonal_cm = (size_w ** 2 + size_h ** 2) ** 0.5
+    pixels = (width ** 2 + height ** 2) ** 0.5
+    dpi = pixels / (diagonal_cm / 2.54)
+    return int(round(dpi)) if 40 <= dpi <= 600 else 0
+
+
+def edid_screen_dpi(mode, edid):
+    """The density a screen's own EDID reports (issue #485): bytes 0x15-0x16
+    carry the physical size in centimetres. 0 when the block is too short,
+    the size is absent or the density is not credible."""
+    try:
+        size_w, size_h = edid[0x15], edid[0x16]
+    except (TypeError, IndexError):
+        return 0
+    if not size_w or not size_h:
+        return 0
+    return screen_dpi(mode, (size_w, size_h))
+
+
+def should_offer_hidpi(width, factor, marker, dpi=0):
+    """Pure decision for the 2x offer (issue #439 item 7, task r12hd, issue
+    #485): offer twice-as-big scaling when the screen is HIDPI_WIDTH wide or
+    more, or its validated EDID density (dpi) is HIDPI_DPI or more, still runs
+    1x scaling (0 = auto or 1), and the user has not answered yet. The GTK
+    prompt stays thin: this function decides, the dialog only asks."""
+    return (width >= HIDPI_WIDTH or dpi >= HIDPI_DPI) \
+        and factor in (0, 1) and not marker
 
 
 def connector_type(name):
@@ -537,6 +586,30 @@ class Backend:
                       for c in g.get('connectors', [])
                       if c.get('status') == 'connected']
         return max(widths, default=0)
+
+    def screen_dpi(self):
+        """The density of the screen in use (issue #485): its current mode over
+        the physical size the screen's own EDID reports. The fake machine
+        carries size_cm per connector; a real machine reads the EDID of every
+        connector xrandr says is connected and keeps the densest credible one.
+        0 when no EDID size is reported, so the offer stays width-based."""
+        if self.fake:
+            return max((screen_dpi(c.get('mode', ''), c['size_cm'])
+                        for g in self.discover()
+                        for c in g.get('connectors', [])
+                        if c.get('status') == 'connected' and c.get('size_cm')),
+                       default=0)
+        dpi = 0
+        for line in command(['xrandr', '--query']).splitlines():
+            parts = line.split()
+            if len(parts) >= 3 and parts[1] == 'connected':
+                name, mode = parts[0], parts[2]
+                for edid_path in Path('/sys/class/drm').glob(f'*-{name}/edid'):
+                    try:
+                        dpi = max(dpi, edid_screen_dpi(mode, edid_path.read_bytes()))
+                    except OSError:
+                        continue
+        return dpi
 
     def scaling_factor(self):
         """org.mate.interface window-scaling-factor as an int, or None."""
@@ -1465,24 +1538,36 @@ class Manager(Gtk.Window):
     def maybe_offer_hidpi(self):
         """Issue #439 item 7 / task r12hd: after a confirmed move onto a screen
         3840 wide or more that still runs 1x scaling, ask once to make
-        everything twice as big. Never silent, never repeated: the pure
-        decision is should_offer_hidpi, and the answer is remembered in
-        ~/.config/spaced/ so the offer never comes back."""
+        everything twice as big. Issue #485: a screen whose own validated EDID
+        size makes it very dense gets the same offer early - the first time
+        GPU Manager opens, with no move staged - because a 7-inch Full HD panel
+        is ~315 dpi and never reaches the 3840 width gate. Never silent, never
+        repeated: the pure decision is should_offer_hidpi, and the answer is
+        remembered in ~/.config/spaced/ so the offer never comes back."""
         if self._hidpi_checked or self.preview:
             return
         state = self.backend.trial()
-        if state.get('phase') != 'confirmed':
-            return
+        confirmed = state.get('phase') == 'confirmed'
+        width = self.backend.screen_width()
+        # Issue #485: without a confirmed move only the validated density can
+        # qualify, so an ordinary 1080p screen is never offered anything here.
+        offer_width = width if confirmed else 0
         self._hidpi_checked = True
-        if not should_offer_hidpi(self.backend.screen_width(),
+        if not should_offer_hidpi(offer_width,
                                   self.backend.scaling_factor(),
-                                  self.backend.hidpi_answer()):
+                                  self.backend.hidpi_answer(),
+                                  self.backend.screen_dpi()):
             return
+        if width >= HIDPI_WIDTH:
+            text = ('Your screen now shows 4K. Make everything twice as big '
+                    '(sharp, same size as before)?')
+        else:
+            text = ('Your screen is very dense. Make everything twice as big '
+                    '(sharp, easier to read)?')
         dialog = Gtk.MessageDialog(transient_for=self, modal=True,
                                    buttons=Gtk.ButtonsType.CANCEL,
                                    message_type=Gtk.MessageType.QUESTION,
-                                   text='Your screen now shows 4K. Make everything '
-                                        'twice as big (sharp, same size as before)?')
+                                   text=text)
         dialog.add_button('Twice as big', Gtk.ResponseType.OK)
         dialog.add_button('Leave it', Gtk.ResponseType.CANCEL)
         if dialog.run() == Gtk.ResponseType.OK:
