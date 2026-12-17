@@ -916,6 +916,25 @@ def make_scroller(child, min_height=0):
     return scroller
 
 
+def workarea_size():
+    """The monitor workarea in the logical units widget sizes use.
+
+    GTK3 reports the workarea and widget sizes in the same logical pixels,
+    so this needs no scale arithmetic and stays correct at scale 1 and 2
+    (issue #494). Returns None when no monitor geometry is available.
+    """
+    display = Gdk.Display.get_default()
+    if display is None:
+        return None
+    monitor = display.get_monitor(0)
+    if monitor is None:
+        return None
+    workarea = monitor.get_workarea()
+    if workarea.width <= 0 or workarea.height <= 0:
+        return None
+    return workarea.width, workarea.height
+
+
 def make_reboot_notice():
     # Separate from transient status and collapsed logs, including on failure.
     notice = make_label(ELOGIND_REBOOT_NOTICE, "spaced-card", wrap=True)
@@ -1016,8 +1035,31 @@ class LogPanel(Gtk.Expander):
 class App(Gtk.Window):
     def __init__(self):
         super().__init__(title="Spaced Update")
-        self.set_default_size(900, 680)
-        self.set_size_request(720, 540)
+        # Issue #494: the window used to open taller than small workareas
+        # (a 1920x1080 screen at scale 2 leaves ~540 logical pixels), which
+        # pushed the action buttons below the panel. The default size is kept
+        # only when it fits; otherwise the window is capped to the workarea
+        # and the page content scrolls inside it.
+        limit = workarea_size()
+        width, height = 900, 680
+        min_width, min_height = 720, 540
+        if limit is not None:
+            width = min(width, limit[0])
+            height = min(height, limit[1])
+            min_width = min(min_width, limit[0])
+            min_height = min(min_height, limit[1])
+        self.set_default_size(width, height)
+        self.set_size_request(min_width, min_height)
+        if limit is not None:
+            # The client-side decorations (shadow plus header bar) are added
+            # on top of the default size, so a window capped only by its
+            # default size still overflows small workareas by that decoration
+            # height. The size hint caps the whole window allocation at the
+            # workarea under any window manager, at any scale (issue #494).
+            geo = Gdk.Geometry()
+            geo.max_width = limit[0]
+            geo.max_height = limit[1]
+            self.set_geometry_hints(None, geo, Gdk.WindowHints.MAX_SIZE)
         self._apt_rows = []
         self._fp_rows = []
         self._busy = False
@@ -1094,6 +1136,9 @@ class App(Gtk.Window):
         page = add_style(
             Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14), "spaced-page"
         )
+        # Issue #494: everything above the action row lives in one scroller,
+        # so the window can shrink to any workarea without hiding the buttons.
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
 
         self.status_icon = add_style(
             Gtk.Image.new_from_icon_name(
@@ -1116,8 +1161,8 @@ class App(Gtk.Window):
         status_card = add_style(Gtk.Box(spacing=14), "spaced-card")
         status_card.pack_start(self.status_icon, False, False, 0)
         status_card.pack_start(status_text, True, True, 0)
-        page.pack_start(status_card, False, False, 0)
-        page.pack_start(make_reboot_notice(), False, False, 0)
+        body.pack_start(status_card, False, False, 0)
+        body.pack_start(make_reboot_notice(), False, False, 0)
 
         controls = Gtk.Box(spacing=10)
         self.selectall = Gtk.CheckButton(label="Select all")
@@ -1127,7 +1172,7 @@ class App(Gtk.Window):
         self.selection_count = add_style(make_label("0 selected"), "spaced-count")
         controls.pack_start(self.selection_count, False, False, 0)
         controls.pack_end(make_label("Choose exactly what to install", "spaced-muted"), False, False, 0)
-        page.pack_start(controls, False, False, 0)
+        body.pack_start(controls, False, False, 0)
 
         self.content_stack = Gtk.Stack()
         self.content_stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
@@ -1166,7 +1211,8 @@ class App(Gtk.Window):
         self.progress_page = self._build_progress_page()
         self.content_stack.add_named(self.progress_page, "progress")
         self.content_stack.set_visible_child_name("empty")
-        page.pack_start(self.content_stack, True, True, 0)
+        body.pack_start(self.content_stack, True, True, 0)
+        page.pack_start(make_scroller(body), True, True, 0)
 
         actions = Gtk.Box(spacing=8)
         self.checkbtn = add_style(Gtk.Button(label="Check for Updates"), "spaced-action")
@@ -2165,6 +2211,9 @@ class OsUpdateTab(Gtk.Box):
         self.app = app
         self.installed = read_installed_version()
         self.latest_release = None
+        # Issue #494: same as the updates page — the status, version and log
+        # content scrolls while the action row below stays visible.
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         self.release_notes = None
 
         hero = add_style(Gtk.Box(spacing=14), "spaced-card")
@@ -2185,8 +2234,8 @@ class OsUpdateTab(Gtk.Box):
         message_box.pack_start(self.message, False, False, 0)
         hero.pack_start(self.message_icon, False, False, 0)
         hero.pack_start(message_box, True, True, 0)
-        self.pack_start(hero, False, False, 0)
-        self.pack_start(make_reboot_notice(), False, False, 0)
+        body.pack_start(hero, False, False, 0)
+        body.pack_start(make_reboot_notice(), False, False, 0)
 
         versions = add_style(Gtk.Box(spacing=24), "spaced-card")
         installed_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
@@ -2200,16 +2249,17 @@ class OsUpdateTab(Gtk.Box):
         versions.pack_start(installed_box, True, True, 0)
         versions.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 0)
         versions.pack_start(latest_box, True, True, 0)
-        self.pack_start(versions, False, False, 0)
+        body.pack_start(versions, False, False, 0)
 
         self.progress = add_style(Gtk.ProgressBar(), "spaced-progress")
         self.progress.set_show_text(True)
         self.progress.hide()
         self.progress.set_no_show_all(True)
-        self.pack_start(self.progress, False, False, 0)
+        body.pack_start(self.progress, False, False, 0)
 
         self.details = LogPanel()
-        self.pack_start(self.details, True, True, 0)
+        body.pack_start(self.details, True, True, 0)
+        self.pack_start(make_scroller(body), True, True, 0)
 
         actions = Gtk.Box(spacing=8)
         self.checkbtn = add_style(Gtk.Button(label="Check Release"), "spaced-action")

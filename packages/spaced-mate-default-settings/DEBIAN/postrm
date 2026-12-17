@@ -10,8 +10,14 @@ case "${1:-}" in
             --divert /usr/share/system-config-printer/statereason.py.distrib \
             --rename --remove /usr/share/system-config-printer/statereason.py
         dpkg-divert --package spaced-mate-default-settings \
+            --divert /usr/share/system-config-printer/printerproperties.py.distrib \
+            --rename --remove /usr/share/system-config-printer/printerproperties.py
+        dpkg-divert --package spaced-mate-default-settings \
             --divert /usr/share/cups/data/default-testpage.pdf.distrib \
             --rename --remove /usr/share/cups/data/default-testpage.pdf
+        dpkg-divert --package spaced-mate-default-settings \
+            --divert /usr/share/cups/data/testprint.distrib \
+            --rename --remove /usr/share/cups/data/testprint
         dpkg-divert --package spaced-mate-default-settings \
             --divert /usr/lib/spaced-linux/network-manager.init.distrib \
             --rename --remove /etc/init.d/network-manager

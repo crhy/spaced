@@ -29,3 +29,13 @@ for service in cups cups-browsed; do
     [ -x "$init_dir/$service" ] || continue
     update-rc.d "$service" defaults >/dev/null 2>&1 || true
 done
+
+# Issue #495: record the addresses of any dnssd:// queues now, so that a
+# queue which later stalls still has its last known address to fall back to
+# when live mDNS discovery fails on that machine (the issue's machine: the
+# printer's announcements never reach it). Best effort only - this also runs
+# while cupsd is not up yet, and a missing record must never fail setup.
+stall_helper=${SPACED_PRINT_STALL_HELPER:-/usr/lib/spaced-linux/spaced-print-stall}
+if [ -x "$stall_helper" ]; then
+    "$stall_helper" record --all >/dev/null 2>&1 || true
+fi

@@ -1,5 +1,82 @@
 # Changelog
 
+## 12.26.2-3 - 2026-12-16
+
+Delivered to installed systems through the `12.26.2-3` APT packages
+(`spaced-meta`, `spaced-mate-default-settings`, `spaced-themes`,
+`spaced-nm-focus`), the rebuilt `mate-control-center` package
+(`1.28.1-2+spaced12.26.2`) and the new optional `spaced-themer` package
+(`1.5.1`). This is a Debian package revision, not a new ISO: the 12.26.2
+ISO and the reported release version are unchanged. It ships the 12.26.2
+test-machine fixes (#481, #492, #493, #494, #495), the theme polish that
+landed on main after 12.26.2-2 (#472, #473, #474, #476, #477, #478), the
+panel image fix (#387) and the optional Spaced Workspaces component
+(#482); the repo-side documentation work (#375, #483, #487) ships with the
+repository, not through APT.
+
+- USB eject works from Caja and udisks again (#481). The desktop tried to
+  run `eject "/dev/sdb"` and failed with `"eject" not found` because the
+  Debian `eject` package was never selected. It is now part of the ISO
+  package selection (`config/packages.yaml`, system group) and a hard
+  dependency of `spaced-meta`, so installed systems receive it through the
+  `12.26.2-3` APT revision. Immediate recovery for an affected install:
+  `sudo apt install eject`.
+- The Sound Manager volume slider acts again (#492). Delivered in
+  `spaced-mate-default-settings`: the slider was wired to nothing, so
+  dragging it changed only the widget. It now writes the sink volume
+  through the pactl backend and resolves the current default sink when it
+  moves, following default-sink switches like the keyboard keys always did.
+- Window frame buttons are no longer tiny at 4K or huge after switching to
+  1080p (#478, #493). The HiDPI metacity variants are written into the
+  Flatpak theme export Marco reads first and are restored to the installed
+  frames when the desktop scale drops back to 1 (#478), and the new
+  `spaced-frame-scale-watch` autostart watcher re-runs the frame scaling
+  and restarts the decorator whenever the desktop's effective scale changes
+  live (#493). Both delivered in `spaced-mate-default-settings`.
+- The panel gap on the test machine is gone (#472). The tray is now the
+  outermost end applet in all twelve layouts and Hyprland parks Show
+  Desktop in the end slot its centred clock vacates, so the end group stays
+  flush; a one-time migration canonicalises existing panels to the v2
+  order. Delivered in `spaced-mate-default-settings`.
+- The Hyprland clock is centred at any panel width (#473). Delivered in
+  `spaced-mate-default-settings`; an Xvfb probe measures the offset at
+  1920 and 3840.
+- The attached titlebar carries the focused glass in every Spaced theme,
+  and Win7 Light's legacy titlebar becomes Aero glass blue (#474, #477).
+  Delivered in `spaced-themes`.
+- The theme chooser shows every card scaled to the 128 px shipped tile at
+  any screen scale and no longer unrefs the borrowed monitor reference
+  (#476). Delivered in the rebuilt `mate-control-center` package
+  (`1.28.1-2+spaced12.26.2`) and the matching square preview tiles in
+  `spaced-themes`. The App Preferences background-tab crash and the
+  repeated skybox are still being verified on hardware.
+- Panel applet children inherit the panel picture in image and colour
+  modes again (#387). Delivered in `spaced-themes` (Spaced-Dark GTK 3
+  overrides).
+- The CUPS test page prints with no printer/job text block over the design
+  (#495). `spaced-mate-default-settings` diverts the Debian banner to
+  `testprint.distrib` and ships a two-line Template-only banner, so the
+  page prints clean while Letter and A4 selection keeps working; a
+  dnssd:// queue that stalls surfaces the Spaced error and an IP fallback
+  through `spaced-print-stall` and the printer-properties override
+  (`spaced-configure-printing`) rather than failing silently.
+- Spaced Update fits any screen (#494). The update window derives its size
+  limits from the monitor workarea and scrolls its content while the
+  action row stays pinned, so no button hides behind the panel at
+  1366x768, 1920x1080 or at scale 2. Delivered in
+  `spaced-mate-default-settings` and, from the crhy/spacedupdate tree, as
+  the Spaced Update 0.2.3 Flatpak.
+- Spaced Workspaces ships as an optional component (#482): the new
+  `spaced-themer` package carries the vendored app binaries and an
+  enable/disable/status CLI. Its default state is off; enabling it writes
+  only the XDG autostart entry, sysvinit-safe.
+- The GitHub README and website show current Hyprland and Spaced Clear
+  theme captures (#483); the sticker masters, exports and ordering steps
+  ship in `artwork/stickers/` (#375); and the ErdOS-comparable footprint
+  benchmark rig, `docs/FOOTPRINT.md` and `footprint.json` land in the
+  repository (#487), with the website page still a draft pending
+  re-verification. None of these is delivered through APT.
+
 ## 12.26.2-2 - 2026-12-15
 
 Delivered to installed systems through the `12.26.2-2` APT packages

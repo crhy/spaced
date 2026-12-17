@@ -51,7 +51,8 @@ for required_package in \
     xserver-xorg-video-ati \
     xserver-xorg-video-radeon \
     xserver-xorg-video-nouveau \
-    wmctrl
+    wmctrl \
+    eject
 do
     if ! grep -Fxq "$required_package" <<<"$generated_packages"; then
         echo "Generated package list is missing: $required_package" >&2
@@ -130,6 +131,7 @@ import glob
 import hashlib
 import json
 import re
+import zlib
 from collections import Counter
 from pathlib import Path
 from xml.etree import ElementTree
@@ -675,6 +677,10 @@ assert f"spaced-mate-default-settings (= {package_version})" in meta_control \
     "spaced-meta does not pull in the standalone applications and desktop defaults"
 assert "cups-browsed" in meta_control, \
     "spaced-meta does not keep the separate network-printer discovery daemon installed"
+meta_depends = {item.strip().split()[0]
+                for item in re.search(r"^Depends: (.+)$", meta_control, re.M).group(1).split(",")}
+assert "eject" in meta_depends, \
+    "spaced-meta does not depend on eject, so USB media eject fails with \"eject\" not found (issue #481)"
 # The artwork split moves payload out of spaced-mate-default-settings. No
 # overlay path may be staged into two packages: dpkg refuses to overwrite a
 # file owned by another package.
@@ -711,6 +717,7 @@ assert set(local_packages["sources"]) == {
     "packages/spaced-mate-default-settings",
     "packages/spaced-meta",
     "packages/spaced-nm-focus",
+    "packages/spaced-themer",
     "packages/spaced-themes",
     "packages/spaced-wallpapers",
 }, "dependency manifest does not list every locally authored Debian package"
@@ -1029,6 +1036,21 @@ assert "spaced-configure-printing" in iso_configure_hook \
     and "spaced-configure-printing" in \
     Path("packages/spaced-mate-default-settings/DEBIAN/postinst").read_text(encoding="utf-8"), \
     "the network-printing policy is not applied to both images and upgraded systems"
+# Issue #495: the CUPS test-print banner must print the Spaced page without
+# stamping a printer/job text block over the design.
+testprint = root / "usr/share/cups/data/testprint"
+banner_lines = [line.strip() for line in testprint.read_text(encoding="utf-8").splitlines()
+                if line.strip()]
+assert banner_lines[:2] == ["#PDF-BANNER", "Template default-testpage.pdf"] \
+    and not any(line.lower().startswith("show") for line in banner_lines), \
+    "the CUPS banner stamps text over the Spaced test page (issue #495)"
+assert "usr/share/cups/data/testprint" in local_packages, \
+    "the Spaced test-print banner is not shipped by the settings package (issue #495)"
+for script, action in (("preinst", "--add"), ("postrm", "--remove")):
+    maintainer = Path(f"packages/spaced-mate-default-settings/DEBIAN/{script}").read_text(encoding="utf-8")
+    assert "--divert /usr/share/cups/data/testprint.distrib" in maintainer \
+        and "--rename" in maintainer and action in maintainer, \
+        f"the test-print banner divert is not handled by DEBIAN/{script} (issue #495)"
 assert "spaced-home-traverse" in (root / "etc/calamares/modules/shellprocess@spaced-postinstall.conf").read_text(encoding="utf-8") \
     and "spaced-home-traverse" in meta_postinst \
     and "chmod 0711 /home/user" in iso_configure_hook, \
@@ -1803,6 +1825,31 @@ theme_monitor_autostart = (root / "etc/xdg/autostart/spaced-theme-monitor.deskto
 assert "Exec=/usr/local/bin/spaced-theme-monitor --supervise" in theme_monitor_autostart, \
     "theme monitor autostart does not run the supervisor"
 
+# Issues #493 and #478: the window frame scale must follow a live scale
+# change. The watcher re-runs spaced-window-frame-scale on both event sources
+# and restarts the decorator; it must never write the user's scale setting.
+frame_scale_watch_path = root / "usr/local/bin/spaced-frame-scale-watch"
+frame_scale_watch = frame_scale_watch_path.read_text(encoding="utf-8")
+assert frame_scale_watch_path.stat().st_mode & 0o111, \
+    "the frame-scale watcher is not executable"
+assert "gsettings monitor org.mate.interface window-scaling-factor" in frame_scale_watch \
+    and "xprop -root -spy" in frame_scale_watch \
+    and "RESOURCE_MANAGER*" in frame_scale_watch, \
+    "the frame-scale watcher does not follow both scale-change event sources"
+assert "read -r -u 3 -t" in frame_scale_watch \
+    and "gsettings set" not in frame_scale_watch, \
+    "the frame-scale watcher must settle bursts and never write a setting"
+assert "spaced-window-frame-scale" in frame_scale_watch \
+    and "--export-root" in frame_scale_watch \
+    and "spaced-window-decorator" in frame_scale_watch, \
+    "the frame-scale watcher does not refresh the frames and restart the decorator"
+assert "flock -n 8" in frame_scale_watch and "pkill -P" in frame_scale_watch, \
+    "the frame-scale watcher lacks its singleton lock or orphan cleanup"
+frame_scale_watch_autostart = (root / "etc/xdg/autostart/spaced-frame-scale-watch.desktop").read_text(encoding="utf-8")
+assert "Exec=/usr/local/bin/spaced-frame-scale-watch" in frame_scale_watch_autostart \
+    and "OnlyShowIn=MATE;" in frame_scale_watch_autostart, \
+    "the frame-scale watcher autostart does not start it in MATE sessions"
+
 first_login_repair = (root / "usr/local/bin/spaced-first-login-repair").read_text(encoding="utf-8")
 assert "first-login-repair-v5" in first_login_repair, "first-login repair marker was not advanced"
 assert "window-scaling-factor" not in first_login_repair and "xdpyinfo" not in first_login_repair, \
@@ -2051,6 +2098,7 @@ assert (root / "etc/cron.daily/spaced-prune-crashes").exists(), \
 assert "/etc/default/rcS" in defaults_postinst and "ulimit -c" in defaults_postinst, \
     "daemons started by sysvinit never get a core limit, so elogind still cannot be diagnosed"
 assert "etc/xdg/autostart/spaced-window-decorator.desktop" in local_package_builder \
+    and "etc/xdg/autostart/spaced-frame-scale-watch.desktop" in local_package_builder \
     and "etc/sysctl.d/60-spaced-coredump.conf" in local_package_builder \
     and "etc/security/limits.d/60-spaced-coredump.conf" in local_package_builder \
     and "etc/cron.daily/spaced-prune-crashes" in local_package_builder, \
@@ -2233,6 +2281,14 @@ assert (root / "usr/share/icons/hicolor/scalable/apps/spaced-sound-manager.svg")
 assert (root / "usr/share/sounds/spaced/sound-test.wav").is_file(), \
     "Sound Manager test sound file is missing (issue #480)"
 
+# Issue #492: the volume slider had no handler, so dragging it changed
+# nothing audible. It must be wired to a handler that writes the sink
+# volume and resolves the current default sink when the slider moves.
+assert 'slider.connect("value-changed", self._set_volume' in sound_app \
+    and "def _set_volume(self, scale, raw):" in sound_app \
+    and "self.backend.set_volume(target, percent)" in sound_app, \
+    "Sound Manager volume slider is dead (issue #492)"
+
 open_target_path = root / "usr/local/bin/spaced-open-target"
 assert open_target_path.is_file() and open_target_path.stat().st_mode & 0o111, \
     "keyboard-shortcut target launcher is missing or not executable (issue #351)"
@@ -2260,6 +2316,52 @@ assert "Replace Working NVIDIA Driver" in nvidia_installer \
 
 fastfetch_logo = (root / "usr/share/fastfetch/logos/spaced-linux.txt").read_text(encoding="utf-8")
 assert "~**+<{{{{{{{{)+~~" in fastfetch_logo, "fastfetch logo is not the current Spaced ASCII art"
+
+# Issue #375: print-ready sticker assets under artwork/stickers/. Every master
+# keeps its separate cut-line layer, and the exports must match the stated
+# physical sizes: the PDFs are bleed-size vector pages and the PNGs are 300 dpi
+# renders whose pixel count is mm/25.4*300 including the 2 mm bleed.
+sticker_bleed_mm = {
+    "round-50mm": (54.0, 54.0),
+    "square-50mm": (54.0, 54.0),
+    "badge-25x18mm": (29.0, 22.0),
+}
+assert (Path("artwork/stickers/README.md")).is_file(), \
+    "sticker assets lack their README (issue #375)"
+for sticker_name, (bleed_w_mm, bleed_h_mm) in sticker_bleed_mm.items():
+    master = Path(f"artwork/stickers/spaced-sticker-{sticker_name}.svg")
+    assert master.is_file(), f"sticker master is missing: {master} (issue #375)"
+    master_text = master.read_text(encoding="utf-8")
+    assert '<g id="artwork">' in master_text and '<g id="cut-line"' in master_text, \
+        f"sticker master lacks its artwork or cut-line layer: {master} (issue #375)"
+    pdf = Path(f"artwork/stickers/exports/spaced-sticker-{sticker_name}.pdf")
+    png = Path(f"artwork/stickers/exports/spaced-sticker-{sticker_name}.png")
+    assert pdf.is_file(), f"sticker PDF export is missing: {pdf} (issue #375)"
+    assert png.is_file(), f"sticker PNG export is missing: {png} (issue #375)"
+    pdf_bytes = pdf.read_bytes()
+    media_boxes = list(re.finditer(rb"/MediaBox\s*\[([^\]]+)\]", pdf_bytes))
+    if not media_boxes:
+        # cairo compresses its page objects, so look inside the flate streams.
+        for stream in re.finditer(rb"stream\r?\n(.*?)endstream", pdf_bytes, re.DOTALL):
+            try:
+                decompressed = zlib.decompress(stream.group(1).rstrip(b"\r\n"))
+            except zlib.error:
+                continue
+            media_boxes.extend(re.finditer(rb"/MediaBox\s*\[([^\]]+)\]", decompressed))
+    assert media_boxes, f"sticker PDF has no MediaBox: {pdf} (issue #375)"
+    box = [float(value) for value in media_boxes[0].group(1).split()]
+    pt_per_mm = 72.0 / 25.4
+    assert abs(box[2] - box[0] - bleed_w_mm * pt_per_mm) < 0.5 \
+        and abs(box[3] - box[1] - bleed_h_mm * pt_per_mm) < 0.5, \
+        f"sticker PDF page is not the stated bleed size: {pdf} (issue #375)"
+    png_head = png.read_bytes()[:24]
+    assert png_head[:8] == b"\x89PNG\r\n\x1a\n", f"sticker PNG is corrupt: {png} (issue #375)"
+    png_w = int.from_bytes(png_head[16:20], "big")
+    png_h = int.from_bytes(png_head[20:24], "big")
+    expected_w = round(bleed_w_mm / 25.4 * 300)
+    expected_h = round(bleed_h_mm / 25.4 * 300)
+    assert abs(png_w - expected_w) <= 1 and abs(png_h - expected_h) <= 1, \
+        f"sticker PNG is not 300 dpi at the stated bleed size: {png} (issue #375)"
 PY
 
 python3 -m json.tool overlays/usr/share/spaced-themes/themes.json >/dev/null
