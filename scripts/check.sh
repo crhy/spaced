@@ -2263,6 +2263,14 @@ assert (root / "usr/share/icons/hicolor/scalable/apps/spaced-sound-manager.svg")
 assert (root / "usr/share/sounds/spaced/sound-test.wav").is_file(), \
     "Sound Manager test sound file is missing (issue #480)"
 
+# Issue #492: the volume slider had no handler, so dragging it changed
+# nothing audible. It must be wired to a handler that writes the sink
+# volume and resolves the current default sink when the slider moves.
+assert 'slider.connect("value-changed", self._set_volume' in sound_app \
+    and "def _set_volume(self, scale, raw):" in sound_app \
+    and "self.backend.set_volume(target, percent)" in sound_app, \
+    "Sound Manager volume slider is dead (issue #492)"
+
 open_target_path = root / "usr/local/bin/spaced-open-target"
 assert open_target_path.is_file() and open_target_path.stat().st_mode & 0o111, \
     "keyboard-shortcut target launcher is missing or not executable (issue #351)"
