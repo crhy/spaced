@@ -76,14 +76,12 @@ guest_ssh() {
 }
 
 ssh_is_ready() {
-    local banner=
-    if ! exec 3<>"/dev/tcp/127.0.0.1/$SSH_PORT" 2>/dev/null; then
-        return 1
-    fi
-    IFS= read -r -t 2 banner <&3 || true
-    exec 3<&-
-    exec 3>&-
-    [[ "$banner" == SSH-* ]]
+    (
+        exec 3<>"/dev/tcp/127.0.0.1/$SSH_PORT" || exit 1
+        banner=
+        IFS= read -r -t 2 banner <&3 || true
+        [[ "$banner" == SSH-* ]]
+    ) 2>/dev/null
 }
 
 read_boot_id() {
@@ -136,13 +134,17 @@ installed_root_device() {
 # Make the installed system reachable over SSH, run in the LIVE session after
 # the install and before the first disk boot.
 #
-# A freshly installed disk has no way in: the Calamares cleanup module
-# (overlays/etc/calamares/modules/shellprocess@spaced-cleanup.conf) locks root
-# (passwd -l root), deletes the SSH host keys and the root-login drop-in, and
-# disables sshd; Calamares' users module never sets a root password
-# (setRootPassword: false). The gates therefore unlock root, regenerate the
-# host keys, enable sshd and allow password root login, exactly the way the
-# live image is configured before it is cleaned up.
+# A freshly installed disk has no way in: the installer's packages module
+# purges openssh-server (a live-only package, config/packages.yaml) from the
+# installed root, the Calamares cleanup module
+# (overlays/etc/calamares/modules/shellprocess@spaced-cleanup.conf) deletes
+# the SSH host keys and the root-login drop-in and locks root (passwd -l
+# root), and Calamares' users module never sets a root password
+# (setRootPassword: false). The gates therefore rebuild openssh-server and the
+# packages the installer autoremoved along with it from the live system's own
+# copy, unlock root, regenerate the host keys, enable sshd and allow password
+# root login, exactly the way the live image is configured before it is cleaned
+# up.
 prepare_installed_ssh() {
     local dev=${1:-$(installed_root_device)}
     if [ -z "$dev" ]; then
@@ -152,14 +154,66 @@ prepare_installed_ssh() {
     echo "Preparing the installed system on $dev for SSH"
     guest_ssh "ROOT_DEV='$dev' GATE_PASSWORD='$ROOT_PASSWORD' bash -s" <<'PREP'
 set -e
+# The restore below pipes a source tar into a destination tar; without
+# pipefail a missing source list would pass silently.
+set -o pipefail
 dev="$ROOT_DEV"
 umount --recursive /mnt/installed 2>/dev/null || true
 mkdir -p /mnt/installed
 mount "$dev" /mnt/installed
+# The installed root's /dev is an empty mount point (devtmpfs is populated at
+# boot, not by the installer), so chrooted tools fail to open /dev/null; give
+# the chroot the live /dev the way the other Calamares-target chroots do.
+mkdir -p /mnt/installed/dev
+mount --rbind /dev /mnt/installed/dev
+mount --make-rslave /mnt/installed/dev
+
+# The installer purges openssh-server from the installed root (it is a live-only
+# package) and its APT backend autoremoves the rest of the dependency closure
+# with it, so the installed root also loses openssh-sftp-server — the
+# sshd_config Subsystem — and libwtmpdb0, which sshd-session and sshd-auth link
+# against. Without libwtmpdb.so.0 the listener starts and every connection dies
+# before the version banner, so all three have to come back. The gates must not
+# depend on a mirror here — the installed system's real apt sources are moved
+# aside before the probe repository is served — so rebuild them offline from the
+# live system's own copy: the files dpkg lists for each package, plus the
+# ucf-generated sshd_config the live postinst wrote (it is not a package file).
+# The sshd privilege-separation user ships with the rootfs copy; add it only if
+# this rootfs lacks it.
+for package in openssh-server openssh-sftp-server libwtmpdb0; do
+    # scripts/iso/99-cleanup.chroot prunes the package changelogs out of the
+    # image without touching the dpkg lists, so some listed entries are no
+    # longer on the live system; skip those rather than fail the restore.
+    tar --no-recursion --ignore-failed-read -C / -cf - \
+        -T "/var/lib/dpkg/info/$package.list" |
+        tar -C /mnt/installed -xf -
+done
+# The copied libraries are not in the installed root's loader cache yet, which
+# is what dpkg's trigger would have done for a real install.
+chroot /mnt/installed ldconfig
+if [ ! -e /mnt/installed/etc/ssh/sshd_config ]; then
+    install -D -m 0644 /etc/ssh/sshd_config \
+        /mnt/installed/etc/ssh/sshd_config
+fi
+if ! grep -q '^sshd:' /mnt/installed/etc/passwd; then
+    grep '^sshd:' /etc/passwd >> /mnt/installed/etc/passwd
+fi
+# Fail here, with the reason, rather than minutes later as an SSH timeout: the
+# listener only serves a connection if sshd-session and sshd-auth can load.
+unresolved=$(chroot /mnt/installed ldd /usr/lib/openssh/sshd-session 2>/dev/null |
+    grep 'not found' || true)
+if [ -n "$unresolved" ]; then
+    echo "The rebuilt sshd-session still has unresolved libraries:" >&2
+    printf '%s\n' "$unresolved" >&2
+    exit 1
+fi
 
 printf 'root:%s\n' "$GATE_PASSWORD" | chroot /mnt/installed chpasswd
 chroot /mnt/installed sh -c 'ssh-keygen -A'
-chroot /mnt/installed update-rc.d ssh enable
+# The purged package left no rc symlinks behind, so "enable" (which only
+# toggles existing links) has nothing to work on; "defaults" is what the
+# package postinst itself uses to register the service.
+chroot /mnt/installed update-rc.d ssh defaults
 
 install -d -m 0755 /mnt/installed/etc/ssh/sshd_config.d
 printf 'PasswordAuthentication yes\nPermitRootLogin yes\n' \
@@ -188,7 +242,7 @@ elif [ -f /mnt/installed/etc/network/interfaces ]; then
 fi
 
 sync
-umount /mnt/installed
+umount -R /mnt/installed
 lsblk -o NAME,FSTYPE,MOUNTPOINT /dev/vda
 PREP
 }
@@ -353,6 +407,8 @@ parted -s /dev/vda mkpart primary ext4 1MiB 100%
 partprobe /dev/vda >/dev/null 2>&1 || true
 udevadm settle >/dev/null 2>&1 || true
 mkfs.ext4 -F -L oldroot /dev/vda1 >/dev/null
+mkdir -p /mnt/oldroot
+mount /dev/vda1 /mnt/oldroot
 mkdir -p /mnt/oldroot/etc /mnt/oldroot/lib64
 cp /etc/os-release /mnt/oldroot/etc/os-release
 sed -i 's/^NAME=.*/NAME="Old Linux"/; s/^PRETTY_NAME=.*/PRETTY_NAME="Old Linux"/' \

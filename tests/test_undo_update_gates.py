@@ -4,10 +4,11 @@ Nothing here starts QEMU, needs a release image, a network, root or a display:
 the scripts are syntax-checked, their argument handling is exercised with a
 placeholder ISO, and the host-side helpers they ship (the probe package
 builder, the flat APT repository and the GRUB menu parser) run against
-throwaway directories. The two regression checks below lock in the two bugs
-an earlier attempt of these gates had: a package list captured before the
-probe package was installed (which can never diff clean after an undo), and a
-restore-point log line the shipped helper never prints.
+throwaway directories. The regression checks below lock in the bugs an earlier
+attempt of these gates had: a package list captured before the probe package
+was installed (which can never diff clean after an undo), a restore-point log
+line the shipped helper never prints, and an SSH restore of the installed
+system that left out the packages sshd needs but the installer autoremoves.
 """
 from pathlib import Path
 import atexit
@@ -153,9 +154,49 @@ class ProbeRepositoryTests(unittest.TestCase):
         self.assertIn('deb [trusted=yes] file://$GUEST_REPO ./', source)
         self.assertNotIn('apt-ftparchive', source)
 
+    def test_the_probe_postinst_is_executable_and_gated_on_the_trigger(self):
+        # The interrupted-update case is only possible if the probe ships an
+        # executable postinst that stalls while its trigger file exists: dpkg
+        # runs maintainer scripts directly, and the gate kills the update while
+        # dpkg is configuring. An ordinary update leaves the trigger absent, so
+        # this never delays the clean update path. The stall path must also match
+        # the trigger file the gate arms, or the interrupt would never happen.
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        trigger = re.search(r'^SLOW_POSTINST_TRIGGER=(\S+)$',
+                            read(GATES[0]), re.MULTILINE).group(1)
+        deb = self.pool / 'spaced-gate-probe_1.1_amd64.deb'
+        ctrl = Path(self.directory) / 'ctrl-1.1'
+        extract = subprocess.run(['dpkg-deb', '-e', str(deb), str(ctrl)],
+                                 capture_output=True, text=True, timeout=30)
+        self.assertEqual(extract.returncode, 0, extract.stderr)
+        postinst = ctrl / 'postinst'
+        self.assertTrue(postinst.is_file(), 'the probe ships no postinst')
+        self.assertTrue(postinst.stat().st_mode & 0o111,
+                        'the probe postinst is not executable, dpkg could not run it')
+        body = postinst.read_text(encoding='utf-8')
+        self.assertIn(trigger, body)
+        self.assertIn('sleep', body)
+
 
 class UndoGateRegressionTests(unittest.TestCase):
-    """The two ordering bugs an earlier attempt of the undo gate had."""
+    """The bugs an earlier attempt of these gates had."""
+
+    def test_the_installed_system_restore_rebuilds_what_sshd_needs(self):
+        # The installer's APT backend autoremoves openssh-server's dependency
+        # closure along with the server itself, and sshd-session links against
+        # libwtmpdb.so.0. Restoring only openssh-server's own files leaves a
+        # listener that starts and then kills every connection before the
+        # version banner, which both gates would report only as an SSH timeout
+        # minutes later. Pin the closure, the loader refresh and the check that
+        # proves sshd-session can load before the gate reboots into the disk.
+        source = read(LIBRARY)
+        restore = source[source.index('for package in openssh-server'):]
+        restore = restore[:restore.index('chpasswd')]
+        for package in ('openssh-server', 'openssh-sftp-server', 'libwtmpdb0'):
+            self.assertIn(package, restore)
+        self.assertIn('ldconfig', restore)
+        self.assertIn('ldd /usr/lib/openssh/sshd-session', source)
 
     def test_the_package_list_is_captured_after_the_probe_install(self):
         # The restore point the update takes covers the system as it is when
@@ -175,6 +216,24 @@ class UndoGateRegressionTests(unittest.TestCase):
         self.assertIn('A restore point was taken before the update.', source)
         self.assertIn('grep -qF "$RESTORE_POINT_LINE"', source)
         self.assertNotIn('Restore point created', source)
+
+    def test_the_interrupted_update_is_undone_after_its_restore_point(self):
+        # Issue #449 item 2 requires an interrupted-update case in the VM
+        # acceptance. The gate must arm the slow postinst BEFORE it launches the
+        # update it will interrupt, require the restore point that update took
+        # before its undo, and report that undo's snapshot -- otherwise the undo
+        # could race the kill or restore a snapshot that predates the update.
+        source = read(GATES[0])
+        arm = source.index('touch $SLOW_POSTINST_TRIGGER')
+        launch = source.index('apt-install $PROBE_PACKAGE > /root/spaced-gate-interrupt.log')
+        kill = source.index('kill -KILL -$INTERRUPT_PGID')
+        undo = source.index('run_guest_job undo-apply-int')
+        self.assertLess(arm, launch)
+        self.assertLess(kill, undo)
+        # The interrupted update's restore point is checked from its own log, and
+        # the final result must name the snapshot that undo actually restored.
+        self.assertIn('grep -qF "$RESTORE_POINT_LINE" "$OUT/interrupt.log"', source)
+        self.assertIn('interrupted_snapshot=', source)
 
 
 class BootGateDesignTests(unittest.TestCase):
