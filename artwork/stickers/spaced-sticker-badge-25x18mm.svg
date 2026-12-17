@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="29mm" height="22mm" viewBox="0 0 29 22">
+  <!-- Spaced Linux laptop badge sticker master - issue #375.
+       Finished size 25 x 18 mm; 2 mm bleed (canvas
+       29 x 22 mm); the cut-line layer is the die line and
+       the safe-margin layer keeps content 2 mm inside it. Colours are the official
+       flat-logo neutrals (CMYK-safe, see README.md); the artwork is traced from
+       overlays/usr/share/pixmaps/spaced.png, rhY License 1.0.
+       Regenerate with: python3 artwork/stickers/generate.py -->
+  <g id="artwork">
+    <rect x="0" y="0" width="29" height="22" fill="#ffffff"/>
+    <circle cx="14.5" cy="11" r="6.5" fill="#15161b"/>
+    <path d="M14.689 6.764L15.716 6.776L16.661 6.869L17.571 7.032L18.539 7.289L16.847 7.417L15.867 7.522L14.957 7.662L14.083 7.861L13.476 8.071L12.974 8.35L12.741 8.572L12.648 8.724L12.601 8.899L12.636 9.109L12.741 9.272L12.916 9.424L13.208 9.587L13.884 9.82L15.599 10.252L16.311 10.497L16.976 10.812L17.291 11.01L17.582 11.244L17.827 11.512L18.026 11.815L18.166 12.154L18.224 12.422L18.224 13.005L18.119 13.39L17.979 13.682L17.769 13.985L17.489 14.277L17.209 14.498L16.847 14.72L16.556 14.86L16.007 15.058L15.564 15.175L15.039 15.268L14.118 15.338L13.511 15.327L12.823 15.268L12.239 15.187L11.598 15.058L11.014 14.907L10.478 14.732L12.659 14.58L13.581 14.463L14.503 14.288L15.237 14.078L15.821 13.822L16.101 13.635L16.241 13.507L16.381 13.32L16.462 13.099L16.451 12.865L16.346 12.667L16.124 12.457L15.844 12.294L15.471 12.142L13.266 11.524L12.683 11.302L12.239 11.092L11.691 10.742L11.329 10.404L11.096 10.077L10.909 9.634L10.851 9.319L10.851 8.992L10.944 8.595L11.084 8.304L11.271 8.036L11.691 7.639L12.181 7.336L12.578 7.161L12.998 7.021L13.733 6.857Z" fill="#676669"/>
+  </g>
+  <g id="cut-line" fill="none" stroke="#ff00ff" stroke-width="0.1">
+    <rect x="2" y="2" width="25" height="18"/>
+  </g>
+  <g id="safe-margin" fill="none" stroke="#00a2ff" stroke-width="0.1" stroke-dasharray="1 0.8">
+    <rect x="4" y="4" width="21" height="14"/>
+  </g>
+</svg>
