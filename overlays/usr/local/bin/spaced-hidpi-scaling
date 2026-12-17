@@ -1,0 +1,82 @@
+#!/usr/bin/python3
+"""Issue #485: the early scaling offer for a very dense small screen.
+
+A 7-inch Full HD laptop panel is ~315 dpi: at 1x everything is tiny and
+MATE's own auto-detection leaves it there (docs/HIDPI.md: auto needs ~173 dpi
+on both axes plus 1440 logical rows), so the first session on such a machine
+asks once, at session start, whether to make everything twice as big. The
+decision and the remembered answer are the same ones GPU Manager uses
+(~/.config/spaced/4k-scaling-offer), so neither ever asks twice, a scaling
+factor the user already chose is never touched, and an ordinary 1080p screen
+- or a screen with no reported physical size - is never offered anything.
+If anything is missing the session starts normally and nothing changes."""
+import argparse
+import importlib.util
+import sys
+from pathlib import Path
+
+LIB = Path('/usr/lib/spaced-linux')
+
+
+def main(backend=None):
+    parser = argparse.ArgumentParser(
+        description='Offer 2x scaling once on a very dense small screen.')
+    parser.add_argument('--fake-data', metavar='FILE',
+                        help='test machine: this fake GPU set replaces the real one')
+    args = parser.parse_args()
+
+    if str(LIB) not in sys.path:
+        sys.path.insert(0, str(LIB))
+    spec = importlib.util.spec_from_file_location(
+        'spaced_gpu_manager', LIB / 'spaced-gpu-manager.py')
+    ui = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ui)
+
+    if backend is None:
+        backend = ui.Backend(args.fake_data)
+    if backend.hidpi_answer():
+        return 0
+    # Issue #485: the early path qualifies on the validated density alone,
+    # never on the pixel width, so only a genuinely dense panel is asked.
+    if not ui.should_offer_hidpi(0, backend.scaling_factor(), None,
+                                 backend.screen_dpi()):
+        return 0
+
+    import gi
+    gi.require_version('Gtk', '3.0')
+    from gi.repository import Gtk
+
+    dialog = Gtk.MessageDialog(buttons=Gtk.ButtonsType.CANCEL,
+                               message_type=Gtk.MessageType.QUESTION,
+                               text='Your screen is very dense. Make everything '
+                                    'twice as big (sharp, easier to read)?')
+    dialog.add_button('Twice as big', Gtk.ResponseType.OK)
+    dialog.add_button('Leave it', Gtk.ResponseType.CANCEL)
+    accepted = dialog.run() == Gtk.ResponseType.OK
+    dialog.destroy()
+    if not accepted:
+        backend.remember_hidpi('no')
+        return 0
+
+    backend.set_scaling_factor(2)
+    backend.remember_hidpi('yes')
+    dialog = Gtk.MessageDialog(buttons=Gtk.ButtonsType.CANCEL,
+                               message_type=Gtk.MessageType.INFO,
+                               text='Everything is twice as big now.')
+    dialog.format_secondary_text(
+        'Programs that were already open - the panel and the title bars - '
+        'read the new size only when they start, so they stay small until '
+        'you log out and back in.')
+    dialog.add_button('Log out now', Gtk.ResponseType.OK)
+    dialog.add_button('Later', Gtk.ResponseType.CANCEL)
+    if dialog.run() == Gtk.ResponseType.OK:
+        backend.logout()
+    dialog.destroy()
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except Exception:
+        sys.exit(0)
