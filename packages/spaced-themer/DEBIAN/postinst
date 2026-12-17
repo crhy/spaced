@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+
+[ "${1:-}" = configure ] || exit 0
+
+# The package ships one menu entry (the Spaced Workspaces settings window).
+# Refresh the desktop database so the entry is picked up. The component
+# itself stays OFF until "spaced-themer enable" (or the settings window's
+# "Start at login" switch) creates its XDG autostart entry, so nothing here
+# starts the daemon or writes an autostart file.
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications || true
+fi
+
+exit 0

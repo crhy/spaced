@@ -1,0 +1,586 @@
+#!/usr/bin/python3
+# Spaced Linux (issue #495): report a test-page job that stalled and offer a
+# working fallback for a dnssd:// printer queue.
+#
+# system-config-printer's "Print Test Page" button only says the job was
+# submitted. When the queue's device URI is a DNS-SD name (dnssd://...) that
+# this machine's mDNS stack Cannot resolve, the CUPS dnssd backend retries
+# forever and the job never leaves the queue, so the button looks like it did
+# nothing. This helper watches the job that was just submitted:
+#
+#   watch QUEUE --since EPOCH [--timeout SECONDS] [--yes]
+#       Exits silently when the job completes. When the job is stopped,
+#       canceled, aborted, or still unfinished after the timeout, it shows the
+#       job's printer-state message; for a dnssd:// queue it then resolves the
+#       service with avahi-browse (falling back to the last recorded address)
+#       and, only after an explicit "yes", re-points the queue to
+#       ipp://<ip>/<rp> when that address still answers IPP, and confirms the
+#       outcome.
+#
+#   record [--all]
+#       Resolves the DNS-SD names of the dnssd:// queues and records their
+#       addresses, so a later stall can offer the fallback even when live
+#       discovery fails (the issue's machine: Bonjour filtered by the router).
+#
+# The parsing and URI-building functions below carry no cups/avahi/GTK
+# dependency and mirror the CUPS and avahi contracts they were read from
+# (cups http-support.c _httpResolveURI/http_resolve_cb, avahi domain.c
+# avahi_escape_label, strlst.c avahi_string_list_to_string).
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.parse
+
+
+# CUPS job states (pycups IPP_JOB_* constants).
+JOB_PENDING = 3
+JOB_HELD = 4
+JOB_PROCESSING = 5
+JOB_STOPPED = 6
+JOB_CANCELED = 7
+JOB_ABORTED = 8
+JOB_COMPLETED = 9
+
+# The registration types cups-browsed turns into queues (CreateIPPPrinterQueues
+# All), and the device scheme CUPS maps each to (cups http-support.c).
+BROWSE_REGTYPES = ('_ipp._tcp', '_ipps._tcp', '_printer._tcp',
+                   '_pdl-datastream._tcp')
+SCHEME_BY_REGTYPE = {
+    '_ipp._tcp': 'ipp',
+    '_fax-ipp._tcp': 'ipp',
+    '_ipps._tcp': 'ipps',
+    '_ipp-tls._tcp': 'ipps',
+    '_http._tcp': 'http',
+    '_https._tcp': 'https',
+    '_printer._tcp': 'lpd',
+    '_pdl-datastream._tcp': 'socket',
+}
+DEFAULT_PORT_BY_SCHEME = {'ipp': 631, 'ipps': 631, 'socket': 9100,
+                          'http': 80, 'https': 443}
+
+IPPTOOL_PROBE = '/usr/share/cups/ipptool/get-printer-attributes.test'
+
+POLL_INTERVAL = 5
+DEFAULT_TIMEOUT = 45
+CONFIRM_TIMEOUT = 30
+
+
+def classify_job_state(state):
+    # 'completed', 'ended' (stopped/canceled/aborted: it will not print),
+    # 'unfinished' (pending/held/processing), or None for an unknown state.
+    if state == JOB_COMPLETED:
+        return 'completed'
+    if state in (JOB_STOPPED, JOB_CANCELED, JOB_ABORTED):
+        return 'ended'
+    if state in (JOB_PENDING, JOB_HELD, JOB_PROCESSING):
+        return 'unfinished'
+    return None
+
+
+def job_error_message(attrs):
+    # The most specific error CUPS or the backend left on the job.
+    for key in ('job-printer-state-message', 'job-state-message'):
+        message = attrs.get(key)
+        if message:
+            return message
+    return ''
+
+
+def parse_dnssd_uri(uri):
+    # Split a CUPS dnssd:// device URI the way CUPS itself does
+    # (http-support.c _httpResolveURI): the instance is percent-decoded, the
+    # registration type runs from the first "._" before "._tcp" up to the
+    # first "." that is not followed by "_", and the domain is the remainder.
+    if not uri.startswith('dnssd://'):
+        return None
+    rest = uri[len('dnssd://'):]
+    uuid = None
+    if '?' in rest:
+        rest, _, query = rest.partition('?')
+        for part in query.split('&'):
+            if part.startswith('uuid='):
+                uuid = part[len('uuid='):]
+    hostname = urllib.parse.unquote(rest.split('/')[0])
+    marker = hostname.find('._tcp')
+    if marker <= 0:
+        return None
+    split = None
+    idx = marker - 2
+    while idx > 0:
+        if hostname[idx] == '.' and hostname[idx + 1] == '_':
+            split = idx
+            break
+        idx -= 1
+    if split is None:
+        return None
+    instance = hostname[:split]
+    remainder = hostname[split + 1:]
+    regtype, domain = remainder, None
+    for pos, char in enumerate(remainder):
+        if char == '.' and (pos + 1 >= len(remainder)
+                            or remainder[pos + 1] != '_'):
+            regtype, domain = remainder[:pos], remainder[pos + 1:]
+            break
+    if not instance or not regtype:
+        return None
+    return {'instance': instance, 'regtype': regtype, 'domain': domain,
+            'uuid': uuid}
+
+
+def unescape_avahi_label(label):
+    # Reverse avahi_escape_label (avahi domain.c): "\\." and "\\" are escaped
+    # characters, everything else outside [A-Za-z0-9_-] is \NNN decimal.
+    out = []
+    idx = 0
+    length = len(label)
+    while idx < length:
+        char = label[idx]
+        if char == '\\' and idx + 1 < length:
+            nxt = label[idx + 1]
+            if nxt in ('\\', '.'):
+                out.append(nxt)
+                idx += 2
+            elif (nxt in '0123456789'
+                  and all(c in '0123456789' for c in label[idx + 1:idx + 4])):
+                out.append(chr(int(label[idx + 1:idx + 4])))
+                idx += 4
+            else:
+                out.append(char)
+                idx += 1
+        else:
+            out.append(char)
+            idx += 1
+    return ''.join(out)
+
+
+def parse_browse_line(line):
+    # One avahi-browse --parsable line. A resolved line ("=") carries
+    # ";hostname;address;port;txt" after the service fields; the TXT field may
+    # itself contain ";", so only the first nine fields are split on.
+    line = line.rstrip('\n')
+    if not line or line[0] not in '=+-':
+        return None
+    fields = line.split(';', 9)
+    if len(fields) < 6:
+        return None
+    entry = {'event': line[0], 'interface': fields[1], 'protocol': fields[2],
+             'name': unescape_avahi_label(fields[3]), 'type': fields[4],
+             'domain': fields[5]}
+    if line[0] == '=' and len(fields) >= 10:
+        entry['hostname'] = fields[6]
+        entry['address'] = fields[7]
+        if not fields[8].isdigit():
+            return None
+        entry['port'] = int(fields[8])
+        entry['txt'] = fields[9]
+    return entry
+
+
+def txt_value(txt, key):
+    # One value from the avahi_string_list_to_string serialization: quoted,
+    # space-separated key=value strings with \" \\ and \NNN escapes inside.
+    for match in re.finditer(r'"((?:[^"\\]|\\.)*)"', txt):
+        item = unescape_avahi_label(match.group(1))
+        if item.startswith(key + '='):
+            return item[len(key) + 1:]
+    return None
+
+
+def fallback_uri(entry):
+    # The URI CUPS would resolve this service to from its address (the
+    # http_resolve_cb contract): the TXT "rp" remote path over "/" when the
+    # service does not advertise one, and the scheme's default port left off.
+    scheme = SCHEME_BY_REGTYPE.get(entry.get('type', ''))
+    address = entry.get('address')
+    if not scheme or not address:
+        return None
+    resource = txt_value(entry.get('txt', ''), 'rp')
+    if resource is None:
+        resource = '/'
+    elif not resource.startswith('/'):
+        resource = '/' + resource
+    host = address
+    port = entry.get('port')
+    if scheme != 'lpd' and port is not None \
+            and port != DEFAULT_PORT_BY_SCHEME.get(scheme):
+        host = '%s:%d' % (address, port)
+    return '%s://%s%s' % (scheme, host, resource)
+
+
+def find_matching_service(entries, instance):
+    # The DNS-SD service whose instance name matches the queue's dnssd:// URI.
+    for entry in entries:
+        if entry['event'] == '=' and entry['name'] == instance:
+            return entry
+    return None
+
+
+def record_path():
+    override = os.environ.get('SPACED_PRINT_STALL_RECORD')
+    if override:
+        return override
+    if os.access('/var/lib/spaced-linux', os.W_OK | os.X_OK):
+        return '/var/lib/spaced-linux/spaced-print-stall.json'
+    return os.path.join(os.path.expanduser('~'), '.local', 'state',
+                        'spaced-linux', 'spaced-print-stall.json')
+
+
+def _read_json(path):
+    try:
+        with open(path, encoding='utf-8') as handle:
+            data = json.load(handle)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def load_records():
+    override = os.environ.get('SPACED_PRINT_STALL_RECORD')
+    paths = [override] if override else [
+        '/var/lib/spaced-linux/spaced-print-stall.json',
+        os.path.join(os.path.expanduser('~'), '.local', 'state',
+                     'spaced-linux', 'spaced-print-stall.json')]
+    records = {}
+    for path in paths:
+        records.update(_read_json(path))
+    return records
+
+
+def remember(queue, entry):
+    # Best effort: a stall must still be reportable when the record is not
+    # writable (the per-user state directory when /var/lib is root-owned).
+    path = record_path()
+    records = _read_json(path)
+    records[queue] = entry
+    try:
+        directory = os.path.dirname(path)
+        if directory:
+            os.makedirs(directory, exist_ok=True)
+        with open(path, 'w', encoding='utf-8') as handle:
+            json.dump(records, handle)
+    except OSError:
+        pass
+
+
+def browse_services():
+    # avahi-browse is shipped by avahi-utils (issue #495); --no-fail keeps a
+    # stopped avahi-daemon a quiet empty result rather than a crash.
+    entries = []
+    avahi = shutil.which('avahi-browse')
+    if avahi is None:
+        return entries
+    for regtype in BROWSE_REGTYPES:
+        try:
+            proc = subprocess.run(
+                [avahi, '--resolve', '--terminate', '--parsable',
+                 '--no-db-lookup', '--no-fail', regtype],
+                capture_output=True, text=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        for line in proc.stdout.splitlines():
+            entry = parse_browse_line(line)
+            if entry is not None and entry['event'] == '=':
+                entries.append(entry)
+    return entries
+
+
+def probe_responds(uri):
+    # "the IP still answers IPP" (issue #495): ipptool from cups-ipp-utils,
+    # already part of the printing package set.
+    ipptool = shutil.which('ipptool')
+    if ipptool is None or not os.path.exists(IPPTOOL_PROBE):
+        return False
+    try:
+        proc = subprocess.run([ipptool, '-q', '-T', '5', uri, IPPTOOL_PROBE],
+                              capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return proc.returncode == 0
+
+
+def dnssd_queues(conn):
+    # Every queue whose device URI is a DNS-SD name, as {queue: uri}.
+    queues = {}
+    try:
+        names = conn.getPrinters()
+    except Exception:
+        return queues
+    for name in names:
+        try:
+            uri = conn.getPrinterAttributes(name).get('device-uri', '')
+        except Exception:
+            continue
+        if uri.startswith('dnssd://'):
+            queues[name] = uri
+    return queues
+
+
+def find_job(conn, queue, since):
+    # The newest job on the queue submitted at or after the click (the small
+    # slack covers the submit-to-record gap); None when nothing was submitted.
+    found = None
+    try:
+        jobs = conn.getJobs('all')
+    except Exception:
+        return None
+    for job_id in sorted(jobs):
+        try:
+            attrs = conn.getJobAttributes(job_id)
+        except Exception:
+            continue
+        uri = attrs.get('job-printer-uri', '')
+        created = attrs.get('time-at-creation') or 0
+        if uri.endswith('/printers/' + queue) and created >= since - 5:
+            found = job_id
+    return found
+
+
+def show_dialog(kind, title, text, ok_label=None, cancel_label=None):
+    # zenity is the repo's dialog mechanism; without a display the message
+    # still has to reach the user (spaced-always-show-status), so it goes
+    # to stderr. Returns True only for an explicit "yes" on a question.
+    zenity = shutil.which('zenity')
+    if zenity is None:
+        sys.stderr.write(text + '\n')
+        return False
+    command = [zenity, '--' + kind, '--title=' + title, '--no-wrap',
+               '--no-markup', '--text=' + text]
+    if ok_label is not None:
+        command.append('--ok-label=' + ok_label)
+    if cancel_label is not None:
+        command.append('--cancel-label=' + cancel_label)
+    try:
+        proc = subprocess.run(command, capture_output=True, text=True,
+                              timeout=600)
+    except (OSError, subprocess.TimeoutExpired):
+        sys.stderr.write(text + '\n')
+        return False
+    return kind == 'question' and proc.returncode == 0
+
+
+def ask_password(title, text):
+    # The watcher has no terminal, so a CUPS password challenge goes through
+    # zenity like every other dialog here (system-config-printer's own
+    # authconn prompts the same way when cups-pk-helper is absent).
+    zenity = shutil.which('zenity')
+    if zenity is None:
+        return None
+    try:
+        proc = subprocess.run([zenity, '--password', '--title=' + title,
+                               '--text=' + text],
+                              capture_output=True, text=True, timeout=300)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.strip() or None
+
+
+def repoint_queue(conn, queue, uri):
+    # Re-pointing is a printer-admin operation. Over the local socket the
+    # PeerCred authorisation covers the lpadmin group (Calamares adds the
+    # desktop user to it) with no password; a server that still challenges
+    # gets at most two password prompts, then the re-point is reported as
+    # failed rather than retried forever.
+    import cups
+    prompts = [0]
+
+    def password_cb(prompt):
+        if prompts[0] >= 2:
+            return ''
+        prompts[0] += 1
+        return ask_password('Printer authentication', prompt) or ''
+
+    cups.setPasswordCB(password_cb)
+    try:
+        conn.setPrinterDevice(queue, uri)
+        return True
+    except (cups.IPPError, cups.HTTPError, OSError):
+        return False
+
+
+def report_stall(conn, queue, attrs, args):
+    message = job_error_message(attrs)
+    text = ('The test page did not print.'
+            if not message else
+            'The test page did not print. CUPS reported: "%s".' % message)
+
+    uri = ''
+    try:
+        uri = conn.getPrinterAttributes(queue).get('device-uri', '')
+    except Exception:
+        pass
+    parsed = parse_dnssd_uri(uri) if uri.startswith('dnssd://') else None
+
+    candidate = None
+    if parsed is not None:
+        match = find_matching_service(browse_services(), parsed['instance'])
+        if match is not None:
+            candidate = fallback_uri(match)
+            if candidate:
+                remember(queue, {'address': match['address'],
+                                 'port': match.get('port'),
+                                 'uri': candidate,
+                                 'resolved_at': int(time.time())})
+        else:
+            # Live discovery failed (the issue's machine: the printer's
+            # Bonjour announcements never reach it); the last recorded
+            # address is the only lead left.
+            record = load_records().get(queue)
+            if isinstance(record, dict) and record.get('uri'):
+                candidate = record['uri']
+
+    if candidate is not None and probe_responds(candidate):
+        confirmed = args.yes or show_dialog(
+            'question', 'Printer did not print',
+            '%s\n\nThe printer was found at %s. Re-point the queue "%s" to\n%s?'
+            % (text, candidate.split('//', 1)[1].split('/')[0], queue,
+               candidate),
+            ok_label='Re-point queue', cancel_label='Close')
+        if confirmed and repoint_queue(conn, queue, candidate):
+            confirm_repoint(conn, queue, candidate)
+        elif confirmed:
+            show_dialog('error', 'Printer did not print',
+                        'Could not re-point the queue "%s" to %s.'
+                        % (queue, candidate))
+        return
+
+    if parsed is not None:
+        text += ('\n\nThe printer could not be found on the network. '
+                 'avahi-browse %s is the diagnostic tool for this.'
+                 % ' '.join(BROWSE_REGTYPES))
+    show_dialog('error', 'Printer did not print', text)
+
+
+def confirm_repoint(conn, queue, uri):
+    # CUPS restarts the stalled job with the queue's new device URI (the
+    # issue's workaround printed the stuck job this way), so the outcome is
+    # watched and reported rather than assumed.
+    deadline = time.time() + CONFIRM_TIMEOUT
+    job_id = find_job(conn, queue, 0)
+    while True:
+        if job_id is not None:
+            try:
+                attrs = conn.getJobAttributes(job_id)
+                outcome = classify_job_state(attrs.get('job-state'))
+                if outcome == 'completed':
+                    show_dialog('info', 'Test page',
+                                'The queue was re-pointed to %s and the '
+                                'test page printed.' % uri)
+                    return
+                if outcome == 'ended':
+                    show_dialog('error', 'Test page',
+                                'The queue was re-pointed to %s, but the '
+                                'test page did not print: %s'
+                                % (uri, job_error_message(attrs)
+                                   or 'the job ended'))
+                    return
+            except Exception:
+                pass
+        if time.time() >= deadline:
+            show_dialog('info', 'Test page',
+                        'The queue was re-pointed to %s. The test page '
+                        'is on its way.' % uri)
+            return
+        time.sleep(POLL_INTERVAL)
+
+
+def cmd_watch(args):
+    import cups
+    if args.cups_host:
+        cups.setServer(args.cups_host)
+    if args.cups_port:
+        cups.setPort(args.cups_port)
+    conn = cups.Connection()
+
+    deadline = time.time() + args.timeout
+    job_id = None
+    while job_id is None and time.time() < deadline:
+        job_id = find_job(conn, args.queue, args.since)
+        if job_id is None:
+            time.sleep(POLL_INTERVAL)
+    if job_id is None:
+        # Nothing was submitted; the dialog already reported any error.
+        return 0
+
+    while True:
+        try:
+            attrs = conn.getJobAttributes(job_id)
+        except Exception:
+            return 0
+        outcome = classify_job_state(attrs.get('job-state'))
+        if outcome == 'completed':
+            return 0
+        if outcome == 'ended' or time.time() >= deadline:
+            report_stall(conn, args.queue, attrs, args)
+            return 0
+        time.sleep(POLL_INTERVAL)
+
+
+def cmd_record(args):
+    import cups
+    if args.cups_host:
+        cups.setServer(args.cups_host)
+    if args.cups_port:
+        cups.setPort(args.cups_port)
+    conn = cups.Connection()
+    queues = dnssd_queues(conn)
+    if args.queue:
+        queues = {name: uri for name, uri in queues.items()
+                  if name == args.queue}
+    if not queues:
+        return 0
+    entries = browse_services()
+    recorded = 0
+    for queue, uri in queues.items():
+        parsed = parse_dnssd_uri(uri)
+        if parsed is None:
+            continue
+        match = find_matching_service(entries, parsed['instance'])
+        if match is None:
+            continue
+        candidate = fallback_uri(match)
+        if not candidate:
+            continue
+        remember(queue, {'address': match['address'],
+                         'port': match.get('port'),
+                         'uri': candidate,
+                         'resolved_at': int(time.time())})
+        recorded += 1
+    if recorded:
+        sys.stderr.write('recorded %d dnssd queue address(es)\n' % recorded)
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog='spaced-print-stall')
+    sub = parser.add_subparsers(dest='command', required=True)
+
+    watch = sub.add_parser('watch')
+    watch.add_argument('queue')
+    watch.add_argument('--since', type=float, required=True)
+    watch.add_argument('--timeout', type=int, default=DEFAULT_TIMEOUT)
+    watch.add_argument('--yes', action='store_true')
+    watch.add_argument('--cups-host')
+    watch.add_argument('--cups-port', type=int)
+    watch.set_defaults(handler=cmd_watch)
+
+    record = sub.add_parser('record')
+    record.add_argument('queue', nargs='?', default=None)
+    record.add_argument('--all', action='store_true',
+                        help='record every dnssd:// queue (the default)')
+    record.add_argument('--cups-host')
+    record.add_argument('--cups-port', type=int)
+    record.set_defaults(handler=cmd_record)
+
+    args = parser.parse_args(argv)
+    return args.handler(args)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

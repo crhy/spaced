@@ -1,0 +1,128 @@
+#!/bin/bash
+# Re-run the window frame scaling whenever the desktop's effective scale
+# changes during the session (issues #493, #478). The frame variants under
+# ~/.themes used to be refreshed only when the decorator started, so switching
+# a resolution or the scale live left the old 2x frames (huge titlebar buttons
+# on a 1080p desktop) or the old 1x frames (tiny ones on 4K) until the next
+# login. This watcher follows the effective scale - the same value
+# spaced-window-frame-scale detects - and never writes any setting, so a
+# user's explicit scale choice is never fought.
+#
+# Both triggers are event-driven, never polled:
+# - `gsettings monitor` fires when window-scaling-factor changes.
+# - mate-settings-daemon's xsettings plugin republishes Xft.dpi into the root
+#   window's RESOURCE_MANAGER whenever the effective scale changes, whether
+#   the user set window-scaling-factor or a resolution change moved the auto
+#   scale (msd-xsettings connects recalculate_scale_callback to the screen's
+#   size-changed and monitors-changed signals and rewrites the Xft resources
+#   through xft_settings_set_xresources). `xprop -root -spy` therefore sees
+#   every effective scale change as a RESOURCE_MANAGER property change.
+# A burst of events settles for a second or two and is then acted on once.
+set -u
+
+[ -n "${DISPLAY:-}" ] || exit 0
+
+if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+    export XDG_RUNTIME_DIR="/tmp/runtime-$(id -u)"
+    mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true
+    chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+fi
+
+# Singleton guard: one watcher per user session.
+LOCK="$XDG_RUNTIME_DIR/spaced-frame-scale-watch.lock"
+exec 8>"$LOCK" 2>/dev/null || exit 0
+flock -n 8 || exit 0
+
+# The desktop's HiDPI factor: MATE's window-scaling-factor, or Xft.dpi/96 when
+# it is 0 (auto). The same detection spaced-window-frame-scale applies.
+effective_scale() {
+    local f dpi
+    f=$(gsettings get org.mate.interface window-scaling-factor 2>/dev/null | awk '{print $NF}')
+    case $f in ''|0|*[!0-9]*)
+        dpi=$(xrdb -query 2>/dev/null | awk '/^Xft.dpi:/{print int($2)}')
+        f=$(( ${dpi:-96} / 96 )) ;;
+    esac
+    [ "$f" -ge 1 ] 2>/dev/null || f=1
+    echo "$f"
+}
+
+last_scale=$(effective_scale)
+
+rescale_if_changed() {
+    local current pids
+    current=$(effective_scale)
+    [ "$current" = "$last_scale" ] && return 0
+    last_scale="$current"
+    logger -t spaced-frame-scale-watch \
+        "desktop scale changed to $current; refreshing window frames" 2>/dev/null || true
+    /usr/lib/spaced-linux/spaced-window-frame-scale \
+        --export-root "${XDG_DATA_HOME:-$HOME/.local/share}/themes" \
+        >/dev/null 2>&1 || true
+    # Restart the decorator once so Marco picks the refreshed frames up. A
+    # decorator that exits nonzero is restarted by its spaced-window-decorator
+    # supervisor (a clean exit would end that supervisor), so the restart is a
+    # TERM on the running decorator. When none is running - or no supervisor is
+    # left to bring it back - start the supervisor; its per-display lock makes
+    # a concurrent start a no-op.
+    pids=$(pidof gtk-window-decorator 2>/dev/null) || true
+    if [ -n "$pids" ]; then
+        kill $pids 2>/dev/null || true
+    fi
+    setsid /usr/local/bin/spaced-window-decorator \
+        >/dev/null 2>&1 8>&- 3>&- </dev/null &
+}
+
+# Both event sources feed one channel; the main loop below is the only reader,
+# so a burst of events collapses into a single settled action.
+fifo="$XDG_RUNTIME_DIR/spaced-frame-scale-watch.fifo"
+rm -f "$fifo"
+mkfifo "$fifo" 2>/dev/null || exit 0
+exec 3<>"$fifo"
+
+(
+    while IFS= read -r _; do printf 'gsettings\n' >&3; done < <(
+        gsettings monitor org.mate.interface window-scaling-factor 2>/dev/null)
+) 8>&- &
+scale_watch=$!
+(
+    xprop -root -spy 2>/dev/null |
+        while IFS= read -r line; do
+            case "$line" in RESOURCE_MANAGER*) printf 'xprop\n' >&3 ;; esac
+        done
+) 8>&- &
+xprop_watch=$!
+
+# No orphans: when the watcher exits its two monitors must exit too. Kill the
+# children (pkill -P) first, then the watchers, exactly as spaced-theme-monitor
+# does; never pkill -f, which can match this script's own command line.
+watch_pids=("$scale_watch" "$xprop_watch")
+cleanup_watchers() {
+    local wpid pids=()
+    for wpid in "${watch_pids[@]}"; do
+        [ -n "$wpid" ] || continue
+        pkill -P "$wpid" 2>/dev/null
+        pids+=("$wpid")
+    done
+    [ "${#pids[@]}" -gt 0 ] && kill "${pids[@]}" 2>/dev/null
+    for wpid in "${pids[@]}"; do
+        wait "$wpid" 2>/dev/null || true
+    done
+    rm -f "$fifo"
+    return 0
+}
+trap 'cleanup_watchers' EXIT
+trap 'exit 143' HUP INT TERM
+
+# Debounce: block until an event arrives, then keep draining while events keep
+# arriving and act once the burst has settled. Every wait blocks on the event
+# channel; nothing here polls. A resolution change republishes the resources
+# once per scale change, and clicking through scales in Preferences used to
+# fire several events per second, so only the settled scale is applied.
+SETTLE_SECONDS=${SPACED_FRAME_SCALE_SETTLE_SECONDS:-1.5}
+while :; do
+    IFS= read -r -u 3 line || break
+    while IFS= read -r -u 3 -t "$SETTLE_SECONDS" line; do :; done
+    rescale_if_changed
+done
+
+exit 0

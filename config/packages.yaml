@@ -127,6 +127,9 @@ firmware:
   - firmware-sof-signed
   - firmware-nvidia-graphics
 printing:
+  # Issue #495: avahi-browse (avahi-utils) is how spaced-print-stall
+  # resolves a dnssd:// queue's address for its fallback offer.
+  - avahi-utils
   - cups
   - cups-browsed
   - cups-client
@@ -163,6 +166,7 @@ system:
   - zstd
   - pciutils
   - usbutils
+  - eject
   - openssh-client
   - fastfetch
   - anacron
