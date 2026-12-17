@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""spaced-themer - turn the Spaced Workspaces desktop component on or off.
+
+The component (``spaced-workspaces``) ships installed but OFF by default: it
+has no autostart entry until it is enabled. Enabling creates the one XDG
+autostart entry, ``$XDG_CONFIG_HOME/autostart/spaced-workspaces.desktop``
+(``~/.config/autostart/`` by default); disabling removes that entry and
+nothing else. The MATE session starts it from the XDG autostart mechanism, so
+this stays sysvinit-safe.
+
+    spaced-themer enable    create the XDG autostart entry (component ON)
+    spaced-themer disable   remove the XDG autostart entry (component OFF)
+    spaced-themer status    report whether the component is enabled
+
+The entry written here is byte-for-byte the one the Spaced Workspaces
+settings window ("Start at login") writes, so either control keeps the same
+state. The daemon itself is not started or stopped by this tool; the next
+login starts it, or ``spaced-workspaces run`` starts it now.
+"""
+
+import argparse
+import os
+import shutil
+import sys
+
+APP = "spaced-workspaces"
+
+AUTOSTART_TEXT = """\
+[Desktop Entry]
+Type=Application
+Name=Spaced Workspaces
+Comment=Per-workspace wallpaper, conky, icons and pointer
+Exec={exe} run
+Icon=preferences-desktop-wallpaper
+X-MATE-Autostart-Delay=2
+X-GNOME-Autostart-enabled=true
+NoDisplay=false
+"""
+
+
+def config_home():
+    return os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+
+
+def autostart_path():
+    return os.path.join(config_home(), "autostart", APP + ".desktop")
+
+
+def daemon_exe():
+    here = os.path.join(os.path.dirname(os.path.realpath(__file__)), APP)
+    if os.path.exists(here):
+        return here
+    return shutil.which(APP) or APP
+
+
+def is_enabled():
+    return os.path.exists(autostart_path())
+
+
+def enable():
+    path = autostart_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(AUTOSTART_TEXT.format(exe=daemon_exe()))
+    print("enabled: %s will start at login" % APP)
+    return 0
+
+
+def disable():
+    path = autostart_path()
+    if os.path.exists(path):
+        os.unlink(path)
+        print("disabled: %s no longer starts at login" % APP)
+    else:
+        print("already disabled: no autostart entry")
+    return 0
+
+
+def status():
+    print("enabled" if is_enabled() else "disabled")
+    return 0 if is_enabled() else 1
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="spaced-themer",
+        description="Enable or disable the Spaced Workspaces desktop component "
+                    "(per-workspace wallpaper and Conky theming).")
+    parser.add_argument("command", choices=("enable", "disable", "status"),
+                        help="enable: create the XDG autostart entry; "
+                             "disable: remove it; status: report the state")
+    args = parser.parse_args(argv)
+    if args.command == "enable":
+        return enable()
+    if args.command == "disable":
+        return disable()
+    return status()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

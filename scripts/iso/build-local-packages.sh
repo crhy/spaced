@@ -11,6 +11,12 @@ export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%
 # depend only on its own revision; otherwise an unchanged version would get
 # new bytes and build-apt-repo.sh would refuse to republish it.
 WALLPAPERS_SOURCE_DATE_EPOCH=${WALLPAPERS_SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct -- packages/spaced-wallpapers/DEBIAN/control)}
+# spaced-themer carries the upstream app version (1.5.1), which is independent
+# of the OS release like spaced-wallpapers, so its bytes must depend only on
+# its own control file; fall back to the shared epoch until it has a first
+# commit.
+THEMER_SOURCE_DATE_EPOCH=${THEMER_SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct -- packages/spaced-themer/DEBIAN/control)}
+: "${THEMER_SOURCE_DATE_EPOCH:=$SOURCE_DATE_EPOCH}"
 
 mkdir -p "$OUTPUT"
 
@@ -304,6 +310,18 @@ stage_nm_focus() {
     rm -rf -- "$stage"
 }
 
+# The spacedthemer component (per-workspace wallpaper and Conky theming) is
+# vendored under packages/spaced-themer and is self-contained, so there are no
+# overlay paths to stage. It installs but stays OFF by default: the package
+# writes no autostart entry, which "spaced-themer enable" creates on demand.
+stage_spaced_themer() {
+    local stage
+    stage=$(new_stage spaced-themer)
+    fix_perms "$stage"
+    SOURCE_DATE_EPOCH=$THEMER_SOURCE_DATE_EPOCH build spaced-themer "$stage"
+    rm -rf -- "$stage"
+}
+
 stage_meta() {
     local stage
     stage=$(mktemp -d)
@@ -336,6 +354,7 @@ stage_wallpapers
 stage_themes
 stage_desktop_defaults
 stage_nm_focus
+stage_spaced_themer
 stage_meta
 "$ROOT/scripts/iso/stage-amdgpu-top.sh"
 "$ROOT/scripts/iso/stage-marco.sh"
