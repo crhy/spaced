@@ -13,13 +13,13 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 PROBE = ROOT / 'tests' / 'print_stall_button_probe.py'
-SCP_PRINTERPROPERTIES = Path('/usr/share/system-config-printer/printerproperties.py')
+_PRINTERPROPERTIES_PATH = Path('/usr/share/system-config-printer/printerproperties.py')
+SCP_PRINTERPROPERTIES = _PRINTERPROPERTIES_PATH if _PRINTERPROPERTIES_PATH.is_file() else None
 
 
 @unittest.skipUnless(shutil.which('xvfb-run') and shutil.which('Xvfb'),
                      'requires Xvfb')
-@unittest.skipUnless(SCP_PRINTERPROPERTIES.is_file(),
-                     'requires the Debian system-config-printer modules')
+@unittest.skipUnless(SCP_PRINTERPROPERTIES is not None, 'requires the Debian system-config-printer modules')
 class PrintStallButtonTests(unittest.TestCase):
     def test_button_path_submits_reports_and_watches(self):
         result = subprocess.run(
