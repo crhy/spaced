@@ -1,0 +1,1833 @@
+#!/usr/bin/env python3
+"""
+spaced-workspaces - per-workspace wallpaper and conky manager for Spaced Linux.
+
+Spaced Linux (11.26) runs MATE with Compiz as the window manager. Compiz keeps
+ONE large desktop split into viewports (the cube faces, 4x1 by default), so
+_NET_CURRENT_DESKTOP is always 0 there. This program computes the workspace
+from _NET_DESKTOP_VIEWPORT / _NET_DESKTOP_GEOMETRY, and also handles real
+multiple desktops (Marco or any EWMH window manager), so it keeps working if
+you switch window managers.
+
+It listens for X root-window property changes (no polling) using libX11
+through ctypes, so it needs nothing beyond Python 3 and libX11, which every
+Spaced Linux install already has. Conky itself is optional (apt install conky-all).
+
+Wallpaper is set through MATE's own key (org.mate.background picture-filename),
+the same one Spaced's theme tools and Appearance Preferences use.
+"""
+
+import argparse
+import configparser
+import ctypes
+import ctypes.util
+import fcntl
+import fnmatch
+import json
+import logging
+import os
+import random
+import select
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from logging.handlers import RotatingFileHandler
+
+APP = "spaced-workspaces"
+VERSION = "1.5.1"
+
+CONFIG_HOME = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+CACHE_HOME = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
+DATA_HOME = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+DATA_DIR = os.path.join(DATA_HOME, APP)
+DESKTOP_STORE = os.path.join(DATA_DIR, "desktops")      # workspace-N/ folders
+DESKTOP_STATE = os.path.join(DESKTOP_STORE, "current")  # which workspace ~/Desktop holds
+ORIGINALS_FILE = os.path.join(DATA_DIR, "originals.json")
+CONFIG_DIR = os.path.join(CONFIG_HOME, APP)
+CONFIG_FILE = os.path.join(CONFIG_DIR, "config.ini")
+CACHE_DIR = os.path.join(CACHE_HOME, APP)
+LOG_FILE = os.path.join(CACHE_DIR, "spaced-workspaces.log")
+CONKY_LOG = os.path.join(CACHE_DIR, "conky.log")
+
+SPECIAL_ICONS = {
+    "computer": "computer-icon-visible",
+    "home": "home-icon-visible",
+    "trash": "trash-icon-visible",
+    "volumes": "volumes-visible",
+    "network": "network-icon-visible",
+}
+BG_SCHEMA = "org.mate.background"
+CAJA_DESKTOP_SCHEMA = "org.mate.caja.desktop"
+MOUSE_SCHEMA = "org.mate.peripherals-mouse"
+GNOME_IFACE_SCHEMA = "org.gnome.desktop.interface"
+MATE_IFACE_SCHEMA = "org.mate.interface"
+MARCO_SCHEMA = "org.mate.Marco.general"
+GNOME_WM_SCHEMA = "org.gnome.desktop.wm.preferences"
+BRISK_SCHEMA = "com.solus-project.brisk-menu"    # the apps menu on every Spaced panel
+
+# Settings this program may change; their values from before it started are
+# kept in ORIGINALS_FILE so they can be put back even after a crash.
+MANAGED_KEYS = [
+    (BG_SCHEMA, "picture-filename"),
+    (BG_SCHEMA, "picture-options"),
+    (BG_SCHEMA, "show-desktop-icons"),
+    (MOUSE_SCHEMA, "cursor-theme"),
+    (MOUSE_SCHEMA, "cursor-size"),
+    (GNOME_IFACE_SCHEMA, "cursor-theme"),
+    (GNOME_IFACE_SCHEMA, "cursor-size"),
+    (MATE_IFACE_SCHEMA, "icon-theme"),
+    (GNOME_IFACE_SCHEMA, "icon-theme"),
+    (MATE_IFACE_SCHEMA, "font-name"),
+    (MATE_IFACE_SCHEMA, "document-font-name"),
+    (MATE_IFACE_SCHEMA, "monospace-font-name"),
+    (GNOME_IFACE_SCHEMA, "font-name"),
+    (GNOME_IFACE_SCHEMA, "document-font-name"),
+    (GNOME_IFACE_SCHEMA, "monospace-font-name"),
+    (CAJA_DESKTOP_SCHEMA, "font"),
+    (MARCO_SCHEMA, "titlebar-font"),
+    (GNOME_WM_SCHEMA, "titlebar-font"),
+    (BRISK_SCHEMA, "menu-icon"),       # Spaced's patched Brisk: name or file path
+    (BRISK_SCHEMA, "icon-name"),       # upstream Brisk: name only
+    (BRISK_SCHEMA, "icon-symbolic"),
+    (BRISK_SCHEMA, "label-text"),
+    (BRISK_SCHEMA, "label-visible"),
+] + [(CAJA_DESKTOP_SCHEMA, k) for k in SPECIAL_ICONS.values()]
+
+# Where each kind of font goes. Spaced 11.26 ships Roboto 10 for the first
+# group, Roboto Bold 10 for title bars and DejaVu Sans Mono 10 for monospace.
+FONT_TARGETS = {
+    "font": [(MATE_IFACE_SCHEMA, "font-name"), (MATE_IFACE_SCHEMA, "document-font-name"),
+             (GNOME_IFACE_SCHEMA, "font-name"), (GNOME_IFACE_SCHEMA, "document-font-name"),
+             (CAJA_DESKTOP_SCHEMA, "font")],
+    "titlebar": [(MARCO_SCHEMA, "titlebar-font"), (GNOME_WM_SCHEMA, "titlebar-font")],
+    "monospace": [(MATE_IFACE_SCHEMA, "monospace-font-name"), (GNOME_IFACE_SCHEMA, "monospace-font-name")],
+}
+
+IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".svg", ".bmp", ".gif", ".tif", ".tiff")
+WALLPAPER_OPTIONS = ("zoom", "scaled", "centered", "stretched", "wallpaper", "spanned")
+
+log = logging.getLogger(APP)
+
+
+# --------------------------------------------------------------------------
+# Minimal libX11 binding (ctypes)
+# --------------------------------------------------------------------------
+
+class XPropertyEvent(ctypes.Structure):
+    _fields_ = [
+        ("type", ctypes.c_int),
+        ("serial", ctypes.c_ulong),
+        ("send_event", ctypes.c_int),
+        ("display", ctypes.c_void_p),
+        ("window", ctypes.c_ulong),
+        ("atom", ctypes.c_ulong),
+        ("time", ctypes.c_ulong),
+        ("state", ctypes.c_int),
+    ]
+
+
+class XEvent(ctypes.Union):
+    _fields_ = [
+        ("type", ctypes.c_int),
+        ("xproperty", XPropertyEvent),
+        ("pad", ctypes.c_long * 24),
+    ]
+
+
+PROPERTY_NOTIFY = 28
+PROPERTY_CHANGE_MASK = 1 << 22
+ANY_PROPERTY_TYPE = 0
+
+_XErrorHandler = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
+
+
+class X11:
+    """Just enough Xlib to read EWMH root properties and watch for changes."""
+
+    WATCHED = (
+        "_NET_CURRENT_DESKTOP",
+        "_NET_DESKTOP_VIEWPORT",
+        "_NET_NUMBER_OF_DESKTOPS",
+        "_NET_DESKTOP_GEOMETRY",
+    )
+
+    def __init__(self, display_name=None):
+        path = ctypes.util.find_library("X11") or "libX11.so.6"
+        self.lib = lib = ctypes.CDLL(path)
+        lib.XOpenDisplay.restype = ctypes.c_void_p
+        lib.XOpenDisplay.argtypes = [ctypes.c_char_p]
+        lib.XDefaultRootWindow.restype = ctypes.c_ulong
+        lib.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+        lib.XDefaultScreen.argtypes = [ctypes.c_void_p]
+        lib.XDisplayWidth.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        lib.XDisplayHeight.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        lib.XInternAtom.restype = ctypes.c_ulong
+        lib.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+        lib.XGetWindowProperty.argtypes = [
+            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_long,
+            ctypes.c_long, ctypes.c_int, ctypes.c_ulong,
+            ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.c_ulong),
+            ctypes.POINTER(ctypes.c_void_p),
+        ]
+        lib.XFree.argtypes = [ctypes.c_void_p]
+        lib.XSelectInput.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_long]
+        lib.XPending.argtypes = [ctypes.c_void_p]
+        lib.XNextEvent.argtypes = [ctypes.c_void_p, ctypes.POINTER(XEvent)]
+        lib.XFlush.argtypes = [ctypes.c_void_p]
+        lib.XConnectionNumber.argtypes = [ctypes.c_void_p]
+        lib.XCloseDisplay.argtypes = [ctypes.c_void_p]
+        lib.XSetErrorHandler.argtypes = [_XErrorHandler]
+
+        # Never let a stray X error kill the daemon.
+        self._err_cb = _XErrorHandler(lambda d, e: 0)
+        lib.XSetErrorHandler(self._err_cb)
+
+        name = display_name.encode() if display_name else None
+        self.dpy = lib.XOpenDisplay(name)
+        if not self.dpy:
+            raise RuntimeError("cannot open X display %r" % (display_name or os.environ.get("DISPLAY")))
+        self.root = lib.XDefaultRootWindow(self.dpy)
+        self.screen = lib.XDefaultScreen(self.dpy)
+        self._atoms = {}
+        self.watched_atoms = {self.atom(n) for n in self.WATCHED}
+
+    def atom(self, name):
+        if name not in self._atoms:
+            self._atoms[name] = self.lib.XInternAtom(self.dpy, name.encode(), 0)
+        return self._atoms[name]
+
+    def screen_size(self):
+        return (self.lib.XDisplayWidth(self.dpy, self.screen),
+                self.lib.XDisplayHeight(self.dpy, self.screen))
+
+    def get_cardinals(self, name, window=None):
+        """Return a list of ints for a format-32 property, or None if unset."""
+        actual_type = ctypes.c_ulong()
+        actual_format = ctypes.c_int()
+        nitems = ctypes.c_ulong()
+        after = ctypes.c_ulong()
+        data = ctypes.c_void_p()
+        status = self.lib.XGetWindowProperty(
+            self.dpy, window or self.root, self.atom(name), 0, 1024, 0,
+            ANY_PROPERTY_TYPE, ctypes.byref(actual_type), ctypes.byref(actual_format),
+            ctypes.byref(nitems), ctypes.byref(after), ctypes.byref(data))
+        if status != 0 or not data.value:
+            return None
+        try:
+            if actual_format.value != 32 or nitems.value == 0:
+                return None
+            # Xlib returns format-32 data as an array of C longs.
+            arr = ctypes.cast(data, ctypes.POINTER(ctypes.c_long))
+            return [arr[i] & 0xFFFFFFFF for i in range(nitems.value)]
+        finally:
+            self.lib.XFree(data)
+
+    def wm_running(self):
+        return bool(self.get_cardinals("_NET_SUPPORTING_WM_CHECK"))
+
+    def watch_root(self):
+        self.lib.XSelectInput(self.dpy, self.root, PROPERTY_CHANGE_MASK)
+        self.lib.XFlush(self.dpy)
+
+    def fileno(self):
+        return self.lib.XConnectionNumber(self.dpy)
+
+    def drain(self):
+        """Read queued events; return True if a workspace-related property changed."""
+        changed = False
+        ev = XEvent()
+        while self.lib.XPending(self.dpy):
+            self.lib.XNextEvent(self.dpy, ctypes.byref(ev))
+            if ev.type == PROPERTY_NOTIFY and ev.xproperty.atom in self.watched_atoms:
+                changed = True
+        return changed
+
+    def close(self):
+        if self.dpy:
+            self.lib.XCloseDisplay(self.dpy)
+            self.dpy = None
+
+
+def workspace_info(x):
+    """Work out the current workspace (1-based) for Compiz viewports and/or desktops."""
+    sw, sh = x.screen_size()
+    sw, sh = max(sw, 1), max(sh, 1)
+    ndesk = (x.get_cardinals("_NET_NUMBER_OF_DESKTOPS") or [1])[0] or 1
+    cur = (x.get_cardinals("_NET_CURRENT_DESKTOP") or [0])[0]
+    geom = x.get_cardinals("_NET_DESKTOP_GEOMETRY") or [sw, sh]
+    vp = x.get_cardinals("_NET_DESKTOP_VIEWPORT") or [0, 0]
+
+    cols = max(1, int(round(geom[0] / sw)))
+    rows = max(1, int(round(geom[1] / sh))) if len(geom) > 1 else 1
+    # _NET_DESKTOP_VIEWPORT holds one (x, y) pair per desktop.
+    if len(vp) >= 2 * (cur + 1):
+        vx, vy = vp[2 * cur], vp[2 * cur + 1]
+    else:
+        vx, vy = vp[0], vp[1] if len(vp) > 1 else 0
+    col = min(cols - 1, max(0, vx // sw))
+    row = min(rows - 1, max(0, vy // sh))
+    per_desktop = cols * rows
+    number = cur * per_desktop + row * cols + col + 1
+    return {
+        "workspace": int(number),
+        "total": int(ndesk * per_desktop),
+        "desktop": int(cur),
+        "desktops": int(ndesk),
+        "viewport": [int(col), int(row)],
+        "viewport_grid": [int(cols), int(rows)],
+        "screen": [int(sw), int(sh)],
+    }
+
+
+# --------------------------------------------------------------------------
+# Configuration
+# --------------------------------------------------------------------------
+
+DEFAULT_CONFIG = """\
+# spaced-workspaces configuration
+#
+# Workspaces are numbered left-to-right, 1..N. On Spaced Linux the Compiz cube
+# has 4 faces (Compiz > General Options > Desktop Size), so 1..4 by default.
+#
+# Each [workspace N] section may set:
+#   wallpaper          an image file, OR a folder (a random image is picked
+#                      every time you enter that workspace)
+#   wallpaper_options  zoom | scaled | centered | stretched | wallpaper | spanned
+#   conky              conky config files, one per line (indent the extra lines)
+#   on_enter           optional shell command run each time you enter it
+#   desktop_icons      show | hide   (hide = no desktop icons here; they are
+#                      moved away while you are on it, Caja keeps running)
+#   desktop_special    which built-in icons to show here, comma separated:
+#                      computer, home, trash, volumes, network   (or: none)
+#   cursor_theme       mouse pointer theme, e.g. Spaced-Cursors, Adwaita, DMZ-White
+#                      (`spaced-workspaces cursors` lists the installed ones)
+#   cursor_size        pointer size, e.g. 24, 32, 48
+#   font               interface font (menus, panel, apps, documents, desktop
+#                      icons), e.g. "Roboto 10", "Ubuntu 11", "Noto Sans Bold 9"
+#   titlebar_font      window title font (default: the bold version of font)
+#   monospace_font     terminal / code font, e.g. "DejaVu Sans Mono 10"
+#   menu_icon          apps menu (Brisk Menu) button icon: an icon name from your
+#                      icon theme (e.g. start-here, distributor-logo-debian,
+#                      view-app-grid) OR an image file (png/svg/jpg)
+#   menu_icon_symbolic true = monochrome "-symbolic" variant, false = full colour
+#   menu_label         text next to the menu icon (e.g. Start); empty = "Menu"
+#   menu_label_visible true / false
+#   icon_theme         icon set, e.g. Spaced-Icons-Win7, Spaced-Icons-MacOS
+#                      (`spaced-workspaces icon-themes` lists the installed ones)
+#   desktop_folder     a folder whose files and launchers are this workspace's
+#                      desktop icons, e.g. ~/Desktops/Work. While you are on the
+#                      workspace its items are moved onto the Desktop (so the
+#                      folder looks empty), and moved back when you leave.
+#
+# Anything left unset uses your normal setting (what you had before
+# spaced-workspaces started), so you only need to fill in what should differ.
+#
+# Keys missing from a [workspace N] section fall back to [default].
+# Conkys listed in [all] run on every workspace and are never restarted.
+# Edit with the GUI (spaced-workspaces-settings) or by hand, then run
+#   spaced-workspaces reload
+
+[general]
+# Seconds to wait after login before the first change, so Spaced's theme
+# monitor finishes restoring the saved wallpaper first.
+startup_delay = 3
+# Ignore workspace changes that last less than this (cube spinning past faces).
+debounce_ms = 250
+# Seconds to wait after arriving before changing icon / pointer themes and fonts (these
+# make every program reload images, so they are done once things are still).
+theme_delay = 1.5
+# Put back the wallpaper you had before spaced-workspaces started when it stops.
+restore_wallpaper_on_exit = true
+# Give every workspace its own set of desktop icons (files and launchers on
+# your Desktop). Files you put on the desktop belong to the workspace you are
+# on; when you leave it they are moved to
+# ~/.local/share/spaced-workspaces/desktops/workspace-N/ and moved back when
+# you return. Nothing is ever deleted. Turning this off moves every
+# workspace's icons back onto the one Desktop.
+per_workspace_desktop = false
+# On every workspace change, kill ALL your conky processes (like `killall
+# conky`, including ones you started yourself), then start the new
+# workspace's conkys. Set to false to only stop/start the ones listed here.
+killall_conky = true
+# Program used to start conky configs.
+conky_command = conky
+# Leave empty to use MATE (Caja draws the desktop on Spaced Linux). If you
+# turned off Caja's desktop you can use e.g.:  feh --no-fehbg --bg-fill {file}
+wallpaper_command =
+
+[all]
+conky =
+# Desktop items that stay on every workspace (file names or wildcards, one
+# per line). Only used when per_workspace_desktop = true.
+desktop_keep = install-spaced-linux.desktop
+
+[default]
+wallpaper = /usr/share/backgrounds/spaced/SpacedBack.jpg
+wallpaper_options = zoom
+conky =
+on_enter =
+
+[workspace 1]
+wallpaper = /usr/share/backgrounds/spaced/SpacedBack.jpg
+conky = ~/.config/spaced-workspaces/conky/system.conkyrc
+
+[workspace 2]
+wallpaper = /usr/share/backgrounds/spaced/euclid-galaxy-garland.jpg
+conky = ~/.config/spaced-workspaces/conky/clock.conkyrc
+
+[workspace 3]
+wallpaper = /usr/share/backgrounds/spaced/bluecanvas.jpg
+conky =
+
+[workspace 4]
+wallpaper = /usr/share/backgrounds/spaced/SpacedBackLight.jpg
+conky =
+"""
+
+
+def expand(path):
+    return os.path.abspath(os.path.expandvars(os.path.expanduser(path.strip())))
+
+
+def split_lines(value):
+    out = []
+    for line in (value or "").splitlines():
+        line = line.strip()
+        if line and not line.startswith(("#", ";")):
+            out.append(line)
+    return out
+
+
+class Config:
+    def __init__(self, path=CONFIG_FILE):
+        self.path = path
+        self.cp = configparser.ConfigParser(interpolation=None)
+        if os.path.exists(path):
+            self.cp.read(path, encoding="utf-8")
+
+    def general(self, key, fallback):
+        try:
+            if isinstance(fallback, bool):
+                return self.cp.getboolean("general", key, fallback=fallback)
+            if isinstance(fallback, (int, float)):
+                return type(fallback)(self.cp.get("general", key, fallback=str(fallback)))
+        except ValueError:
+            log.warning("bad value for [general] %s, using %r", key, fallback)
+            return fallback
+        return self.cp.get("general", key, fallback=fallback)
+
+    def _get(self, ws, key):
+        sec = "workspace %d" % ws
+        if self.cp.has_option(sec, key):
+            return self.cp.get(sec, key)
+        if self.cp.has_option("default", key):
+            return self.cp.get("default", key)
+        return ""
+
+    def wallpaper(self, ws):
+        return self._get(ws, "wallpaper").strip()
+
+    def wallpaper_options(self, ws):
+        opt = self._get(ws, "wallpaper_options").strip()
+        return opt if opt in WALLPAPER_OPTIONS else ""
+
+    def conkys(self, ws):
+        return [expand(p) for p in split_lines(self._get(ws, "conky"))]
+
+    def always_conkys(self):
+        return [expand(p) for p in split_lines(self.cp.get("all", "conky", fallback=""))]
+
+    def on_enter(self, ws):
+        return self._get(ws, "on_enter").strip()
+
+    def desktop_icons(self, ws):
+        v = self._get(ws, "desktop_icons").strip().lower()
+        return v if v in ("show", "hide") else ""
+
+    def desktop_special(self, ws):
+        """None = leave as normal; otherwise the set of special icons to show."""
+        v = self._get(ws, "desktop_special").strip().lower()
+        if not v:
+            return None
+        if v == "none":
+            return set()
+        return {p.strip() for p in v.replace("\n", ",").split(",") if p.strip() in SPECIAL_ICONS}
+
+    def cursor_theme(self, ws):
+        return self._get(ws, "cursor_theme").strip()
+
+    def cursor_size(self, ws):
+        v = self._get(ws, "cursor_size").strip()
+        return int(v) if v.isdigit() and 8 <= int(v) <= 256 else None
+
+    def font(self, ws):
+        return self._get(ws, "font").strip()
+
+    def titlebar_font(self, ws):
+        return self._get(ws, "titlebar_font").strip()
+
+    def monospace_font(self, ws):
+        return self._get(ws, "monospace_font").strip()
+
+    def menu_icon(self, ws):
+        return self._get(ws, "menu_icon").strip()
+
+    def _bool(self, ws, key):
+        v = self._get(ws, key).strip().lower()
+        return {"true": True, "yes": True, "1": True, "false": False, "no": False, "0": False}.get(v)
+
+    def menu_icon_symbolic(self, ws):
+        return self._bool(ws, "menu_icon_symbolic")
+
+    def menu_label(self, ws):
+        sec = "workspace %d" % ws
+        for s in (sec, "default"):
+            if self.cp.has_option(s, "menu_label"):
+                return self.cp.get(s, "menu_label")
+        return None
+
+    def menu_label_visible(self, ws):
+        return self._bool(ws, "menu_label_visible")
+
+    def all_menu_icons(self):
+        return [self.cp.get(sec, "menu_icon").strip() for sec in self.cp.sections()
+                if self.cp.has_option(sec, "menu_icon") and self.cp.get(sec, "menu_icon").strip()]
+
+    def icon_theme(self, ws):
+        return self._get(ws, "icon_theme").strip()
+
+    def desktop_folder(self, ws):
+        v = self._get(ws, "desktop_folder").strip()
+        return expand(v) if v else ""
+
+    def uses_desktop_sets(self):
+        """True if any workspace needs icon sets swapped."""
+        if self.general("per_workspace_desktop", False):
+            return True
+        secs = [sec for sec in self.cp.sections() if sec == "default" or sec.startswith("workspace ")]
+        return any(self.cp.get(sec, "desktop_folder", fallback="").strip()
+                   or self.cp.get(sec, "desktop_icons", fallback="").strip().lower() == "hide"
+                   for sec in secs)
+
+    def desktop_keep(self):
+        return split_lines(self.cp.get("all", "desktop_keep", fallback=""))
+
+
+def write_default_config(force=False):
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+    if os.path.exists(CONFIG_FILE) and not force:
+        return False
+    with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+        f.write(DEFAULT_CONFIG)
+    return True
+
+
+# --------------------------------------------------------------------------
+# Wallpaper
+# --------------------------------------------------------------------------
+
+def gvariant_str(s):
+    return "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def gsettings_get(schema, key):
+    try:
+        out = subprocess.run(["gsettings", "get", schema, key], capture_output=True,
+                             text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if len(out) >= 2 and out[0] == out[-1] == "'":
+        out = out[1:-1].replace("\\'", "'").replace("\\\\", "\\")
+    return out or None
+
+
+def gsettings_set(schema, key, value):
+    try:
+        r = subprocess.run(["gsettings", "set", schema, key, gvariant_str(value)],
+                           capture_output=True, text=True, timeout=5)
+        if r.returncode != 0:
+            log.error("gsettings set %s %s failed: %s", schema, key, r.stderr.strip())
+            return False
+        return True
+    except (OSError, subprocess.SubprocessError) as e:
+        log.error("gsettings not usable: %s", e)
+        return False
+
+
+def gsettings_get_raw(schema, key):
+    """Return the GVariant text of a key, or None if the schema/key is missing."""
+    try:
+        r = subprocess.run(["gsettings", "get", schema, key], capture_output=True,
+                           text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def gsettings_set_raw(schema, key, text):
+    try:
+        r = subprocess.run(["gsettings", "set", schema, key, text],
+                           capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError) as e:
+        log.error("gsettings not usable: %s", e)
+        return False
+    if r.returncode != 0:
+        log.debug("gsettings set %s %s failed: %s", schema, key, r.stderr.strip())
+        return False
+    return True
+
+
+def set_if_changed(schema, key, text):
+    cur = gsettings_get_raw(schema, key)
+    if cur is None:
+        return False            # schema/key not installed: nothing to do
+    if cur != text:
+        return gsettings_set_raw(schema, key, text)
+    return True
+
+
+class Originals:
+    """The user's own values of every setting we touch.
+
+    Saved to disk on start. A clean exit restores them and deletes the file;
+    after a crash the next start reuses the saved values instead of capturing
+    whatever workspace-specific values happened to be active.
+    """
+
+    def __init__(self):
+        self.values = None
+        try:
+            with open(ORIGINALS_FILE, encoding="utf-8") as f:
+                self.values = {tuple(k.split("|", 1)): v for k, v in json.load(f).items()}
+            log.info("recovered your original settings from the last session")
+        except (OSError, ValueError):
+            pass
+        if not self.values:
+            self.values = {}
+            for schema, key in MANAGED_KEYS:
+                v = gsettings_get_raw(schema, key)
+                if v is not None:
+                    self.values[(schema, key)] = v
+            self.save()
+
+    def save(self):
+        os.makedirs(DATA_DIR, exist_ok=True)
+        tmp = ORIGINALS_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"%s|%s" % k: v for k, v in self.values.items()}, f, indent=1)
+        os.replace(tmp, ORIGINALS_FILE)
+
+    def get(self, schema, key):
+        return self.values.get((schema, key))
+
+    def get_str(self, schema, key):
+        v = self.get(schema, key)
+        if v and len(v) >= 2 and v[0] == v[-1] == "'":
+            return v[1:-1].replace("\\'", "'").replace("\\\\", "\\")
+        return v
+
+    # GNOME's copies follow MATE's: your "normal" theme is what MATE says.
+    FOLLOWS = {(GNOME_IFACE_SCHEMA, "icon-theme"): (MATE_IFACE_SCHEMA, "icon-theme"),
+               (GNOME_IFACE_SCHEMA, "cursor-theme"): (MOUSE_SCHEMA, "cursor-theme")}
+
+    def restore(self, include_wallpaper=True):
+        for (schema, key), v in self.values.items():
+            src = self.FOLLOWS.get((schema, key))
+            if src and self.values.get(src):
+                v = self.values[src]
+            if not include_wallpaper and (schema, key) in (
+                    (BG_SCHEMA, "picture-filename"), (BG_SCHEMA, "picture-options")):
+                continue
+            set_if_changed(schema, key, v)
+        log.info("restored your original settings")
+
+    def forget(self):
+        try:
+            os.unlink(ORIGINALS_FILE)
+        except OSError:
+            pass
+
+
+def resolve_wallpaper(value):
+    """Return an image path; a folder yields a random image from it."""
+    if not value:
+        return None
+    path = expand(value)
+    if os.path.isdir(path):
+        images = sorted(
+            os.path.join(path, f) for f in os.listdir(path)
+            if f.lower().endswith(IMAGE_EXTS) and os.path.isfile(os.path.join(path, f)))
+        if not images:
+            log.warning("wallpaper folder %s has no images", path)
+            return None
+        return random.choice(images)
+    if not os.path.isfile(path):
+        log.warning("wallpaper not found: %s", path)
+        return None
+    return path
+
+
+class Wallpaper:
+    SCHEMA = "org.mate.background"
+
+    def __init__(self, cfg):
+        self.cfg = cfg
+
+    def set(self, path, options=""):
+        cmd = self.cfg.general("wallpaper_command", "").strip()
+        if cmd:
+            argv = [a.replace("{file}", path) for a in shlex.split(cmd)]
+            if "{file}" not in cmd:
+                argv.append(path)
+            try:
+                subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 start_new_session=True)
+            except OSError as e:
+                log.error("wallpaper_command failed: %s", e)
+            return
+        if options and gsettings_get(self.SCHEMA, "picture-options") != options:
+            gsettings_set(self.SCHEMA, "picture-options", options)
+        if gsettings_get(self.SCHEMA, "picture-filename") != path:
+            gsettings_set(self.SCHEMA, "picture-filename", path)
+
+
+# --------------------------------------------------------------------------
+# Desktop icons
+# --------------------------------------------------------------------------
+
+def desktop_dir():
+    """The XDG Desktop folder Caja shows (from ~/.config/user-dirs.dirs)."""
+    path = os.path.expanduser("~/Desktop")
+    try:
+        with open(os.path.join(CONFIG_HOME, "user-dirs.dirs"), encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("XDG_DESKTOP_DIR="):
+                    v = line.split("=", 1)[1].strip().strip('"')
+                    path = v.replace("$HOME", os.path.expanduser("~"))
+                    break
+    except OSError:
+        pass
+    return os.path.realpath(os.path.expanduser(path))
+
+
+def unique_dest(folder, name):
+    dest = os.path.join(folder, name)
+    if not os.path.lexists(dest):
+        return dest
+    stem, ext = os.path.splitext(name)
+    if name.endswith(".tar.gz"):
+        stem, ext = name[:-7], ".tar.gz"
+    n = 2
+    while True:
+        dest = os.path.join(folder, "%s (%d)%s" % (stem, n, ext))
+        if not os.path.lexists(dest):
+            return dest
+        n += 1
+
+
+def move_entry(src, folder):
+    """Move a file or folder into folder without ever overwriting anything."""
+    dest = unique_dest(folder, os.path.basename(src))
+    try:
+        os.rename(src, dest)
+    except OSError as e:
+        if e.errno != 18:                       # EXDEV: different filesystems
+            raise
+        shutil.move(src, dest)
+    return dest
+
+
+def store_dir(ws):
+    return os.path.join(DESKTOP_STORE, "workspace-%d" % ws)
+
+
+MAIN_STORE = os.path.join(DESKTOP_STORE, "main")   # your normal desktop, while parked
+
+
+def read_desktop_state_full():
+    """(path of the icon set the Desktop belongs to, hidden?) or (None, False)."""
+    try:
+        with open(DESKTOP_STATE) as f:
+            lines_ = f.read().splitlines()
+    except OSError:
+        return None, False
+    v = lines_[0].strip() if lines_ else ""
+    hidden = len(lines_) > 1 and lines_[1].strip() == "hidden"
+    if v.isdigit():                       # state written by v1.2.0
+        return store_dir(int(v)), hidden
+    return (v or None), hidden
+
+
+def read_desktop_state():
+    return read_desktop_state_full()[0]
+
+
+def write_desktop_state(path, hidden=False):
+    os.makedirs(DESKTOP_STORE, exist_ok=True)
+    tmp = DESKTOP_STATE + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(path + ("\nhidden\n" if hidden else "\n"))
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, DESKTOP_STATE)
+
+
+def is_internal_store(path):
+    return os.path.realpath(path).startswith(os.path.realpath(DESKTOP_STORE) + os.sep)
+
+
+def desktop_safety_problem(desk):
+    home = os.path.realpath(os.path.expanduser("~"))
+    if not os.path.isdir(desk):
+        return "Desktop folder %s does not exist" % desk
+    if desk == home or not desk.startswith(home + os.sep):
+        return ("Desktop folder is %s, which is your home folder or outside it; "
+                "refusing to move files" % desk)
+    if os.path.realpath(DESKTOP_STORE).startswith(desk + os.sep):
+        return "icon store is inside the Desktop folder; refusing"
+    return None
+
+
+def folder_problem(folder, desk):
+    """Why a chosen per-workspace desktop folder can't be used, or None."""
+    home = os.path.realpath(os.path.expanduser("~"))
+    f = os.path.realpath(folder)
+    if f == home or not f.startswith(home + os.sep):
+        return "must be a folder inside your home folder (not the home folder itself)"
+    if f == desk:
+        return "is the Desktop itself"
+    if desk.startswith(f + os.sep):
+        return "contains your Desktop folder"
+    if f.startswith(desk + os.sep):
+        return "is inside your Desktop folder"
+    if os.path.realpath(DATA_DIR).startswith(f + os.sep):
+        return "contains spaced-workspaces' own data folder"
+    return None
+
+
+class DesktopIcons:
+    """Shows a different set of desktop items per workspace.
+
+    An icon "set" is a folder. While a set is shown, its items are moved onto
+    the Desktop (Caja only draws ~/Desktop); when you leave, they are moved back
+    into their folder. A workspace's set is, in order of preference:
+      1. the folder you chose for it (desktop_folder), or
+      2. its own private store, if per_workspace_desktop is on, or
+      3. your normal desktop (shared by every workspace without 1 or 2).
+    """
+
+    def __init__(self, cfg, originals):
+        self.cfg = cfg
+        self.orig = originals
+        self._warned = set()
+
+    def _warn_once(self, key, msg, *args):
+        if key not in self._warned:
+            log.error(msg, *args)
+            self._warned.add(key)
+
+    def set_for(self, ws, desk):
+        folder = self.cfg.desktop_folder(ws)
+        if folder:
+            problem = folder_problem(folder, desk)
+            if problem:
+                self._warn_once(folder, "desktop folder %s %s; ignoring it", folder, problem)
+            else:
+                return os.path.realpath(folder)
+        if self.cfg.general("per_workspace_desktop", False):
+            return store_dir(ws)
+        return MAIN_STORE
+
+    def _movable(self, desk):
+        keep = self.cfg.desktop_keep()
+        out = []
+        for name in sorted(os.listdir(desk)):
+            if name.startswith("."):
+                continue                    # hidden files are not desktop icons
+            if any(fnmatch.fnmatch(name, pat) for pat in keep):
+                continue
+            out.append(os.path.join(desk, name))
+        return out
+
+    def swap_to(self, ws):
+        desk = desktop_dir()
+        problem = desktop_safety_problem(desk)
+        if problem:
+            self._warn_once("desk", "desktop icon sets disabled: %s", problem)
+            return
+        new = self.set_for(ws, desk)
+        hide = self.cfg.desktop_icons(ws) == "hide"
+        cur, cur_hidden = read_desktop_state_full()
+        if cur is None:
+            # First time: what is on the Desktop now is workspace 1's set, unless
+            # workspace 1 uses a chosen folder; then it is your normal desktop.
+            first = self.set_for(1, desk)
+            cur = first if is_internal_store(first) else MAIN_STORE
+            cur_hidden = False
+            write_desktop_state(cur)
+            log.info("desktop icons: your current desktop icons are kept as %s",
+                     "your normal desktop" if cur == MAIN_STORE else "workspace 1's icons")
+        if os.path.realpath(cur) == os.path.realpath(new) and cur_hidden == hide:
+            return
+        # 1) put whatever is on screen back into the set it belongs to
+        #    (on a hidden workspace that is only what appeared while there)
+        os.makedirs(cur, exist_ok=True)
+        out = 0
+        for path in self._movable(desk):
+            try:
+                move_entry(path, cur)
+                out += 1
+            except OSError as e:
+                log.error("could not move %s: %s", path, e)
+        # 2) record the switch before bringing new icons in (crash-safe order)
+        write_desktop_state(new, hide)
+        # 3) show the new set, unless this workspace hides its icons
+        n = 0
+        if not hide and os.path.isdir(new):
+            for name in sorted(os.listdir(new)):
+                if name.startswith("."):
+                    continue
+                try:
+                    move_entry(os.path.join(new, name), desk)
+                    n += 1
+                except OSError as e:
+                    log.error("could not move %s: %s", name, e)
+        if hide:
+            log.info("desktop icons: hidden (%d put back in %s)", out, tilde_path(cur))
+        else:
+            log.info("desktop icons: %d put back in %s, %d shown from %s",
+                     out, tilde_path(cur), n, tilde_path(new))
+
+    def apply_visibility(self, ws):
+        cfg = self.cfg
+        # Turning Caja's desktop off and on under Compiz tears down and rebuilds
+        # the whole desktop window, which can lock up the graphics stack. Never
+        # do it: "hide" just moves the icons away and hides the built-in ones.
+        orig = self.orig.get(BG_SCHEMA, "show-desktop-icons")
+        if orig:
+            set_if_changed(BG_SCHEMA, "show-desktop-icons", orig)
+        special = set() if cfg.desktop_icons(ws) == "hide" else cfg.desktop_special(ws)
+        for name, key in SPECIAL_ICONS.items():
+            if special is None:
+                orig = self.orig.get(CAJA_DESKTOP_SCHEMA, key)
+                if orig:
+                    set_if_changed(CAJA_DESKTOP_SCHEMA, key, orig)
+            else:
+                set_if_changed(CAJA_DESKTOP_SCHEMA, key, "true" if name in special else "false")
+
+
+def tilde_path(path):
+    home = os.path.expanduser("~")
+    return "~" + path[len(home):] if path.startswith(home + os.sep) else path
+
+
+def restore_all_desktops(keep_patterns=()):
+    """Undo everything: chosen folders get their items back, and every parked
+    item from the private stores returns to the one Desktop."""
+    desk = desktop_dir()
+    problem = desktop_safety_problem(desk)
+    if problem:
+        log.error(problem)
+        return 0
+    count = 0
+    cur = read_desktop_state()
+    if cur and not is_internal_store(cur) and os.path.isdir(cur):
+        # A chosen folder is on screen: give its items back to it.
+        for name in sorted(os.listdir(desk)):
+            if name.startswith(".") or any(fnmatch.fnmatch(name, p) for p in keep_patterns):
+                continue
+            try:
+                move_entry(os.path.join(desk, name), cur)
+            except OSError as e:
+                log.error("could not return %s to %s: %s", name, cur, e)
+    if os.path.isdir(DESKTOP_STORE):
+        for d in sorted(os.listdir(DESKTOP_STORE)):
+            src = os.path.join(DESKTOP_STORE, d)
+            if not ((d == "main" or d.startswith("workspace-")) and os.path.isdir(src)):
+                continue
+            for name in sorted(os.listdir(src)):
+                try:
+                    move_entry(os.path.join(src, name), desk)
+                    count += 1
+                except OSError as e:
+                    log.error("could not move %s back: %s", name, e)
+            try:
+                os.rmdir(src)
+            except OSError:
+                pass
+    try:
+        os.unlink(DESKTOP_STATE)
+    except OSError:
+        pass
+    log.info("desktop icons back to normal (%d parked items returned to the Desktop)", count)
+    return count
+
+
+# --------------------------------------------------------------------------
+# Icon theme
+# --------------------------------------------------------------------------
+
+def installed_icon_themes():
+    """Icon themes (folders with an index.theme that lists icon Directories)."""
+    themes = set()
+    for base in cursor_theme_dirs():
+        try:
+            names = os.listdir(base)
+        except OSError:
+            continue
+        for name in names:
+            idx = os.path.join(base, name, "index.theme")
+            try:
+                with open(idx, encoding="utf-8", errors="replace") as f:
+                    text = f.read()
+            except OSError:
+                continue
+            if "\nDirectories=" in text or text.startswith("Directories="):
+                if "Hidden=true" not in text and name != "default":
+                    themes.add(name)
+    return sorted(themes, key=str.lower)
+
+
+class IconTheme:
+    def __init__(self, originals):
+        self.orig = originals
+        self.applied = None
+        self._warned = set()
+
+    def apply(self, theme):
+        if not theme:
+            theme = self.orig.get_str(MATE_IFACE_SCHEMA, "icon-theme") or ""
+        if not theme or theme == self.applied:
+            return
+        if theme not in installed_icon_themes() and theme not in self._warned:
+            log.warning("icon theme %r is not installed (see: spaced-workspaces icon-themes)", theme)
+            self._warned.add(theme)
+        self.applied = theme
+        # MATE settings daemon pushes this to Caja, the panel and every GTK app.
+        # MATE's key reaches GTK3 apps through the MATE settings daemon; GNOME's
+        # copy is what Flatpak (via the desktop portal) and GTK4 apps read.
+        set_if_changed(MATE_IFACE_SCHEMA, "icon-theme", gvariant_str(theme))
+        set_if_changed(GNOME_IFACE_SCHEMA, "icon-theme", gvariant_str(theme))
+        log.info("icon theme: %s", theme)
+
+
+# --------------------------------------------------------------------------
+# Apps menu button (Brisk Menu)
+# --------------------------------------------------------------------------
+
+MENU_ICON_DIR = os.path.join(DATA_HOME, "icons", "hicolor", "scalable", "apps")
+MENU_ICON_PREFIX = "spaced-ws-menu-"
+MENU_ICON_EXTS = (".png", ".svg", ".svgz", ".xpm", ".jpg", ".jpeg")
+
+
+def menu_icon_name_for_file(path):
+    """Brisk only takes icon *names*, so a picture file is copied into your own
+    hicolor icon folder (which every icon theme falls back to) under a name
+    made from its contents, and that name is used."""
+    import hashlib
+    path = expand(path)
+    with open(path, "rb") as f:
+        digest = hashlib.sha1(f.read()).hexdigest()[:12]
+    ext = os.path.splitext(path)[1].lower()
+    if ext in (".jpg", ".jpeg"):
+        ext = ".png"                         # GTK icon themes want png/svg/xpm
+    name = MENU_ICON_PREFIX + digest
+    dest = os.path.join(MENU_ICON_DIR, name + ext)
+    if not os.path.exists(dest):
+        os.makedirs(MENU_ICON_DIR, exist_ok=True)
+        if path.lower().endswith((".jpg", ".jpeg")):
+            if not convert_to_png(path, dest):
+                raise OSError("cannot convert %s to PNG (install imagemagick or use a png/svg)" % path)
+        else:
+            shutil.copyfile(path, dest + ".tmp")
+            os.replace(dest + ".tmp", dest)
+        try:                                 # bump mtime so GTK notices the new icon quickly
+            os.utime(os.path.dirname(MENU_ICON_DIR))
+        except OSError:
+            pass
+    return name
+
+
+def convert_to_png(src, dest):
+    for cmd in (["convert", src, dest], ["magick", src, dest]):
+        if shutil.which(cmd[0]):
+            try:
+                if subprocess.run(cmd, capture_output=True, timeout=30).returncode == 0:
+                    return True
+            except (OSError, subprocess.SubprocessError):
+                pass
+    try:
+        import gi
+        gi.require_version("GdkPixbuf", "2.0")
+        from gi.repository import GdkPixbuf
+        GdkPixbuf.Pixbuf.new_from_file(src).savev(dest, "png", [], [])
+        return True
+    except Exception:
+        return False
+
+
+def is_icon_file(value):
+    return "/" in value or value.startswith("~") or value.lower().endswith(MENU_ICON_EXTS)
+
+
+class MenuButton:
+    def __init__(self, cfg, originals):
+        self.cfg = cfg
+        self.orig = originals
+        self._warned = set()
+
+    def flavour(self):
+        """'spaced' = patched Brisk with menu-icon (name or file path),
+        'upstream' = icon-name + icon-symbolic, None = no Brisk."""
+        if gsettings_get_raw(BRISK_SCHEMA, "menu-icon") is not None:
+            return "spaced"
+        if gsettings_get_raw(BRISK_SCHEMA, "icon-name") is not None:
+            return "upstream"
+        return None
+
+    def available(self):
+        return self.flavour() is not None
+
+    def prepare(self):
+        """Install every configured picture file ahead of time, so the icon
+        exists before the first switch to its workspace (upstream Brisk only;
+        Spaced's Brisk opens picture files directly)."""
+        if self.flavour() != "upstream":
+            return
+        for value in self.cfg.all_menu_icons():
+            if is_icon_file(value) and os.path.isfile(expand(value)):
+                try:
+                    menu_icon_name_for_file(value)
+                except OSError as e:
+                    log.error("menu icon %s: %s", value, e)
+
+    def apply(self, ws):
+        if not self.available():
+            if "brisk" not in self._warned and (self.cfg.menu_icon(ws) or self.cfg.menu_label(ws)):
+                log.warning("Brisk Menu settings not found; menu button options skipped")
+                self._warned.add("brisk")
+            return
+        cfg = self.cfg
+        icon = cfg.menu_icon(ws)
+        symbolic = cfg.menu_icon_symbolic(ws)
+        if self.flavour() == "spaced":
+            self._apply_spaced(icon, symbolic)
+            self._apply_label(ws)
+            return
+        if icon:
+            if is_icon_file(icon):
+                if not os.path.isfile(expand(icon)):
+                    if icon not in self._warned:
+                        log.warning("menu icon file not found: %s", icon)
+                        self._warned.add(icon)
+                    icon = None
+                else:
+                    try:
+                        icon = menu_icon_name_for_file(icon)
+                        symbolic = False         # a picture has no "-symbolic" version
+                    except OSError as e:
+                        log.error("menu icon %s: %s", icon, e)
+                        icon = None
+            elif icon.endswith("-symbolic"):     # user typed the full symbolic name
+                icon, symbolic = icon[:-len("-symbolic")], True
+        if icon:
+            set_if_changed(BRISK_SCHEMA, "icon-name", gvariant_str(icon))
+            set_if_changed(BRISK_SCHEMA, "icon-symbolic",
+                           "true" if symbolic else "false")
+        else:
+            for key in ("icon-name", "icon-symbolic"):
+                v = self.orig.get(BRISK_SCHEMA, key)
+                if v:
+                    set_if_changed(BRISK_SCHEMA, key, v)
+        self._apply_label(ws)
+
+    def _apply_spaced(self, icon, symbolic):
+        value = None
+        if icon:
+            if is_icon_file(icon):
+                path = expand(icon)
+                if os.path.isfile(path):
+                    value = path                     # Spaced's Brisk takes the file itself
+                elif icon not in self._warned:
+                    log.warning("menu icon file not found: %s", icon)
+                    self._warned.add(icon)
+            else:
+                name = icon[:-len("-symbolic")] if icon.endswith("-symbolic") else icon
+                value = name + "-symbolic" if (symbolic or icon.endswith("-symbolic")) else name
+        if value:
+            set_if_changed(BRISK_SCHEMA, "menu-icon", gvariant_str(value))
+            log.info("menu icon: %s", value)
+        else:
+            v = self.orig.get(BRISK_SCHEMA, "menu-icon")
+            if v:
+                set_if_changed(BRISK_SCHEMA, "menu-icon", v)
+
+    def _apply_label(self, ws):
+        cfg = self.cfg
+        label = cfg.menu_label(ws)
+        if label is not None:
+            set_if_changed(BRISK_SCHEMA, "label-text", gvariant_str(label.strip()))
+        else:
+            v = self.orig.get(BRISK_SCHEMA, "label-text")
+            if v:
+                set_if_changed(BRISK_SCHEMA, "label-text", v)
+        vis = cfg.menu_label_visible(ws)
+        if vis is not None:
+            set_if_changed(BRISK_SCHEMA, "label-visible", "true" if vis else "false")
+        else:
+            v = self.orig.get(BRISK_SCHEMA, "label-visible")
+            if v:
+                set_if_changed(BRISK_SCHEMA, "label-visible", v)
+
+
+# --------------------------------------------------------------------------
+# Fonts
+# --------------------------------------------------------------------------
+
+_FONT_FAMILIES = None
+
+
+def font_families():
+    global _FONT_FAMILIES
+    if _FONT_FAMILIES is None:
+        fams = set()
+        try:
+            out = subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True,
+                                 timeout=10).stdout
+            for line in out.splitlines():
+                for f in line.split(","):
+                    fams.add(f.strip().lower())
+        except (OSError, subprocess.SubprocessError):
+            pass
+        _FONT_FAMILIES = fams
+    return _FONT_FAMILIES
+
+
+STYLE_WORDS = {"bold", "italic", "oblique", "light", "medium", "semibold", "semi-bold", "thin",
+               "heavy", "black", "regular", "book", "condensed", "ultra-light", "extra-bold",
+               "ultra-bold", "demi-bold", "normal"}
+
+
+def split_font(desc):
+    """'Noto Sans Bold 10' -> ('Noto Sans', ['Bold'], '10')."""
+    words = desc.replace(",", " ").split()
+    size = ""
+    if words and words[-1].replace(".", "", 1).isdigit():
+        size = words.pop()
+    styles = []
+    while words and words[-1].lower() in STYLE_WORDS:
+        styles.insert(0, words.pop())
+    return " ".join(words), styles, size
+
+
+BOLDISH = {"bold", "semibold", "semi-bold", "demi-bold", "heavy", "black", "extra-bold", "ultra-bold"}
+WEIGHTS = STYLE_WORDS - {"italic", "oblique", "condensed"}
+
+
+def bold_of(desc):
+    """Bold version of a font: keeps italic/condensed, swaps any lighter weight for Bold."""
+    family, styles, size = split_font(desc)
+    if not any(w.lower() in BOLDISH for w in styles):
+        styles = ["Bold"] + [w for w in styles if w.lower() not in WEIGHTS]
+    return " ".join([family] + styles + ([size] if size else []))
+
+
+class Fonts:
+    def __init__(self, originals):
+        self.orig = originals
+        self.applied = None
+        self._warned = set()
+
+    def _check(self, desc):
+        fam = split_font(desc)[0].lower()
+        fams = font_families()
+        if fams and fam and fam not in fams and fam not in self._warned:
+            log.warning("font family %r is not installed; the system will substitute one", fam)
+            self._warned.add(fam)
+
+    def apply(self, font, titlebar, mono):
+        want = (font, titlebar, mono)
+        if want == self.applied:
+            return
+        self.applied = want
+        if font and not titlebar:
+            titlebar = bold_of(font)
+        for kind, desc in (("font", font), ("titlebar", titlebar), ("monospace", mono)):
+            for schema, key in FONT_TARGETS[kind]:
+                if desc:
+                    set_if_changed(schema, key, gvariant_str(desc))
+                else:                           # unset: your normal font
+                    v = self.orig.get(schema, key)
+                    if v:
+                        set_if_changed(schema, key, v)
+            if desc:
+                self._check(desc)
+        if font or titlebar or mono:
+            log.info("fonts: %s / titles %s / mono %s", font or "(normal)", titlebar or "(normal)",
+                     mono or "(normal)")
+
+
+# --------------------------------------------------------------------------
+# Mouse pointer
+# --------------------------------------------------------------------------
+
+def cursor_theme_dirs():
+    return [os.path.expanduser("~/.icons"), os.path.join(DATA_HOME, "icons"),
+            "/usr/local/share/icons", "/usr/share/icons", "/usr/share/pixmaps"]
+
+
+def installed_cursor_themes():
+    themes = set()
+    for base in cursor_theme_dirs():
+        try:
+            for name in os.listdir(base):
+                if os.path.isdir(os.path.join(base, name, "cursors")):
+                    themes.add(name)
+        except OSError:
+            continue
+    return sorted(themes, key=str.lower)
+
+
+class Cursor:
+    def __init__(self, originals):
+        self.orig = originals
+        self.applied = None
+        self._warned = set()
+
+    def apply(self, theme, size):
+        if not theme:
+            theme = self.orig.get_str(MOUSE_SCHEMA, "cursor-theme") or ""
+        if size is None:
+            raw = self.orig.get(GNOME_IFACE_SCHEMA, "cursor-size") or self.orig.get(MOUSE_SCHEMA, "cursor-size")
+            size = int(raw) if raw and raw.isdigit() else None
+        if (theme, size) == self.applied:
+            return
+        if theme and theme not in installed_cursor_themes() and theme not in self._warned:
+            log.warning("cursor theme %r is not installed (see: spaced-workspaces cursors)", theme)
+            self._warned.add(theme)
+        self.applied = (theme, size)
+        if theme:
+            # MATE settings daemon pushes this to every GTK app via XSETTINGS.
+            set_if_changed(MOUSE_SCHEMA, "cursor-theme", gvariant_str(theme))
+            set_if_changed(GNOME_IFACE_SCHEMA, "cursor-theme", gvariant_str(theme))
+        if size:
+            set_if_changed(MOUSE_SCHEMA, "cursor-size", str(size))
+            set_if_changed(GNOME_IFACE_SCHEMA, "cursor-size", str(size))
+        # Non-GTK programs read the X resource; the bare desktop uses the root cursor.
+        if theme and shutil.which("xrdb"):
+            res = "Xcursor.theme: %s\n" % theme + ("Xcursor.size: %d\n" % size if size else "")
+            try:
+                subprocess.run(["xrdb", "-merge", "-nocpp"], input=res, text=True, timeout=5,
+                               capture_output=True)
+            except (OSError, subprocess.SubprocessError):
+                pass
+        if theme and shutil.which("xsetroot"):
+            env = dict(os.environ, XCURSOR_THEME=theme)
+            if size:
+                env["XCURSOR_SIZE"] = str(size)
+            try:
+                subprocess.run(["xsetroot", "-cursor_name", "left_ptr"], env=env, timeout=5,
+                               capture_output=True)
+            except (OSError, subprocess.SubprocessError):
+                pass
+        log.info("mouse pointer: %s%s", theme or "(unchanged)", " size %d" % size if size else "")
+
+
+# --------------------------------------------------------------------------
+# Conky
+# --------------------------------------------------------------------------
+
+def _alive(pid):
+    """True if pid exists and is not a zombie."""
+    try:
+        with open("/proc/%d/stat" % pid) as f:
+            return f.read().rsplit(") ", 1)[-1][:1] != "Z"
+    except OSError:
+        return False
+
+
+class ConkyManager:
+    """Starts/stops the conkys this program owns. Never touches other conkys."""
+
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.procs = {}          # config path -> Popen
+        self._missing_warned = set()
+
+    def _start(self, path):
+        cmd = shlex.split(self.cfg.general("conky_command", "conky") or "conky")
+        if not shutil.which(cmd[0]):
+            if cmd[0] not in self._missing_warned:
+                log.error("'%s' is not installed. Install it with:  sudo apt install conky-all", cmd[0])
+                self._missing_warned.add(cmd[0])
+            return
+        if not os.path.isfile(path):
+            if path not in self._missing_warned:
+                log.warning("conky config not found: %s", path)
+                self._missing_warned.add(path)
+            return
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        logf = open(CONKY_LOG, "ab")
+        try:
+            p = subprocess.Popen(cmd + ["-c", path], stdout=logf, stderr=logf,
+                                 stdin=subprocess.DEVNULL, start_new_session=True,
+                                 cwd=os.path.dirname(path))
+        except OSError as e:
+            log.error("cannot start conky %s: %s", path, e)
+            return
+        finally:
+            logf.close()
+        self.procs[path] = p
+        log.info("started conky %s (pid %d)", path, p.pid)
+
+    def _stop(self, path):
+        p = self.procs.pop(path, None)
+        if not p or p.poll() is not None:
+            return
+        try:
+            os.killpg(p.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            return
+        try:
+            p.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            p.wait()
+        log.info("stopped conky %s", path)
+
+    @staticmethod
+    def _user_conky_pids():
+        """PIDs of every conky process owned by this user (like `killall conky`)."""
+        uid, pids = os.getuid(), []
+        for d in os.listdir("/proc"):
+            if not d.isdigit():
+                continue
+            try:
+                if os.stat("/proc/" + d).st_uid != uid:
+                    continue
+                with open("/proc/%s/comm" % d) as f:
+                    if f.read().strip() == "conky":
+                        pids.append(int(d))
+            except OSError:
+                continue
+        return pids
+
+    def killall(self):
+        """Stop every conky the user is running, not just ones started here."""
+        for path in list(self.procs):
+            self._stop(path)
+        pids = self._user_conky_pids()
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+        deadline = time.monotonic() + 2
+        while pids and time.monotonic() < deadline:
+            time.sleep(0.05)
+            pids = [p for p in pids if _alive(p)]
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+        log.info("killed all conky processes")
+
+    def apply(self, wanted):
+        wanted = list(dict.fromkeys(wanted))   # de-dup, keep order
+        if self.cfg.general("killall_conky", True):
+            self.killall()
+        for path in list(self.procs):
+            if path not in wanted:
+                self._stop(path)
+        for path in wanted:
+            p = self.procs.get(path)
+            if p is None or p.poll() is not None:
+                if p is not None:
+                    log.warning("conky %s had exited (code %s); restarting", path, p.returncode)
+                self._start(path)
+
+    def reap(self):
+        for path, p in list(self.procs.items()):
+            if p.poll() is not None and not getattr(p, "_reported", False):
+                p._reported = True
+                log.warning("conky %s exited with code %s (see %s)", path, p.returncode, CONKY_LOG)
+
+    def stop_all(self):
+        for path in list(self.procs):
+            self._stop(path)
+
+
+# --------------------------------------------------------------------------
+# Daemon
+# --------------------------------------------------------------------------
+
+def runtime_dir():
+    d = os.environ.get("XDG_RUNTIME_DIR")
+    if d and os.path.isdir(d):
+        return d
+    d = os.path.join("/tmp", "%s-%d" % (APP, os.getuid()))
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    return d
+
+
+def lock_path():
+    disp = (os.environ.get("DISPLAY") or ":0").replace("/", "_")
+    return os.path.join(runtime_dir(), "%s%s.pid" % (APP, disp))
+
+
+def running_pid():
+    try:
+        with open(lock_path()) as f:
+            pid = int(f.read().strip() or 0)
+    except (OSError, ValueError):
+        return None
+    if pid <= 0:
+        return None
+    try:
+        with open(lock_path()) as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(f, fcntl.LOCK_UN)
+            return None          # nobody holds the lock -> stale file
+    except BlockingIOError:
+        return pid
+    except OSError:
+        return None
+
+
+class Daemon:
+    def __init__(self, args):
+        self.args = args
+        self.cfg = Config()
+        self.x = X11()
+        self.wall = Wallpaper(self.cfg)
+        self.conky = ConkyManager(self.cfg)
+        self.orig = self.desk = self.cursor = self.icons = self.fonts = self.menu = None
+        self.theme_due = None
+        self.current = None
+        self.reload_flag = False
+        self.stop_flag = False
+        self.lockf = None
+
+    def acquire_lock(self):
+        self.lockf = open(lock_path(), "a+")
+        try:
+            fcntl.flock(self.lockf, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            self.lockf.seek(0)
+            log.error("already running (pid %s)", self.lockf.read().strip() or "?")
+            sys.exit(1)
+        self.lockf.seek(0)
+        self.lockf.truncate()
+        self.lockf.write(str(os.getpid()))
+        self.lockf.flush()
+
+    def apply(self, ws, force=False):
+        if ws == self.current and not force:
+            return
+        self.current = ws
+        cfg = self.cfg
+        log.info("workspace %d", ws)
+        steps = (
+            ("desktop icons", lambda: self._apply_desktop(ws)),
+            ("wallpaper", lambda: self._apply_wallpaper(ws)),
+            ("menu button", lambda: self.menu.apply(ws)),
+            ("conky", lambda: self.conky.apply(cfg.always_conkys() + cfg.conkys(ws))),
+        )
+        for name, step in steps:
+            try:
+                step()
+            except Exception:              # one broken step must not block the rest
+                log.exception("%s step failed", name)
+        # Icon and pointer themes make every program reload images: do them only
+        # once the cube has stopped and the other changes have settled, and
+        # skip them entirely if you move on before then.
+        self.theme_due = time.monotonic() + max(0.0, cfg.general("theme_delay", 1.5))
+        cmd = cfg.on_enter(ws)
+        if cmd:
+            env = dict(os.environ, SPACED_WORKSPACE=str(ws))
+            try:
+                subprocess.Popen(cmd, shell=True, env=env, start_new_session=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError as e:
+                log.error("on_enter failed: %s", e)
+
+    def _apply_themes(self):
+        self.theme_due = None
+        ws, cfg = self.current, self.cfg
+        try:
+            self.icons.apply(cfg.icon_theme(ws))
+        except Exception:
+            log.exception("icon theme step failed")
+        try:
+            self.cursor.apply(cfg.cursor_theme(ws), cfg.cursor_size(ws))
+        except Exception:
+            log.exception("mouse pointer step failed")
+        try:
+            self.fonts.apply(cfg.font(ws), cfg.titlebar_font(ws), cfg.monospace_font(ws))
+        except Exception:
+            log.exception("font step failed")
+
+    def _apply_desktop(self, ws):
+        if self.cfg.uses_desktop_sets():
+            self.desk.swap_to(ws)
+        elif read_desktop_state() is not None:
+            restore_all_desktops(self.cfg.desktop_keep())   # features switched off
+        self.desk.apply_visibility(ws)
+
+    def _apply_wallpaper(self, ws):
+        img = resolve_wallpaper(self.cfg.wallpaper(ws))
+        if img:
+            opts = (self.cfg.wallpaper_options(ws)
+                    or self.orig.get_str(BG_SCHEMA, "picture-options") or "zoom")
+            self.wall.set(img, opts)
+
+    def _on_signal(self, signum, _frame):
+        if signum == signal.SIGHUP:
+            self.reload_flag = True
+        else:
+            self.stop_flag = True
+
+    def run(self):
+        self.acquire_lock()
+        rfd, wfd = os.pipe()
+        os.set_blocking(wfd, False)
+        signal.set_wakeup_fd(wfd)
+        for s in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
+            signal.signal(s, self._on_signal)
+
+        # Wait for Compiz (or any EWMH WM) to publish its workspace layout.
+        deadline = time.monotonic() + 60
+        while not self.x.wm_running() and time.monotonic() < deadline and not self.stop_flag:
+            time.sleep(0.5)
+        delay = 0 if self.args.no_delay else self.cfg.general("startup_delay", 3.0)
+        end = time.monotonic() + max(0.0, delay)
+        while time.monotonic() < end and not self.stop_flag:
+            time.sleep(0.1)
+        # Theme monitor may have restored a wallpaper during the delay; remember
+        # what the user actually had so we can put it back on exit.
+        self.orig = Originals()
+        self.desk = DesktopIcons(self.cfg, self.orig)
+        self.cursor = Cursor(self.orig)
+        self.icons = IconTheme(self.orig)
+        self.fonts = Fonts(self.orig)
+        self.menu = MenuButton(self.cfg, self.orig)
+        self.menu.prepare()
+        # Older versions toggled Caja's desktop switch; put it back in case a
+        # crash left it off.
+        for schema, key in ((BG_SCHEMA, "show-desktop-icons"),):
+            v = self.orig.get(schema, key)
+            if v:
+                set_if_changed(schema, key, v)
+
+        self.x.watch_root()
+        info = workspace_info(self.x)
+        log.info("ready: %d workspaces (%dx%d viewports x %d desktops), on %d",
+                 info["total"], info["viewport_grid"][0], info["viewport_grid"][1],
+                 info["desktops"], info["workspace"])
+        self.apply(info["workspace"], force=True)
+
+        debounce = max(0, self.cfg.general("debounce_ms", 250)) / 1000.0
+        pending_at = None
+        xfd = self.x.fileno()
+        last_reap = time.monotonic()
+        try:
+            while not self.stop_flag:
+                timeout = 1.0
+                for due in (pending_at, self.theme_due):
+                    if due is not None:
+                        timeout = min(timeout, max(0.0, due - time.monotonic()))
+                try:
+                    ready, _, _ = select.select([xfd, rfd], [], [], timeout)
+                except InterruptedError:
+                    ready = []
+                if rfd in ready:
+                    try:
+                        os.read(rfd, 64)
+                    except BlockingIOError:
+                        pass
+                if self.x.drain():
+                    pending_at = time.monotonic() + debounce
+                    self.theme_due = None        # moving again: don't touch themes yet
+                if self.reload_flag:
+                    self.reload_flag = False
+                    self.cfg = Config()
+                    self.wall.cfg = self.conky.cfg = self.desk.cfg = self.menu.cfg = self.cfg
+                    self.menu.prepare()
+                    self.cursor.applied = self.icons.applied = self.fonts.applied = None
+                    debounce = max(0, self.cfg.general("debounce_ms", 250)) / 1000.0
+                    log.info("configuration reloaded")
+                    self.apply(workspace_info(self.x)["workspace"], force=True)
+                if pending_at is not None and time.monotonic() >= pending_at:
+                    pending_at = None
+                    self.apply(workspace_info(self.x)["workspace"])
+                if (self.theme_due is not None and pending_at is None
+                        and time.monotonic() >= self.theme_due):
+                    self._apply_themes()
+                if time.monotonic() - last_reap > 5:
+                    self.conky.reap()
+                    last_reap = time.monotonic()
+        finally:
+            log.info("stopping")
+            self.conky.stop_all()
+            if self.orig is not None:
+                keep_wall = bool(self.cfg.general("wallpaper_command", "").strip())
+                self.orig.restore(include_wallpaper=not keep_wall and
+                                  self.cfg.general("restore_wallpaper_on_exit", True))
+                self.orig.forget()
+            self.x.close()
+            try:
+                os.unlink(lock_path())
+            except OSError:
+                pass
+
+
+# --------------------------------------------------------------------------
+# CLI
+# --------------------------------------------------------------------------
+
+def setup_logging(verbose, to_file=True):
+    log.setLevel(logging.DEBUG if verbose else logging.INFO)
+    fmt = logging.Formatter("%(asctime)s %(levelname)s %(message)s", "%H:%M:%S")
+    h = logging.StreamHandler()
+    h.setFormatter(fmt)
+    log.addHandler(h)
+    if to_file:
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        fh = RotatingFileHandler(LOG_FILE, maxBytes=256 * 1024, backupCount=1)
+        fh.setFormatter(fmt)
+        log.addHandler(fh)
+
+
+def cmd_current(args):
+    x = X11()
+    info = workspace_info(x)
+    x.close()
+    if args.json:
+        info["running_pid"] = running_pid()
+        print(json.dumps(info))
+    else:
+        print("workspace %d of %d" % (info["workspace"], info["total"]))
+        print("  viewport %d,%d in a %dx%d grid, desktop %d of %d, screen %dx%d" % (
+            info["viewport"][0] + 1, info["viewport"][1] + 1, info["viewport_grid"][0],
+            info["viewport_grid"][1], info["desktop"] + 1, info["desktops"],
+            info["screen"][0], info["screen"][1]))
+
+
+def cmd_watch(_args):
+    x = X11()
+    x.watch_root()
+    last = None
+    print("Watching for workspace changes (Ctrl+C to quit)...")
+    try:
+        while True:
+            info = workspace_info(x)
+            if info["workspace"] != last:
+                last = info["workspace"]
+                print("workspace %d of %d" % (last, info["total"]), flush=True)
+            select.select([x.fileno()], [], [], 1.0)
+            x.drain()
+    except KeyboardInterrupt:
+        pass
+
+
+def signal_running(sig, verb):
+    pid = running_pid()
+    if not pid:
+        print("%s is not running" % APP)
+        return 1
+    os.kill(pid, sig)
+    print("%s pid %d" % (verb, pid))
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(
+        prog=APP, description="Per-workspace wallpaper and conky manager for Spaced Linux (MATE + Compiz).")
+    ap.add_argument("--version", action="version", version="%s %s" % (APP, VERSION))
+    sub = ap.add_subparsers(dest="cmd")
+    r = sub.add_parser("run", help="run the daemon (default)")
+    r.add_argument("-v", "--verbose", action="store_true")
+    r.add_argument("--no-delay", action="store_true", help="skip startup_delay")
+    c = sub.add_parser("current", help="print the current workspace")
+    c.add_argument("--json", action="store_true")
+    sub.add_parser("watch", help="print workspace changes as they happen")
+    sub.add_parser("reload", help="tell the running daemon to re-read config.ini")
+    sub.add_parser("stop", help="stop the running daemon")
+    sub.add_parser("status", help="say whether the daemon is running")
+    sub.add_parser("cursors", help="list installed mouse pointer themes")
+    sub.add_parser("icon-themes", help="list installed icon themes")
+    sub.add_parser("fonts", help="list installed font families")
+    sub.add_parser("desktop-restore",
+                   help="move every workspace's parked desktop icons back onto the Desktop")
+    i = sub.add_parser("init", help="write a starter config.ini")
+    i.add_argument("--force", action="store_true", help="overwrite an existing config")
+    args = ap.parse_args()
+
+    try:
+        if args.cmd == "current":
+            return cmd_current(args)
+        if args.cmd == "watch":
+            return cmd_watch(args)
+        if args.cmd == "reload":
+            return signal_running(signal.SIGHUP, "reloaded")
+        if args.cmd == "stop":
+            return signal_running(signal.SIGTERM, "stopped")
+        if args.cmd == "status":
+            pid = running_pid()
+            print("running (pid %d)" % pid if pid else "not running")
+            return 0 if pid else 1
+        if args.cmd == "cursors":
+            print("\n".join(installed_cursor_themes()))
+            return 0
+        if args.cmd == "fonts":
+            try:
+                out = subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True).stdout
+            except OSError:
+                out = ""
+            fams = sorted({f.split(",")[0].strip() for f in out.splitlines() if f.strip()}, key=str.lower)
+            print("\n".join(fams))
+            return 0
+        if args.cmd == "icon-themes":
+            print("\n".join(installed_icon_themes()))
+            return 0
+        if args.cmd == "desktop-restore":
+            setup_logging(False, to_file=False)
+            pid = running_pid()
+            cfg = Config()
+            if pid and cfg.uses_desktop_sets():
+                print("spaced-workspaces is running and managing desktop icons; "
+                      "run `spaced-workspaces stop` first.")
+                return 1
+            n = restore_all_desktops(cfg.desktop_keep())
+            print("moved %d item(s) back to %s" % (n, desktop_dir()))
+            return 0
+        if args.cmd == "init":
+            if write_default_config(args.force):
+                print("wrote %s" % CONFIG_FILE)
+            else:
+                print("%s already exists (use --force to overwrite)" % CONFIG_FILE)
+            return 0
+
+        if args.cmd is None:
+            args = ap.parse_args(["run"] + sys.argv[1:])
+        setup_logging(args.verbose)
+        if write_default_config():
+            log.info("created default config %s", CONFIG_FILE)
+        Daemon(args).run()
+        return 0
+    except RuntimeError as e:
+        print("%s: %s" % (APP, e), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main() or 0)

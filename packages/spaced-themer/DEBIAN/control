@@ -1,0 +1,21 @@
+Package: spaced-themer
+Version: 1.5.1
+Section: x11
+Priority: optional
+Architecture: all
+Maintainer: Spaced Linux Team
+Depends: python3, python3-gi, gir1.2-gtk-3.0
+Recommends: conky-all
+Description: Per-workspace wallpaper and Conky theming for Spaced Linux
+ Spaced Workspaces (the spacedthemer component) gives each Compiz cube face
+ its own wallpaper, Conky widgets, desktop icons, icon theme, mouse pointer,
+ fonts and apps-menu button. It detects the current workspace from X
+ properties without polling, so it idles at no CPU cost, and its settings
+ window is a plain GTK 3 tool that follows the active desktop theme.
+ .
+ The component is installed but OFF by default: it has no autostart entry
+ until it is enabled. Run "spaced-themer enable" (or the "Start at login"
+ switch in its settings window, menu > Preferences > Spaced Workspaces) to
+ have it start with the session; "spaced-themer disable" turns it back off.
+ Conky itself is optional: install it with "sudo apt install conky-all" for
+ the workspace Conky widgets.

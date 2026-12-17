@@ -711,6 +711,7 @@ assert set(local_packages["sources"]) == {
     "packages/spaced-mate-default-settings",
     "packages/spaced-meta",
     "packages/spaced-nm-focus",
+    "packages/spaced-themer",
     "packages/spaced-themes",
     "packages/spaced-wallpapers",
 }, "dependency manifest does not list every locally authored Debian package"
