@@ -22,6 +22,10 @@
 #   h. A PPD-based driver path (pxlmono.ppd on a file: queue) renders the
 #      test page to a PXL/UCL stream - not only driverless (#495).
 #   i. A socket:// queue delivers the job to a local listener (#495).
+#   j. cups-browsed with Spaced's conf stays within its memory budget against
+#      a simulated LAN printer on the scratch network: RSS under 100 MB and
+#      under 5 MB/min growth over three minutes, and the discovered printer
+#      still gets its queue (#495).
 #
 # Seams this relies on, all measured on the reference machine:
 #   * cupsd runs as the current user, so a scratch instance needs no root. A
@@ -846,6 +850,87 @@ PY
 }
 
 # ---------------------------------------------------------------------------
+# Case j: cups-browsed with Spaced's conf keeps its RSS flat under discovery
+# load (issue #495). The daemon runs four threads and glibc grows a separate
+# mmap'd heap (thread arena) per thread under the discovery churn; on the
+# reference machine the system daemon reached 3191 MiB and was earlyoom-killed.
+# The shipped init wrapper (overlays/etc/init.d/cups-browsed) caps the arenas
+# with MALLOC_ARENA_MAX=1; this case runs the daemon the same way against a
+# simulated LAN printer on the scratch network and fails if RSS passes 100 MB
+# or grows over 5 MB/min in three minutes.
+# ---------------------------------------------------------------------------
+case_j() {
+    if ! pgrep -x avahi-daemon >/dev/null 2>&1; then
+        record "j cups-browsed memory" SKIP "avahi-daemon is not running, dnssd:// Cannot resolve here"
+        return
+    fi
+    local browsed=/usr/sbin/cups-browsed
+    if [ ! -x "$browsed" ]; then
+        record "j cups-browsed memory" SKIP "cups-browsed is missing (apt install cups-browsed runs the runtime check)"
+        return
+    fi
+
+    local printer_port; printer_port=$(free_port)
+    local spool="$WORK/spool-case-j"
+    mkdir -p "$spool"
+    start_printer gate-rss "$printer_port" "$spool" || { record "j cups-browsed memory" SKIP "ippeveprinter did not start"; return; }
+
+    # The gate's ServerBin has no dbus notifier; cups-browsed subscribes for
+    # CUPS events, so give the scratch cupsd one, as the system image has.
+    ln -sfn /usr/lib/cups/notifier "$WORK/cupslib/notifier"
+
+    # Spaced's conf: the two directives spaced-configure-printing writes.
+    cat > "$WORK/cups-browsed-case-j.conf" <<EOF
+BrowseRemoteProtocols dnssd
+CreateIPPPrinterQueues All
+CacheDir $WORK/cache
+EOF
+
+    # CUPS_SERVER is the variable cups-browsed and libcups read (not
+    # CUPSD_SERVER); MALLOC_ARENA_MAX=1 mirrors the shipped init wrapper.
+    CUPS_SERVER="localhost:$CUPS_PORT" MALLOC_ARENA_MAX=1 \
+        "$browsed" -c "$WORK/cups-browsed-case-j.conf" >"$WORK/log/cups-browsed-j.log" 2>&1 &
+    PIDS+=("$!")
+    local browsed_pid=$!
+
+    # Sample VmRSS every 5 s for three minutes.
+    local -a samples=()
+    local i v
+    for i in $(seq 36); do
+        sleep 5
+        v=$(awk '/^VmRSS:/{print $2}' "/proc/$browsed_pid/status" 2>/dev/null)
+        [ -n "$v" ] && samples+=("$v")
+    done
+
+    if [ "${#samples[@]}" -lt 30 ]; then
+        record "j cups-browsed memory" FAIL "the daemon did not stay running (${#samples[@]} of 36 samples)"
+        return
+    fi
+
+    local max=0 min=999999999999
+    for v in "${samples[@]}"; do
+        [ "$v" -gt "$max" ] && max=$v
+        [ "$v" -lt "$min" ] && min=$v
+    done
+    # The 36 samples span 175 s between the first and the last.
+    local growth; growth=$(awk -v max="$max" -v min="$min" 'BEGIN{printf "%.2f", (max-min)/1024/(175/60)}')
+
+    # Discovery must still work: the simulator's queue has to exist while the
+    # daemon runs (it releases the generated queues when it stops).
+    local queues; queues=$(lpstat_cups -p 2>/dev/null | grep -c "gate_rss")
+
+    if [ "$max" -gt 102400 ]; then
+        record "j cups-browsed memory" FAIL "RSS peaked at $((max/1024)) MB (limit 100 MB)"
+    elif awk -v g="$growth" 'BEGIN{exit !(g > 5)}'; then
+        record "j cups-browsed memory" FAIL "RSS grew ${growth} MB/min (limit 5)"
+    elif [ "$queues" -eq 0 ]; then
+        record "j cups-browsed memory" FAIL "no gate_rss queue on the scratch cupsd - discovery did not run"
+    else
+        record "j cups-browsed memory" PASS "RSS flat (peak $((max/1024)) MB, ${growth} MB/min), gate_rss discovered"
+    fi
+}
+
+# ---------------------------------------------------------------------------
 GATE_START=$(date +%s)
 echo "printing-gate: scratch CUPS on port $CUPS_PORT, simulating driverless printers"
 if ! start_cupsd; then
@@ -862,6 +947,7 @@ case_f
 case_g
 case_h
 case_i
+case_j
 
 ELAPSED=$(( $(date +%s) - GATE_START ))
 echo

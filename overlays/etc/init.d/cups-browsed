@@ -1,0 +1,37 @@
+#! /bin/sh
+### BEGIN INIT INFO
+# Provides:          cups-browsed
+# Required-Start:    $syslog $remote_fs $network $named $time
+# Required-Stop:     $syslog $remote_fs $network $named $time
+# Should-Start:      avahi-daemon
+# Should-Stop:       avahi-daemon
+# Default-Start:     2 3 4 5
+# Default-Stop:      0 1 6
+# Short-Description: cups-browsed - Make remote CUPS printers available locally
+# Description:       Daemon that browses Bonjour broadcasts of shared remote
+#                    CUPS printers and makes these printers available locally
+#                    by creating local CUPS queues pointing to the remote
+#                    queues. Spaced wraps it to cap the glibc thread arenas
+#                    before starting it (issue #495).
+### END INIT INFO
+# SPACED-CUPS-BROWSED-INIT-WRAPPER
+# Issue #495: cups-browsed 1.28.17 ran four threads and glibc grew a separate
+# mmap'd heap per thread under the discovery/event churn; on a real machine
+# with shared printers the daemon reached 3.2 GB and was OOM-killed. The
+# churn is inherent to watching discovered queues, so the fix caps the arena
+# count: MALLOC_ARENA_MAX=1 cut the measured growth 14x under the same load
+# and keeps RSS flat for the single-daemon case. Every action still runs
+# Debian's init script, diverted by spaced-mate-default-settings to
+# /usr/lib/spaced-linux/cups-browsed.init.distrib, so a future cups-browsed
+# upgrade lands on that name and keeps working through this wrapper.
+REAL=/usr/lib/spaced-linux/cups-browsed.init.distrib
+
+if [ ! -x "$REAL" ] || grep -q '^# SPACED-CUPS-BROWSED-INIT-WRAPPER$' "$REAL" 2>/dev/null; then
+    echo "cups-browsed: Debian's init script is missing at $REAL" >&2
+    exit 1
+fi
+
+MALLOC_ARENA_MAX=1
+export MALLOC_ARENA_MAX
+
+exec "$REAL" "$@"

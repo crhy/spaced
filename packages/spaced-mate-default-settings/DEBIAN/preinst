@@ -57,4 +57,18 @@ dpkg-divert --package spaced-mate-default-settings \
     --divert /usr/lib/spaced-linux/network-manager.init.distrib \
     --rename --add /etc/init.d/network-manager
 
+# Issue #495: /etc/init.d/cups-browsed is a file owned by Debian's
+# cups-browsed, and the fix for the daemon's memory growth under discovery
+# churn (glibc grows a separate mmap'd heap per thread; the daemon ran four
+# threads and reached 3.2 GB on a real machine) is an environment variable
+# the init script has to export before starting the daemon. Divert Debian's
+# script to cups-browsed.init.distrib so this package's wrapper - which
+# exports MALLOC_ARENA_MAX=1 and then execs the diverted script - owns the
+# path, and any future cups-browsed upgrade lands on the .distrib name that
+# the wrapper runs.
+mkdir -p /usr/lib/spaced-linux
+dpkg-divert --package spaced-mate-default-settings \
+    --divert /usr/lib/spaced-linux/cups-browsed.init.distrib \
+    --rename --add /etc/init.d/cups-browsed
+
 exit 0
