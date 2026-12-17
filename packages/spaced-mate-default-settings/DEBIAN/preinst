@@ -14,6 +14,18 @@ dpkg-divert --package spaced-mate-default-settings \
     --divert /usr/share/system-config-printer/statereason.py.distrib \
     --rename --add /usr/share/system-config-printer/statereason.py
 
+# Issue #495: /usr/share/system-config-printer/printerproperties.py is a file
+# owned by Debian's system-config-printer-common, and this package ships a
+# thin override that starts the stall-watching helper when the printer dialog's
+# "Print Test Page" button is pressed, so dpkg would reject the install
+# ("trying to overwrite ... which is also in package"). Divert the Debian copy
+# to printerproperties.py.distrib so this package's thin override owns
+# printerproperties.py, and any future upgrade of system-config-printer-common
+# lands on the .distrib name that the override imports.
+dpkg-divert --package spaced-mate-default-settings \
+    --divert /usr/share/system-config-printer/printerproperties.py.distrib \
+    --rename --add /usr/share/system-config-printer/printerproperties.py
+
 # Issue #441: /usr/share/cups/data/default-testpage.pdf is a file owned by
 # Debian's cups-filters, and dpkg refuses to let this package ship the
 # Spaced-branded test page over it ("trying to overwrite ... which is also

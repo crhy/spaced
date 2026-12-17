@@ -117,6 +117,11 @@ SETTINGS_PATHS=(
     # system-config-printer-common upgrades land on the .distrib name;
     # DEBIAN/postrm removes the diversion again on removal.
     usr/share/system-config-printer/statereason.py
+    # Issue #495: the same mechanism for the printer-dialog module: its thin
+    # override starts /usr/lib/spaced-linux/spaced-print-stall when the
+    # "Print Test Page" button is pressed, so a stalled dnssd:// job is
+    # reported and a working fallback offered rather than silently left.
+    usr/share/system-config-printer/printerproperties.py
     # Issue #441: the Spaced test page replaces cups-filters' file at the
     # same path; DEBIAN/preinst dpkg-diverts the Debian copy to
     # default-testpage.pdf.distrib, DEBIAN/postrm removes the diversion.
