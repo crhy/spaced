@@ -1,5 +1,6 @@
 """rhY's Letter and A4 printer test pages and how one is chosen (issue #441),
-including the live USB session's boot-time hook (issue #455)."""
+the live USB session's boot-time hook (issue #455), and the CUPS banner that
+prints them without stamping a text block over the design (issue #495)."""
 import os
 import re
 import shutil
@@ -131,6 +132,89 @@ class LiveHookTests(unittest.TestCase):
 
     def test_hook_is_ordered_before_cups(self):
         self.assertRegex(self.hook_text(), r"X-Start-Before:\s+cups\b")
+
+
+class BannerTests(unittest.TestCase):
+    """Issue #495: the CUPS banner must print the Spaced page without
+    stamping a printer/job text block over the design."""
+
+    BANNER = OVERLAY / "usr/share/cups/data/testprint"
+
+    def banner_text(self):
+        self.assertTrue(self.BANNER.is_file(),
+                        "the Spaced testprint banner is not shipped in overlays")
+        return self.BANNER.read_text()
+
+    def test_banner_is_template_only_without_a_show_line(self):
+        lines = [line.strip() for line in self.banner_text().splitlines() if line.strip()]
+        self.assertEqual("#PDF-BANNER", lines[0])
+        self.assertIn("Template default-testpage.pdf", lines)
+        for line in lines:
+            self.assertFalse(line.lower().startswith("show"),
+                             "a Show line stamps the printer/job text over the design (issue #495)")
+
+    def test_banner_is_listed_for_shipping(self):
+        packaging = (ROOT / "scripts/iso/build-local-packages.sh").read_text()
+        self.assertIn("usr/share/cups/data/testprint", packaging)
+
+    def test_package_diverts_and_undiverts_the_banner(self):
+        preinst = (ROOT / "packages/spaced-mate-default-settings/DEBIAN/preinst").read_text()
+        postrm = (ROOT / "packages/spaced-mate-default-settings/DEBIAN/postrm").read_text()
+        for script, action in ((preinst, "--add"), (postrm, "--remove")):
+            self.assertIn("--divert /usr/share/cups/data/testprint.distrib", script)
+            self.assertIn("--rename", script)
+            self.assertIn(action, script)
+
+
+class BannerRenderTests(unittest.TestCase):
+    """Issue #495: rendered through the real filter chain with a hermetic
+    CUPS_DATADIR, the banner adds no text of its own - the Letter and A4
+    pages contain exactly the template's text at the template's page size."""
+
+    def render(self, template_name, media):
+        cupsfilter = shutil.which("cupsfilter")
+        if cupsfilter is None and os.access("/usr/sbin/cupsfilter", os.X_OK):
+            cupsfilter = "/usr/sbin/cupsfilter"
+        if cupsfilter is None or shutil.which("pdftotext") is None or shutil.which("pdfinfo") is None:
+            self.skipTest("cupsfilter, pdftotext or pdfinfo is not installed")
+        if not Path("/usr/share/cups").is_dir():
+            self.skipTest("/usr/share/cups is not installed")
+        template = PAGES / f"spaced-testpage-{template_name}.pdf"
+        with tempfile.TemporaryDirectory(prefix="testprint-") as tmp:
+            tmp = Path(tmp)
+            data = tmp / "data"
+            data.mkdir()
+            shutil.copy2(BannerTests.BANNER, data / "testprint")
+            shutil.copy2(template, data / "default-testpage.pdf")
+            mirror = tmp / "cupsdatadir"
+            mirror.mkdir()
+            for entry in Path("/usr/share/cups").iterdir():
+                if entry.name != "data":
+                    os.symlink(entry, mirror / entry.name)
+            os.symlink(data, mirror / "data")
+            env = dict(os.environ, CUPS_DATADIR=str(mirror))
+            run = subprocess.run([cupsfilter, "-m", "application/pdf",
+                                  "-o", f"media={media}", str(data / "testprint")],
+                                 capture_output=True, env=env)
+            self.assertEqual(run.returncode, 0, run.stderr.decode(errors="replace"))
+            out = tmp / "rendered.pdf"
+            out.write_bytes(run.stdout)
+            info = subprocess.run(["pdfinfo", str(out)], capture_output=True,
+                                  text=True, check=True).stdout
+            expected = subprocess.run(["pdftotext", str(template), "-"],
+                                      capture_output=True, text=True, check=True).stdout
+            rendered = subprocess.run(["pdftotext", str(out), "-"],
+                                      capture_output=True, text=True, check=True).stdout
+            size = "612 x 792" if template_name == "letter" else "595.276 x 841.89"
+            self.assertIn(size, info)
+            self.assertEqual(rendered, expected,
+                             "the banner stamped text of its own over the Spaced page (issue #495)")
+
+    def test_letter_render_contains_only_the_template(self):
+        self.render("letter", "Letter")
+
+    def test_a4_render_contains_only_the_template(self):
+        self.render("a4", "A4")
 
 
 if __name__ == "__main__":

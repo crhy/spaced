@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Spaced Frame Scale Watch
+Comment=Refresh window frame scaling when the desktop scale changes during the session
+Exec=/usr/local/bin/spaced-frame-scale-watch
+OnlyShowIn=MATE;
+NoDisplay=true

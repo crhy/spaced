@@ -11,6 +11,12 @@ export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%
 # depend only on its own revision; otherwise an unchanged version would get
 # new bytes and build-apt-repo.sh would refuse to republish it.
 WALLPAPERS_SOURCE_DATE_EPOCH=${WALLPAPERS_SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct -- packages/spaced-wallpapers/DEBIAN/control)}
+# spaced-themer carries the upstream app version (1.5.1), which is independent
+# of the OS release like spaced-wallpapers, so its bytes must depend only on
+# its own control file; fall back to the shared epoch until it has a first
+# commit.
+THEMER_SOURCE_DATE_EPOCH=${THEMER_SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct -- packages/spaced-themer/DEBIAN/control)}
+: "${THEMER_SOURCE_DATE_EPOCH:=$SOURCE_DATE_EPOCH}"
 
 mkdir -p "$OUTPUT"
 
@@ -68,6 +74,7 @@ SETTINGS_PATHS=(
     etc/xdg/autostart/spaced-enable-flatpak-remotes.desktop
     etc/xdg/autostart/spaced-first-login-repair.desktop
     etc/xdg/autostart/spaced-flatpak-desktop-entries.desktop
+    etc/xdg/autostart/spaced-frame-scale-watch.desktop
     etc/xdg/autostart/spaced-gpu-trial.desktop
     etc/xdg/autostart/spaced-nvidia-postboot.desktop
     etc/xdg/autostart/spaced-gpu-trial.desktop
@@ -126,6 +133,11 @@ SETTINGS_PATHS=(
     # same path; DEBIAN/preinst dpkg-diverts the Debian copy to
     # default-testpage.pdf.distrib, DEBIAN/postrm removes the diversion.
     usr/share/cups/data/default-testpage.pdf
+    # Issue #495: the Spaced test-print banner, a Template reference
+    # with no Show line, replaces cups-filters' file at the same path;
+    # DEBIAN/preinst dpkg-diverts the Debian copy to testprint.distrib,
+    # DEBIAN/postrm removes the diversion.
+    usr/share/cups/data/testprint
     usr/share/spaced-linux/print-test
     # 12.26: a wrapper over Devuan's network-manager init script that waits
     # for the system bus to free NetworkManager's name before starting it;
@@ -308,6 +320,18 @@ stage_nm_focus() {
     rm -rf -- "$stage"
 }
 
+# The spacedthemer component (per-workspace wallpaper and Conky theming) is
+# vendored under packages/spaced-themer and is self-contained, so there are no
+# overlay paths to stage. It installs but stays OFF by default: the package
+# writes no autostart entry, which "spaced-themer enable" creates on demand.
+stage_spaced_themer() {
+    local stage
+    stage=$(new_stage spaced-themer)
+    fix_perms "$stage"
+    SOURCE_DATE_EPOCH=$THEMER_SOURCE_DATE_EPOCH build spaced-themer "$stage"
+    rm -rf -- "$stage"
+}
+
 stage_meta() {
     local stage
     stage=$(mktemp -d)
@@ -340,6 +364,7 @@ stage_wallpapers
 stage_themes
 stage_desktop_defaults
 stage_nm_focus
+stage_spaced_themer
 stage_meta
 "$ROOT/scripts/iso/stage-amdgpu-top.sh"
 "$ROOT/scripts/iso/stage-marco.sh"

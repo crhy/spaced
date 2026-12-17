@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Spaced Workspaces
+GenericName=Per-workspace desktop settings
+Comment=Wallpaper, conky, desktop icons and mouse pointer for each Compiz workspace
+Exec=/usr/local/bin/spaced-workspaces-settings
+Icon=preferences-desktop-wallpaper
+Terminal=false
+Categories=Settings;DesktopSettings;GTK;
+Keywords=wallpaper;background;conky;workspace;compiz;cube;icons;cursor;pointer;mouse;

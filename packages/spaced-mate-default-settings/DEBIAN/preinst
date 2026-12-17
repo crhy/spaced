@@ -35,6 +35,17 @@ dpkg-divert --package spaced-mate-default-settings \
     --divert /usr/share/cups/data/default-testpage.pdf.distrib \
     --rename --add /usr/share/cups/data/default-testpage.pdf
 
+# Issue #495: /usr/share/cups/data/testprint is a file owned by Debian's
+# cups-filters, and its Show line stamps a printer/job text block over the
+# Spaced test page design. Divert the Debian copy to testprint.distrib so
+# this package's template-only banner (no Show line) owns the path.
+# dpkg-divert --add is recorded once; repeating it for the same package
+# (upgrades) is a no-op, and --rename moves an already-installed Debian
+# file aside before dpkg unpacks this package.
+dpkg-divert --package spaced-mate-default-settings \
+    --divert /usr/share/cups/data/testprint.distrib \
+    --rename --add /usr/share/cups/data/testprint
+
 # 12.26: Devuan's /etc/init.d/network-manager restarts NetworkManager before
 # the system bus has freed its name, so the new daemon exits ("Service already
 # taken") and the machine is left without a network - the 11.26.x -> 12.26

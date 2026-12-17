@@ -1,0 +1,103 @@
+---
+name: spacedthemer-integration
+description: Logan's Spaced Workspaces theming app (crhy/spacedthemer, discussion #411) lands as the optional spaced-themer package (issue #482): installed but OFF, enabled by one XDG autostart entry, sysvinit-safe; its licence is still open
+metadata:
+  type: project
+---
+
+Issue #482, discussion https://github.com/crhy/spaced/discussions/411. The
+2026-12-15 review conclusion: integrate Logan's theming app as an **optional**
+desktop component (per-workspace wallpaper and Conky); replacing LightDM is not
+required. It ships as `packages/spaced-themer`, a locally authored package
+installed into the image but OFF until enabled.
+
+## What spacedthemer does today
+
+`spaced-workspaces` (v1.5.1) gives each Compiz cube face its own wallpaper,
+Conky widgets, desktop-icon set, icon theme, mouse pointer, fonts and
+apps-menu button. Compiz keeps ONE wide desktop split into viewports, so the
+app derives the current face from `_NET_DESKTOP_VIEWPORT` /
+`_NET_DESKTOP_GEOMETRY` and watches X root-window property changes through
+libX11 via ctypes — no polling, so it idles at no CPU cost. It sets the
+wallpaper through MATE's own `org.mate.background picture-filename` key (the
+same one Spaced's theme tools and Appearance Preferences use) and coordinates
+with `spaced-theme-monitor`: it waits out the theme restore, then puts the
+saved wallpaper back. `spaced-workspaces-settings` is a plain GTK 3 window for
+all of it, including the "Start at login" switch. Conky itself is optional
+(`apt install conky-all`).
+
+Upstream is crhy/spacedthemer (tracking issue crhy/spacedthemer#1), currently an
+**empty repository** — no commits, no releases. The real source is Logan's
+`spaced-workspaces-1.5.1.tar.gz` (MediaFire); it was cloned read-only into
+`build/spacedthemer-src/` and vendored byte-identical into
+`packages/spaced-themer/`.
+
+## Runtime deps
+
+- `spaced-workspaces` (daemon): Python 3 + libX11 (ctypes); it shells out to
+  `gsettings` (wallpaper/theme), `xrdb`/`xsetroot` (pointer/theme), `fc-list`
+  (fonts) and `caja` (desktop) — all already part of the MATE desktop — and to
+  `conky` when a workspace lists one.
+- `spaced-workspaces-settings` (GUI): Python 3 + GObject introspection
+  (`gi.repository` Gtk/GdkPixbuf/GLib/Pango), i.e. `python3-gi` +
+  `gir1.2-gtk-3.0`.
+
+So the package's hard `Depends` are `python3, python3-gi, gir1.2-gtk-3.0`;
+`conky-all` is a `Recommends`. The desktop tools above ship with the MATE
+desktop group, and the daemon degrades gracefully (and logs) when one is absent.
+
+## Licence of every asset — OPEN
+
+There is **no licence anywhere**: no LICENSE file, no copyright header, no SPDX
+identifier in the daemon, the settings window, the two Conky samples, the
+.desktop file, install.sh/uninstall.sh or the README — and the empty
+crhy/spacedthemer repo has no history to infer one from. The app is "built for
+Spaced Linux" by Logan but its terms are unstated. The wallpapers its default
+config references (`/usr/share/backgrounds/spaced/*.jpg`) are owned by
+spaced-wallpapers and already under Spaced's own terms.
+
+**Before this package is published** (to the APT archive or a shared ISO), rhY
+and Logan must settle a licence for the spacedthemer code and Conky samples —
+add a LICENSE or confirm they ship under the distribution's terms. Until then
+the assets are vendored byte-identical and the gap is recorded here.
+
+## What had to change to be a Spaced package
+
+- **Paths.** The upstream installer is user-scoped (`~/.local/bin`,
+  `~/.config`). The package installs system-wide like the other Spaced apps: the
+  two binaries to `/usr/local/bin`, the Conky samples to
+  `/usr/share/spaced-themer/conky/`, and the menu entry to
+  `/usr/share/applications/spaced-workspaces-settings.desktop`. The app itself
+  stays byte-identical; only where it is installed changed. The daemon still
+  reads its config and Conky files from `~/.config/spaced-workspaces/`, so the
+  shipped samples are a starting point the user (or the settings window) copies
+  from.
+- **Sysvinit-safe autostart, XDG only** ([[spaced-no-systemd]]). There is no
+  init script and no service. The component ships **installed but OFF**: the
+  package writes no autostart entry. A new `spaced-themer` CLI
+  (`enable`/`disable`/`status`) creates or removes the single XDG autostart
+  entry `~/.config/autostart/spaced-workspaces.desktop` — byte-for-byte the same
+  one the settings window's "Start at login" switch writes, so either control
+  keeps the same state. The MATE session starts it from XDG autostart; nothing
+  here reaches for an init system or systemd.
+- **Follows the desktop theme** ([[spaced-apps-follow-theme]]). The settings
+  window is plain GTK 3 with no own colour scheme, so it takes the active desktop
+  theme. The only hardcoded colours are the daemon's two status colours;
+  matching them to the live theme is a follow-up, not a blocker.
+- **Optional, not core.** It is deliberately **not** in spaced-meta's Depends
+  and not in `config/packages.yaml`. It is built by
+  `scripts/iso/build-local-packages.sh` (`stage_spaced_themer`) and listed in
+  `dependency.json`'s `localDebianPackages.sources`. When crhy/spacedthemer gets
+  a real release, the component can move to the pinned external-artifact path
+  used by spaced-monitor/spaced-welcome.
+
+## Left for later
+
+- The licence decision above.
+- An enable toggle in a dedicated Spaced appearance-settings panel; today the
+  switch lives in the app's own settings window plus the `spaced-themer` CLI.
+- The default config references `/usr/share/backgrounds/spaced/euclid-galaxy-garland.jpg`,
+  which spaced-wallpapers does not ship yet (the other three it names do); add
+  the artwork or drop the reference.
+- Per-workspace video/slideshow wallpapers, and matching the two status colours
+  to the live theme.

@@ -1,0 +1,1120 @@
+#!/usr/bin/env python3
+"""GTK settings window for spaced-workspaces (Spaced Linux)."""
+
+import configparser
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf, GLib, Gtk, Pango  # noqa: E402
+
+MENU_LIKE = ("start-here", "distributor-logo", "logo", "view-app-grid", "view-grid", "applications-",
+             "menu", "debian", "devuan", "linux", "tux", "mate", "spaced", "windows", "apple", "ubuntu",
+             "mint", "fedora", "arch", "gnome", "kde", "xfce", "launcher", "rocket", "home", "user-home",
+             "system-run", "emblem-favorite", "starred", "computer", "go-home")
+
+APP = "spaced-workspaces"
+CONFIG_HOME = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+CONFIG_DIR = os.path.join(CONFIG_HOME, APP)
+CONFIG_FILE = os.path.join(CONFIG_DIR, "config.ini")
+CONKY_DIR = os.path.join(CONFIG_DIR, "conky")
+AUTOSTART = os.path.join(CONFIG_HOME, "autostart", APP + ".desktop")
+BACKGROUNDS = "/usr/share/backgrounds/spaced"
+DATA_HOME = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+DESKTOP_STORE = os.path.join(DATA_HOME, APP, "desktops")
+SPECIAL = [("computer", "Computer"), ("home", "Home folder"), ("trash", "Trash"),
+           ("volumes", "Mounted drives"), ("network", "Network")]
+ICON_MODES = [("", "Normal"), ("show", "Show icons"), ("hide", "Hide all icons")]
+STANDARD_SIZES = [16, 24, 32, 36, 40, 48, 64, 72, 96, 128]
+OPTIONS = ["(keep current)", "zoom", "scaled", "centered", "stretched", "wallpaper", "spanned"]
+
+HEADER = """\
+# spaced-workspaces configuration (written by spaced-workspaces-settings).
+# See README or `spaced-workspaces init --force` for a commented example.
+"""
+
+AUTOSTART_TEXT = """[Desktop Entry]
+Type=Application
+Name=Spaced Workspaces
+Comment=Per-workspace wallpaper, conky, icons and pointer
+Exec={exe} run
+Icon=preferences-desktop-wallpaper
+X-MATE-Autostart-Delay=2
+X-GNOME-Autostart-enabled=true
+NoDisplay=false
+"""
+
+
+def daemon_exe():
+    here = os.path.join(os.path.dirname(os.path.realpath(__file__)), APP)
+    return here if os.path.exists(here) else (shutil.which(APP) or APP)
+
+
+def run_cli(*args):
+    try:
+        r = subprocess.run([daemon_exe(), *args], capture_output=True, text=True, timeout=5)
+        return r.returncode, r.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return 127, ""
+
+
+def workspace_state():
+    code, out = run_cli("current", "--json")
+    try:
+        return json.loads(out)
+    except ValueError:
+        return {"workspace": 0, "total": 4, "running_pid": None}
+
+
+_CURSORS = None
+_ICON_THEMES = None
+
+
+def icon_themes():
+    global _ICON_THEMES
+    if _ICON_THEMES is None:
+        code, out = run_cli("icon-themes")
+        _ICON_THEMES = [t for t in out.splitlines() if t.strip()] if code == 0 else []
+    return _ICON_THEMES
+
+
+def cursor_themes():
+    global _CURSORS
+    if _CURSORS is None:
+        code, out = run_cli("cursors")
+        _CURSORS = [t for t in out.splitlines() if t.strip()] if code == 0 else []
+    return _CURSORS
+
+
+def desktop_dir():
+    path = os.path.expanduser("~/Desktop")
+    try:
+        with open(os.path.join(CONFIG_HOME, "user-dirs.dirs"), encoding="utf-8") as f:
+            for line in f:
+                if line.strip().startswith("XDG_DESKTOP_DIR="):
+                    path = line.split("=", 1)[1].strip().strip('"').replace("$HOME", os.path.expanduser("~"))
+    except OSError:
+        pass
+    return os.path.expanduser(path)
+
+
+THEME_DIRS = [os.path.expanduser("~/.icons"), os.path.join(DATA_HOME, "icons"),
+              "/usr/local/share/icons", "/usr/share/icons"]
+
+
+def theme_folder(name):
+    for base in THEME_DIRS:
+        d = os.path.join(base, name)
+        if os.path.isdir(d):
+            return d
+    return None
+
+
+def _xcursor_file_sizes(path):
+    """Nominal sizes stored in one Xcursor file (its table of contents)."""
+    import struct
+    try:
+        with open(path, "rb") as f:
+            head = f.read(16)
+            if len(head) < 16 or head[:4] != b"Xcur":
+                return set()
+            _hsize, _ver, ntoc = struct.unpack("<III", head[4:16])
+            toc = f.read(12 * min(ntoc, 512))
+    except OSError:
+        return set()
+    sizes = set()
+    for i in range(len(toc) // 12):
+        typ, sub, _pos = struct.unpack("<III", toc[i * 12:i * 12 + 12])
+        if typ == 0xFFFD0002:            # image chunk; subtype = nominal size
+            sizes.add(sub)
+    return sizes
+
+
+def cursor_theme_sizes(name, _seen=None):
+    """Sizes a pointer theme actually ships (follows Inherits= if it has no cursors)."""
+    _seen = _seen or set()
+    if not name or name in _seen:
+        return []
+    _seen.add(name)
+    folder = theme_folder(name)
+    if not folder:
+        return []
+    for cur in ("left_ptr", "default", "arrow", "top_left_arrow"):
+        p = os.path.join(folder, "cursors", cur)
+        if os.path.exists(p):
+            return sorted(_xcursor_file_sizes(os.path.realpath(p)))
+    try:
+        with open(os.path.join(folder, "index.theme"), encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if line.startswith("Inherits="):
+                    for parent in line.split("=", 1)[1].split(","):
+                        sizes = cursor_theme_sizes(parent.strip(), _seen)
+                        if sizes:
+                            return sizes
+    except OSError:
+        pass
+    return []
+
+
+def is_icon_theme(folder):
+    try:
+        with open(os.path.join(folder, "index.theme"), encoding="utf-8", errors="replace") as f:
+            return "Directories=" in f.read()
+    except OSError:
+        return False
+
+
+def register_theme(folder, kind):
+    """Return (theme name, None) or (None, reason). Themes outside the standard
+    folders are linked into ~/.local/share/icons so the desktop can find them."""
+    folder = os.path.realpath(folder)
+    name = os.path.basename(folder)
+    ok = is_icon_theme(folder) if kind == "icon" else os.path.isdir(os.path.join(folder, "cursors"))
+    if not ok:
+        inside = [d for d in sorted(os.listdir(folder)) if os.path.isdir(os.path.join(folder, d))
+                  and (is_icon_theme(os.path.join(folder, d)) if kind == "icon"
+                       else os.path.isdir(os.path.join(folder, d, "cursors")))] if os.path.isdir(folder) else []
+        if inside:
+            return None, ("%s holds several themes. Open it and select one of them, e.g. %s."
+                          % (folder, ", ".join(inside[:3])))
+        need = "an index.theme file listing icon folders" if kind == "icon" else "a \"cursors\" folder"
+        return None, "%s doesn't contain %s." % (folder, need)
+    if os.path.realpath(os.path.dirname(folder)) not in [os.path.realpath(d) for d in THEME_DIRS]:
+        user_icons = os.path.join(DATA_HOME, "icons")
+        os.makedirs(user_icons, exist_ok=True)
+        link = os.path.join(user_icons, name)
+        if not os.path.lexists(link):
+            os.symlink(folder, link)
+        elif os.path.realpath(link) != folder:
+            return None, ("A different theme called %s is already installed. Rename the folder "
+                          "and try again." % name)
+    global _ICON_THEMES, _CURSORS
+    _ICON_THEMES = _CURSORS = None      # re-scan next time
+    return name, None
+
+
+def current_setting(schema, key, fallback=""):
+    try:
+        out = subprocess.run(["gsettings", "get", schema, key], capture_output=True,
+                             text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return fallback
+    return out.strip("'") or fallback
+
+
+def lines(value):
+    return [ln.strip() for ln in (value or "").splitlines() if ln.strip()]
+
+
+def tilde(path):
+    home = os.path.expanduser("~")
+    return "~" + path[len(home):] if path.startswith(home + os.sep) else path
+
+
+class IconPicker(Gtk.Dialog):
+    """Pick a named icon from the current icon theme, with search."""
+
+    def __init__(self, parent, current=""):
+        super().__init__(title="Select an icon for the apps menu button", transient_for=parent, modal=True)
+        self.add_buttons("_Cancel", Gtk.ResponseType.CANCEL, "_Select", Gtk.ResponseType.OK)
+        self.set_default_response(Gtk.ResponseType.OK)
+        self.set_default_size(620, 520)
+        self.theme = Gtk.IconTheme.get_default()
+        self.all_names = sorted(n for n in self.theme.list_icons(None) if "-symbolic" not in n)
+        box = self.get_content_area()
+        box.set_spacing(6)
+        box.set_border_width(8)
+        self.search = Gtk.SearchEntry(placeholder_text="Search all %d icons (e.g. logo, debian, grid, star)"
+                                      % len(self.all_names))
+        box.pack_start(self.search, False, False, 0)
+        self.store = Gtk.ListStore(GdkPixbuf.Pixbuf, str)
+        self.view = Gtk.IconView(model=self.store, pixbuf_column=0, text_column=1)
+        self.view.set_item_width(96)
+        self.view.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.view.connect("item-activated", lambda *_: self.response(Gtk.ResponseType.OK))
+        sw = Gtk.ScrolledWindow(vexpand=True, shadow_type=Gtk.ShadowType.IN)
+        sw.add(self.view)
+        box.pack_start(sw, True, True, 0)
+        self.count = Gtk.Label(xalign=0)
+        self.count.get_style_context().add_class("dim-label")
+        box.pack_start(self.count, False, False, 0)
+        self.search.connect("search-changed", lambda *_: self._fill())
+        self._fill(current)
+        self.show_all()
+
+    def _fill(self, select=""):
+        q = self.search.get_text().strip().lower()
+        if q:
+            names = [n for n in self.all_names if q in n.lower()]
+        else:
+            names = [n for n in self.all_names if any(k in n for k in MENU_LIKE)]
+        shown = names[:400]
+        self.store.clear()
+        for n in shown:
+            try:
+                pb = self.theme.load_icon(n, 48, Gtk.IconLookupFlags.FORCE_SIZE)
+            except GLib.Error:
+                continue
+            it = self.store.append([pb, n])
+            if n == select:
+                self.view.select_path(self.store.get_path(it))
+        more = "" if len(names) <= 400 else " (showing the first 400; type more to narrow it down)"
+        self.count.set_text(("%d matching icons" % len(names) if q else
+                             "%d menu-style icons; type to search everything" % len(names)) + more)
+
+    def chosen(self):
+        sel = self.view.get_selected_items()
+        return self.store[sel[0]][1] if sel else ""
+
+
+class WorkspacePage(Gtk.Box):
+    """Editor for one config section."""
+
+    def __init__(self, cp, section, title, allow_wallpaper=True, note=""):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.cp, self.section = cp, section
+        self.set_border_width(18)
+
+        head = Gtk.Label(xalign=0)
+        head.set_markup("<b><big>%s</big></b>" % GLib.markup_escape_text(title))
+        self.pack_start(head, False, False, 0)
+        if note:
+            n = Gtk.Label(label=note, xalign=0)
+            n.set_line_wrap(True)
+            n.get_style_context().add_class("dim-label")
+            self.pack_start(n, False, False, 0)
+
+        get = lambda k: cp.get(section, k, fallback="")  # noqa: E731
+        self.wall_chooser = None
+        if allow_wallpaper:
+            frame = Gtk.Frame(label=" Wallpaper ")
+            grid = Gtk.Grid(column_spacing=10, row_spacing=8, border_width=10)
+            frame.add(grid)
+
+            self.folder_check = Gtk.CheckButton(label="Folder (random image each visit)")
+            self.wall_chooser = Gtk.FileChooserButton(title="Choose wallpaper")
+            self._set_chooser_mode(False)
+            self.wall_chooser.set_hexpand(True)
+            clear = Gtk.Button.new_from_icon_name("edit-clear-symbolic", Gtk.IconSize.BUTTON)
+            clear.set_tooltip_text("Unset (use the fallback wallpaper)")
+            clear.connect("clicked", lambda *_: self._set_wall(""))
+
+            self.options = Gtk.ComboBoxText()
+            for o in OPTIONS:
+                self.options.append_text(o)
+            opt = get("wallpaper_options")
+            self.options.set_active(OPTIONS.index(opt) if opt in OPTIONS else 0)
+
+            self.preview = Gtk.Image()
+            self.preview.set_size_request(320, 180)
+
+            grid.attach(self.wall_chooser, 0, 0, 1, 1)
+            grid.attach(clear, 1, 0, 1, 1)
+            grid.attach(self.folder_check, 0, 1, 2, 1)
+            grid.attach(Gtk.Label(label="Placement:", xalign=0), 0, 2, 1, 1)
+            grid.attach(self.options, 0, 3, 2, 1)
+            grid.attach(self.preview, 2, 0, 1, 4)
+            self.pack_start(frame, False, False, 0)
+
+            self.wall_chooser.connect("selection-changed", lambda *_: self._update_preview())
+            self.folder_check.connect("toggled", self._on_folder_toggled)
+            self._set_wall(get("wallpaper"))
+
+        # Conky list
+        frame = Gtk.Frame(label=" Conky widgets ")
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, border_width=10)
+        frame.add(box)
+        self.conky_list = Gtk.ListBox()
+        self.conky_list.set_selection_mode(Gtk.SelectionMode.NONE)
+        placeholder = Gtk.Label(label="No conkys on this workspace")
+        placeholder.get_style_context().add_class("dim-label")
+        placeholder.show()
+        self.conky_list.set_placeholder(placeholder)
+        sw = Gtk.ScrolledWindow(min_content_height=110)
+        sw.add(self.conky_list)
+        box.pack_start(sw, True, True, 0)
+        add = Gtk.Button(label="Add conky config…")
+        add.connect("clicked", self._on_add_conky)
+        bb = Gtk.Box(spacing=6)
+        bb.pack_start(add, False, False, 0)
+        box.pack_start(bb, False, False, 0)
+        self.pack_start(frame, True, True, 0)
+        for p in lines(get("conky")):
+            self._add_conky_row(p)
+
+        self.icons_mode = self.cursor_combo = self.font_rows = self.menu_on = None
+        if allow_wallpaper:
+            self._build_desktop_frame(get)
+            self._build_cursor_frame(get)
+            self._build_font_frame(get)
+            self._build_menu_frame(get)
+
+        self.on_enter = None
+        if allow_wallpaper:
+            row = Gtk.Box(spacing=8)
+            row.pack_start(Gtk.Label(label="Run when entering:"), False, False, 0)
+            self.on_enter = Gtk.Entry(text=get("on_enter"), hexpand=True)
+            self.on_enter.set_placeholder_text("optional shell command, e.g. notify-send \"Workspace $SPACED_WORKSPACE\"")
+            row.pack_start(self.on_enter, True, True, 0)
+            self.pack_start(row, False, False, 0)
+
+    # --- desktop icons / pointer
+    def _build_desktop_frame(self, get):
+        frame = Gtk.Frame(label=" Desktop icons ")
+        grid = Gtk.Grid(column_spacing=12, row_spacing=6, border_width=10)
+        frame.add(grid)
+        self.icons_mode = Gtk.ComboBoxText()
+        for _, label in ICON_MODES:
+            self.icons_mode.append_text(label)
+        mode = get("desktop_icons").strip().lower()
+        self.icons_mode.set_active([m for m, _ in ICON_MODES].index(mode) if mode in ("show", "hide") else 0)
+        grid.attach(Gtk.Label(label="Icons:", xalign=0), 0, 0, 1, 1)
+        grid.attach(self.icons_mode, 1, 0, 2, 1)
+
+        raw = get("desktop_special").strip().lower()
+        chosen = set() if raw in ("", "none") else {p.strip() for p in raw.split(",")}
+        self.special_on = Gtk.CheckButton(label="Choose which built-in icons appear here:")
+        self.special_on.set_active(bool(raw))
+        grid.attach(self.special_on, 0, 1, 3, 1)
+        self.special_checks = {}
+        for i, (key, label) in enumerate(SPECIAL):
+            cb = Gtk.CheckButton(label=label, active=key in chosen)
+            cb.set_margin_start(24 if i % 3 == 0 else 0)
+            self.special_checks[key] = cb
+            grid.attach(cb, i % 3, 2 + i // 3, 1, 1)
+        sync = lambda *_: [c.set_sensitive(self.special_on.get_active())  # noqa: E731
+                           for c in self.special_checks.values()]
+        self.special_on.connect("toggled", sync)
+        sync()
+
+        grid.attach(Gtk.Label(label="Desktop files from:", xalign=0), 0, 4, 1, 1)
+        self.folder_label = Gtk.Label(xalign=0, hexpand=True)
+        self.folder_label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+        pick = Gtk.Button(label="Choose files folder…")
+        pick.connect("clicked", self._choose_desktop_folder)
+        clear = Gtk.Button.new_from_icon_name("edit-clear-symbolic", Gtk.IconSize.BUTTON)
+        clear.set_tooltip_text("Don't use a folder (show the normal desktop icons)")
+        clear.connect("clicked", lambda *_: self._set_desktop_folder(""))
+        row = Gtk.Box(spacing=6)
+        row.pack_start(self.folder_label, True, True, 0)
+        row.pack_start(pick, False, False, 0)
+        row.pack_start(clear, False, False, 0)
+        grid.attach(row, 1, 4, 2, 1)
+        hint = Gtk.Label(xalign=0, wrap=True, max_width_chars=70)
+        hint.set_markup("<small>Optional: a folder of your own files and shortcuts (e.g. "
+                        "<tt>~/Desktops/Work</tt>) to show as this workspace's desktop icons. Its items are "
+                        "moved onto the desktop while you are here and back when you leave, so it must be "
+                        "in your home folder. <b>This is not the icon theme</b>; pick that under "
+                        "<i>Icon theme &amp; mouse pointer</i> below.</small>")
+        hint.get_style_context().add_class("dim-label")
+        grid.attach(hint, 0, 5, 3, 1)
+        self._set_desktop_folder(get("desktop_folder").strip())
+        self.pack_start(frame, False, False, 0)
+
+    def _set_desktop_folder(self, value):
+        self.desktop_folder = value
+        if value:
+            self.folder_label.set_text(tilde(os.path.expanduser(value)))
+            self.folder_label.get_style_context().remove_class("dim-label")
+        else:
+            self.folder_label.set_text("(none)")
+            self.folder_label.get_style_context().add_class("dim-label")
+
+    def _choose_desktop_folder(self, _btn):
+        dlg = Gtk.FileChooserDialog(title="Select a folder of desktop files/shortcuts for this workspace",
+                                    parent=self.get_toplevel(),
+                                    action=Gtk.FileChooserAction.SELECT_FOLDER)
+        dlg.add_buttons("_Cancel", Gtk.ResponseType.CANCEL, "_Select", Gtk.ResponseType.OK)
+        dlg.set_default_response(Gtk.ResponseType.OK)
+        dlg.set_create_folders(True)
+        start = os.path.expanduser(self.desktop_folder) if self.desktop_folder else os.path.expanduser("~")
+        if os.path.isdir(start):
+            dlg.set_current_folder(start)
+        if dlg.run() == Gtk.ResponseType.OK:
+            folder = dlg.get_filename()
+            problem = self._folder_problem(folder)
+            if problem:
+                err = Gtk.MessageDialog(transient_for=self.get_toplevel(), modal=True,
+                                        message_type=Gtk.MessageType.WARNING,
+                                        buttons=Gtk.ButtonsType.OK, text="Can't use that folder")
+                err.format_secondary_text("%s %s." % (tilde(folder), problem))
+                err.run()
+                err.destroy()
+            else:
+                self._set_desktop_folder(tilde(folder))
+        dlg.destroy()
+
+    @staticmethod
+    def _folder_problem(folder):
+        home = os.path.realpath(os.path.expanduser("~"))
+        f = os.path.realpath(folder)
+        desk = os.path.realpath(desktop_dir())
+        if f == home or not f.startswith(home + os.sep):
+            if os.path.exists(os.path.join(f, "index.theme")) or os.path.basename(f) == "icons":
+                return ("looks like an icon theme. This button is for a folder of desktop files; "
+                        "choose icon themes with Icon theme > Browse… further down the page")
+            return ("must be inside your home folder (not the home folder itself), because its "
+                    "files are moved onto your desktop while you are on this workspace")
+        if f == desk:
+            return "is your Desktop itself"
+        if desk.startswith(f + os.sep):
+            return "contains your Desktop folder"
+        if f.startswith(desk + os.sep):
+            return "is inside your Desktop folder"
+        return None
+
+    def _build_cursor_frame(self, get):
+        frame = Gtk.Frame(label=" Icon theme & mouse pointer ")
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, border_width=10)
+        frame.add(outer)
+        irow = Gtk.Box(spacing=10)
+        irow.pack_start(Gtk.Label(label="Icon theme:"), False, False, 0)
+        self.icon_combo = Gtk.ComboBoxText()
+        self.icon_combo.append_text("(normal)")
+        ithemes = list(icon_themes())
+        icur = get("icon_theme").strip()
+        if icur and icur not in ithemes:
+            ithemes.append(icur)
+        for t in ithemes:
+            self.icon_combo.append_text(t)
+        self.icon_combo.set_active(ithemes.index(icur) + 1 if icur else 0)
+        irow.pack_start(self.icon_combo, True, True, 0)
+        ib = Gtk.Button(label="Browse…")
+        ib.set_tooltip_text("Pick an icon theme folder, e.g. in /usr/share/icons")
+        ib.connect("clicked", lambda *_: self._browse_theme(self.icon_combo, "icon"))
+        irow.pack_start(ib, False, False, 0)
+        outer.pack_start(irow, False, False, 0)
+        box = Gtk.Box(spacing=10)
+        outer.pack_start(box, False, False, 0)
+        self.cursor_combo = Gtk.ComboBoxText()
+        self.cursor_combo.append_text("(normal)")
+        themes = list(cursor_themes())
+        cur = get("cursor_theme").strip()
+        if cur and cur not in themes:
+            themes.append(cur)
+        for t in themes:
+            self.cursor_combo.append_text(t)
+        self.cursor_combo.set_active(themes.index(cur) + 1 if cur else 0)
+        box.pack_start(Gtk.Label(label="Pointer:"), False, False, 0)
+        box.pack_start(self.cursor_combo, True, True, 0)
+        cb = Gtk.Button(label="Browse…")
+        cb.set_tooltip_text("Pick a mouse pointer theme folder, e.g. in /usr/share/icons")
+        cb.connect("clicked", lambda *_: self._browse_theme(self.cursor_combo, "cursor"))
+        box.pack_start(cb, False, False, 0)
+
+        # Pointer size on its own row: pick from the list or type any size.
+        srow = Gtk.Box(spacing=10)
+        outer.pack_start(srow, False, False, 0)
+        srow.pack_start(Gtk.Label(label="Pointer size:"), False, False, 0)
+        self.size_combo = Gtk.ComboBoxText.new_with_entry()
+        self.size_combo.get_child().set_width_chars(9)
+        self.size_combo.get_child().set_placeholder_text("(normal)")
+        self.size_combo.get_child().set_tooltip_text("Choose a size in pixels or type your own (8-256)")
+        srow.pack_start(self.size_combo, False, False, 0)
+        srow.pack_start(Gtk.Label(label="px"), False, False, 0)
+        self.size_hint = Gtk.Label(xalign=0, wrap=True)
+        self.size_hint.get_style_context().add_class("dim-label")
+        srow.pack_start(self.size_hint, True, True, 0)
+        self._initial_size = get("cursor_size").strip()
+        self.cursor_combo.connect("changed", lambda *_: self._refresh_sizes())
+        self._refresh_sizes()
+        self.size_combo.get_child().set_text(self._initial_size if self._initial_size.isdigit() else "")
+        self.pack_start(frame, False, False, 0)
+
+    def _refresh_sizes(self):
+        """Fill the size list with what the chosen pointer theme really contains."""
+        typed = self.size_combo.get_child().get_text().strip() if self.size_combo.get_child() else ""
+        theme = self.cursor_combo.get_active_text()
+        if not theme or theme == "(normal)":
+            theme = current_setting("org.mate.peripherals-mouse", "cursor-theme", "")
+        have = cursor_theme_sizes(theme)
+        normal = (current_setting("org.gnome.desktop.interface", "cursor-size", "")
+                  or current_setting("org.mate.peripherals-mouse", "cursor-size", "24"))
+        self.size_combo.remove_all()
+        self.size_combo.append_text("(normal)")
+        for sz in sorted(set(have) | set(STANDARD_SIZES)):
+            mark = "  ✓" if sz in have else ""
+            self.size_combo.append_text("%d%s" % (sz, mark))
+        self.size_combo.get_child().set_text(typed)
+        if have:
+            self.size_hint.set_markup(
+                "<small>%s has %s px (marked ✓). Other sizes are scaled from the nearest one. "
+                "Normal size: %s px.</small>" % (GLib.markup_escape_text(theme),
+                                                  ", ".join(str(x) for x in have), normal))
+        else:
+            self.size_hint.set_markup("<small>Normal size: %s px.</small>" % normal)
+
+    def pointer_size(self):
+        text = self.size_combo.get_child().get_text().strip().replace("✓", "").strip()
+        if text.isdigit() and 8 <= int(text) <= 256:
+            return text
+        return ""
+
+    def _build_menu_frame(self, get):
+        frame = Gtk.Frame(label=" Apps menu button ")
+        grid = Gtk.Grid(column_spacing=10, row_spacing=8, border_width=10)
+        frame.add(grid)
+        icon = get("menu_icon").strip()
+        self.menu_on = Gtk.CheckButton(label="Use a different menu icon here", active=bool(icon))
+        grid.attach(self.menu_on, 0, 0, 3, 1)
+        self.menu_preview = Gtk.Image()
+        self.menu_preview.set_size_request(56, 56)
+        grid.attach(self.menu_preview, 0, 1, 1, 2)
+        self.menu_name = Gtk.Label(xalign=0, hexpand=True)
+        self.menu_name.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+        grid.attach(self.menu_name, 1, 1, 2, 1)
+        btns = Gtk.Box(spacing=6)
+        pick = Gtk.Button(label="Choose icon…")
+        pick.set_tooltip_text("Pick an icon from your icon theme")
+        pick.connect("clicked", self._pick_menu_icon)
+        img = Gtk.Button(label="Use image file…")
+        img.set_tooltip_text("Use your own picture (png, svg or jpg)")
+        img.connect("clicked", self._pick_menu_file)
+        btns.pack_start(pick, False, False, 0)
+        btns.pack_start(img, False, False, 0)
+        grid.attach(btns, 1, 2, 2, 1)
+        sym = get("menu_icon_symbolic").strip().lower()
+        self.menu_symbolic = Gtk.CheckButton(label="Monochrome (symbolic) style",
+                                             active=sym in ("true", "yes", "1"))
+        self.menu_symbolic.set_tooltip_text("Uses the icon's flat \"-symbolic\" version, like Spaced's "
+                                            "default. Not available for image files.")
+        self.menu_symbolic.connect("toggled", lambda *_: self._update_menu_preview())
+        grid.attach(self.menu_symbolic, 1, 3, 2, 1)
+
+        has_label = self.cp.has_option(self.section, "menu_label")
+        self.label_on = Gtk.CheckButton(label="Button text:", active=has_label)
+        self.label_entry = Gtk.Entry(text=get("menu_label").strip(), placeholder_text="Menu", hexpand=True)
+        self.label_vis = Gtk.ComboBoxText()
+        for t in ("(normal)", "Show text", "Hide text"):
+            self.label_vis.append_text(t)
+        lv = get("menu_label_visible").strip().lower()
+        self.label_vis.set_active(1 if lv in ("true", "yes", "1") else 2 if lv in ("false", "no", "0") else 0)
+        grid.attach(self.label_on, 0, 4, 1, 1)
+        grid.attach(self.label_entry, 1, 4, 1, 1)
+        grid.attach(self.label_vis, 2, 4, 1, 1)
+        self.label_on.connect("toggled", lambda c: self.label_entry.set_sensitive(c.get_active()))
+        self.label_entry.set_sensitive(has_label)
+
+        self.menu_widgets = [self.menu_preview, self.menu_name, btns, self.menu_symbolic]
+        self.menu_on.connect("toggled", lambda *_: self._sync_menu())
+        if icon:
+            self.menu_icon = icon
+        else:
+            # Spaced's Brisk keeps one "menu-icon" (name, name-symbolic or a file
+            # path); upstream Brisk splits it into icon-name + icon-symbolic.
+            normal = current_setting("com.solus-project.brisk-menu", "menu-icon", "")
+            if normal:
+                sym = normal.endswith("-symbolic")
+                self.menu_icon = normal[:-len("-symbolic")] if sym else normal
+            else:
+                self.menu_icon = current_setting("com.solus-project.brisk-menu", "icon-name", "start-here")
+                sym = current_setting("com.solus-project.brisk-menu", "icon-symbolic", "true") == "true"
+            self.menu_symbolic.set_active(sym)
+        self._sync_menu()
+        hint = Gtk.Label(xalign=0, wrap=True, max_width_chars=70)
+        hint.set_markup("<small>The button that opens Brisk Menu on the panel. It changes instantly when "
+                        "you switch workspaces. Picture files are used directly by Spaced's Brisk Menu.</small>")
+        hint.get_style_context().add_class("dim-label")
+        grid.attach(hint, 0, 5, 3, 1)
+        self.pack_start(frame, False, False, 0)
+
+    def _sync_menu(self):
+        on = self.menu_on.get_active()
+        for w in self.menu_widgets:
+            w.set_sensitive(on)
+        self._update_menu_preview()
+
+    def _is_file(self):
+        v = self.menu_icon
+        return "/" in v or v.startswith("~")
+
+    def _update_menu_preview(self):
+        v = self.menu_icon
+        if self._is_file():
+            self.menu_symbolic.set_sensitive(False)
+            self.menu_name.set_text(tilde(os.path.expanduser(v)))
+            try:
+                pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(os.path.expanduser(v), 48, 48, True)
+                self.menu_preview.set_from_pixbuf(pb)
+            except GLib.Error:
+                self.menu_preview.set_from_icon_name("image-missing", Gtk.IconSize.DIALOG)
+            return
+        self.menu_symbolic.set_sensitive(self.menu_on.get_active())
+        name = v + ("-symbolic" if self.menu_symbolic.get_active() else "")
+        theme = Gtk.IconTheme.get_default()
+        shown = name if theme.has_icon(name) else v
+        self.menu_preview.set_from_icon_name(shown, Gtk.IconSize.DIALOG)
+        self.menu_preview.set_pixel_size(48)
+        if theme.has_icon(name):
+            warn = ""
+        elif theme.has_icon(v):
+            warn = "  (no monochrome version; full colour will be used)"
+        else:
+            warn = "  (not in your icon theme)"
+        self.menu_name.set_text(v + warn)
+
+    def _pick_menu_icon(self, _btn):
+        dlg = IconPicker(self.get_toplevel(), "" if self._is_file() else self.menu_icon)
+        if dlg.run() == Gtk.ResponseType.OK and dlg.chosen():
+            self.menu_icon = dlg.chosen()
+            self._update_menu_preview()
+        dlg.destroy()
+
+    def _pick_menu_file(self, _btn):
+        dlg = Gtk.FileChooserDialog(title="Select an image for the apps menu button",
+                                    parent=self.get_toplevel(), action=Gtk.FileChooserAction.OPEN)
+        dlg.add_buttons("_Cancel", Gtk.ResponseType.CANCEL, "_Select", Gtk.ResponseType.OK)
+        flt = Gtk.FileFilter()
+        flt.set_name("Images (png, svg, jpg)")
+        for pat in ("*.png", "*.svg", "*.svgz", "*.jpg", "*.jpeg", "*.xpm", "*.PNG", "*.SVG", "*.JPG"):
+            flt.add_pattern(pat)
+        dlg.add_filter(flt)
+        start = os.path.expanduser("~/Pictures")
+        dlg.set_current_folder(start if os.path.isdir(start) else os.path.expanduser("~"))
+        if dlg.run() == Gtk.ResponseType.OK and dlg.get_filename():
+            self.menu_icon = tilde(dlg.get_filename())
+            self._update_menu_preview()
+        dlg.destroy()
+
+    def _build_font_frame(self, get):
+        frame = Gtk.Frame(label=" Fonts ")
+        grid = Gtk.Grid(column_spacing=10, row_spacing=8, border_width=10)
+        frame.add(grid)
+        normal = {
+            "font": current_setting("org.mate.interface", "font-name", "Roboto 10"),
+            "titlebar_font": current_setting("org.mate.Marco.general", "titlebar-font", "Roboto Bold 10"),
+            "monospace_font": current_setting("org.mate.interface", "monospace-font-name",
+                                              "DejaVu Sans Mono 10"),
+        }
+        labels = {
+            "font": ("Interface font:", "Menus, panel, apps, documents and desktop icons"),
+            "titlebar_font": ("Title bar font:", "Window titles. Unticked = bold version of the interface font"),
+            "monospace_font": ("Monospace font:", "Terminal and code"),
+        }
+        self.font_rows = {}
+        for row, key in enumerate(("font", "titlebar_font", "monospace_font")):
+            value = get(key).strip()
+            check = Gtk.CheckButton(label=labels[key][0], active=bool(value))
+            check.set_tooltip_text(labels[key][1])
+            btn = Gtk.FontButton(font=value or normal[key], use_font=True, use_size=False)
+            btn.set_title("Select the %s" % labels[key][0].rstrip(":").lower())
+            btn.set_hexpand(True)
+            if key == "monospace_font":
+                btn.set_filter_func(lambda fam, face, *_: fam.is_monospace())
+            note = Gtk.Label(xalign=0)
+            note.get_style_context().add_class("dim-label")
+
+            def sync(_w=None, c=check, b=btn, n=note, k=key):
+                b.set_sensitive(c.get_active())
+                if not c.get_active():
+                    n.set_markup("<small>normal</small>")
+                else:
+                    n.set_text("")
+            check.connect("toggled", sync)
+            sync()
+            grid.attach(check, 0, row, 1, 1)
+            grid.attach(btn, 1, row, 1, 1)
+            grid.attach(note, 2, row, 1, 1)
+            self.font_rows[key] = (check, btn)
+        hint = Gtk.Label(xalign=0, wrap=True, max_width_chars=70)
+        hint.set_markup("<small>Spaced Linux's normal fonts are Roboto 10, Roboto Bold 10 for title bars "
+                        "and DejaVu Sans Mono 10. Font changes are applied a moment after you arrive "
+                        "on the workspace.</small>")
+        hint.get_style_context().add_class("dim-label")
+        grid.attach(hint, 0, 3, 3, 1)
+        self.pack_start(frame, False, False, 0)
+
+    def _browse_theme(self, combo, kind):
+        what = "icon theme" if kind == "icon" else "mouse pointer theme"
+        dlg = Gtk.FileChooserDialog(title="Select a %s folder" % what, parent=self.get_toplevel(),
+                                    action=Gtk.FileChooserAction.SELECT_FOLDER)
+        dlg.add_buttons("_Cancel", Gtk.ResponseType.CANCEL, "_Select", Gtk.ResponseType.OK)
+        dlg.set_default_response(Gtk.ResponseType.OK)
+        dlg.set_show_hidden(True)
+        for d in THEME_DIRS:
+            if os.path.isdir(d):
+                try:
+                    dlg.add_shortcut_folder(d)
+                except GLib.Error:
+                    pass
+        dlg.set_current_folder("/usr/share/icons" if os.path.isdir("/usr/share/icons") else os.path.expanduser("~"))
+        folder = dlg.get_filename() if dlg.run() == Gtk.ResponseType.OK else None
+        dlg.destroy()
+        if not folder:
+            return
+        name, problem = register_theme(folder, kind)
+        if problem:
+            m = Gtk.MessageDialog(transient_for=self.get_toplevel(), modal=True,
+                                  message_type=Gtk.MessageType.WARNING, buttons=Gtk.ButtonsType.OK,
+                                  text="That folder isn't a %s" % what)
+            m.format_secondary_text(problem)
+            m.run()
+            m.destroy()
+            return
+        model = combo.get_model()
+        names = [r[0] for r in model]
+        if name not in names:
+            combo.append_text(name)
+            names.append(name)
+        combo.set_active(names.index(name))
+
+    # --- wallpaper helpers
+    def _set_chooser_mode(self, folder):
+        self.wall_chooser.set_action(
+            Gtk.FileChooserAction.SELECT_FOLDER if folder else Gtk.FileChooserAction.OPEN)
+        for f in self.wall_chooser.list_filters():
+            self.wall_chooser.remove_filter(f)
+        if not folder:
+            flt = Gtk.FileFilter()
+            flt.set_name("Images")
+            flt.add_pixbuf_formats()
+            self.wall_chooser.add_filter(flt)
+        if os.path.isdir(BACKGROUNDS):
+            self.wall_chooser.set_current_folder(BACKGROUNDS)
+
+    def _set_wall(self, value):
+        path = os.path.expanduser(value) if value else ""
+        is_dir = bool(path) and os.path.isdir(path)
+        self.folder_check.handler_block_by_func(self._on_folder_toggled)
+        self.folder_check.set_active(is_dir)
+        self.folder_check.handler_unblock_by_func(self._on_folder_toggled)
+        self._set_chooser_mode(is_dir)
+        if path and os.path.exists(path):
+            self.wall_chooser.set_filename(path)
+        else:
+            self.wall_chooser.unselect_all()
+        self._update_preview()
+
+    def _on_folder_toggled(self, btn):
+        self._set_chooser_mode(btn.get_active())
+        self.wall_chooser.unselect_all()
+        self._update_preview()
+
+    def wallpaper(self):
+        if self.wall_chooser is None:
+            return ""
+        return self.wall_chooser.get_filename() or ""
+
+    def _update_preview(self):
+        path = self.wallpaper()
+        if path and os.path.isdir(path):
+            imgs = sorted(f for f in os.listdir(path)
+                          if f.lower().endswith((".jpg", ".jpeg", ".png", ".webp", ".svg", ".bmp")))
+            path = os.path.join(path, imgs[0]) if imgs else ""
+        if path and os.path.isfile(path):
+            try:
+                pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 320, 180, True)
+                self.preview.set_from_pixbuf(pb)
+                return
+            except GLib.Error:
+                pass
+        self.preview.set_from_icon_name("image-missing" if path else "preferences-desktop-wallpaper",
+                                        Gtk.IconSize.DIALOG)
+
+    # --- conky helpers
+    def _add_conky_row(self, path):
+        row = Gtk.ListBoxRow()
+        row.path = path
+        box = Gtk.Box(spacing=6, border_width=3)
+        exists = os.path.isfile(os.path.expanduser(path))
+        lbl = Gtk.Label(label=tilde(os.path.expanduser(path)), xalign=0, hexpand=True)
+        lbl.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+        if not exists:
+            lbl.set_markup("<span foreground='#c0392b'>%s  (missing)</span>"
+                           % GLib.markup_escape_text(path))
+        box.pack_start(lbl, True, True, 0)
+        edit = Gtk.Button.new_from_icon_name("document-edit-symbolic", Gtk.IconSize.BUTTON)
+        edit.set_tooltip_text("Open in text editor")
+        edit.set_sensitive(exists)
+        edit.connect("clicked", lambda *_: subprocess.Popen(["xdg-open", os.path.expanduser(path)]))
+        rm = Gtk.Button.new_from_icon_name("list-remove-symbolic", Gtk.IconSize.BUTTON)
+        rm.set_tooltip_text("Remove from this workspace")
+        rm.connect("clicked", lambda *_: self.conky_list.remove(row))
+        box.pack_start(edit, False, False, 0)
+        box.pack_start(rm, False, False, 0)
+        row.add(box)
+        row.show_all()
+        self.conky_list.add(row)
+
+    def _on_add_conky(self, _btn):
+        dlg = Gtk.FileChooserDialog(title="Choose conky config files", parent=self.get_toplevel(),
+                                    action=Gtk.FileChooserAction.OPEN)
+        dlg.add_buttons("_Cancel", Gtk.ResponseType.CANCEL, "_Add", Gtk.ResponseType.OK)
+        dlg.set_select_multiple(True)
+        dlg.set_show_hidden(True)
+        for d in (CONKY_DIR, os.path.expanduser("~/.conky"), os.path.expanduser("~/.config/conky")):
+            if os.path.isdir(d):
+                dlg.set_current_folder(d)
+                break
+        if dlg.run() == Gtk.ResponseType.OK:
+            have = {r.path for r in self.conky_list.get_children()}
+            for f in dlg.get_filenames():
+                if tilde(f) not in have:
+                    self._add_conky_row(tilde(f))
+        dlg.destroy()
+
+    def conkys(self):
+        return [r.path for r in self.conky_list.get_children()]
+
+    def store(self, cp):
+        if not cp.has_section(self.section):
+            cp.add_section(self.section)
+        sec = cp[self.section]
+        if self.wall_chooser is not None:
+            w = self.wallpaper()
+            if w:
+                sec["wallpaper"] = tilde(w)
+            else:
+                sec.pop("wallpaper", None)
+            opt = self.options.get_active_text()
+            if opt and opt != OPTIONS[0]:
+                sec["wallpaper_options"] = opt
+            else:
+                sec.pop("wallpaper_options", None)
+        c = self.conkys()
+        sec["conky"] = ("\n" + "\n".join(c)) if len(c) > 1 else (c[0] if c else "")
+        if self.icons_mode is not None:
+            mode = ICON_MODES[max(0, self.icons_mode.get_active())][0]
+            if mode:
+                sec["desktop_icons"] = mode
+            else:
+                sec.pop("desktop_icons", None)
+            if self.special_on.get_active():
+                picked = [k for k, _ in SPECIAL if self.special_checks[k].get_active()]
+                sec["desktop_special"] = ", ".join(picked) if picked else "none"
+            else:
+                sec.pop("desktop_special", None)
+        if self.icons_mode is not None:
+            if self.desktop_folder:
+                sec["desktop_folder"] = self.desktop_folder
+            else:
+                sec.pop("desktop_folder", None)
+        if self.cursor_combo is not None:
+            it = self.icon_combo.get_active_text()
+            if it and it != "(normal)":
+                sec["icon_theme"] = it
+            else:
+                sec.pop("icon_theme", None)
+            theme = self.cursor_combo.get_active_text()
+            if theme and theme != "(normal)":
+                sec["cursor_theme"] = theme
+            else:
+                sec.pop("cursor_theme", None)
+            size = self.pointer_size()
+            if size:
+                sec["cursor_size"] = size
+            else:
+                sec.pop("cursor_size", None)
+        if self.menu_on is not None:
+            if self.menu_on.get_active() and self.menu_icon:
+                sec["menu_icon"] = self.menu_icon
+                if self._is_file():
+                    sec.pop("menu_icon_symbolic", None)
+                else:
+                    has_sym = Gtk.IconTheme.get_default().has_icon(self.menu_icon + "-symbolic")
+                    sec["menu_icon_symbolic"] = ("true" if self.menu_symbolic.get_active() and has_sym
+                                                 else "false")
+            else:
+                sec.pop("menu_icon", None)
+                sec.pop("menu_icon_symbolic", None)
+            if self.label_on.get_active():
+                sec["menu_label"] = self.label_entry.get_text().strip()
+            else:
+                sec.pop("menu_label", None)
+            vis = self.label_vis.get_active()
+            if vis == 1:
+                sec["menu_label_visible"] = "true"
+            elif vis == 2:
+                sec["menu_label_visible"] = "false"
+            else:
+                sec.pop("menu_label_visible", None)
+        if self.font_rows is not None:
+            for key, (check, btn) in self.font_rows.items():
+                if check.get_active() and btn.get_font():
+                    sec[key] = btn.get_font()
+                else:
+                    sec.pop(key, None)
+        if self.on_enter is not None:
+            cmd = self.on_enter.get_text().strip()
+            if cmd:
+                sec["on_enter"] = cmd
+            else:
+                sec.pop("on_enter", None)
+
+
+class SettingsWindow(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Spaced Workspaces")
+        self.set_default_size(860, 720)
+        self.set_icon_name("preferences-desktop-wallpaper")
+
+        if not os.path.exists(CONFIG_FILE):
+            run_cli("init")
+        self.cp = configparser.ConfigParser(interpolation=None)
+        self.cp.read(CONFIG_FILE, encoding="utf-8")
+
+        state = workspace_state()
+        configured = [int(s.split()[1]) for s in self.cp.sections()
+                      if s.startswith("workspace ") and s.split()[1].isdigit()]
+        self.total = max([state.get("total") or 4] + configured)
+
+        hb = Gtk.HeaderBar(show_close_button=True, title="Spaced Workspaces")
+        self.set_titlebar(hb)
+        self.hb = hb
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.add(root)
+        body = Gtk.Box()
+        root.pack_start(body, True, True, 0)
+
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
+        side = Gtk.StackSidebar(stack=self.stack)
+        side.set_size_request(190, -1)
+        body.pack_start(side, False, False, 0)
+        body.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 0)
+        body.pack_start(self.stack, True, True, 0)
+
+        self.pages = []
+        for n in range(1, self.total + 1):
+            p = WorkspacePage(self.cp, "workspace %d" % n, "Workspace %d" % n,
+                              note="Leave the wallpaper unset to use the fallback wallpaper.")
+            self.stack.add_titled(self._scroll(p), "ws%d" % n, "Workspace %d" % n)
+            self.pages.append(p)
+        p = WorkspacePage(self.cp, "all", "Every workspace", allow_wallpaper=False,
+                          note="These conkys stay running on every workspace and are never restarted when you switch.")
+        self._build_all_extras(p)
+        self.stack.add_titled(self._scroll(p), "all", "Every workspace")
+        self.pages.append(p)
+        p = WorkspacePage(self.cp, "default", "Fallback",
+                          note="Used for anything a workspace page leaves unset, and for "
+                               "workspaces beyond %d if you add more cube faces in Compiz." % self.total)
+        self.stack.add_titled(self._scroll(p), "default", "Fallback")
+        self.pages.append(p)
+
+        # Bottom bar
+        root.pack_start(Gtk.Separator(), False, False, 0)
+        bar = Gtk.Box(spacing=10, border_width=10)
+        root.pack_start(bar, False, False, 0)
+        self.autostart = Gtk.Switch(active=os.path.exists(AUTOSTART), valign=Gtk.Align.CENTER)
+        self.autostart.connect("notify::active", self._on_autostart)
+        bar.pack_start(Gtk.Label(label="Start at login"), False, False, 0)
+        bar.pack_start(self.autostart, False, False, 0)
+        self.status = Gtk.Label(xalign=0)
+        bar.pack_start(self.status, True, True, 10)
+        self.runbtn = Gtk.Button()
+        self.runbtn.connect("clicked", self._on_runbtn)
+        bar.pack_end(self.runbtn, False, False, 0)
+        apply_btn = Gtk.Button(label="Apply")
+        apply_btn.get_style_context().add_class("suggested-action")
+        apply_btn.connect("clicked", self._on_apply)
+        bar.pack_end(apply_btn, False, False, 0)
+
+        self.connect("destroy", Gtk.main_quit)
+        self.show_all()
+        if state.get("workspace"):
+            self.stack.set_visible_child_name("ws%d" % state["workspace"])
+        self._refresh()
+        GLib.timeout_add(1500, self._refresh)
+
+    @staticmethod
+    def _scroll(page):
+        sw = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        sw.add(page)
+        return sw
+
+    def _build_all_extras(self, page):
+        frame = Gtk.Frame(label=" Desktop icons ")
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, border_width=10)
+        frame.add(box)
+        on = self.cp.getboolean("general", "per_workspace_desktop", fallback=False)
+        self.per_ws_desktop = Gtk.CheckButton(
+            label="Workspaces without a chosen folder each get their own private desktop icons", active=on)
+        box.pack_start(self.per_ws_desktop, False, False, 0)
+        info = Gtk.Label(xalign=0, wrap=True)
+        info.set_markup(
+            "<small>To show a specific folder's icons on a workspace, use <b>Icons from folder</b> on that "
+            "workspace's page. Workspaces with no folder show your normal desktop, unless this box is "
+            "ticked: then each of them keeps its own icons in "
+            "<tt>~/.local/share/spaced-workspaces/desktops/</tt> (your current icons go to workspace 1). "
+            "Files are only ever moved, never deleted. Clearing every folder and unticking this box puts "
+            "everything back the way it was.</small>")
+        info.get_style_context().add_class("dim-label")
+        box.pack_start(info, False, False, 0)
+        box.pack_start(Gtk.Label(label="Always keep on every workspace (names or wildcards, one per line):",
+                                 xalign=0), False, False, 4)
+        self.keep_view = Gtk.TextView(monospace=True)
+        self.keep_view.get_buffer().set_text(self.cp.get("all", "desktop_keep", fallback=""))
+        sw = Gtk.ScrolledWindow(min_content_height=60, shadow_type=Gtk.ShadowType.IN)
+        sw.add(self.keep_view)
+        box.pack_start(sw, False, False, 0)
+        page.pack_start(frame, False, False, 0)
+
+    def _refresh(self):
+        s = workspace_state()
+        ws, pid = s.get("workspace") or 0, s.get("running_pid")
+        self.hb.set_subtitle("You are on workspace %d of %d" % (ws, s.get("total") or self.total)
+                             if ws else "Workspace not detected")
+        self.running = bool(pid)
+        self.status.set_markup(("<span foreground='#27ae60'>●</span> Running (pid %d)" % pid)
+                               if pid else "<span foreground='#c0392b'>●</span> Not running")
+        self.runbtn.set_label("Stop" if pid else "Start")
+        return True
+
+    def save(self):
+        for p in self.pages:
+            p.store(self.cp)
+        if not self.cp.has_section("general"):
+            self.cp.add_section("general")
+        self.cp["general"]["per_workspace_desktop"] = "true" if self.per_ws_desktop.get_active() else "false"
+        buf = self.keep_view.get_buffer()
+        keep = [ln.strip() for ln in buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False).splitlines()
+                if ln.strip()]
+        self.cp["all"]["desktop_keep"] = ("\n" + "\n".join(keep)) if len(keep) > 1 else (keep[0] if keep else "")
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        tmp = CONFIG_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(HEADER + "\n")
+            self.cp.write(f)
+        os.replace(tmp, CONFIG_FILE)
+
+    def _start_daemon(self):
+        subprocess.Popen([daemon_exe(), "run", "--no-delay"], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+
+    def _on_apply(self, _btn):
+        self.save()
+        if self.running:
+            run_cli("reload")
+        else:
+            self._start_daemon()
+        GLib.timeout_add(700, lambda: self._refresh() and False)
+
+    def _on_runbtn(self, _btn):
+        if self.running:
+            run_cli("stop")
+        else:
+            self.save()
+            self._start_daemon()
+        GLib.timeout_add(900, lambda: self._refresh() and False)
+
+    def _on_autostart(self, sw, _pspec):
+        if sw.get_active():
+            os.makedirs(os.path.dirname(AUTOSTART), exist_ok=True)
+            with open(AUTOSTART, "w") as f:
+                f.write(AUTOSTART_TEXT.format(exe=daemon_exe()))
+        elif os.path.exists(AUTOSTART):
+            os.unlink(AUTOSTART)
+
+
+def main():
+    SettingsWindow()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

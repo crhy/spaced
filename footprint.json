@@ -1,0 +1,368 @@
+{
+  "schema": 3,
+  "measured_at": "2026-12-16T08:03:53Z",
+  "vm": {
+    "vcpus": 2,
+    "allocated_ram_bytes": 2147483648,
+    "virtual_disk_bytes": 25769803776,
+    "spare_disk_bytes": 0,
+    "boot": "UEFI",
+    "network": "No adapter; offline installation and measurement",
+    "bluetooth": "No adapter",
+    "display": "1280x800",
+    "graphics": "virtio-vga, no 3D acceleration",
+    "cpu": "host (KVM)",
+    "qemu": "QEMU emulator version 11.1.4 (Debian 1:11.1.4+ds-1)",
+    "secure_boot": false,
+    "firmware_selection": "Automatic; OVMF 4M firmware without Secure Boot key enrollment"
+  },
+  "release": {
+    "version": "12.26.2",
+    "codename": "12262",
+    "iso_sha256": "fb3a66e27b0c122c6b7a783e17d6426e1336d2a7da5f7494b66445c9aa70de0b",
+    "published": true,
+    "note": "Tagged crhy/spaced v12.26.2 asset spaced-linux-12.26.2-amd64.iso."
+  },
+  "current_build": "12262",
+  "builds": {
+    "12262": {
+      "kernel": "7.3.8+deb14-amd64",
+      "uefi": true,
+      "settle_seconds": 120,
+      "sample_interval_seconds": 10,
+      "ram_definition": "MemTotal - MemAvailable",
+      "disk_definition": "Used filesystem blocks on root and EFI; excludes swap and unallocated space",
+      "ram_median_bytes": 1279848448,
+      "ram_median_range_bytes": [
+        1272795136,
+        1304231936
+      ],
+      "disk_used_bytes": 9503424512,
+      "disk_used_range_bytes": [
+        9432875008,
+        9503653888
+      ],
+      "desktop_ready_uptime_seconds": 19.74,
+      "service_state": {
+        "NetworkManager": {
+          "enabled": "no",
+          "running": "yes"
+        },
+        "bluetooth": {
+          "enabled": "yes",
+          "running": "yes"
+        },
+        "chrony": {
+          "enabled": "yes",
+          "running": "yes"
+        },
+        "ssh": {
+          "enabled": "no",
+          "running": "no"
+        },
+        "lightdm": {
+          "enabled": "yes",
+          "running": "yes"
+        }
+      },
+      "processes": "COMMAND           RSS\ncompiz          279508\ncaja            71388\nnm-applet       71316\nXorg            64108\npython3         58980\nclock-applet    47260\nmate-settings-d 42908\nbrisk-menu      41588\nmate-panel      41520\nwnck-applet     40344\nmate-volume-con 40044\nnotification-ar 38512\npython3         32328\napplet.py       28916\nspaced-desktop- 25052\ntimeshift       23148\nrsync           18868\nmate-session    17060\nrsync           15100\ngtk-window-deco  9856\nmate-power-mana  9052\nmate-screensave  8764\nrsync            8664\nsmbd             8332\nxdg-desktop-por  7752\ncups-browsed     7464\nudisksd          6868\nxdg-desktop-por  5836\npolkit-mate-aut  5448\npulseaudio       5444\nNetworkManager   5208\npolkitd          4752\nsmbd-notifyd     4684\nsmbd-cleanupd    4604\ncupsd            4560\ngvfs-udisks2-vo  3936\nupowerd          3784\ngvfsd-trash      3500\nat-spi2-registr  3464\ngvfs-afc-volume  3448\nlightdm          3360\nps               3336\nat-spi-bus-laun  3328\ngvfsd            3312\nbash             3224\ndbus-daemon      3204\nlightdm          3180\nxdg-document-po  3168\nspaced-audio-re  3160\nspaced-theme-mo  3140\nspaced-display-  3124\naccounts-daemon  3112\ngvfsd-metadata   3084\ndconf-service    3064\ngvfs-gphoto2-vo  3056\nudevd            3008\ngsettings        3004\nmeasure-footpri  2992\ngsettings        2964\ngvfs-mtp-volume  2952\ngsettings        2936\ngsettings        2936\ngsettings        2932\ngsettings        2928\ngsettings        2924\nspaced-window-m  2916\ngvfs-goa-volume  2888\ngnome-keyring-d  2876\nspaced-theme-mo  2868\nspaced-window-d  2868\nxdg-permission-  2808\ngdbus            2796\ndbus-daemon      2788\nbash             2772\nbluetoothd       2760\ndbus-daemon      2680\npactl            2552\nchronyd          2492\nrsyslogd         2480\nlogin            2420\nelogind          2324\nspaced-display-  2284\nspaced-display-  2284\navahi-daemon     2216\nchronyd          2176\nspaced-theme-mo  2132\nspaced-theme-mo  2132\nspaced-theme-mo  2132\nsleep            2040\ninit             1992\ngetty            1944\ngetty            1940\ngetty            1940\nspaced-display-  1924\ngetty            1908\nspaced-display-  1860\ngpg-agent        1848\ngetty            1844\nspaced-first-bo  1804\ngetty            1800\ndbus-launch      1776\nsleep            1772\nfusermount3      1768\nspaced-display-  1764\nspaced-portal-g  1752\nspaced-display-  1668\ncron             1656\ntimeout          1572\nssh-agent        1568\nanacron          1308\navahi-daemon     1212\nkthreadd            0\npool_workqueue_     0\nkworker/R-rcu_g     0\nkworker/R-sync_     0\nkworker/R-kvfre     0\nkworker/R-slub_     0\nkworker/R-netns     0\nkworker/R-quota     0\nkworker/0:0-eve     0\nkworker/0:0H-kb     0\nkworker/0:1-eve     0\nkworker/u8:0-as     0\nkworker/R-mm_pe     0\nksoftirqd/0         0\nrcu_preempt         0\nrcu_exp_par_gp_     0\nrcu_exp_gp_kthr     0\nmigration/0         0\nkprobe-optimize     0\nidle_inject/0       0\ncpuhp/0             0\ncpuhp/1             0\nidle_inject/1       0\nmigration/1         0\nksoftirqd/1         0\nkworker/1:0-eve     0\nkworker/1:0H-kb     0\nkworker/u8:1-as     0\nkdevtmpfs           0\nkworker/R-inet_     0\nrcu_tasks_kthre     0\nrcu_tasks_rude_     0\nkauditd             0\nkhungtaskd          0\noom_reaper          0\nkworker/u8:2-as     0\nkworker/R-write     0\nkcompactd0          0\nksmd                0\nkhugepaged          0\nkworker/R-bio_c     0\nkworker/R-kbloc     0\nkworker/R-blkcg     0\nkworker/R-kinte     0\nirq/9-acpi          0\nkworker/1:1-mm_     0\nkworker/R-tpm_d     0\nkworker/R-edac-     0\nkworker/R-devfr     0\nkswapd0             0\nkdamond.0           0\nkworker/R-kthro     0\nkworker/R-acpi_     0\nkworker/R-mld       0\nkworker/0:2-eve     0\nkworker/R-ipv6_     0\nkworker/R-kstrp     0\nkworker/R-ata_s     0\nscsi_eh_0           0\nkworker/R-scsi_     0\nscsi_eh_1           0\nkworker/R-scsi_     0\nscsi_eh_2           0\nkworker/R-scsi_     0\nscsi_eh_3           0\nkworker/R-scsi_     0\nscsi_eh_4           0\nkworker/R-scsi_     0\nscsi_eh_5           0\nkworker/R-scsi_     0\nkworker/u8:3-fl     0\nkworker/u8:4-wr     0\nkworker/u8:5-ex     0\nkworker/u8:6-sc     0\nkworker/u8:7-sc     0\nkworker/u8:8-sc     0\nkworker/u8:9-sc     0\nkworker/u8:10-s     0\nkworker/u8:11-p     0\nkworker/u8:12       0\nwatchdogd           0\nkworker/0:1H-kb     0\nkworker/1:1H-kb     0\nkworker/1:2-eve     0\nkworker/0:2H-kb     0\njbd2/vda2-8         0\nkworker/R-ext4-     0\ncard0-crtc0         0\nkworker/1:3-eve     0\nkworker/0:3-eve     0",
+      "package_count": 1205,
+      "package_installed_sizes_kib_top30": "firmware-iwlwifi 202667\npapirus-icon-theme 190640\nfirmware-nvidia-graphics 156339\nlibllvm22 147055\nmesa-vulkan-drivers 134890\nfirmware-atheros 124789\nlinux-modules-7.3.8+deb14-amd64 103316\nlibwebkit2gtk-4.1-0 96353\nfirmware-amd-graphics 96264\nlibwebkitgtk-6.0-4 95333\nfonts-noto-cjk 91217\ngcc-16-x86-64-linux-gnu 84292\nmate-user-guide 82021\nfirmware-mediatek 72682\nlinux-headers-7.3.8+deb14-common 62870\nfirmware-sof-signed 56865\ngit 52512\nmesa-libgallium 50222\nfirmware-realtek 47934\ncpp-16-x86-64-linux-gnu 42453\nlibjs-mathjax 41463\nlibicu78 38710\nmate-icon-theme 35200\nlibjavascriptcoregtk-6.0-1 33246\nlibjavascriptcoregtk-4.1-0 33246\nfirmware-intel-graphics 32280\nlibgtk-3-common 31460\nmate-utils-common 27768\nlibz3-4 27260\nsamba-libs 27063",
+      "apt_indexes_present": false,
+      "release": "12.26.2 Spaced Linux 12.26.2",
+      "sampler": "scripts/measure-footprint.sh",
+      "sampler_sha256": "c5df572ded5bc4dd459928c5864089187e83fdec26cf1b056e2ff2ef03119a86",
+      "iso_bytes": 1733707776,
+      "iso_sha256": "fb3a66e27b0c122c6b7a783e17d6426e1336d2a7da5f7494b66445c9aa70de0b",
+      "version": "12.26.2",
+      "runs": [
+        {
+          "provenance": {
+            "git_rev": "e54de86",
+            "label": "sb2-run1"
+          },
+          "iso": {
+            "sha256": "fb3a66e27b0c122c6b7a783e17d6426e1336d2a7da5f7494b66445c9aa70de0b",
+            "bytes": 1733707776
+          },
+          "kernel": "7.3.8+deb14-amd64",
+          "uefi": true,
+          "desktop_ready_uptime_seconds": 20.06,
+          "settle_seconds": 120,
+          "sample_interval_seconds": 10,
+          "ram_definition": "MemTotal - MemAvailable",
+          "ram_samples": [
+            {
+              "uptime_seconds": 140.07,
+              "mem_total_bytes": 2058178560,
+              "mem_available_bytes": 753946624,
+              "used_bytes": 1304231936
+            },
+            {
+              "uptime_seconds": 150.16,
+              "mem_total_bytes": 2058178560,
+              "mem_available_bytes": 794107904,
+              "used_bytes": 1264070656
+            },
+            {
+              "uptime_seconds": 160.16,
+              "mem_total_bytes": 2058178560,
+              "mem_available_bytes": 778100736,
+              "used_bytes": 1280077824
+            },
+            {
+              "uptime_seconds": 170.17,
+              "mem_total_bytes": 2058178560,
+              "mem_available_bytes": 627109888,
+              "used_bytes": 1431068672
+            },
+            {
+              "uptime_seconds": 180.17,
+              "mem_total_bytes": 2058178560,
+              "mem_available_bytes": 736141312,
+              "used_bytes": 1322037248
+            }
+          ],
+          "ram_median_bytes": 1304231936,
+          "filesystems": [
+            {
+              "mount": "/",
+              "used_bytes": 9432547328,
+              "filesystem_bytes": 24872583168
+            },
+            {
+              "mount": "/boot/efi",
+              "used_bytes": 327680,
+              "filesystem_bytes": 313929728
+            }
+          ],
+          "disk_used_bytes": 9432875008,
+          "disk_definition": "Used filesystem blocks on root and EFI; excludes swap and unallocated space",
+          "swap_proc_kib": "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority",
+          "service_state": {
+            "NetworkManager": {
+              "enabled": "no",
+              "running": "yes"
+            },
+            "bluetooth": {
+              "enabled": "yes",
+              "running": "yes"
+            },
+            "chrony": {
+              "enabled": "yes",
+              "running": "yes"
+            },
+            "ssh": {
+              "enabled": "no",
+              "running": "no"
+            },
+            "lightdm": {
+              "enabled": "yes",
+              "running": "yes"
+            }
+          },
+          "processes": "COMMAND           RSS\ncompiz          279508\ncaja            71388\nnm-applet       71316\nXorg            64108\npython3         58980\nclock-applet    47260\nmate-settings-d 42908\nbrisk-menu      41588\nmate-panel      41520\nwnck-applet     40344\nmate-volume-con 40044\nnotification-ar 38512\npython3         32328\napplet.py       28916\nspaced-desktop- 25052\ntimeshift       23148\nrsync           18868\nmate-session    17060\nrsync           15100\ngtk-window-deco  9856\nmate-power-mana  9052\nmate-screensave  8764\nrsync            8664\nsmbd             8332\nxdg-desktop-por  7752\ncups-browsed     7464\nudisksd          6868\nxdg-desktop-por  5836\npolkit-mate-aut  5448\npulseaudio       5444\nNetworkManager   5208\npolkitd          4752\nsmbd-notifyd     4684\nsmbd-cleanupd    4604\ncupsd            4560\ngvfs-udisks2-vo  3936\nupowerd          3784\ngvfsd-trash      3500\nat-spi2-registr  3464\ngvfs-afc-volume  3448\nlightdm          3360\nps               3336\nat-spi-bus-laun  3328\ngvfsd            3312\nbash             3224\ndbus-daemon      3204\nlightdm          3180\nxdg-document-po  3168\nspaced-audio-re  3160\nspaced-theme-mo  3140\nspaced-display-  3124\naccounts-daemon  3112\ngvfsd-metadata   3084\ndconf-service    3064\ngvfs-gphoto2-vo  3056\nudevd            3008\ngsettings        3004\nmeasure-footpri  2992\ngsettings        2964\ngvfs-mtp-volume  2952\ngsettings        2936\ngsettings        2936\ngsettings        2932\ngsettings        2928\ngsettings        2924\nspaced-window-m  2916\ngvfs-goa-volume  2888\ngnome-keyring-d  2876\nspaced-theme-mo  2868\nspaced-window-d  2868\nxdg-permission-  2808\ngdbus            2796\ndbus-daemon      2788\nbash             2772\nbluetoothd       2760\ndbus-daemon      2680\npactl            2552\nchronyd          2492\nrsyslogd         2480\nlogin            2420\nelogind          2324\nspaced-display-  2284\nspaced-display-  2284\navahi-daemon     2216\nchronyd          2176\nspaced-theme-mo  2132\nspaced-theme-mo  2132\nspaced-theme-mo  2132\nsleep            2040\ninit             1992\ngetty            1944\ngetty            1940\ngetty            1940\nspaced-display-  1924\ngetty            1908\nspaced-display-  1860\ngpg-agent        1848\ngetty            1844\nspaced-first-bo  1804\ngetty            1800\ndbus-launch      1776\nsleep            1772\nfusermount3      1768\nspaced-display-  1764\nspaced-portal-g  1752\nspaced-display-  1668\ncron             1656\ntimeout          1572\nssh-agent        1568\nanacron          1308\navahi-daemon     1212\nkthreadd            0\npool_workqueue_     0\nkworker/R-rcu_g     0\nkworker/R-sync_     0\nkworker/R-kvfre     0\nkworker/R-slub_     0\nkworker/R-netns     0\nkworker/R-quota     0\nkworker/0:0-eve     0\nkworker/0:0H-kb     0\nkworker/0:1-eve     0\nkworker/u8:0-as     0\nkworker/R-mm_pe     0\nksoftirqd/0         0\nrcu_preempt         0\nrcu_exp_par_gp_     0\nrcu_exp_gp_kthr     0\nmigration/0         0\nkprobe-optimize     0\nidle_inject/0       0\ncpuhp/0             0\ncpuhp/1             0\nidle_inject/1       0\nmigration/1         0\nksoftirqd/1         0\nkworker/1:0-eve     0\nkworker/1:0H-kb     0\nkworker/u8:1-as     0\nkdevtmpfs           0\nkworker/R-inet_     0\nrcu_tasks_kthre     0\nrcu_tasks_rude_     0\nkauditd             0\nkhungtaskd          0\noom_reaper          0\nkworker/u8:2-as     0\nkworker/R-write     0\nkcompactd0          0\nksmd                0\nkhugepaged          0\nkworker/R-bio_c     0\nkworker/R-kbloc     0\nkworker/R-blkcg     0\nkworker/R-kinte     0\nirq/9-acpi          0\nkworker/1:1-mm_     0\nkworker/R-tpm_d     0\nkworker/R-edac-     0\nkworker/R-devfr     0\nkswapd0             0\nkdamond.0           0\nkworker/R-kthro     0\nkworker/R-acpi_     0\nkworker/R-mld       0\nkworker/0:2-eve     0\nkworker/R-ipv6_     0\nkworker/R-kstrp     0\nkworker/R-ata_s     0\nscsi_eh_0           0\nkworker/R-scsi_     0\nscsi_eh_1           0\nkworker/R-scsi_     0\nscsi_eh_2           0\nkworker/R-scsi_     0\nscsi_eh_3           0\nkworker/R-scsi_     0\nscsi_eh_4           0\nkworker/R-scsi_     0\nscsi_eh_5           0\nkworker/R-scsi_     0\nkworker/u8:3-fl     0\nkworker/u8:4-wr     0\nkworker/u8:5-ex     0\nkworker/u8:6-sc     0\nkworker/u8:7-sc     0\nkworker/u8:8-sc     0\nkworker/u8:9-sc     0\nkworker/u8:10-s     0\nkworker/u8:11-p     0\nkworker/u8:12       0\nwatchdogd           0\nkworker/0:1H-kb     0\nkworker/1:1H-kb     0\nkworker/1:2-eve     0\nkworker/0:2H-kb     0\njbd2/vda2-8         0\nkworker/R-ext4-     0\ncard0-crtc0         0\nkworker/1:3-eve     0\nkworker/0:3-eve     0",
+          "package_count": 1205,
+          "package_installed_sizes_kib_top30": "firmware-iwlwifi 202667\npapirus-icon-theme 190640\nfirmware-nvidia-graphics 156339\nlibllvm22 147055\nmesa-vulkan-drivers 134890\nfirmware-atheros 124789\nlinux-modules-7.3.8+deb14-amd64 103316\nlibwebkit2gtk-4.1-0 96353\nfirmware-amd-graphics 96264\nlibwebkitgtk-6.0-4 95333\nfonts-noto-cjk 91217\ngcc-16-x86-64-linux-gnu 84292\nmate-user-guide 82021\nfirmware-mediatek 72682\nlinux-headers-7.3.8+deb14-common 62870\nfirmware-sof-signed 56865\ngit 52512\nmesa-libgallium 50222\nfirmware-realtek 47934\ncpp-16-x86-64-linux-gnu 42453\nlibjs-mathjax 41463\nlibicu78 38710\nmate-icon-theme 35200\nlibjavascriptcoregtk-6.0-1 33246\nlibjavascriptcoregtk-4.1-0 33246\nfirmware-intel-graphics 32280\nlibgtk-3-common 31460\nmate-utils-common 27768\nlibz3-4 27260\nsamba-libs 27063",
+          "apt_indexes_present": false,
+          "release": "12.26.2 Spaced Linux 12.26.2",
+          "sampler": "scripts/measure-footprint.sh",
+          "sampler_sha256": "c5df572ded5bc4dd459928c5864089187e83fdec26cf1b056e2ff2ef03119a86"
+        },
+        {
+          "provenance": {
+            "git_rev": "e54de86",
+            "label": "sb2-run2"
+          },
+          "iso": {
+            "sha256": "fb3a66e27b0c122c6b7a783e17d6426e1336d2a7da5f7494b66445c9aa70de0b",
+            "bytes": 1733707776
+          },
+          "kernel": "7.3.8+deb14-amd64",
+          "uefi": true,
+          "desktop_ready_uptime_seconds": 19.74,
+          "settle_seconds": 120,
+          "sample_interval_seconds": 10,
+          "ram_definition": "MemTotal - MemAvailable",
+          "ram_samples": [
+            {
+              "uptime_seconds": 139.74,
+              "mem_total_bytes": 2058174464,
+              "mem_available_bytes": 789086208,
+              "used_bytes": 1269088256
+            },
+            {
+              "uptime_seconds": 149.74,
+              "mem_total_bytes": 2058174464,
+              "mem_available_bytes": 802258944,
+              "used_bytes": 1255915520
+            },
+            {
+              "uptime_seconds": 159.75,
+              "mem_total_bytes": 2058174464,
+              "mem_available_bytes": 785379328,
+              "used_bytes": 1272795136
+            },
+            {
+              "uptime_seconds": 169.78,
+              "mem_total_bytes": 2058174464,
+              "mem_available_bytes": 746483712,
+              "used_bytes": 1311690752
+            },
+            {
+              "uptime_seconds": 179.79,
+              "mem_total_bytes": 2058174464,
+              "mem_available_bytes": 612626432,
+              "used_bytes": 1445548032
+            }
+          ],
+          "ram_median_bytes": 1272795136,
+          "filesystems": [
+            {
+              "mount": "/",
+              "used_bytes": 9503326208,
+              "filesystem_bytes": 24872583168
+            },
+            {
+              "mount": "/boot/efi",
+              "used_bytes": 327680,
+              "filesystem_bytes": 313929728
+            }
+          ],
+          "disk_used_bytes": 9503653888,
+          "disk_definition": "Used filesystem blocks on root and EFI; excludes swap and unallocated space",
+          "swap_proc_kib": "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority",
+          "service_state": {
+            "NetworkManager": {
+              "enabled": "no",
+              "running": "yes"
+            },
+            "bluetooth": {
+              "enabled": "yes",
+              "running": "yes"
+            },
+            "chrony": {
+              "enabled": "yes",
+              "running": "yes"
+            },
+            "ssh": {
+              "enabled": "no",
+              "running": "no"
+            },
+            "lightdm": {
+              "enabled": "yes",
+              "running": "yes"
+            }
+          },
+          "processes": "COMMAND           RSS\ncompiz          278988\nnm-applet       71520\ncaja            71448\nXorg            63196\npython3         59088\nclock-applet    47160\nmate-settings-d 43448\nbrisk-menu      41728\nmate-panel      41648\nwnck-applet     40416\nmate-volume-con 40076\nnotification-ar 38680\npython3         32556\napplet.py       29004\nspaced-desktop- 25048\ntimeshift       24972\nmate-session    17276\ngtk-window-deco  9896\nmate-power-mana  9048\nmate-screensave  8904\nsmbd             8428\nxdg-desktop-por  8048\ncups-browsed     7708\nudisksd          6984\nxdg-desktop-por  6036\npolkit-mate-aut  5620\npulseaudio       5412\nNetworkManager   5276\ncupsd            4692\nsmbd-cleanupd    4668\npolkitd          4664\nsmbd-notifyd     4664\ngvfs-udisks2-vo  4128\nupowerd          3916\ngvfs-afc-volume  3724\ngvfsd-trash      3660\ngvfsd            3520\nxdg-document-po  3396\nps               3392\nlightdm          3376\ndbus-daemon      3292\nat-spi2-registr  3284\nat-spi-bus-laun  3280\nlightdm          3236\ngvfs-gphoto2-vo  3216\ngsettings        3192\nmeasure-footpri  3184\ngvfsd-metadata   3160\naccounts-daemon  3136\ngsettings        3128\nxdg-permission-  3124\nbash             3124\ngsettings        3120\ngsettings        3080\ngvfs-goa-volume  3064\nspaced-display-  3060\ngsettings        3060\ngsettings        3052\ngvfs-mtp-volume  3048\ngsettings        3048\ndconf-service    3044\nspaced-theme-mo  3004\nspaced-audio-re  2992\ngnome-keyring-d  2980\ngdbus            2936\ndbus-daemon      2912\nudevd            2832\nspaced-theme-mo  2800\nspaced-window-m  2788\nbluetoothd       2768\nspaced-window-d  2688\ndbus-daemon      2612\nchronyd          2600\nrsyslogd         2572\npactl            2536\nlogin            2332\nchronyd          2308\nelogind          2304\navahi-daemon     2136\nspaced-display-  2072\nspaced-display-  2072\ngetty            2040\nsleep            2032\ngetty            2016\ninit             1956\ngetty            1952\ngetty            1928\ngetty            1876\nspaced-portal-g  1852\nspaced-first-bo  1840\nspaced-theme-mo  1840\nspaced-theme-mo  1840\nspaced-theme-mo  1840\nspaced-display-  1832\ngetty            1804\nsleep            1764\ncron             1724\nfusermount3      1708\nspaced-display-  1708\ndbus-launch      1684\ntimeout          1576\nssh-agent        1572\nspaced-display-  1548\nspaced-display-  1400\nanacron          1244\navahi-daemon     1184\nkthreadd            0\npool_workqueue_     0\nkworker/R-rcu_g     0\nkworker/R-sync_     0\nkworker/R-kvfre     0\nkworker/R-slub_     0\nkworker/R-netns     0\nkworker/R-quota     0\nkworker/0:0-eve     0\nkworker/0:0H-kb     0\nkworker/0:1-eve     0\nkworker/u8:0-as     0\nkworker/R-mm_pe     0\nksoftirqd/0         0\nrcu_preempt         0\nrcu_exp_par_gp_     0\nrcu_exp_gp_kthr     0\nmigration/0         0\nkprobe-optimize     0\nidle_inject/0       0\ncpuhp/0             0\ncpuhp/1             0\nidle_inject/1       0\nmigration/1         0\nksoftirqd/1         0\nkworker/1:0-eve     0\nkworker/1:0H-kb     0\nkworker/u8:1-as     0\nkdevtmpfs           0\nkworker/R-inet_     0\nrcu_tasks_kthre     0\nrcu_tasks_rude_     0\nkauditd             0\nkhungtaskd          0\noom_reaper          0\nkworker/u8:2-as     0\nkworker/R-write     0\nkcompactd0          0\nksmd                0\nkhugepaged          0\nkworker/R-bio_c     0\nkworker/R-kbloc     0\nkworker/R-blkcg     0\nkworker/R-kinte     0\nirq/9-acpi          0\nkworker/1:1-mm_     0\nkworker/R-tpm_d     0\nkworker/R-edac-     0\nkworker/R-devfr     0\nkswapd0             0\nkdamond.0           0\nkworker/R-kthro     0\nkworker/R-acpi_     0\nkworker/1:2-eve     0\nkworker/R-mld       0\nkworker/R-ipv6_     0\nkworker/R-kstrp     0\nwatchdogd           0\nkworker/R-ata_s     0\nscsi_eh_0           0\nkworker/R-scsi_     0\nscsi_eh_1           0\nkworker/R-scsi_     0\nscsi_eh_2           0\nkworker/R-scsi_     0\nscsi_eh_3           0\nkworker/R-scsi_     0\nscsi_eh_4           0\nkworker/R-scsi_     0\nscsi_eh_5           0\nkworker/R-scsi_     0\nkworker/u8:3-ex     0\nkworker/u8:4-ex     0\nkworker/u8:5-ev     0\nkworker/u8:6-sc     0\nkworker/u8:7-sc     0\nkworker/u8:8-sy     0\nkworker/u8:9-ev     0\nkworker/u8:10-s     0\nkworker/u8:11-s     0\nkworker/u8:12-p     0\nkworker/0:1H-kb     0\nkworker/1:1H-kb     0\nkworker/0:2H-kb     0\nkworker/0:2-eve     0\njbd2/vda2-8         0\nkworker/R-ext4-     0\nkworker/1:3-eve     0\ncard0-crtc0         0\nkworker/0:3-eve     0",
+          "package_count": 1205,
+          "package_installed_sizes_kib_top30": "firmware-iwlwifi 202667\npapirus-icon-theme 190640\nfirmware-nvidia-graphics 156339\nlibllvm22 147055\nmesa-vulkan-drivers 134890\nfirmware-atheros 124789\nlinux-modules-7.3.8+deb14-amd64 103316\nlibwebkit2gtk-4.1-0 96353\nfirmware-amd-graphics 96264\nlibwebkitgtk-6.0-4 95333\nfonts-noto-cjk 91217\ngcc-16-x86-64-linux-gnu 84292\nmate-user-guide 82021\nfirmware-mediatek 72682\nlinux-headers-7.3.8+deb14-common 62870\nfirmware-sof-signed 56865\ngit 52512\nmesa-libgallium 50222\nfirmware-realtek 47934\ncpp-16-x86-64-linux-gnu 42453\nlibjs-mathjax 41463\nlibicu78 38710\nmate-icon-theme 35200\nlibjavascriptcoregtk-6.0-1 33246\nlibjavascriptcoregtk-4.1-0 33246\nfirmware-intel-graphics 32280\nlibgtk-3-common 31460\nmate-utils-common 27768\nlibz3-4 27260\nsamba-libs 27063",
+          "apt_indexes_present": false,
+          "release": "12.26.2 Spaced Linux 12.26.2",
+          "sampler": "scripts/measure-footprint.sh",
+          "sampler_sha256": "c5df572ded5bc4dd459928c5864089187e83fdec26cf1b056e2ff2ef03119a86"
+        },
+        {
+          "provenance": {
+            "git_rev": "e54de86",
+            "label": "sb2-run3"
+          },
+          "iso": {
+            "sha256": "fb3a66e27b0c122c6b7a783e17d6426e1336d2a7da5f7494b66445c9aa70de0b",
+            "bytes": 1733707776
+          },
+          "kernel": "7.3.8+deb14-amd64",
+          "uefi": true,
+          "desktop_ready_uptime_seconds": 19.71,
+          "settle_seconds": 120,
+          "sample_interval_seconds": 10,
+          "ram_definition": "MemTotal - MemAvailable",
+          "ram_samples": [
+            {
+              "uptime_seconds": 139.72,
+              "mem_total_bytes": 2058178560,
+              "mem_available_bytes": 794578944,
+              "used_bytes": 1263599616
+            },
+            {
+              "uptime_seconds": 149.75,
+              "mem_total_bytes": 2058178560,
+              "mem_available_bytes": 801910784,
+              "used_bytes": 1256267776
+            },
+            {
+              "uptime_seconds": 159.75,
+              "mem_total_bytes": 2058178560,
+              "mem_available_bytes": 778330112,
+              "used_bytes": 1279848448
+            },
+            {
+              "uptime_seconds": 169.89,
+              "mem_total_bytes": 2058178560,
+              "mem_available_bytes": 750604288,
+              "used_bytes": 1307574272
+            },
+            {
+              "uptime_seconds": 179.9,
+              "mem_total_bytes": 2058178560,
+              "mem_available_bytes": 618180608,
+              "used_bytes": 1439997952
+            }
+          ],
+          "ram_median_bytes": 1279848448,
+          "filesystems": [
+            {
+              "mount": "/",
+              "used_bytes": 9503096832,
+              "filesystem_bytes": 24872583168
+            },
+            {
+              "mount": "/boot/efi",
+              "used_bytes": 327680,
+              "filesystem_bytes": 313929728
+            }
+          ],
+          "disk_used_bytes": 9503424512,
+          "disk_definition": "Used filesystem blocks on root and EFI; excludes swap and unallocated space",
+          "swap_proc_kib": "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority",
+          "service_state": {
+            "NetworkManager": {
+              "enabled": "no",
+              "running": "yes"
+            },
+            "bluetooth": {
+              "enabled": "yes",
+              "running": "yes"
+            },
+            "chrony": {
+              "enabled": "yes",
+              "running": "yes"
+            },
+            "ssh": {
+              "enabled": "no",
+              "running": "no"
+            },
+            "lightdm": {
+              "enabled": "yes",
+              "running": "yes"
+            }
+          },
+          "processes": "COMMAND           RSS\ncompiz          284224\nnm-applet       73800\ncaja            73428\nXorg            62184\npython3         61248\nmate-settings-d 45028\nbrisk-menu      43808\nmate-panel      43704\nwnck-applet     42508\nmate-volume-con 42244\nclock-applet    41916\nnotification-ar 40848\npython3         32320\napplet.py       29204\nspaced-desktop- 25788\ntimeshift       25404\nmate-session    18816\ngtk-window-deco 11904\nmate-power-mana 11124\nmate-screensave 10456\nsmbd             8396\nxdg-desktop-por  8128\ncups-browsed     7752\nxdg-desktop-por  7100\nudisksd          6932\npolkit-mate-aut  6612\npulseaudio       5652\nNetworkManager   5396\npolkitd          4748\ncupsd            4688\nsmbd-notifyd     4676\nsmbd-cleanupd    4588\ngvfs-udisks2-vo  4228\nupowerd          4212\ngvfs-afc-volume  3896\ngvfsd-trash      3760\ngvfsd            3588\nat-spi2-registr  3540\nlightdm          3488\nat-spi-bus-laun  3432\nxdg-document-po  3360\nlightdm          3336\ngvfsd-metadata   3328\ngvfs-gphoto2-vo  3292\nps               3280\ndbus-daemon      3252\ngsettings        3232\ngsettings        3228\naccounts-daemon  3220\ngsettings        3220\ngsettings        3208\ngsettings        3196\nxdg-permission-  3180\ngsettings        3180\ngvfs-mtp-volume  3168\nmeasure-footpri  3132\ndconf-service    3128\ngnome-keyring-d  3124\ngsettings        3108\ngvfs-goa-volume  3100\ngdbus            3076\ndbus-daemon      2796\nbluetoothd       2708\nudevd            2664\nchronyd          2592\ndbus-daemon      2544\nbash             2536\nspaced-audio-re  2508\nrsyslogd         2492\npactl            2476\nspaced-theme-mo  2472\nspaced-display-  2388\nlogin            2352\nchronyd          2304\nelogind          2304\nspaced-theme-mo  2240\navahi-daemon     2180\nspaced-window-m  2160\nspaced-window-d  2128\ngetty            1956\ngetty            1952\nsleep            1944\ngetty            1936\ngetty            1916\ngetty            1904\nsleep            1904\ninit             1852\nspaced-portal-g  1808\nspaced-first-bo  1792\nfusermount3      1768\ngetty            1752\ndbus-launch      1620\ncron             1604\nspaced-display-  1572\nspaced-display-  1572\nssh-agent        1552\ntimeout          1532\nspaced-theme-mo  1380\nspaced-theme-mo  1380\nspaced-theme-mo  1380\nanacron          1324\nspaced-display-  1260\nspaced-display-  1260\nspaced-display-  1172\navahi-daemon     1136\nspaced-display-  1104\nkthreadd            0\npool_workqueue_     0\nkworker/R-rcu_g     0\nkworker/R-sync_     0\nkworker/R-kvfre     0\nkworker/R-slub_     0\nkworker/R-netns     0\nkworker/R-quota     0\nkworker/0:0-eve     0\nkworker/0:0H-kb     0\nkworker/0:1-eve     0\nkworker/u8:0-as     0\nkworker/R-mm_pe     0\nksoftirqd/0         0\nrcu_preempt         0\nrcu_exp_par_gp_     0\nrcu_exp_gp_kthr     0\nmigration/0         0\nkprobe-optimize     0\nidle_inject/0       0\ncpuhp/0             0\ncpuhp/1             0\nidle_inject/1       0\nmigration/1         0\nksoftirqd/1         0\nkworker/1:0-eve     0\nkworker/1:0H-kb     0\nkworker/u8:1-as     0\nkdevtmpfs           0\nkworker/R-inet_     0\nrcu_tasks_kthre     0\nrcu_tasks_rude_     0\nkauditd             0\nkhungtaskd          0\noom_reaper          0\nkworker/u8:2-as     0\nkworker/R-write     0\nkcompactd0          0\nksmd                0\nkhugepaged          0\nkworker/R-bio_c     0\nkworker/R-kbloc     0\nkworker/R-blkcg     0\nkworker/R-kinte     0\nkworker/1:1-eve     0\nirq/9-acpi          0\nkworker/R-tpm_d     0\nkworker/R-edac-     0\nkworker/R-devfr     0\nkswapd0             0\nkdamond.0           0\nkworker/R-kthro     0\nkworker/R-acpi_     0\nkworker/1:2-eve     0\nkworker/R-mld       0\nkworker/R-ipv6_     0\nkworker/R-kstrp     0\nkworker/0:2-eve     0\nwatchdogd           0\nkworker/R-ata_s     0\nscsi_eh_0           0\nkworker/R-scsi_     0\nscsi_eh_1           0\nkworker/R-scsi_     0\nscsi_eh_2           0\nkworker/R-scsi_     0\nscsi_eh_3           0\nkworker/R-scsi_     0\nscsi_eh_4           0\nkworker/R-scsi_     0\nscsi_eh_5           0\nkworker/R-scsi_     0\nkworker/u8:3-wr     0\nkworker/u8:4-ex     0\nkworker/u8:5-ex     0\nkworker/u8:6-pm     0\nkworker/u8:7-sc     0\nkworker/u8:8-sc     0\nkworker/u8:9-sc     0\nkworker/u8:10-s     0\nkworker/u8:11-s     0\nkworker/u8:12       0\nkworker/0:1H-kb     0\nkworker/0:2H-kb     0\njbd2/vda2-8         0\nkworker/R-ext4-     0\ncard0-crtc0         0\nkworker/1:3-eve     0\nkworker/0:3-mm_     0\nkworker/1:1H-kb     0",
+          "package_count": 1205,
+          "package_installed_sizes_kib_top30": "firmware-iwlwifi 202667\npapirus-icon-theme 190640\nfirmware-nvidia-graphics 156339\nlibllvm22 147055\nmesa-vulkan-drivers 134890\nfirmware-atheros 124789\nlinux-modules-7.3.8+deb14-amd64 103316\nlibwebkit2gtk-4.1-0 96353\nfirmware-amd-graphics 96264\nlibwebkitgtk-6.0-4 95333\nfonts-noto-cjk 91217\ngcc-16-x86-64-linux-gnu 84292\nmate-user-guide 82021\nfirmware-mediatek 72682\nlinux-headers-7.3.8+deb14-common 62870\nfirmware-sof-signed 56865\ngit 52512\nmesa-libgallium 50222\nfirmware-realtek 47934\ncpp-16-x86-64-linux-gnu 42453\nlibjs-mathjax 41463\nlibicu78 38710\nmate-icon-theme 35200\nlibjavascriptcoregtk-6.0-1 33246\nlibjavascriptcoregtk-4.1-0 33246\nfirmware-intel-graphics 32280\nlibgtk-3-common 31460\nmate-utils-common 27768\nlibz3-4 27260\nsamba-libs 27063",
+          "apt_indexes_present": false,
+          "release": "12.26.2 Spaced Linux 12.26.2",
+          "sampler": "scripts/measure-footprint.sh",
+          "sampler_sha256": "c5df572ded5bc4dd459928c5864089187e83fdec26cf1b056e2ff2ef03119a86"
+        }
+      ]
+    }
+  },
+  "notes": [
+    "Three fresh offline UEFI installations of the same tagged ISO on the same rig, each booted from disk with the ISO detached.",
+    "The installer replayed the image's Calamares sequence unattended from a tools ISO over QMP; the measurement console signed in over the serial console.",
+    "The desktop was active with the default session and no application windows. The sampler waited 120 seconds and took five samples ten seconds apart; idle RAM is the median of MemTotal minus MemAvailable.",
+    "Installed disk usage is the median of used filesystem blocks on root and EFI; swap and free space are excluded. APT indexes were retained and no packages were installed or updated before measurement.",
+    "ErdOS measured with Secure Boot enabled and a 1.5-core host CPU quota; this rig did not enforce either."
+  ]
+}

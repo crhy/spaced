@@ -1,0 +1,28 @@
+-- Spaced Workspaces sample: large clock (centre-left)
+-- Add 'sticky' to own_window_hints if you put it under "Every workspace".
+
+conky.config = {
+    alignment = 'middle_left',
+    gap_x = 60, gap_y = 0,
+    background = false,
+    double_buffer = true,
+    own_window = true,
+    own_window_type = 'normal',
+    own_window_class = 'Conky',
+    own_window_hints = 'undecorated,below,skip_taskbar,skip_pager',
+    own_window_transparent = true,
+    own_window_argb_visual = true,
+    draw_shades = true, default_shade_color = '000000',
+    draw_outline = false, draw_borders = false,
+    use_xft = true,
+    font = 'DejaVu Sans:size=12',
+    default_color = 'ffffff',
+    color1 = '5fa8ff',
+    update_interval = 1,
+}
+
+conky.text = [[
+${font DejaVu Sans:light:size=72}${time %H:%M}${font}
+${voffset -10}${font DejaVu Sans:size=18}${color1}${time %A}${color}${font}
+${font DejaVu Sans:size=14}${time %B %e, %Y}${font}
+]]

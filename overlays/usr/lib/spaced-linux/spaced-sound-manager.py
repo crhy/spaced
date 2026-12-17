@@ -734,7 +734,11 @@ class SoundManager:
         mute.connect("clicked", self._toggle_mute, d.raw)
         vol_row.pack_start(_lbl("Volume", "small-label"), False, False, 0)
         vol_row.pack_start(mute, False, False, 0)
-        vol_row.pack_start(_scale(d.volume), True, True, 0)
+        # Issue #492: the slider had no handler at all, so dragging it never
+        # reached the sound server. It writes the volume now.
+        slider = _scale(d.volume)
+        slider.connect("value-changed", self._set_volume, d.raw)
+        vol_row.pack_start(slider, True, True, 0)
         vol_row.pack_start(_value_pill("%d%%" % d.volume), False, False, 0)
         card.pack_start(vol_row, False, False, 0)
 
@@ -1112,6 +1116,33 @@ class SoundManager:
         if d:
             self.backend.set_mute(raw, not d.muted)
             self._reload()
+
+    def _set_volume(self, scale, raw):
+        # Issue #492: the slider was dead, so the keyboard volume keys —
+        # which act on the current default sink — were the only way to
+        # change the volume. The slider writes the sink volume now, and
+        # resolves its target when the slider moves so it follows a
+        # default-sink switch made while this window was open (that never
+        # rebuilt the page), exactly like the keyboard keys do.
+        percent = int(round(scale.get_value()))
+        target = raw
+        try:
+            devices = self._devices()
+            is_input = raw.startswith("alsa_input.")
+            for d in devices:
+                if d.raw == raw:
+                    is_input = d.is_input
+                    break
+            for d in devices:
+                if d.is_default and d.is_input == is_input:
+                    target = d.raw
+                    break
+        except Exception:
+            pass  # no device list: the card's own device is the target
+        try:
+            self.backend.set_volume(target, percent)
+        except Exception as exc:
+            self._set_status("Could not set the volume: %s" % exc, "warn")
 
     def _test_sound(self, _btn, raw):
         # DESIGN.md §5.1: only ever plays on a click, never in --fake/--preview.

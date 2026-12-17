@@ -14,13 +14,18 @@ page: /usr/share/cups/data/default-testpage.pdf is owned by Debian's
 cups-filters, so preinst diverts it to default-testpage.pdf.distrib and
 postrm undiverts it.
 
-Issue #495 uses the same mechanism for the printer dialog module:
+Issue #495 uses it for the test-print banner too: /usr/share/cups/data/
+testprint is owned by Debian's cups-filters and its Show line stamps a
+text block over the Spaced page, so preinst diverts it to testprint.distrib
+and the package ships a template-only banner; postrm undiverts it.
+
+Issue #495 also uses the mechanism for the printer dialog module:
 /usr/share/system-config-printer/printerproperties.py is owned by Debian's
 system-config-printer-common, so preinst diverts it to
 printerproperties.py.distrib and the Spaced thin override (which starts the
 stall-watching helper on the "Print Test Page" click) owns the real path.
-All three diverts ship in spaced-mate-default-settings, so one package
-build checks all three pairs.
+All four diverts ship in spaced-mate-default-settings, so one package
+build checks all four pairs.
 """
 import re
 import shutil
@@ -37,6 +42,8 @@ PRINTERPROPS = 'usr/share/system-config-printer/printerproperties.py'
 PRINTERPROPS_DIVERTED = PRINTERPROPS + '.distrib'
 TESTPAGE = 'usr/share/cups/data/default-testpage.pdf'
 TESTPAGE_DIVERTED = TESTPAGE + '.distrib'
+TESTPRINT = 'usr/share/cups/data/testprint'
+TESTPRINT_DIVERTED = TESTPRINT + '.distrib'
 
 
 class PrinterStateReasonDiversionTests(unittest.TestCase):
@@ -49,10 +56,10 @@ class PrinterStateReasonDiversionTests(unittest.TestCase):
         tmp = Path(cls._tmp.name)
         stage = tmp / 'pkg'
         shutil.copytree(PKG, stage)
-        # The wrappers and test page are staged from overlays/ by
+        # The wrappers, test page and banner are staged from overlays/ by
         # build-local-packages.sh; stage them the same way so the scratch
         # build holds real package bytes.
-        for staged in (WRAPPER, PRINTERPROPS, TESTPAGE):
+        for staged in (WRAPPER, PRINTERPROPS, TESTPAGE, TESTPRINT):
             subprocess.run(['cp', '-a', '--parents', staged, str(stage)],
                            cwd=ROOT / 'overlays', check=True)
         cls.deb = str(tmp / 'pkg.deb')
@@ -83,6 +90,12 @@ class PrinterStateReasonDiversionTests(unittest.TestCase):
         self.assert_divert_pair(preinst, '--add', TESTPAGE, TESTPAGE_DIVERTED)
         self.assert_divert_pair(postrm, '--remove', TESTPAGE, TESTPAGE_DIVERTED)
 
+    def test_preinst_diverts_banner_and_postrm_undiverts(self):
+        preinst = (PKG / 'DEBIAN/preinst').read_text()
+        postrm = (PKG / 'DEBIAN/postrm').read_text()
+        self.assert_divert_pair(preinst, '--add', TESTPRINT, TESTPRINT_DIVERTED)
+        self.assert_divert_pair(postrm, '--remove', TESTPRINT, TESTPRINT_DIVERTED)
+
     def test_preinst_diverts_printerproperties_and_postrm_undiverts(self):
         # Issue #495: the printer dialog module the stall watcher hooks into.
         preinst = (PKG / 'DEBIAN/preinst').read_text()
@@ -103,6 +116,7 @@ class PrinterStateReasonDiversionTests(unittest.TestCase):
         self.assertIn(WRAPPER, paths)
         self.assertIn(PRINTERPROPS, paths)
         self.assertIn(TESTPAGE, paths)
+        self.assertIn(TESTPRINT, paths)
 
     def test_built_package_ships_wrapper_and_scripts(self):
         listing = subprocess.run(['dpkg-deb', '-c', self.deb],
@@ -111,9 +125,11 @@ class PrinterStateReasonDiversionTests(unittest.TestCase):
         self.assertIn('/' + WRAPPER, listing)
         self.assertIn('/' + PRINTERPROPS, listing)
         self.assertIn('/' + TESTPAGE, listing)
+        self.assertIn('/' + TESTPRINT, listing)
         self.assertNotIn(DIVERTED, listing)  # the .distrib name is dpkg's job
         self.assertNotIn(PRINTERPROPS_DIVERTED, listing)
         self.assertNotIn(TESTPAGE_DIVERTED, listing)
+        self.assertNotIn(TESTPRINT_DIVERTED, listing)
         ctrl = Path(self.deb).parent / 'ctrl'
         subprocess.run(['dpkg-deb', '-e', self.deb, str(ctrl)],
                        check=True, capture_output=True)
