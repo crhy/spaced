@@ -1,5 +1,47 @@
 # Changelog
 
+## 12.26.2-4 - 2026-12-17
+
+Delivered to installed systems through the `12.26.2-4` APT packages
+(`spaced-meta`, `spaced-mate-default-settings`, `spaced-themes`,
+`spaced-nm-focus`). This is a Debian package revision, not a new ISO: the
+12.26.2 ISO and the reported release version are unchanged. It ships the
+printing coverage that gives every printer class a driver path (#495), the
+panel-recovery follow-up for minimized windows (#479, #484) and the early
+HiDPI scaling hook for small dense screens (#485); the cold-boot benchmark
+(#490) ships with the repository, not through APT.
+
+- Printing works on every printer class the machine can reach (#495). The
+  ISO selection and `spaced-meta` now ship `ipp-usb` (with a new sysvinit
+  init script, because Debian's unit is systemd-only and inert here),
+  `hplip` and the seven `printer-driver-*` packages (brlaser, escpr,
+  foo2zjs, gutenprint, hpcups, postscript-hp, splix), so a USB-only
+  IPP/AirPrint printer, an HP device, a Brother/Samsung laser, an Epson or
+  legacy photo inkjet, a ZjStream MFP or an HP PCL/PostScript device has a
+  driver path. The print-stall button test now runs on every machine
+  (`scripts/check.sh` fails on a missing prerequisite rather than skipping),
+  and the settings postinst test no longer leaks a host `cups-browsed`
+  daemon. The full inventory, the measured ISO deltas and the deliberate
+  omissions are in `docs/notes/printing-coverage.md`.
+- Minimized windows keep a panel restore path (#479, #484). The panel
+  recovery helpers use a shared durable full-subtree journal, restore keys
+  before IDs, retain failed transactions for retry, and Hyprland keeps
+  Window List and Show Desktop. Delivered in
+  `spaced-mate-default-settings`; the original reporter's theme
+  reproduction is still pending, so #484 stays open.
+- Small dense screens are offered 2x scaling at session start (#485). The
+  new `spaced-hidpi-scaling` hook (now committed executable, together with
+  six shebang helpers that had the same defect) offers 2x from validated
+  EDID density alone (>= 200 dpi), so a 7-inch Full-HD panel (~315 dpi)
+  qualifies while an ordinary 1080p monitor does not. Delivered in
+  `spaced-mate-default-settings`; the reporter's input/graphics half still
+  needs one measurement, so #485 stays open.
+- The cold-boot benchmark is measured and published in the repo (#490).
+  Median 19.569 s from power-on to a signed-in idle desktop (median of 5
+  cold boots on the footprint rig); the rig, raw samples and methodology
+  are in `boot.json` and `docs/BOOT-BENCHMARK.md`. The website page stays
+  a draft pending re-verification, like the footprint page (#487).
+
 ## 12.26.2-3 - 2026-12-16
 
 Delivered to installed systems through the `12.26.2-3` APT packages

@@ -310,8 +310,15 @@ Delivered in the 10.26.6 ISO and `10.26.6-1` settings package.
    The Spaced Update window fix also ships from crhy/spacedupdate as the
    0.2.3 Flatpak, and the optional Spaced Workspaces component arrives as
    the new `spaced-themer` package (#482).
+- The 12.26.2 printing coverage (#495), the panel recovery follow-up
+   (#479, #484) and the early HiDPI scaling hook (#485) reach installed
+   systems as the `12.26.2-4` package revision of `spaced-meta`,
+   `spaced-mate-default-settings`, `spaced-themes` and `spaced-nm-focus`
+   — an APT package revision, not a new ISO; see the CHANGELOG's
+   12.26.2-4 section. The cold-boot benchmark (#490) ships with the
+   repository, not through APT.
 
-### Unreleased panel recovery follow-up (#479, #484)
+### Panel recovery follow-up (#479, #484)
 
 The earlier ID-only recovery was insufficient: MATE deletes an applet's dconf
 subtree after its ID is removed. Re-adding that ID without restoring its keys
@@ -325,7 +332,7 @@ Hyprland now retains Window List and Show Desktop. Old stashes are migrated
 once at login/theme change, without overwriting a present customized applet.
 This addresses one possible #484 path; the original reporter's theme and
 hardware reproduction remain unconfirmed. See [the test plan](479-484-PANEL-TEST.md).
-The `12.26.2-2` delivery described above is a candidate, **not evidence of public
-APT publication**. This follow-up is pending rhY's desktop acceptance before
-merging and publishing the settings package. Neither issue is closed by this
-implementation alone.
+This follow-up ships in the `12.26.2-4` settings package revision (an APT
+package revision, not a new ISO). #479 stays closed; #484 stays open pending
+reproduction/acceptance on the reporter's affected machine, so neither is
+closed by this implementation alone.
