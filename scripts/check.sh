@@ -1896,7 +1896,8 @@ assert "object-id-list" in applet_repair and "pgrep" in applet_repair, \
 for object_id in ("brisk-menu", "notification-area", "volume-control-applet",
                   "clock", "window-list", "show-desktop"):
     assert object_id in applet_repair, f"panel applet repair does not cover {object_id}"
-assert "finally" in applet_repair, \
+panel_recovery = (root / "usr/lib/spaced-linux/spaced_panel_recovery.py").read_text(encoding="utf-8")
+assert "finally" in panel_recovery and "recovery.reload_object" in applet_repair, \
     "panel applet repair can drop an applet when a reload fails (issues #479, #484)"
 applet_repair_autostart = (root / "etc/xdg/autostart/spaced-panel-applet-repair.desktop").read_text(encoding="utf-8")
 assert "Exec=/usr/local/bin/spaced-panel-applet-repair" in applet_repair_autostart, \
@@ -1908,9 +1909,9 @@ assert "recover_pending" in applet_repair, \
 assert "spaced-switch-theme.lock" in applet_repair, \
     "panel applet repair does not serialize with the theme switch on the panel lock (issue #479)"
 panel_arrange = (root / "usr/local/bin/spaced-panel-arrange").read_text(encoding="utf-8")
-assert "finally" in panel_arrange, \
+assert "recovery.reload_object" in panel_arrange, \
     "panel migration reload can drop an applet when interrupted (issues #479, #484)"
-assert "signal" in panel_arrange and "mark_pending" in panel_arrange, \
+assert "signal" in panel_arrange and "mark_pending" in panel_recovery, \
     "panel arrange reload is not crash-safe against an interrupt (issue #479)"
 
 system_mimeapps = (root / "usr/share/applications/mimeapps.list").read_text(encoding="utf-8")

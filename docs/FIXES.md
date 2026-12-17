@@ -310,3 +310,22 @@ Delivered in the 10.26.6 ISO and `10.26.6-1` settings package.
    The Spaced Update window fix also ships from crhy/spacedupdate as the
    0.2.3 Flatpak, and the optional Spaced Workspaces component arrives as
    the new `spaced-themer` package (#482).
+
+### Unreleased panel recovery follow-up (#479, #484)
+
+The earlier ID-only recovery was insufficient: MATE deletes an applet's dconf
+subtree after its ID is removed. Re-adding that ID without restoring its keys
+cannot recreate the applet. Both helpers now use a shared, durable full-subtree
+journal, restore keys before IDs, retain failed transactions for retry, and
+preserve nested preferences. Lock acquisition and saving must succeed before
+removal. Ordinary termination restores in `finally`; an uncatchable kill leaves
+the journal for the next login or theme arrangement.
+
+Hyprland now retains Window List and Show Desktop. Old stashes are migrated
+once at login/theme change, without overwriting a present customized applet.
+This addresses one possible #484 path; the original reporter's theme and
+hardware reproduction remain unconfirmed. See [the test plan](479-484-PANEL-TEST.md).
+The `12.26.2-2` delivery described above is a candidate, **not evidence of public
+APT publication**. This follow-up is pending rhY's desktop acceptance before
+merging and publishing the settings package. Neither issue is closed by this
+implementation alone.
