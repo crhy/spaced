@@ -227,13 +227,29 @@ class UndoGateRegressionTests(unittest.TestCase):
         arm = source.index('touch $SLOW_POSTINST_TRIGGER')
         launch = source.index('apt-install $PROBE_PACKAGE > /root/spaced-gate-interrupt.log')
         kill = source.index('kill -KILL -$INTERRUPT_PGID')
-        undo = source.index('run_guest_job undo-apply-int')
+        undo = source.index('run_undo_apply_job undo-apply-int')
         self.assertLess(arm, launch)
         self.assertLess(kill, undo)
         # The interrupted update's restore point is checked from its own log, and
         # the final result must name the snapshot that undo actually restored.
         self.assertIn('grep -qF "$RESTORE_POINT_LINE" "$OUT/interrupt.log"', source)
         self.assertIn('interrupted_snapshot=', source)
+
+    def test_the_undo_apply_wait_accepts_timeshifts_reboot(self):
+        # Timeshift 26.11.1's scripted restore ends in a reboot ("System will
+        # reboot after files are restored"), so a successful undo kills the
+        # helper before its wrapper can record a status file: the undo-apply
+        # wait must treat a changed boot_id as success, or the gate burns its
+        # whole timeout on a restore that already finished.
+        source = read(GATES[0])
+        wait = source.index('run_undo_apply_job()')
+        self.assertLess(wait, source.index('run_undo_apply_job undo-apply '))
+        self.assertIn('wait_for_reboot "$boot_before" "$DISK_BOOT_TIMEOUT"', source)
+        # The probe's version marker is 4 bytes in both versions and dpkg keeps
+        # the archive mtime, so identical mtimes make rsync's quick check skip
+        # the file and the undo would leave the newer version's marker in place.
+        self.assertIn('touch -d "@$((1767225600 + 10#${version##*.} * 86400))"',
+                      source)
 
 
 class BootGateDesignTests(unittest.TestCase):

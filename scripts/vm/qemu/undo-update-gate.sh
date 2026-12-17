@@ -166,6 +166,13 @@ Description: Throwaway probe for the installed-system VM gates
 CTRL
     printf '%s\n' "$version" > "$pkgdir/usr/lib/spaced-linux/spaced-gate-probe-version"
     chmod 0644 "$pkgdir/usr/lib/spaced-linux/spaced-gate-probe-version"
+    # dpkg keeps a deb member's mtime and the undo restore's rsync quick check
+    # skips files whose size and mtime both match, so two probe versions built
+    # in the same second would leave the newer marker in place after an undo.
+    # Pin each version's marker to its own deterministic mtime so the restore
+    # always rewrites it.
+    touch -d "@$((1767225600 + 10#${version##*.} * 86400))" \
+        "$pkgdir/usr/lib/spaced-linux/spaced-gate-probe-version"
     # The interrupted-update phase arms a slow configure by creating the trigger
     # in the guest before its update; an ordinary update leaves it absent and
     # configures at once. The bounded sleep only has to outlast the gate's kill,
@@ -218,6 +225,51 @@ run_guest_job() {
                 return 0
             fi
             echo "$name exited with status $code; see $OUT/$name.log" >&2
+            return 1
+        fi
+        echo "$name running ($((SECONDS - started))s/${timeout}s)"
+        sleep "$POLL"
+    done
+    echo "$name did not finish within ${timeout}s" >&2
+    return 124
+}
+
+# Timeshift 26.11.1's scripted restore ends in a reboot ("System will reboot
+# after files are restored"), so a successful undo kills its own helper before
+# the wrapper can record an exit status: the status file run_guest_job waits
+# for never appears and the job would burn its whole timeout. The reboot is
+# therefore the success signal here; a status file still wins if the helper
+# exits on its own (a failed restore, or a timeshift that does not reboot).
+# The caller reads $UNDO_APPLY_REBOOTED and skips its own reboot.
+run_undo_apply_job() {
+    local name=$1 timeout=$2 script=$3
+    local glog="/root/spaced-gate-$name.log" gstatus="/root/spaced-gate-$name.status"
+    local code boot boot_before started
+    : > "$OUT/$name.log"
+    boot_before=$(read_boot_id || true)
+    guest_ssh "cat > /root/spaced-gate-$name.sh" <<< "$script"
+    guest_ssh "setsid sh -c 'bash /root/spaced-gate-$name.sh > $glog 2>&1; printf %s \$? > $gstatus' < /dev/null > /dev/null 2>&1 &"
+    started=$SECONDS
+    while (( SECONDS - started < timeout )); do
+        code=$(guest_ssh "cat $gstatus 2>/dev/null" 2>/dev/null || true)
+        if [[ "$code" =~ ^[0-9]+$ ]]; then
+            guest_ssh "cat $glog 2>/dev/null" > "$OUT/$name.log" 2>&1 || true
+            printf '%s\n' "$code" > "$OUT/$name.status"
+            if [ "$code" -eq 0 ]; then
+                return 0
+            fi
+            echo "$name exited with status $code; see $OUT/$name.log" >&2
+            return 1
+        fi
+        boot=$(read_boot_id || true)
+        if [ -n "$boot" ] && [ -n "$boot_before" ] && [ "$boot" != "$boot_before" ]; then
+            echo "$name rebooted the guest into the restored system"
+            guest_ssh "cat $glog 2>/dev/null" > "$OUT/$name.log" 2>&1 || true
+            if wait_for_reboot "$boot_before" "$DISK_BOOT_TIMEOUT"; then
+                UNDO_APPLY_REBOOTED=yes
+                return 0
+            fi
+            echo "$name rebooted but the guest did not come back" >&2
             return 1
         fi
         echo "$name running ($((SECONDS - started))s/${timeout}s)"
@@ -437,17 +489,22 @@ if [ -z "$SNAPSHOT" ]; then
 fi
 echo "Undo snapshot: $SNAPSHOT"
 
-if ! run_guest_job undo-apply "$UNDO_TIMEOUT" "$HELPER undo-apply $SNAPSHOT"; then
+UNDO_APPLY_REBOOTED=no
+if ! run_undo_apply_job undo-apply "$UNDO_TIMEOUT" "$HELPER undo-apply $SNAPSHOT"; then
     echo "FAIL: undo-apply did not restore $SNAPSHOT" >&2
     exit 1
 fi
 
-echo "Rebooting into the restored system"
-BOOT_BEFORE=$(read_boot_id)
-guest_ssh 'reboot' >/dev/null 2>&1 || true
-if ! wait_for_reboot "$BOOT_BEFORE" "$DISK_BOOT_TIMEOUT"; then
-    echo "The installed system did not come back after the undo reboot" >&2
-    exit 2
+if [ "$UNDO_APPLY_REBOOTED" = yes ]; then
+    echo "The undo rebooted into the restored system itself"
+else
+    echo "Rebooting into the restored system"
+    BOOT_BEFORE=$(read_boot_id)
+    guest_ssh 'reboot' >/dev/null 2>&1 || true
+    if ! wait_for_reboot "$BOOT_BEFORE" "$DISK_BOOT_TIMEOUT"; then
+        echo "The installed system did not come back after the undo reboot" >&2
+        exit 2
+    fi
 fi
 echo "Restored system is up: boot_id=$(read_boot_id)"
 
@@ -566,17 +623,22 @@ else
     pass "the interrupted update's restore point is its own snapshot ($SNAPSHOT_INT)"
 fi
 
-if ! run_guest_job undo-apply-int "$UNDO_TIMEOUT" "$HELPER undo-apply $SNAPSHOT_INT"; then
+UNDO_APPLY_REBOOTED=no
+if ! run_undo_apply_job undo-apply-int "$UNDO_TIMEOUT" "$HELPER undo-apply $SNAPSHOT_INT"; then
     echo "FAIL: undo-apply did not restore $SNAPSHOT_INT" >&2
     exit 1
 fi
 
-echo "Rebooting into the system restored after the interrupted update"
-BOOT_BEFORE=$(read_boot_id)
-guest_ssh 'reboot' >/dev/null 2>&1 || true
-if ! wait_for_reboot "$BOOT_BEFORE" "$DISK_BOOT_TIMEOUT"; then
-    echo "The installed system did not come back after the interrupted update's undo reboot" >&2
-    exit 2
+if [ "$UNDO_APPLY_REBOOTED" = yes ]; then
+    echo "The undo rebooted into the restored system itself"
+else
+    echo "Rebooting into the system restored after the interrupted update"
+    BOOT_BEFORE=$(read_boot_id)
+    guest_ssh 'reboot' >/dev/null 2>&1 || true
+    if ! wait_for_reboot "$BOOT_BEFORE" "$DISK_BOOT_TIMEOUT"; then
+        echo "The installed system did not come back after the interrupted update's undo reboot" >&2
+        exit 2
+    fi
 fi
 echo "System restored after the interrupted update is up: boot_id=$(read_boot_id)"
 
