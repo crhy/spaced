@@ -131,6 +131,7 @@ import glob
 import hashlib
 import json
 import re
+import subprocess
 import zlib
 from collections import Counter
 from pathlib import Path
@@ -2361,6 +2362,47 @@ for sticker_name, (bleed_w_mm, bleed_h_mm) in sticker_bleed_mm.items():
     expected_h = round(bleed_h_mm / 25.4 * 300)
     assert abs(png_w - expected_w) <= 1 and abs(png_h - expected_h) <= 1, \
         f"sticker PNG is not 300 dpi at the stated bleed size: {png} (issue #375)"
+
+# Issue #485 follow-up: the autostart offer is only true on a real machine if
+# what its Exec= line launches is executable after checkout. The package build
+# path (scripts/iso/build-local-packages.sh) normalises modes from whatever
+# git checked out, so the committed git mode is the one that matters: every
+# file an overlays Exec= line launches, and every shebang script shipped from
+# overlays/usr/lib/spaced-linux, must be committed as mode 100755.
+git_modes = {}
+git_ls = subprocess.run(["git", "ls-files", "-s", "--", "overlays"],
+                        capture_output=True, text=True, check=True)
+for git_line in git_ls.stdout.splitlines():
+    git_meta, git_path = git_line.split("\t", 1)
+    git_modes[git_path] = git_meta.split()[0]
+
+def assert_committed_executable(path):
+    assert git_modes.get(path) == "100755", \
+        f"{path} is launched by an Exec= line or ships with a shebang but is " \
+        f"committed as git mode {git_modes.get(path, 'untracked')}, not 100755 (issue #485)"
+
+overlay_bin_dirs = ("overlays/usr/local/bin", "overlays/usr/lib/spaced-linux",
+                    "overlays/usr/bin", "overlays/usr/sbin")
+for desktop_path in sorted(glob.glob("overlays/**/*.desktop", recursive=True)):
+    for exec_line in Path(desktop_path).read_text(encoding="utf-8").splitlines():
+        if not exec_line.startswith("Exec="):
+            continue
+        for token in exec_line[len("Exec="):].split():
+            if token.startswith("%"):
+                continue
+            if token.startswith("/"):
+                candidates = (f"overlays/{token.lstrip('/')}",)
+            else:
+                candidates = (f"{bin_dir}/{token}" for bin_dir in overlay_bin_dirs)
+            for candidate in candidates:
+                if candidate in git_modes:
+                    assert_committed_executable(candidate)
+
+for lib_path in sorted(glob.glob("overlays/usr/lib/spaced-linux/**/*", recursive=True)):
+    if not Path(lib_path).is_file() or lib_path not in git_modes:
+        continue
+    if Path(lib_path).read_bytes().startswith(b"#!"):
+        assert_committed_executable(lib_path)
 PY
 
 python3 -m json.tool overlays/usr/share/spaced-themes/themes.json >/dev/null
