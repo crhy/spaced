@@ -27,7 +27,8 @@ TOP = '/org/mate/panel/toplevels/'
 CONFIG_DIR = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'),
                           'spaced')
 STASH = os.path.join(CONFIG_DIR, 'panel-stash')
-TRAY_ORDER_MARKER = os.path.join(CONFIG_DIR, 'panel-tray-order-v1')
+TRAY_ORDER_MARKER = os.path.join(CONFIG_DIR, 'panel-tray-order-v2')
+TRAY_POS, VOL_POS, CLOCK_POS = 66, 63, 60
 # Same pending-marker directory spaced-panel-applet-repair reads: a reload
 # interrupted here is recovered at the next login (#479 review).
 STATE_DIR = os.environ.get('SPACED_APPLET_REPAIR_STATE') or os.path.join(
@@ -138,16 +139,22 @@ def reload_object(oid, settings):
 
 
 def migrate_tray_order():
-    """One-time fix for panels that already exist: the tray must sit left of
-    the volume applet. mate-panel draws a 10 px drag handle on the tray's
-    leading edge, so with the volume applet left of the tray the handle leaves
-    an empty strip between the two icons. Layout files only apply to a new or
-    reset profile, so existing panels keep the old order until this runs once
-    per theme switch; the marker stops it afterwards. Both applets are
-    reloaded through reload_object because MATE reads an applet's position
-    only when it loads it. A panel is left alone when either applet is
-    missing, either is not end-relative, they sit on different toplevels, or
-    the tray is already left of the volume (or in the same slot)."""
+    """One-time fix for panels that already exist: the end group must read
+    [Notification Area] [Volume] [Clock] [Show Desktop] from left to right,
+    the order the layouts and AGENTS.md document. mate-panel draws a 10 px
+    drag handle on the tray's leading edge, so with the tray between two
+    icons the handle leaves an empty strip between them - the gap rhY kept
+    seeing on 12.26.1 even after the tray moved left of the volume (#472).
+    With the documented order the tray is the outermost end applet, so its
+    handle strip faces the empty middle of the panel and no pair of icons has
+    a strip between them. Layout files only apply to a new or reset profile,
+    so existing panels keep the old order until this runs once per theme
+    switch; the marker stops it afterwards. The applets are reloaded through
+    reload_object because MATE reads an applet's position only when it loads
+    it. A panel is left alone when the tray or the volume applet is missing,
+    either is not end-relative, they sit on different toplevels, or the order
+    is already canonical. The clock joins the migration only while it is
+    end-relative on the same toplevel; Hyprland keeps its clock centred."""
     if os.path.exists(TRAY_ORDER_MARKER):
         return
     objects = get_list('object-id-list')
@@ -166,19 +173,30 @@ def migrate_tray_order():
         vol_pos = int(gs('get', vol_schema, 'position'))
     except ValueError:
         return
-    if tray_pos >= vol_pos:
+    targets = {'notification-area': TRAY_POS, 'volume-control-applet': VOL_POS}
+    clock_schema = obj_schema('clock')
+    if 'clock' in objects and gs('get', clock_schema, 'relative-to-edge') == "'end'" \
+            and gs('get', clock_schema, 'toplevel-id') == toplevel:
+        targets['clock'] = CLOCK_POS
+    clock_pos = None
+    if 'clock' in targets:
+        try:
+            clock_pos = int(gs('get', clock_schema, 'position'))
+        except ValueError:
+            return
+    if tray_pos == TRAY_POS and vol_pos == VOL_POS \
+            and (clock_pos is None or clock_pos == CLOCK_POS):
         return
-    reload_object('notification-area', {'position': str(vol_pos)})
-    reload_object('volume-control-applet', {'position': str(tray_pos)})
+    for oid, pos in targets.items():
+        reload_object(oid, {'position': str(pos)})
     try:
-        new_tray = int(gs('get', tray_schema, 'position'))
-        new_vol = int(gs('get', vol_schema, 'position'))
+        settled = {oid: int(gs('get', obj_schema(oid), 'position')) for oid in targets}
     except ValueError:
         return
-    if new_tray > new_vol:
+    if settled == targets:
         os.makedirs(CONFIG_DIR, exist_ok=True)
         with open(TRAY_ORDER_MARKER, 'w', encoding='utf-8') as handle:
-            handle.write('tray moved left of the volume applet\n')
+            handle.write('end group reads tray, volume, clock, show desktop\n')
 
 
 def drop_centre_panel():

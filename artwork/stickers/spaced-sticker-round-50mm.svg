@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="54mm" height="54mm" viewBox="0 0 54 54">
+  <!-- Spaced Linux round sticker master - issue #375.
+       Finished size 50 x 50 mm; 2 mm bleed (canvas
+       54 x 54 mm); the cut-line layer is the die line and
+       the safe-margin layer keeps content 2 mm inside it. Colours are the official
+       flat-logo neutrals (CMYK-safe, see README.md); the artwork is traced from
+       overlays/usr/share/pixmaps/spaced.png, rhY License 1.0.
+       Regenerate with: python3 artwork/stickers/generate.py -->
+  <g id="artwork">
+    <circle cx="27" cy="27" r="27" fill="#15161b"/>
+    <path d="M27.786 9.404L32.05 9.452L35.975 9.84L39.755 10.519L43.777 11.585L36.751 12.118L32.68 12.554L28.9 13.135L25.266 13.959L22.746 14.831L20.662 15.994L19.693 16.915L19.306 17.545L19.112 18.272L19.257 19.144L19.693 19.823L20.42 20.453L21.632 21.131L24.442 22.1L31.566 23.893L34.521 24.911L37.284 26.219L38.592 27.043L39.803 28.012L40.821 29.127L41.645 30.386L42.226 31.792L42.469 32.906L42.469 35.329L42.033 36.928L41.451 38.14L40.579 39.4L39.416 40.611L38.253 41.532L36.751 42.453L35.539 43.034L33.262 43.858L31.42 44.343L29.24 44.73L25.411 45.021L22.891 44.973L20.032 44.73L17.609 44.391L14.944 43.858L12.521 43.228L10.292 42.501L19.354 41.871L23.182 41.387L27.01 40.66L30.063 39.787L32.486 38.721L33.649 37.946L34.231 37.413L34.812 36.638L35.151 35.717L35.103 34.748L34.667 33.924L33.746 33.052L32.583 32.373L31.032 31.743L21.874 29.175L19.451 28.254L17.609 27.382L15.332 25.928L13.83 24.523L12.861 23.166L12.085 21.325L11.843 20.016L11.843 18.66L12.231 17.012L12.812 15.8L13.587 14.686L15.332 13.038L17.367 11.778L19.015 11.052L20.759 10.47L23.812 9.792Z" fill="#676669"/>
+  </g>
+  <g id="cut-line" fill="none" stroke="#ff00ff" stroke-width="0.1">
+    <circle cx="27" cy="27" r="25"/>
+  </g>
+  <g id="safe-margin" fill="none" stroke="#00a2ff" stroke-width="0.1" stroke-dasharray="1 0.8">
+    <circle cx="27" cy="27" r="23"/>
+  </g>
+</svg>

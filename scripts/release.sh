@@ -219,6 +219,12 @@ main() {
         say "sha256: $(cat "$ISO.sha256" 2>&1)"
     fi
 
+    # The host-level printing regression gate (issue #495, follow-up to #455)
+    # runs against a scratch CUPS with simulated driverless printers: no VM, a
+    # few minutes, and it skips honestly where CUPS is missing. A printing
+    # regression is proved here, in minutes, before the VM gates spend the hour.
+    run_gate "printing-gate" bash scripts/printing-gate.sh
+
     # Step 3: KVM BIOS and UEFI boots, then the two-machine network-services gate.
     run_gate "iso-smoke-kvm" make iso-smoke-kvm ROOT_RUN='sudo -A'
     run_gate "iso-smoke-kvm-efi" make iso-smoke-kvm-efi ROOT_RUN='sudo -A'

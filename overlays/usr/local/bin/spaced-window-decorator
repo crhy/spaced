@@ -13,8 +13,12 @@ flock -n 9 || exit 0
 
 # Issue #445: Marco reads ~/.themes before the system theme directories, so
 # refresh the HiDPI frame variants for the desktop scale before the decorator
-# starts. A scale change applies at the next start, like the dock preset.
-/usr/lib/spaced-linux/spaced-window-frame-scale 9>&- >/dev/null 2>&1 || true
+# starts. Issue #478: Marco also reads the Flatpak export under
+# ~/.local/share/themes, so pass it too and let the tool scale both trees.
+# A scale change applies at the next start, like the dock preset.
+/usr/lib/spaced-linux/spaced-window-frame-scale \
+    --export-root "${XDG_DATA_HOME:-$HOME/.local/share}/themes" \
+    9>&- >/dev/null 2>&1 || true
 
 child=''
 cleanup() {

@@ -59,6 +59,7 @@
                 "packages/spaced-mate-default-settings",
                 "packages/spaced-meta",
                 "packages/spaced-nm-focus",
+                "packages/spaced-themer",
                 "packages/spaced-themes",
                 "packages/spaced-wallpapers"
             ],

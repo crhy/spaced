@@ -1,0 +1,150 @@
+"""Issue #492: the Spaced Sound Manager's volume slider had no handler, so
+dragging it changed nothing audible while the keyboard volume keys (which act
+on the default sink through the desktop) still worked.
+
+Fake data only, in the style of test_sound_manager_devices.py: the handlers
+are called on a stub, and the real slider is driven under Xvfb with the
+deterministic FakeBackend. No real sound device is opened, nothing is played
+and no microphone is touched — bigboy's audio is never written to.
+"""
+
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import types
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+LIB = ROOT / "overlays/usr/lib/spaced-linux"
+sys.path.insert(0, str(LIB))
+
+import spaced_sound  # noqa: E402
+
+APP = ROOT / "overlays/usr/lib/spaced-linux/spaced-sound-manager.py"
+
+HDMI = "alsa_output.pci-0000_01_00.1.hdmi-stereo"
+ONBOARD = "alsa_output.pci-0000_00_1f.3.analog-stereo"
+MIC = "alsa_input.usb-BLUE_MICROPHONE_00000000.0.mono-input"
+
+
+def load_app_module():
+    """Import spaced-sound-manager.py (a hyphenated file) headless."""
+    spec = importlib.util.spec_from_file_location("spaced_sound_manager_app",
+                                                  str(APP))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _stub(backend):
+    return types.SimpleNamespace(
+        backend=backend,
+        _devices=lambda: backend.devices(),
+        _set_status=lambda text, kind="ok": None)
+
+
+class VolumeSliderWiringTests(unittest.TestCase):
+    """Issue #492: the slider must be connected and must write the volume."""
+
+    def setUp(self):
+        self.mod = load_app_module()
+
+    def test_the_big_card_slider_has_a_value_changed_handler(self):
+        src = APP.read_text(encoding="utf-8")
+        self.assertTrue('connect("value-changed", self._set_volume' in src,
+                        "the volume slider is still dead (issue #492)")
+
+    def test_moving_the_slider_writes_the_current_default_sink(self):
+        b = spaced_sound.FakeBackend()
+        self.mod.SoundManager._set_volume(
+            _stub(b), types.SimpleNamespace(get_value=lambda: 40.0), HDMI)
+        self.assertIn(("set-volume", HDMI, 40), b.calls)
+
+    def test_the_slider_follows_a_default_sink_switch(self):
+        # The default moved while the window was open (a switch made outside
+        # the app never rebuilds the page): the slider must act on the new
+        # default sink, exactly like the keyboard volume keys do.
+        b = spaced_sound.FakeBackend()
+        b.set_default_output(ONBOARD)
+        self.mod.SoundManager._set_volume(
+            _stub(b), types.SimpleNamespace(get_value=lambda: 75.0), HDMI)
+        self.assertIn(("set-volume", ONBOARD, 75), b.calls)
+
+    def test_the_input_page_slider_stays_on_the_default_source(self):
+        # The same handler serves the Input page's big card: it must never
+        # write the default sink for a source card.
+        b = spaced_sound.FakeBackend()
+        self.mod.SoundManager._set_volume(
+            _stub(b), types.SimpleNamespace(get_value=lambda: 55.0), MIC)
+        self.assertIn(("set-volume", MIC, 55), b.calls)
+        self.assertNotIn(("set-volume", HDMI, 55), b.calls)
+
+    def test_a_failed_write_reports_instead_of_crashing(self):
+        class RaisingBackend:
+            def devices(self):
+                return []
+
+            def set_volume(self, raw, percent):
+                raise spaced_sound.BackendUnavailable("server is gone")
+
+        statuses = []
+        stub = types.SimpleNamespace(
+            backend=RaisingBackend(),
+            _devices=lambda: RaisingBackend().devices(),
+            _set_status=lambda text, kind="ok": statuses.append((text, kind)))
+        self.mod.SoundManager._set_volume(
+            stub, types.SimpleNamespace(get_value=lambda: 40.0), HDMI)
+        self.assertEqual(len(statuses), 1)
+        self.assertEqual(statuses[0][1], "warn")
+
+
+class VolumeSliderWidgetTests(unittest.TestCase):
+    """The real slider under Xvfb: moving it must reach the backend."""
+
+    def test_moving_the_real_slider_reaches_the_backend(self):
+        if shutil.which("xvfb-run") is None:
+            self.skipTest("no xvfb-run")
+        script = (
+            "import sys, importlib.util, json\n"
+            "sys.path.insert(0, %r)\n"
+            "spec = importlib.util.spec_from_file_location('app', %r)\n"
+            "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n"
+            "import spaced_sound, spaced_family_style as family\n"
+            "app = m.SoundManager(spaced_sound.FakeBackend(), family.palette_for(True))\n"
+            "app.win.show_all()\n"
+            "Gtk = m.Gtk\n"
+            "scales = []\n"
+            "def walk(w):\n"
+            "    if isinstance(w, Gtk.Scale):\n"
+            "        scales.append(w)\n"
+            "    if isinstance(w, Gtk.Container):\n"
+            "        for c in w.get_children():\n"
+            "            walk(c)\n"
+            "walk(app.win)\n"
+            "out = {'scales': len(scales)}\n"
+            "if scales:\n"
+            "    scales[0].set_value(40)\n"
+            "    out['first'] = app.backend.calls\n"
+            "    app.backend.set_default_output(%r)\n"
+            "    scales[0].set_value(75)\n"
+            "    out['after-switch'] = app.backend.calls\n"
+            "print(json.dumps(out))\n"
+            % (str(LIB), str(APP), ONBOARD)
+        )
+        proc = subprocess.run(
+            ["xvfb-run", "-a", sys.executable, "-c", script],
+            capture_output=True, text=True, timeout=60,
+            env={**dict(os.environ), "NO_AT_BRIDGE": "1"})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        out = json.loads(proc.stdout.strip())
+        self.assertGreaterEqual(out["scales"], 1, "no slider was built")
+        self.assertIn(["set-volume", HDMI, 40], out["first"])
+        self.assertIn(["set-volume", ONBOARD, 75], out["after-switch"])
+
+
+if __name__ == "__main__":
+    unittest.main()

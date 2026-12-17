@@ -13,6 +13,11 @@ glyphs with the object_height expression, and symlinks the 2x artwork from
 /usr/share/spaced-themes/hidpi-2x. It also symlinks the installed gtk-2.0
 and gtk-3.0 directories so Appearance Preferences accepts the variant as a
 complete theme instead of warning that the GTK+ theme is missing (#461).
+Marco also reads the Flatpak theme export under ~/.local/share/themes before
+~/.themes, so an unscaled copy there would shadow the variant and leave the
+close/minimize/maximize buttons tiny on a HiDPI desktop (issue #478). The same
+scaled frames are therefore written into that export as well, and restored to
+the installed unscaled frames when the desktop scale drops back to 1.
 A scale change applies at the next decorator start, like the dock preset.
 """
 import argparse
@@ -119,6 +124,56 @@ def write_variant(theme_name, base_dir, assets_dir, out_root, scale):
     marker.write_text(f"scale={scale}\n")
 
 
+def write_export_variant(theme_name, base_dir, assets_dir, export_root, scale):
+    """Write the scaled frames into the Flatpak export tree (issue #478).
+
+    Marco reads ~/.local/share/themes before ~/.themes, so an unscaled copy of
+    the theme there shadows the ~/.themes variant and leaves the window
+    buttons tiny on a HiDPI desktop. The export is owned by spaced-switch-theme,
+    so its metacity-1 is replaced rather than skipped; the real GTK copies the
+    export already carries are left untouched."""
+    variant = export_root / theme_name / "metacity-1"
+    variant.mkdir(parents=True, exist_ok=True)
+    for name in ("metacity-theme-1.xml", "metacity-theme-3.xml"):
+        base = base_dir / name
+        if base.is_file():
+            (variant / name).write_text(scale_xml(base.read_text(encoding="utf-8"),
+                                             scale))
+    for glyph in sorted(base_dir.glob("*.png")):
+        scaled = assets_dir / glyph.name
+        link = variant / glyph.name
+        if link.is_symlink() or link.exists():
+            link.unlink()
+        link.symlink_to(scaled if scaled.is_file() else glyph)
+
+
+def restore_export(theme_name, base_dir, export_root):
+    """Undo write_export_variant when the desktop scale drops back to 1.
+
+    The export is restored to the installed unscaled frames so a HiDPI -> SD
+    session does not keep enlarged buttons. It only rewrites a tree this tool
+    actually scaled (glyph symlinks or centred glyphs present), leaving a fresh
+    rsync export alone."""
+    variant = export_root / theme_name / "metacity-1"
+    if not variant.is_dir():
+        return
+    scaled = any(link.is_symlink() for link in variant.glob("*.png"))
+    theme3 = variant / "metacity-theme-3.xml"
+    if theme3.is_file():
+        scaled = scaled or CENTERED_GLYPH in theme3.read_text(encoding="utf-8")
+    if not scaled:
+        return
+    for name in ("metacity-theme-1.xml", "metacity-theme-3.xml"):
+        base = base_dir / name
+        if base.is_file():
+            (variant / name).write_text(base.read_text(encoding="utf-8"))
+    for glyph in sorted(base_dir.glob("*.png")):
+        link = variant / glyph.name
+        if link.is_symlink() or link.exists():
+            link.unlink()
+        shutil.copy2(glyph, link)
+
+
 def clear_variant(theme_name, out_root):
     """Remove a marker-managed variant so the installed theme shows again."""
     variant = out_root / ".themes" / theme_name / "metacity-1"
@@ -134,12 +189,18 @@ def clear_variant(theme_name, out_root):
             pass
 
 
-def apply(themes_root, assets_dir, out_root, scale):
+def apply(themes_root, assets_dir, out_root, scale, export_root=None):
+    export_ready = export_root is not None and export_root.is_dir()
     for theme_name, base_dir in frame_dirs(themes_root):
         if scale >= 2:
             write_variant(theme_name, base_dir, assets_dir, out_root, scale)
+            if export_ready:
+                write_export_variant(theme_name, base_dir, assets_dir,
+                                     export_root, scale)
         else:
             clear_variant(theme_name, out_root)
+            if export_ready:
+                restore_export(theme_name, base_dir, export_root)
 
 
 def main(argv=None):
@@ -153,11 +214,17 @@ def main(argv=None):
     parser.add_argument("--home", type=Path,
                         default=Path(os.environ.get("HOME", "/")),
                         help="write the variants under HOME/.themes")
+    parser.add_argument("--export-root", type=Path, default=None,
+                        help="Flatpak theme export to scale as well "
+                             "(default HOME/.local/share/themes)")
     args = parser.parse_args(argv)
     scale = args.scale if args.scale is not None else detect_scale()
     scale = max(1, scale)
+    export_root = args.export_root
+    if export_root is None:
+        export_root = args.home / ".local/share/themes"
     try:
-        apply(args.themes, args.assets, args.home, scale)
+        apply(args.themes, args.assets, args.home, scale, export_root=export_root)
     except OSError as exc:
         # The decorator must start even when the variants cannot be written.
         try:

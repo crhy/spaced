@@ -21,6 +21,7 @@ VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
 # bytes clash with the published version stops the run before the VM gates.
 GATES = [
     "apt-repo",
+    "printing-gate",
     "iso-smoke-kvm",
     "iso-smoke-kvm-efi",
     "network-services-gate",
