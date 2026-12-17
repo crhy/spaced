@@ -290,6 +290,28 @@ NaTrayApplet,
     box-shadow: none;
 }
 
+/* Issue #387 (reopened): in image and colour panel modes mate-panel paints
+ * each out-of-process applet's GtkPlug window itself and tags that plug with
+ * mate-custom-panel-background, yet the applet's own children still draw the
+ * grey block above on top of the picture. Clear those child surfaces only in
+ * that mode so the panel's picture or colour runs through the whole applet.
+ * Solid mode removes the class, so the grey block above stays in charge. */
+#PanelPlug.mate-custom-panel-background > box,
+#PanelPlug.mate-custom-panel-background > widget,
+#PanelPlug.mate-custom-panel-background button,
+#PanelPlug.mate-custom-panel-background #PanelApplet > box,
+#PanelPlug.mate-custom-panel-background #PanelApplet > widget,
+#PanelPlug.mate-custom-panel-background #PanelApplet button,
+#PanelPlug.mate-custom-panel-background #PanelApplet togglebutton,
+#PanelPlug.mate-custom-panel-background #showdesktop-button,
+#PanelPlug.mate-custom-panel-background #PanelApplet #showdesktop-button {
+    background-color: transparent;
+    background-image: none;
+    color: @panel_fg_color;
+    border-color: transparent;
+    box-shadow: none;
+}
+
 /* #428: keep the selected calendar date on the semantic selection pair.
  * Outrank late .view:selected:focus surface rules, including unfocused popups.
  * Do not change indeterminate (adjacent-month) or disabled dates. */
