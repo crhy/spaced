@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>DRAFT — Boot benchmarks · Spaced Linux 12.26.2</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#080a0f">
+  <link rel="icon" type="image/png" href="/assets/favicon-48.png">
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    .draft-banner{margin:96px auto 0;width:min(var(--max),calc(100% - 48px));padding:12px 18px;border:1px dashed var(--accent);border-radius:12px;color:var(--accent);font-size:.9rem}
+    .boot-table{border-collapse:collapse;width:100%;margin:26px 0;font-size:.95rem}
+    .boot-table th,.boot-table td{border:1px solid var(--line);padding:12px 16px;text-align:left}
+    .boot-table th{background:rgba(255,255,255,.045)}
+    .boot-table td:first-child{color:var(--muted)}
+    .boot-table .spaced{color:var(--text);font-weight:600}
+  </style>
+</head>
+<body>
+<p class="draft-banner">DRAFT — issue #490. This page is not linked from the published site yet; publish it with the site once the numbers are re-verified.</p>
+
+<section class="section" id="boot">
+  <div class="heading">
+    <h2>Boot</h2>
+    <p>How long Spaced Linux 12.26.2 takes from power on to a signed-in idle desktop, measured on the same QEMU/KVM rig as the footprint benchmark: a fresh offline UEFI installation with two virtual CPUs, 2 GiB of RAM, a 24 GiB disk and a 1280&thinsp;×&thinsp;800 VirtIO display, booted from the installed disk with the install ISO detached. The clock starts just before the firmware runs — so the shipped GRUB menu is included — and stops when the autologin MATE session reports ready on the serial console.</p>
+  </div>
+
+  <table class="boot-table">
+    <thead>
+      <tr><th>Metric</th><th>Spaced Linux 12.26.2</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Cold boot, power on to signed-in idle desktop</td><td class="spaced">19.569 s (median of 5; range 19.481&ndash;19.631 s)</td></tr>
+      <tr><td>Guest uptime at the desktop-ready marker</td><td class="spaced">12.820 s (range 12.740&ndash;12.870 s)</td></tr>
+    </tbody>
+  </table>
+
+  <p class="bench-note">Spaced figures are the median of five cold power cycles of one fresh install of the tagged ISO (SHA-256 <code>fb3a66e27b0c122c6b7a783e17d6426e1336d2a7da5f7494b66445c9aa70de0b</code>) on QEMU 11.1.4 with host KVM; per-run raw samples, the median boot's 27-milestone stage timeline and the rig provenance are published in the repository's <code>boot.json</code> and <code>docs/BOOT-BENCHMARK.md</code>. The instrumented boots log at <code>loglevel=7</code> over the serial console in place of the shipped quiet boot. About 5 s of the total is the shipped GRUB menu; the largest stage is the rcS runlevel's ~10 s udev settle.</p>
+
+  <p class="bench-note">ErdOS publishes no boot number on its <a href="https://erd.sh/guide/2/benchmarks.html">benchmarks page</a>. The only boot-like figure is <code>desktop_ready_uptime_seconds</code> in its raw data at <a href="https://erd.sh/footprint.json">erd.sh/footprint.json</a> (Frigate 2.1: 21.6 s, Bison 1.1.0: 21.72 s, Frigate 2.0: 18.07 s), with no methodology note; ErdOS measured with Secure Boot enforced and a 1.5-core host CPU quota, this rig enforced neither. Read as guest uptime, Spaced's 12.820 s sits below all three ErdOS builds; read as power-on, its 19.569 s sits below Frigate 2.1 and Bison but above Frigate 2.0. Nothing here is tuned: the raw samples show exactly what the image ships.</p>
+</section>
+
+</body>
+</html>

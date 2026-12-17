@@ -1,0 +1,75 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          ipp-usb
+# Required-Start:    $local_fs avahi-daemon
+# Required-Stop:     $local_fs
+# Default-Start:     2 3 4 5
+# Default-Stop:      0 1 6
+# Short-Description: Serve IPP-over-USB printers to CUPS and the network
+# Description:       Runs ipp-usb in standalone mode so USB-only
+#                    AirPrint/IPP printers are discovered and served without
+#                    vendor drivers (issue #495). The Debian package ships
+#                    only a systemd unit and its udev rule triggers that
+#                    unit, so on this sysvinit distribution the settings
+#                    package starts the daemon through this script.
+### END INIT INFO
+
+PATH=/sbin:/usr/sbin:/bin:/usr/bin
+DAEMON=/usr/sbin/ipp-usb
+PIDFILE=/run/ipp-usb.pid
+LOCKFILE=/run/lock/ipp-usb.lock
+[ -x "$DAEMON" ] || exit 0
+
+ipp_usb_running() {
+    if [ -s "$PIDFILE" ]; then
+        pid=$(cat "$PIDFILE" 2>/dev/null)
+        if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+            return 0
+        fi
+    fi
+    pgrep -x ipp-usb >/dev/null 2>&1
+}
+
+case "${1:-}" in
+    start)
+        # The daemon logs under /var/log/ipp-usb and keeps its lock and
+        # control sockets under /var/ipp-usb. The package leaves both to
+        # systemd-tmpfiles, which this distribution does not run, so the
+        # script creates them before the daemon starts.
+        install -d /var/ipp-usb/lock /var/ipp-usb/ctrl /var/ipp-usb/dev
+        install -d /var/log/ipp-usb
+        # Serialise the boot and the APT-upgrade start callers on a lock so
+        # two daemons never race, and skip when one is already up.
+        exec 8>"$LOCKFILE" || exit 1
+        flock -w 30 8 || exit 1
+        if ipp_usb_running; then
+            exit 0
+        fi
+        # ipp-usb needs root for raw USB access. 8>&- keeps the daemon from
+        # inheriting the lock descriptor, which would lock out every later
+        # start for the daemon's whole life.
+        start-stop-daemon --start --quiet --oknodo --background --make-pidfile \
+            --pidfile "$PIDFILE" --exec "$DAEMON" -- standalone 8>&- || exit 1
+        ;;
+    stop)
+        start-stop-daemon --stop --quiet --oknodo --retry TERM/5/KILL/2 --pidfile "$PIDFILE" || exit 1
+        rm -f "$PIDFILE"
+        ;;
+    restart|force-reload)
+        "$0" stop
+        "$0" start
+        ;;
+    status)
+        if start-stop-daemon --status --pidfile "$PIDFILE"; then
+            echo "ipp-usb is running."
+        else
+            echo "ipp-usb is not running."
+            exit 3
+        fi
+        ;;
+    *)
+        echo "Usage: $0 {start|stop|restart|force-reload|status}" >&2
+        exit 2
+        ;;
+esac
+exit 0

@@ -1,0 +1,1000 @@
+{
+  "schema": 1,
+  "measured_at": "2026-12-16T20:33:48Z",
+  "issue": 490,
+  "rig": {
+    "same_as_footprint": true,
+    "note": "scripts/vm/footprint rig: fresh offline UEFI QEMU/KVM installation of the tagged ISO, 2 vCPU, 2 GiB RAM, 24 GiB virtio disk, 1280x800 VirtIO display, no network; the measured boots run from the installed disk with the installation media detached.",
+    "qemu": "QEMU emulator version 11.1.4 (Debian 1:11.1.4+ds-1)",
+    "git_rev": "7f6490fdf636bfa581f6793b955e1be2dc804839"
+  },
+  "release": {
+    "version": "12.26.2",
+    "iso_sha256": "fb3a66e27b0c122c6b7a783e17d6426e1336d2a7da5f7494b66445c9aa70de0b",
+    "iso_bytes": 1733707776
+  },
+  "methodology": {
+    "definition": "Host epoch from just before QEMU starts (power on, including the OVMF firmware and the shipped 5 s GRUB menu) to the arrival of the guest-side desktop-ready marker: the autologin MATE session is up, the signed-in idle desktop.",
+    "marker": "Rig-only inittab sysinit hook waits for the autologin mate-session process and prints SPACED-BOOT-MARKER uptime=<seconds since kernel start> epoch=<guest wall clock> to the system console; the host timestamps its arrival.",
+    "instrumented_cmdline": "loglevel=7 console=ttyS0,115200; the shipped quiet boot is replaced for the stage log (disclosed overhead).",
+    "stage_timeline": "Host clock laid over the raw serial capture of the median boot; stage seconds are gaps between consecutive milestones. The init runlevels boot with startpar -p 4, so service start lines interleave and the gaps are the bootchart-style approximation.",
+    "cold_boot": "Each run is a full power cycle of the same installed disk; QEMU is started fresh.",
+    "first_boot_snapshot": "The fresh-install Timeshift restore point stays pending; each measurement power-off lands well before the snapshot daemon 120 s settle, so no boot window overlaps it.",
+    "raw_artifacts": "The published copy omits each run's byte-level serial arrival table (serial_chunk_arrivals, ~44,000 entries per run, 18.7 MB in total); the full report lives at /media/rhy/data/sb4-work/boot.json on the measurement host. The raw timestamped serial captures stay at /media/rhy/data/sb4-work/run*/serial-raw.log; each run records its sha256 here."
+  },
+  "median_host_poweron_to_desktop_seconds": 19.569,
+  "median_host_range_seconds": [
+    19.481,
+    19.631
+  ],
+  "median_guest_uptime_at_desktop_seconds": 12.82,
+  "median_guest_uptime_range_seconds": [
+    12.74,
+    12.87
+  ],
+  "median_run": 2,
+  "runs": [
+    {
+      "host_poweron_epoch": 1797452728.2684126,
+      "serial_socket": "/media/rhy/data/sb4-work/run1/serial.sock",
+      "marker_line": "SPACED-BOOT-MARKER uptime=12.83 epoch=1797452746",
+      "host_marker_epoch": 1797452747.8469396,
+      "host_poweron_to_desktop_seconds": 19.579,
+      "guest_uptime_at_desktop_seconds": 12.83,
+      "guest_epoch_at_desktop": 1797452746.0,
+      "host_poweroff_epoch": 1797452764.6801403,
+      "serial_raw_log": "/media/rhy/data/sb4-work/run1/serial-raw.log",
+      "serial_raw_log_sha256": "58418355a620c88ef7560522dd8d7d583da547ef1d677be9a652fb8c341e2ffb",
+      "stage_timeline": [
+        {
+          "milestone": "power on (host epoch)",
+          "host_epoch": 1797452728.268413,
+          "guest_kernel_seconds": null,
+          "line": ""
+        },
+        {
+          "milestone": "kernel start",
+          "host_epoch": 1797452734.819892,
+          "guest_kernel_seconds": 0.0,
+          "line": "[    0.000000] Linux version 7.3.8+deb14-amd64 (debian-kernel@lists.debian.org) (x86_64-linux-gnu-gcc-16 (Debian 16.2.0-8) 16.2.0, GNU ld (GNU Binutils for Debi"
+        },
+        {
+          "milestone": "initramfs runs",
+          "host_epoch": 1797452735.68026,
+          "guest_kernel_seconds": 0.87052,
+          "line": "[    0.870520] Run /init as init process"
+        },
+        {
+          "milestone": "initramfs switch to real root",
+          "host_epoch": 1797452736.656897,
+          "guest_kernel_seconds": null,
+          "line": "Begin: Running /scripts/init-bottom ... done."
+        },
+        {
+          "milestone": "runlevel S concurrent boot",
+          "host_epoch": 1797452736.701593,
+          "guest_kernel_seconds": null,
+          "line": "Using makefile-style concurrent boot in runlevel S."
+        },
+        {
+          "milestone": "rc step: Synthesizing the initial hotplug events (devices)",
+          "host_epoch": 1797452736.832909,
+          "guest_kernel_seconds": null,
+          "line": "Synthesizing the initial hotplug events (devices)...done."
+        },
+        {
+          "milestone": "rc step: Setting up keyboard layout",
+          "host_epoch": 1797452746.896346,
+          "guest_kernel_seconds": null,
+          "line": "Setting up keyboard layout...done."
+        },
+        {
+          "milestone": "rc step: Activating swap",
+          "host_epoch": 1797452746.902696,
+          "guest_kernel_seconds": null,
+          "line": "Activating swap...done."
+        },
+        {
+          "milestone": "rc step: Starting early crypto disks",
+          "host_epoch": 1797452747.005787,
+          "guest_kernel_seconds": null,
+          "line": "Starting early crypto disks...done."
+        },
+        {
+          "milestone": "rc step: Starting remaining crypto disks",
+          "host_epoch": 1797452747.011167,
+          "guest_kernel_seconds": null,
+          "line": "Starting remaining crypto disks...done."
+        },
+        {
+          "milestone": "rc step: Mounting local filesystems",
+          "host_epoch": 1797452747.087507,
+          "guest_kernel_seconds": null,
+          "line": "Mounting local filesystems...done."
+        },
+        {
+          "milestone": "rc step: Activating swapfile swap, if any",
+          "host_epoch": 1797452747.088079,
+          "guest_kernel_seconds": null,
+          "line": "Activating swapfile swap, if any...done."
+        },
+        {
+          "milestone": "service: Setting kernel variables: sysctl",
+          "host_epoch": 1797452747.09941,
+          "guest_kernel_seconds": null,
+          "line": "Starting Setting kernel variables: sysctl."
+        },
+        {
+          "milestone": "INIT entering runlevel 2",
+          "host_epoch": 1797452747.110383,
+          "guest_kernel_seconds": null,
+          "line": "INIT: Entering runlevel: 2"
+        },
+        {
+          "milestone": "runlevel 2 concurrent boot",
+          "host_epoch": 1797452747.113292,
+          "guest_kernel_seconds": null,
+          "line": "Using makefile-style concurrent boot in runlevel 2."
+        },
+        {
+          "milestone": "rc step: Setting up console font and keymap",
+          "host_epoch": 1797452747.117523,
+          "guest_kernel_seconds": null,
+          "line": "Setting up console font and keymap...done."
+        },
+        {
+          "milestone": "service: enhanced syslogd: rsyslogd",
+          "host_epoch": 1797452747.141624,
+          "guest_kernel_seconds": null,
+          "line": "Starting enhanced syslogd: rsyslogd."
+        },
+        {
+          "milestone": "service: anac(h)ronistic cron: anacron",
+          "host_epoch": 1797452747.160244,
+          "guest_kernel_seconds": null,
+          "line": "Starting anac(h)ronistic cron: anacron."
+        },
+        {
+          "milestone": "service: time daemon: chronyd",
+          "host_epoch": 1797452747.162653,
+          "guest_kernel_seconds": null,
+          "line": "Starting time daemon: chronyd."
+        },
+        {
+          "milestone": "service: periodic command scheduler: cron",
+          "host_epoch": 1797452747.171401,
+          "guest_kernel_seconds": null,
+          "line": "Starting periodic command scheduler: cron."
+        },
+        {
+          "milestone": "service: system message bus: dbus",
+          "host_epoch": 1797452747.186286,
+          "guest_kernel_seconds": null,
+          "line": "Starting system message bus: dbus."
+        },
+        {
+          "milestone": "service: bluetooth: bluetoothd",
+          "host_epoch": 1797452747.194871,
+          "guest_kernel_seconds": null,
+          "line": "Starting bluetooth: bluetoothd."
+        },
+        {
+          "milestone": "service: Avahi mDNS/DNS-SD Daemon: avahi-daemon",
+          "host_epoch": 1797452747.20114,
+          "guest_kernel_seconds": null,
+          "line": "Starting Avahi mDNS/DNS-SD Daemon: avahi-daemon."
+        },
+        {
+          "milestone": "service: elogind: elogind",
+          "host_epoch": 1797452747.21383,
+          "guest_kernel_seconds": null,
+          "line": "Starting elogind: elogind."
+        },
+        {
+          "milestone": "service: CUPS Bonjour daemon: cups-browsed",
+          "host_epoch": 1797452747.223763,
+          "guest_kernel_seconds": null,
+          "line": "Starting CUPS Bonjour daemon: cups-browsed."
+        },
+        {
+          "milestone": "service: Light Display Manager: lightdm",
+          "host_epoch": 1797452747.235193,
+          "guest_kernel_seconds": null,
+          "line": "Starting Light Display Manager: lightdm."
+        },
+        {
+          "milestone": "service: network connection manager: NetworkManager",
+          "host_epoch": 1797452747.239963,
+          "guest_kernel_seconds": null,
+          "line": "Starting network connection manager: NetworkManager."
+        },
+        {
+          "milestone": "service: Common Unix Printing System: cupsd",
+          "host_epoch": 1797452747.247896,
+          "guest_kernel_seconds": null,
+          "line": "Starting Common Unix Printing System: cupsd."
+        },
+        {
+          "milestone": "service: Samba SMB/CIFS daemon: smbd",
+          "host_epoch": 1797452747.359034,
+          "guest_kernel_seconds": null,
+          "line": "Starting Samba SMB/CIFS daemon: smbd."
+        },
+        {
+          "milestone": "desktop session up (marker)",
+          "host_epoch": 1797452747.846953,
+          "guest_kernel_seconds": null,
+          "line": "SPACED-BOOT-MARKER uptime=12.83 epoch=1797452746"
+        }
+      ]
+    },
+    {
+      "host_poweron_epoch": 1797452767.8285348,
+      "serial_socket": "/media/rhy/data/sb4-work/run2/serial.sock",
+      "marker_line": "SPACED-BOOT-MARKER uptime=12.82 epoch=1797452785",
+      "host_marker_epoch": 1797452787.3977554,
+      "host_poweron_to_desktop_seconds": 19.569,
+      "guest_uptime_at_desktop_seconds": 12.82,
+      "guest_epoch_at_desktop": 1797452785.0,
+      "host_poweroff_epoch": 1797452795.215422,
+      "serial_raw_log": "/media/rhy/data/sb4-work/run2/serial-raw.log",
+      "serial_raw_log_sha256": "fede87e83cec6cd534745a6fdcb8d908c364f3a9cdefcabed520e225fde4571b",
+      "stage_timeline": [
+        {
+          "milestone": "power on (host epoch)",
+          "host_epoch": 1797452767.828535,
+          "guest_kernel_seconds": null,
+          "line": ""
+        },
+        {
+          "milestone": "kernel start",
+          "host_epoch": 1797452774.390024,
+          "guest_kernel_seconds": 0.0,
+          "line": "[    0.000000] Linux version 7.3.8+deb14-amd64 (debian-kernel@lists.debian.org) (x86_64-linux-gnu-gcc-16 (Debian 16.2.0-8) 16.2.0, GNU ld (GNU Binutils for Debi"
+        },
+        {
+          "milestone": "initramfs runs",
+          "host_epoch": 1797452775.225659,
+          "guest_kernel_seconds": 0.852381,
+          "line": "[    0.852381] Run /init as init process"
+        },
+        {
+          "milestone": "initramfs switch to real root",
+          "host_epoch": 1797452776.178247,
+          "guest_kernel_seconds": null,
+          "line": "Begin: Running /scripts/init-bottom ... done."
+        },
+        {
+          "milestone": "runlevel S concurrent boot",
+          "host_epoch": 1797452776.223958,
+          "guest_kernel_seconds": null,
+          "line": "Using makefile-style concurrent boot in runlevel S."
+        },
+        {
+          "milestone": "rc step: Synthesizing the initial hotplug events (devices)",
+          "host_epoch": 1797452776.346792,
+          "guest_kernel_seconds": null,
+          "line": "Synthesizing the initial hotplug events (devices)...done."
+        },
+        {
+          "milestone": "rc step: Setting up keyboard layout",
+          "host_epoch": 1797452786.433423,
+          "guest_kernel_seconds": null,
+          "line": "Setting up keyboard layout...done."
+        },
+        {
+          "milestone": "rc step: Activating swap",
+          "host_epoch": 1797452786.438961,
+          "guest_kernel_seconds": null,
+          "line": "Activating swap...done."
+        },
+        {
+          "milestone": "rc step: Starting early crypto disks",
+          "host_epoch": 1797452786.546857,
+          "guest_kernel_seconds": null,
+          "line": "Starting early crypto disks...done."
+        },
+        {
+          "milestone": "rc step: Starting remaining crypto disks",
+          "host_epoch": 1797452786.551941,
+          "guest_kernel_seconds": null,
+          "line": "Starting remaining crypto disks...done."
+        },
+        {
+          "milestone": "rc step: Mounting local filesystems",
+          "host_epoch": 1797452786.630553,
+          "guest_kernel_seconds": null,
+          "line": "Mounting local filesystems...done."
+        },
+        {
+          "milestone": "rc step: Activating swapfile swap, if any",
+          "host_epoch": 1797452786.631078,
+          "guest_kernel_seconds": null,
+          "line": "Activating swapfile swap, if any...done."
+        },
+        {
+          "milestone": "service: Setting kernel variables: sysctl",
+          "host_epoch": 1797452786.641771,
+          "guest_kernel_seconds": null,
+          "line": "Starting Setting kernel variables: sysctl."
+        },
+        {
+          "milestone": "INIT entering runlevel 2",
+          "host_epoch": 1797452786.65277,
+          "guest_kernel_seconds": null,
+          "line": "INIT: Entering runlevel: 2"
+        },
+        {
+          "milestone": "runlevel 2 concurrent boot",
+          "host_epoch": 1797452786.655778,
+          "guest_kernel_seconds": null,
+          "line": "Using makefile-style concurrent boot in runlevel 2."
+        },
+        {
+          "milestone": "rc step: Setting up console font and keymap",
+          "host_epoch": 1797452786.660103,
+          "guest_kernel_seconds": null,
+          "line": "Setting up console font and keymap...done."
+        },
+        {
+          "milestone": "service: enhanced syslogd: rsyslogd",
+          "host_epoch": 1797452786.679616,
+          "guest_kernel_seconds": null,
+          "line": "Starting enhanced syslogd: rsyslogd."
+        },
+        {
+          "milestone": "service: anac(h)ronistic cron: anacron",
+          "host_epoch": 1797452786.698264,
+          "guest_kernel_seconds": null,
+          "line": "Starting anac(h)ronistic cron: anacron."
+        },
+        {
+          "milestone": "service: time daemon: chronyd",
+          "host_epoch": 1797452786.709822,
+          "guest_kernel_seconds": null,
+          "line": "Starting time daemon: chronyd."
+        },
+        {
+          "milestone": "service: periodic command scheduler: cron",
+          "host_epoch": 1797452786.718747,
+          "guest_kernel_seconds": null,
+          "line": "Starting periodic command scheduler: cron."
+        },
+        {
+          "milestone": "service: system message bus: dbus",
+          "host_epoch": 1797452786.727219,
+          "guest_kernel_seconds": null,
+          "line": "Starting system message bus: dbus."
+        },
+        {
+          "milestone": "service: bluetooth: bluetoothd",
+          "host_epoch": 1797452786.732047,
+          "guest_kernel_seconds": null,
+          "line": "Starting bluetooth: bluetoothd."
+        },
+        {
+          "milestone": "service: Avahi mDNS/DNS-SD Daemon: avahi-daemon",
+          "host_epoch": 1797452786.74523,
+          "guest_kernel_seconds": null,
+          "line": "Starting Avahi mDNS/DNS-SD Daemon: avahi-daemon."
+        },
+        {
+          "milestone": "service: CUPS Bonjour daemon: cups-browsed",
+          "host_epoch": 1797452786.754821,
+          "guest_kernel_seconds": null,
+          "line": "Starting CUPS Bonjour daemon: cups-browsed."
+        },
+        {
+          "milestone": "service: Light Display Manager: lightdm",
+          "host_epoch": 1797452786.780316,
+          "guest_kernel_seconds": null,
+          "line": "Starting Light Display Manager: lightdm."
+        },
+        {
+          "milestone": "service: Samba SMB/CIFS daemon: smbd",
+          "host_epoch": 1797452786.901316,
+          "guest_kernel_seconds": null,
+          "line": "Starting Samba SMB/CIFS daemon: smbd."
+        },
+        {
+          "milestone": "desktop session up (marker)",
+          "host_epoch": 1797452787.397767,
+          "guest_kernel_seconds": null,
+          "line": "SPACED-BOOT-MARKER uptime=12.82 epoch=1797452785"
+        }
+      ]
+    },
+    {
+      "host_poweron_epoch": 1797452798.3715057,
+      "serial_socket": "/media/rhy/data/sb4-work/run3/serial.sock",
+      "marker_line": "SPACED-BOOT-MARKER uptime=12.74 epoch=1797452816",
+      "host_marker_epoch": 1797452817.8529165,
+      "host_poweron_to_desktop_seconds": 19.481,
+      "guest_uptime_at_desktop_seconds": 12.74,
+      "guest_epoch_at_desktop": 1797452816.0,
+      "host_poweroff_epoch": 1797452823.7096756,
+      "serial_raw_log": "/media/rhy/data/sb4-work/run3/serial-raw.log",
+      "serial_raw_log_sha256": "e700163093500765be9c4cd33c9c27e53da3e347d99883a5ef00930aefe74e41",
+      "stage_timeline": [
+        {
+          "milestone": "power on (host epoch)",
+          "host_epoch": 1797452798.371506,
+          "guest_kernel_seconds": null,
+          "line": ""
+        },
+        {
+          "milestone": "kernel start",
+          "host_epoch": 1797452804.898822,
+          "guest_kernel_seconds": 0.0,
+          "line": "[    0.000000] Linux version 7.3.8+deb14-amd64 (debian-kernel@lists.debian.org) (x86_64-linux-gnu-gcc-16 (Debian 16.2.0-8) 16.2.0, GNU ld (GNU Binutils for Debi"
+        },
+        {
+          "milestone": "initramfs runs",
+          "host_epoch": 1797452805.713194,
+          "guest_kernel_seconds": 0.809485,
+          "line": "[    0.809485] Run /init as init process"
+        },
+        {
+          "milestone": "initramfs switch to real root",
+          "host_epoch": 1797452806.613687,
+          "guest_kernel_seconds": null,
+          "line": "Begin: Running /scripts/init-bottom ... done."
+        },
+        {
+          "milestone": "runlevel S concurrent boot",
+          "host_epoch": 1797452806.659606,
+          "guest_kernel_seconds": null,
+          "line": "Using makefile-style concurrent boot in runlevel S."
+        },
+        {
+          "milestone": "rc step: Synthesizing the initial hotplug events (devices)",
+          "host_epoch": 1797452806.786329,
+          "guest_kernel_seconds": null,
+          "line": "Synthesizing the initial hotplug events (devices)...done."
+        },
+        {
+          "milestone": "rc step: Setting up keyboard layout",
+          "host_epoch": 1797452816.868914,
+          "guest_kernel_seconds": null,
+          "line": "Setting up keyboard layout...done."
+        },
+        {
+          "milestone": "rc step: Activating swap",
+          "host_epoch": 1797452816.875085,
+          "guest_kernel_seconds": null,
+          "line": "Activating swap...done."
+        },
+        {
+          "milestone": "rc step: Starting early crypto disks",
+          "host_epoch": 1797452816.993503,
+          "guest_kernel_seconds": null,
+          "line": "Starting early crypto disks...done."
+        },
+        {
+          "milestone": "rc step: Starting remaining crypto disks",
+          "host_epoch": 1797452816.998814,
+          "guest_kernel_seconds": null,
+          "line": "Starting remaining crypto disks...done."
+        },
+        {
+          "milestone": "rc step: Mounting local filesystems",
+          "host_epoch": 1797452817.077105,
+          "guest_kernel_seconds": null,
+          "line": "Mounting local filesystems...done."
+        },
+        {
+          "milestone": "rc step: Activating swapfile swap, if any",
+          "host_epoch": 1797452817.07764,
+          "guest_kernel_seconds": null,
+          "line": "Activating swapfile swap, if any...done."
+        },
+        {
+          "milestone": "service: Setting kernel variables: sysctl",
+          "host_epoch": 1797452817.088131,
+          "guest_kernel_seconds": null,
+          "line": "Starting Setting kernel variables: sysctl."
+        },
+        {
+          "milestone": "INIT entering runlevel 2",
+          "host_epoch": 1797452817.099847,
+          "guest_kernel_seconds": null,
+          "line": "INIT: Entering runlevel: 2"
+        },
+        {
+          "milestone": "runlevel 2 concurrent boot",
+          "host_epoch": 1797452817.102787,
+          "guest_kernel_seconds": null,
+          "line": "Using makefile-style concurrent boot in runlevel 2."
+        },
+        {
+          "milestone": "rc step: Setting up console font and keymap",
+          "host_epoch": 1797452817.106962,
+          "guest_kernel_seconds": null,
+          "line": "Setting up console font and keymap...done."
+        },
+        {
+          "milestone": "service: enhanced syslogd: rsyslogd",
+          "host_epoch": 1797452817.130019,
+          "guest_kernel_seconds": null,
+          "line": "Starting enhanced syslogd: rsyslogd."
+        },
+        {
+          "milestone": "service: anac(h)ronistic cron: anacron",
+          "host_epoch": 1797452817.1511,
+          "guest_kernel_seconds": null,
+          "line": "Starting anac(h)ronistic cron: anacron."
+        },
+        {
+          "milestone": "service: periodic command scheduler: cron",
+          "host_epoch": 1797452817.165956,
+          "guest_kernel_seconds": null,
+          "line": "Starting periodic command scheduler: cron."
+        },
+        {
+          "milestone": "service: time daemon: chronyd",
+          "host_epoch": 1797452817.172241,
+          "guest_kernel_seconds": null,
+          "line": "Starting time daemon: chronyd."
+        },
+        {
+          "milestone": "service: system message bus: dbus",
+          "host_epoch": 1797452817.188644,
+          "guest_kernel_seconds": null,
+          "line": "Starting system message bus: dbus."
+        },
+        {
+          "milestone": "service: bluetooth: bluetoothd",
+          "host_epoch": 1797452817.196054,
+          "guest_kernel_seconds": null,
+          "line": "Starting bluetooth: bluetoothd."
+        },
+        {
+          "milestone": "service: Avahi mDNS/DNS-SD Daemon: avahi-daemon",
+          "host_epoch": 1797452817.20644,
+          "guest_kernel_seconds": null,
+          "line": "Starting Avahi mDNS/DNS-SD Daemon: avahi-daemon."
+        },
+        {
+          "milestone": "service: elogind: elogind",
+          "host_epoch": 1797452817.221739,
+          "guest_kernel_seconds": null,
+          "line": "Starting elogind: elogind."
+        },
+        {
+          "milestone": "service: CUPS Bonjour daemon: cups-browsed",
+          "host_epoch": 1797452817.22752,
+          "guest_kernel_seconds": null,
+          "line": "Starting CUPS Bonjour daemon: cups-browsed."
+        },
+        {
+          "milestone": "service: Light Display Manager: lightdm",
+          "host_epoch": 1797452817.242146,
+          "guest_kernel_seconds": null,
+          "line": "Starting Light Display Manager: lightdm."
+        },
+        {
+          "milestone": "service: Common Unix Printing System: cupsd",
+          "host_epoch": 1797452817.251859,
+          "guest_kernel_seconds": null,
+          "line": "Starting Common Unix Printing System: cupsd."
+        },
+        {
+          "milestone": "service: network connection manager: NetworkManager",
+          "host_epoch": 1797452817.255709,
+          "guest_kernel_seconds": null,
+          "line": "Starting network connection manager: NetworkManager."
+        },
+        {
+          "milestone": "desktop session up (marker)",
+          "host_epoch": 1797452817.852931,
+          "guest_kernel_seconds": null,
+          "line": "SPACED-BOOT-MARKER uptime=12.74 epoch=1797452816"
+        }
+      ]
+    },
+    {
+      "host_poweron_epoch": 1797452826.8605556,
+      "serial_socket": "/media/rhy/data/sb4-work/run4/serial.sock",
+      "marker_line": "SPACED-BOOT-MARKER uptime=12.87 epoch=1797452844",
+      "host_marker_epoch": 1797452846.4919298,
+      "host_poweron_to_desktop_seconds": 19.631,
+      "guest_uptime_at_desktop_seconds": 12.87,
+      "guest_epoch_at_desktop": 1797452844.0,
+      "host_poweroff_epoch": 1797452853.261803,
+      "serial_raw_log": "/media/rhy/data/sb4-work/run4/serial-raw.log",
+      "serial_raw_log_sha256": "c57d555f8bc8cfefa8bee32b54f516406d77824e8abdb7c5ef760870f74b80b1",
+      "stage_timeline": [
+        {
+          "milestone": "power on (host epoch)",
+          "host_epoch": 1797452826.860556,
+          "guest_kernel_seconds": null,
+          "line": ""
+        },
+        {
+          "milestone": "kernel start",
+          "host_epoch": 1797452833.412182,
+          "guest_kernel_seconds": 0.0,
+          "line": "[    0.000000] Linux version 7.3.8+deb14-amd64 (debian-kernel@lists.debian.org) (x86_64-linux-gnu-gcc-16 (Debian 16.2.0-8) 16.2.0, GNU ld (GNU Binutils for Debi"
+        },
+        {
+          "milestone": "initramfs runs",
+          "host_epoch": 1797452834.270165,
+          "guest_kernel_seconds": 0.855545,
+          "line": "[    0.855545] Run /init as init process"
+        },
+        {
+          "milestone": "initramfs switch to real root",
+          "host_epoch": 1797452835.235107,
+          "guest_kernel_seconds": null,
+          "line": "Begin: Running /scripts/init-bottom ... done."
+        },
+        {
+          "milestone": "runlevel S concurrent boot",
+          "host_epoch": 1797452835.277822,
+          "guest_kernel_seconds": null,
+          "line": "Using makefile-style concurrent boot in runlevel S."
+        },
+        {
+          "milestone": "rc step: Synthesizing the initial hotplug events (devices)",
+          "host_epoch": 1797452835.4066,
+          "guest_kernel_seconds": null,
+          "line": "Synthesizing the initial hotplug events (devices)...done."
+        },
+        {
+          "milestone": "rc step: Setting up keyboard layout",
+          "host_epoch": 1797452845.490056,
+          "guest_kernel_seconds": null,
+          "line": "Setting up keyboard layout...done."
+        },
+        {
+          "milestone": "rc step: Activating swap",
+          "host_epoch": 1797452845.496169,
+          "guest_kernel_seconds": null,
+          "line": "Activating swap...done."
+        },
+        {
+          "milestone": "rc step: Starting early crypto disks",
+          "host_epoch": 1797452845.610959,
+          "guest_kernel_seconds": null,
+          "line": "Starting early crypto disks...done."
+        },
+        {
+          "milestone": "rc step: Starting remaining crypto disks",
+          "host_epoch": 1797452845.61693,
+          "guest_kernel_seconds": null,
+          "line": "Starting remaining crypto disks...done."
+        },
+        {
+          "milestone": "rc step: Mounting local filesystems",
+          "host_epoch": 1797452845.708578,
+          "guest_kernel_seconds": null,
+          "line": "Mounting local filesystems...done."
+        },
+        {
+          "milestone": "rc step: Activating swapfile swap, if any",
+          "host_epoch": 1797452845.709181,
+          "guest_kernel_seconds": null,
+          "line": "Activating swapfile swap, if any...done."
+        },
+        {
+          "milestone": "service: Setting kernel variables: sysctl",
+          "host_epoch": 1797452845.722089,
+          "guest_kernel_seconds": null,
+          "line": "Starting Setting kernel variables: sysctl."
+        },
+        {
+          "milestone": "INIT entering runlevel 2",
+          "host_epoch": 1797452845.73436,
+          "guest_kernel_seconds": null,
+          "line": "INIT: Entering runlevel: 2"
+        },
+        {
+          "milestone": "runlevel 2 concurrent boot",
+          "host_epoch": 1797452845.737407,
+          "guest_kernel_seconds": null,
+          "line": "Using makefile-style concurrent boot in runlevel 2."
+        },
+        {
+          "milestone": "rc step: Setting up console font and keymap",
+          "host_epoch": 1797452845.741769,
+          "guest_kernel_seconds": null,
+          "line": "Setting up console font and keymap...done."
+        },
+        {
+          "milestone": "service: enhanced syslogd: rsyslogd",
+          "host_epoch": 1797452845.764006,
+          "guest_kernel_seconds": null,
+          "line": "Starting enhanced syslogd: rsyslogd."
+        },
+        {
+          "milestone": "service: anac(h)ronistic cron: anacron",
+          "host_epoch": 1797452845.779963,
+          "guest_kernel_seconds": null,
+          "line": "Starting anac(h)ronistic cron: anacron."
+        },
+        {
+          "milestone": "service: time daemon: chronyd",
+          "host_epoch": 1797452845.801822,
+          "guest_kernel_seconds": null,
+          "line": "Starting time daemon: chronyd."
+        },
+        {
+          "milestone": "service: periodic command scheduler: cron",
+          "host_epoch": 1797452845.80572,
+          "guest_kernel_seconds": null,
+          "line": "Starting periodic command scheduler: cron."
+        },
+        {
+          "milestone": "service: system message bus: dbus",
+          "host_epoch": 1797452845.817132,
+          "guest_kernel_seconds": null,
+          "line": "Starting system message bus: dbus."
+        },
+        {
+          "milestone": "service: bluetooth: bluetoothd",
+          "host_epoch": 1797452845.827139,
+          "guest_kernel_seconds": null,
+          "line": "Starting bluetooth: bluetoothd."
+        },
+        {
+          "milestone": "service: Avahi mDNS/DNS-SD Daemon: avahi-daemon",
+          "host_epoch": 1797452845.836186,
+          "guest_kernel_seconds": null,
+          "line": "Starting Avahi mDNS/DNS-SD Daemon: avahi-daemon."
+        },
+        {
+          "milestone": "service: elogind: elogind",
+          "host_epoch": 1797452845.852591,
+          "guest_kernel_seconds": null,
+          "line": "Starting elogind: elogind."
+        },
+        {
+          "milestone": "service: CUPS Bonjour daemon: cups-browsed",
+          "host_epoch": 1797452845.863817,
+          "guest_kernel_seconds": null,
+          "line": "Starting CUPS Bonjour daemon: cups-browsed."
+        },
+        {
+          "milestone": "service: Light Display Manager: lightdm",
+          "host_epoch": 1797452845.876358,
+          "guest_kernel_seconds": null,
+          "line": "Starting Light Display Manager: lightdm."
+        },
+        {
+          "milestone": "service: network connection manager: NetworkManager",
+          "host_epoch": 1797452845.878236,
+          "guest_kernel_seconds": null,
+          "line": "Starting network connection manager: NetworkManager."
+        },
+        {
+          "milestone": "service: Common Unix Printing System: cupsd",
+          "host_epoch": 1797452845.887313,
+          "guest_kernel_seconds": null,
+          "line": "Starting Common Unix Printing System: cupsd."
+        },
+        {
+          "milestone": "service: Samba SMB/CIFS daemon: smbd",
+          "host_epoch": 1797452846.027811,
+          "guest_kernel_seconds": null,
+          "line": "Starting Samba SMB/CIFS daemon: smbd."
+        },
+        {
+          "milestone": "desktop session up (marker)",
+          "host_epoch": 1797452846.491941,
+          "guest_kernel_seconds": null,
+          "line": "SPACED-BOOT-MARKER uptime=12.87 epoch=1797452844"
+        }
+      ]
+    },
+    {
+      "host_poweron_epoch": 1797452856.4073057,
+      "serial_socket": "/media/rhy/data/sb4-work/run5/serial.sock",
+      "marker_line": "SPACED-BOOT-MARKER uptime=12.82 epoch=1797452874",
+      "host_marker_epoch": 1797452875.9557803,
+      "host_poweron_to_desktop_seconds": 19.548,
+      "guest_uptime_at_desktop_seconds": 12.82,
+      "guest_epoch_at_desktop": 1797452874.0,
+      "host_poweroff_epoch": 1797452883.771158,
+      "serial_raw_log": "/media/rhy/data/sb4-work/run5/serial-raw.log",
+      "serial_raw_log_sha256": "a4adfc7485433c652a019d9466e6dd0ab6164b281b8f25d4a3d6cfa4edc247ed",
+      "stage_timeline": [
+        {
+          "milestone": "power on (host epoch)",
+          "host_epoch": 1797452856.407306,
+          "guest_kernel_seconds": null,
+          "line": ""
+        },
+        {
+          "milestone": "kernel start",
+          "host_epoch": 1797452862.933271,
+          "guest_kernel_seconds": 0.0,
+          "line": "[    0.000000] Linux version 7.3.8+deb14-amd64 (debian-kernel@lists.debian.org) (x86_64-linux-gnu-gcc-16 (Debian 16.2.0-8) 16.2.0, GNU ld (GNU Binutils for Debi"
+        },
+        {
+          "milestone": "initramfs runs",
+          "host_epoch": 1797452863.796537,
+          "guest_kernel_seconds": 0.879568,
+          "line": "[    0.879568] Run /init as init process"
+        },
+        {
+          "milestone": "initramfs switch to real root",
+          "host_epoch": 1797452864.736845,
+          "guest_kernel_seconds": null,
+          "line": "Begin: Running /scripts/init-bottom ... done."
+        },
+        {
+          "milestone": "runlevel S concurrent boot",
+          "host_epoch": 1797452864.779198,
+          "guest_kernel_seconds": null,
+          "line": "Using makefile-style concurrent boot in runlevel S."
+        },
+        {
+          "milestone": "rc step: Synthesizing the initial hotplug events (devices)",
+          "host_epoch": 1797452864.911846,
+          "guest_kernel_seconds": null,
+          "line": "Synthesizing the initial hotplug events (devices)...done."
+        },
+        {
+          "milestone": "rc step: Setting up keyboard layout",
+          "host_epoch": 1797452874.979176,
+          "guest_kernel_seconds": null,
+          "line": "Setting up keyboard layout...done."
+        },
+        {
+          "milestone": "rc step: Activating swap",
+          "host_epoch": 1797452874.985391,
+          "guest_kernel_seconds": null,
+          "line": "Activating swap...done."
+        },
+        {
+          "milestone": "rc step: Starting early crypto disks",
+          "host_epoch": 1797452875.096945,
+          "guest_kernel_seconds": null,
+          "line": "Starting early crypto disks...done."
+        },
+        {
+          "milestone": "rc step: Starting remaining crypto disks",
+          "host_epoch": 1797452875.102291,
+          "guest_kernel_seconds": null,
+          "line": "Starting remaining crypto disks...done."
+        },
+        {
+          "milestone": "rc step: Mounting local filesystems",
+          "host_epoch": 1797452875.177751,
+          "guest_kernel_seconds": null,
+          "line": "Mounting local filesystems...done."
+        },
+        {
+          "milestone": "rc step: Activating swapfile swap, if any",
+          "host_epoch": 1797452875.178411,
+          "guest_kernel_seconds": null,
+          "line": "Activating swapfile swap, if any...done."
+        },
+        {
+          "milestone": "service: Setting kernel variables: sysctl",
+          "host_epoch": 1797452875.190355,
+          "guest_kernel_seconds": null,
+          "line": "Starting Setting kernel variables: sysctl."
+        },
+        {
+          "milestone": "INIT entering runlevel 2",
+          "host_epoch": 1797452875.202565,
+          "guest_kernel_seconds": null,
+          "line": "INIT: Entering runlevel: 2"
+        },
+        {
+          "milestone": "runlevel 2 concurrent boot",
+          "host_epoch": 1797452875.205812,
+          "guest_kernel_seconds": null,
+          "line": "Using makefile-style concurrent boot in runlevel 2."
+        },
+        {
+          "milestone": "rc step: Setting up console font and keymap",
+          "host_epoch": 1797452875.209899,
+          "guest_kernel_seconds": null,
+          "line": "Setting up console font and keymap...done."
+        },
+        {
+          "milestone": "service: enhanced syslogd: rsyslogd",
+          "host_epoch": 1797452875.232105,
+          "guest_kernel_seconds": null,
+          "line": "Starting enhanced syslogd: rsyslogd."
+        },
+        {
+          "milestone": "service: time daemon: chronyd",
+          "host_epoch": 1797452875.263008,
+          "guest_kernel_seconds": null,
+          "line": "Starting time daemon: chronyd."
+        },
+        {
+          "milestone": "service: periodic command scheduler: cron",
+          "host_epoch": 1797452875.271021,
+          "guest_kernel_seconds": null,
+          "line": "Starting periodic command scheduler: cron."
+        },
+        {
+          "milestone": "service: system message bus: dbus",
+          "host_epoch": 1797452875.275066,
+          "guest_kernel_seconds": null,
+          "line": "Starting system message bus: dbus."
+        },
+        {
+          "milestone": "service: bluetooth: bluetoothd",
+          "host_epoch": 1797452875.283446,
+          "guest_kernel_seconds": null,
+          "line": "Starting bluetooth: bluetoothd."
+        },
+        {
+          "milestone": "service: Avahi mDNS/DNS-SD Daemon: avahi-daemon",
+          "host_epoch": 1797452875.295154,
+          "guest_kernel_seconds": null,
+          "line": "Starting Avahi mDNS/DNS-SD Daemon: avahi-daemon."
+        },
+        {
+          "milestone": "service: elogind: elogind",
+          "host_epoch": 1797452875.304693,
+          "guest_kernel_seconds": null,
+          "line": "Starting elogind: elogind."
+        },
+        {
+          "milestone": "service: CUPS Bonjour daemon: cups-browsed",
+          "host_epoch": 1797452875.316007,
+          "guest_kernel_seconds": null,
+          "line": "Starting CUPS Bonjour daemon: cups-browsed."
+        },
+        {
+          "milestone": "service: Light Display Manager: lightdm",
+          "host_epoch": 1797452875.334774,
+          "guest_kernel_seconds": null,
+          "line": "Starting Light Display Manager: lightdm."
+        },
+        {
+          "milestone": "service: network connection manager: NetworkManager",
+          "host_epoch": 1797452875.352105,
+          "guest_kernel_seconds": null,
+          "line": "Starting network connection manager: NetworkManager."
+        },
+        {
+          "milestone": "service: Common Unix Printing System: cupsd",
+          "host_epoch": 1797452875.367812,
+          "guest_kernel_seconds": null,
+          "line": "Starting Common Unix Printing System: cupsd."
+        },
+        {
+          "milestone": "service: Samba SMB/CIFS daemon: smbd",
+          "host_epoch": 1797452875.484379,
+          "guest_kernel_seconds": null,
+          "line": "Starting Samba SMB/CIFS daemon: smbd."
+        },
+        {
+          "milestone": "desktop session up (marker)",
+          "host_epoch": 1797452875.955792,
+          "guest_kernel_seconds": null,
+          "line": "SPACED-BOOT-MARKER uptime=12.82 epoch=1797452874"
+        }
+      ]
+    }
+  ],
+  "slowest_stages_median_boot": [
+    {
+      "stage": "rc step: Synthesizing the initial hotplug events (devices) -> rc step: Setting up keyboard layout",
+      "seconds": 10.087
+    },
+    {
+      "stage": "power on (host epoch) -> kernel start",
+      "seconds": 6.561
+    },
+    {
+      "stage": "initramfs runs -> initramfs switch to real root",
+      "seconds": 0.953
+    },
+    {
+      "stage": "kernel start -> initramfs runs",
+      "seconds": 0.836
+    },
+    {
+      "stage": "service: Samba SMB/CIFS daemon: smbd -> desktop session up (marker)",
+      "seconds": 0.496
+    }
+  ]
+}

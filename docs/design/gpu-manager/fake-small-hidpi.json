@@ -1,0 +1,31 @@
+{
+ "gpus": [
+  {
+   "pci": "0000:01:00.0",
+   "vendor": "AMD",
+   "family": "AMD",
+   "integrated": true,
+   "class_code": "0x030000",
+   "name": "AMD Radeon 610M",
+   "driver": "amdgpu",
+   "driver_version": "Kernel driver",
+   "boot_vga": true,
+   "connectors": [
+    {"name": "eDP-1", "status": "connected", "enabled": "enabled", "mode": "1920x1080", "size_cm": [15.5, 8.7]},
+    {"name": "HDMI-A-1", "status": "disconnected", "enabled": "disabled", "mode": ""}
+   ],
+   "vram_total": null,
+   "vram_used": null,
+   "uuid": null,
+   "link_speed": "Unknown",
+   "link_speed_max": "Unknown",
+   "link_width": "?",
+   "link_width_max": "?",
+   "link": "Unknown × ?"
+  }
+ ],
+ "roles": {},
+ "seen": true,
+ "trial": {},
+ "window_scaling_factor": 0
+}

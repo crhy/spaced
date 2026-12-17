@@ -28,6 +28,11 @@ run_session_processes() {
     [ "$status" -eq 0 ] || printf 'Check unavailable (status %s).\n' "$status"
 }
 run uname -r
+printf '\n--- This machine (issue #485: the exact model) ---\n'
+for dmi in sys_vendor product_name product_version board_name; do
+    printf '%s: ' "$dmi"
+    cat "/sys/class/dmi/id/$dmi" 2>/dev/null || echo 'unavailable'
+done
 run cat /proc/cmdline
 run lspci -nnk
 run lsusb
@@ -63,6 +68,13 @@ if [[ -f /etc/X11/xorg.conf.d/20-spaced-amdgpu.conf ]]; then
 else
     echo 'Spaced AMDGPU TearFree default is not installed.'
 fi
+printf '\n--- Input devices: kernel enumeration, then the desktop session ---\n'
+printf 'A gamepad or click button missing from the kernel listing is a kernel/driver\n'
+printf 'problem; one present there but missing from xinput is hidden by the session.\n'
+run cat /proc/bus/input/devices
+run xinput list
 printf '\n--- Recent kernel graphics / firmware errors ---\n'
 dmesg 2>&1 | grep -Ei 'amdgpu|nouveau|nvidia|firmware|failed|error' | tail -80
+printf '\n--- Recent kernel input / HID messages ---\n'
+dmesg 2>&1 | grep -Ei 'hid|input|gamepad|joystick|touchpad|trackpoint' | tail -40
 printf '\nKernel logs may require administrator access. No system settings were changed.\n'

@@ -131,6 +131,7 @@ import glob
 import hashlib
 import json
 import re
+import subprocess
 import zlib
 from collections import Counter
 from pathlib import Path
@@ -275,6 +276,12 @@ assert "dbus-x11" in packages, "SysVinit MATE and GTK portals require the dbus-x
 assert {"cups", "cups-browsed", "cups-client", "cups-filters", "cups-ipp-utils",
         "system-config-printer"}.issubset(packages), \
     "network printing requires CUPS, its separate discovery daemon, and the desktop tools"
+assert {"ipp-usb", "hplip", "printer-driver-brlaser", "printer-driver-escpr",
+        "printer-driver-foo2zjs", "printer-driver-gutenprint", "printer-driver-hpcups",
+        "printer-driver-postscript-hp", "printer-driver-splix"}.issubset(packages), \
+    "everyday printer classes are missing from the image set (issue #495): " \
+    "ipp-usb serves USB-only IPP printers, hplip is the Debian/Mint HP default, " \
+    "the printer-driver-* packages cover the non-driverless laser and inkjet classes"
 application_theming = Path("overlays/etc/profile.d/spaced-application-theming.sh").read_text(encoding="utf-8")
 assert "QT_QPA_PLATFORMTHEME=gtk3" in application_theming \
     and "QT_STYLE_OVERRIDE=Fusion" in application_theming, \
@@ -1051,6 +1058,21 @@ for script, action in (("preinst", "--add"), ("postrm", "--remove")):
     assert "--divert /usr/share/cups/data/testprint.distrib" in maintainer \
         and "--rename" in maintainer and action in maintainer, \
         f"the test-print banner divert is not handled by DEBIAN/{script} (issue #495)"
+# Issue #495: USB-only IPP printers need the ipp-usb daemon, and this
+# sysvinit distribution starts it through the settings package's init
+# script - the Debian package ships only a systemd unit and a udev rule
+# that triggers that unit.
+ipp_usb_init = root / "etc/init.d/ipp-usb"
+assert ipp_usb_init.exists() and "etc/init.d/ipp-usb" in local_packages, \
+    "ipp-usb has no sysvinit init script shipped by the settings package (issue #495)"
+ipp_usb_init_text = ipp_usb_init.read_text(encoding="utf-8")
+assert "### BEGIN INIT INFO" in ipp_usb_init_text \
+    and "/usr/sbin/ipp-usb" in ipp_usb_init_text and "standalone" in ipp_usb_init_text, \
+    "the ipp-usb init script is not a sysvinit script that runs the daemon (issue #495)"
+settings_postinst_495 = Path("packages/spaced-mate-default-settings/DEBIAN/postinst").read_text(encoding="utf-8")
+assert "update-rc.d ipp-usb defaults" in iso_configure_hook \
+    and "update-rc.d ipp-usb defaults" in settings_postinst_495, \
+    "ipp-usb does not start at boot, so USB-only IPP printers stay invisible (issue #495)"
 assert "spaced-home-traverse" in (root / "etc/calamares/modules/shellprocess@spaced-postinstall.conf").read_text(encoding="utf-8") \
     and "spaced-home-traverse" in meta_postinst \
     and "chmod 0711 /home/user" in iso_configure_hook, \
@@ -1875,7 +1897,8 @@ assert "object-id-list" in applet_repair and "pgrep" in applet_repair, \
 for object_id in ("brisk-menu", "notification-area", "volume-control-applet",
                   "clock", "window-list", "show-desktop"):
     assert object_id in applet_repair, f"panel applet repair does not cover {object_id}"
-assert "finally" in applet_repair, \
+panel_recovery = (root / "usr/lib/spaced-linux/spaced_panel_recovery.py").read_text(encoding="utf-8")
+assert "finally" in panel_recovery and "recovery.reload_object" in applet_repair, \
     "panel applet repair can drop an applet when a reload fails (issues #479, #484)"
 applet_repair_autostart = (root / "etc/xdg/autostart/spaced-panel-applet-repair.desktop").read_text(encoding="utf-8")
 assert "Exec=/usr/local/bin/spaced-panel-applet-repair" in applet_repair_autostart, \
@@ -1887,9 +1910,9 @@ assert "recover_pending" in applet_repair, \
 assert "spaced-switch-theme.lock" in applet_repair, \
     "panel applet repair does not serialize with the theme switch on the panel lock (issue #479)"
 panel_arrange = (root / "usr/local/bin/spaced-panel-arrange").read_text(encoding="utf-8")
-assert "finally" in panel_arrange, \
+assert "recovery.reload_object" in panel_arrange, \
     "panel migration reload can drop an applet when interrupted (issues #479, #484)"
-assert "signal" in panel_arrange and "mark_pending" in panel_arrange, \
+assert "signal" in panel_arrange and "mark_pending" in panel_recovery, \
     "panel arrange reload is not crash-safe against an interrupt (issue #479)"
 
 system_mimeapps = (root / "usr/share/applications/mimeapps.list").read_text(encoding="utf-8")
@@ -2361,6 +2384,47 @@ for sticker_name, (bleed_w_mm, bleed_h_mm) in sticker_bleed_mm.items():
     expected_h = round(bleed_h_mm / 25.4 * 300)
     assert abs(png_w - expected_w) <= 1 and abs(png_h - expected_h) <= 1, \
         f"sticker PNG is not 300 dpi at the stated bleed size: {png} (issue #375)"
+
+# Issue #485 follow-up: the autostart offer is only true on a real machine if
+# what its Exec= line launches is executable after checkout. The package build
+# path (scripts/iso/build-local-packages.sh) normalises modes from whatever
+# git checked out, so the committed git mode is the one that matters: every
+# file an overlays Exec= line launches, and every shebang script shipped from
+# overlays/usr/lib/spaced-linux, must be committed as mode 100755.
+git_modes = {}
+git_ls = subprocess.run(["git", "ls-files", "-s", "--", "overlays"],
+                        capture_output=True, text=True, check=True)
+for git_line in git_ls.stdout.splitlines():
+    git_meta, git_path = git_line.split("\t", 1)
+    git_modes[git_path] = git_meta.split()[0]
+
+def assert_committed_executable(path):
+    assert git_modes.get(path) == "100755", \
+        f"{path} is launched by an Exec= line or ships with a shebang but is " \
+        f"committed as git mode {git_modes.get(path, 'untracked')}, not 100755 (issue #485)"
+
+overlay_bin_dirs = ("overlays/usr/local/bin", "overlays/usr/lib/spaced-linux",
+                    "overlays/usr/bin", "overlays/usr/sbin")
+for desktop_path in sorted(glob.glob("overlays/**/*.desktop", recursive=True)):
+    for exec_line in Path(desktop_path).read_text(encoding="utf-8").splitlines():
+        if not exec_line.startswith("Exec="):
+            continue
+        for token in exec_line[len("Exec="):].split():
+            if token.startswith("%"):
+                continue
+            if token.startswith("/"):
+                candidates = (f"overlays/{token.lstrip('/')}",)
+            else:
+                candidates = (f"{bin_dir}/{token}" for bin_dir in overlay_bin_dirs)
+            for candidate in candidates:
+                if candidate in git_modes:
+                    assert_committed_executable(candidate)
+
+for lib_path in sorted(glob.glob("overlays/usr/lib/spaced-linux/**/*", recursive=True)):
+    if not Path(lib_path).is_file() or lib_path not in git_modes:
+        continue
+    if Path(lib_path).read_bytes().startswith(b"#!"):
+        assert_committed_executable(lib_path)
 PY
 
 python3 -m json.tool overlays/usr/share/spaced-themes/themes.json >/dev/null
@@ -2395,6 +2459,24 @@ fi
 
 if ! command -v desktop-file-validate >/dev/null 2>&1; then
     echo "desktop-file-validate is missing; install it (make deps / apt install desktop-file-utils)." >&2
+    exit 1
+fi
+# Issue #495 (task s1228i2): the print-stall button test never skips - it
+# drives the real dialog and the real Debian module - so what it needs is a
+# prerequisite of this check: a machine missing one fails here rather than
+# proving nothing there.
+for tool in xvfb-run Xvfb; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "$tool is missing; install it (make deps / apt install xvfb)." >&2
+        exit 1
+    fi
+done
+if [ ! -f /usr/share/system-config-printer/printerproperties.py ]; then
+    echo "the Debian system-config-printer printerproperties.py is missing; install it (make deps / apt install system-config-printer-common)." >&2
+    exit 1
+fi
+if ! python3 -c 'import cups' >/dev/null 2>&1; then
+    echo "python3-cups (import cups) is missing; install it (make deps / apt install python3-cups)." >&2
     exit 1
 fi
 # Cairo-Dock launcher files intentionally carry its legacy Container,
@@ -2433,6 +2515,25 @@ if [[ -z $gate_line || -z $verify_line || -z $push_line \
       || $gate_line -ge $verify_line || $verify_line -ge $push_line ]] \
     || ! grep -Fq 'Do not push this candidate yet.' "$single_publish"; then
     echo "Single-package publication can bypass the released-ISO/network evidence gate." >&2
+    exit 1
+fi
+
+# Issue #495: the maintainer-script tests must not leak system daemons onto
+# the host. test_settings_postinst used to run the real postinst against the
+# host and start /usr/sbin/cups-browsed as the invoking user (start-stop-daemon
+# --background, parent 1); every suite run leaked one per postinst run and each
+# grew to ~3.4 GB RSS, starving RAM and swap. Run the module that leaked and
+# require that no new user-owned cups-browsed process exists afterwards.
+cups_before=$({ pgrep -u "$(id -u)" -x cups-browsed || true; } | wc -l)
+if ! PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests.test_settings_postinst \
+        >"$CHECK_TMP/postinst-test.log" 2>&1; then
+    echo "tests.test_settings_postinst failed:" >&2
+    tail -20 "$CHECK_TMP/postinst-test.log" >&2
+    exit 1
+fi
+cups_after=$({ pgrep -u "$(id -u)" -x cups-browsed || true; } | wc -l)
+if [ "$cups_after" -gt "$cups_before" ]; then
+    echo "test run leaked $((cups_after - cups_before)) user-owned cups-browsed process(es)." >&2
     exit 1
 fi
 
