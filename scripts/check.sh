@@ -2436,4 +2436,23 @@ if [[ -z $gate_line || -z $verify_line || -z $push_line \
     exit 1
 fi
 
+# Issue #495: the maintainer-script tests must not leak system daemons onto
+# the host. test_settings_postinst used to run the real postinst against the
+# host and start /usr/sbin/cups-browsed as the invoking user (start-stop-daemon
+# --background, parent 1); every suite run leaked one per postinst run and each
+# grew to ~3.4 GB RSS, starving RAM and swap. Run the module that leaked and
+# require that no new user-owned cups-browsed process exists afterwards.
+cups_before=$({ pgrep -u "$(id -u)" -x cups-browsed || true; } | wc -l)
+if ! PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests.test_settings_postinst \
+        >"$CHECK_TMP/postinst-test.log" 2>&1; then
+    echo "tests.test_settings_postinst failed:" >&2
+    tail -20 "$CHECK_TMP/postinst-test.log" >&2
+    exit 1
+fi
+cups_after=$({ pgrep -u "$(id -u)" -x cups-browsed || true; } | wc -l)
+if [ "$cups_after" -gt "$cups_before" ]; then
+    echo "test run leaked $((cups_after - cups_before)) user-owned cups-browsed process(es)." >&2
+    exit 1
+fi
+
 echo "All source checks passed."
