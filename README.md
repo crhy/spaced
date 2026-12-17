@@ -99,6 +99,16 @@ These are real Spaced Linux desktop sessions—not wallpaper mockups. Click any 
       <sub><strong>Windows XP</strong> — A nostalgic Windows XP-style desktop that stays fast and familiar.</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%" align="center">
+      <a href="website/assets/themes/theme-hyprland.webp?v=20261216"><img src="website/assets/themes/theme-hyprland.webp?v=20261216" alt="Spaced Linux Hyprland-inspired desktop with a slim top panel, centred clock and rounded dock over a purple nebula"></a><br>
+      <sub><strong>Hyprland inspired</strong> — A slim top panel, centred clock and rounded dock over a deep purple nebula sky.</sub>
+    </td>
+    <td width="50%" align="center">
+      <a href="website/assets/themes/theme-spaced-clear.webp"><img src="website/assets/themes/theme-spaced-clear.webp" alt="Spaced Linux Spaced Clear desktop with a slim bottom panel, centred clock and the Carina Nebula wallpaper"></a><br>
+      <sub><strong>Spaced Clear</strong> — The new default: a slim bottom panel and the Carina Nebula wallpaper.</sub>
+    </td>
+  </tr>
 </table>
 
 ## Why beginners feel at home
