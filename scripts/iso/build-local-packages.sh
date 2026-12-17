@@ -121,6 +121,11 @@ SETTINGS_PATHS=(
     # same path; DEBIAN/preinst dpkg-diverts the Debian copy to
     # default-testpage.pdf.distrib, DEBIAN/postrm removes the diversion.
     usr/share/cups/data/default-testpage.pdf
+    # Issue #495: the Spaced test-print banner, a Template reference
+    # with no Show line, replaces cups-filters' file at the same path;
+    # DEBIAN/preinst dpkg-diverts the Debian copy to testprint.distrib,
+    # DEBIAN/postrm removes the diversion.
+    usr/share/cups/data/testprint
     usr/share/spaced-linux/print-test
     # 12.26: a wrapper over Devuan's network-manager init script that waits
     # for the system bus to free NetworkManager's name before starting it;

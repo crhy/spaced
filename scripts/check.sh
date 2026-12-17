@@ -1029,6 +1029,21 @@ assert "spaced-configure-printing" in iso_configure_hook \
     and "spaced-configure-printing" in \
     Path("packages/spaced-mate-default-settings/DEBIAN/postinst").read_text(encoding="utf-8"), \
     "the network-printing policy is not applied to both images and upgraded systems"
+# Issue #495: the CUPS test-print banner must print the Spaced page without
+# stamping a printer/job text block over the design.
+testprint = root / "usr/share/cups/data/testprint"
+banner_lines = [line.strip() for line in testprint.read_text(encoding="utf-8").splitlines()
+                if line.strip()]
+assert banner_lines[:2] == ["#PDF-BANNER", "Template default-testpage.pdf"] \
+    and not any(line.lower().startswith("show") for line in banner_lines), \
+    "the CUPS banner stamps text over the Spaced test page (issue #495)"
+assert "usr/share/cups/data/testprint" in local_packages, \
+    "the Spaced test-print banner is not shipped by the settings package (issue #495)"
+for script, action in (("preinst", "--add"), ("postrm", "--remove")):
+    maintainer = Path(f"packages/spaced-mate-default-settings/DEBIAN/{script}").read_text(encoding="utf-8")
+    assert "--divert /usr/share/cups/data/testprint.distrib" in maintainer \
+        and "--rename" in maintainer and action in maintainer, \
+        f"the test-print banner divert is not handled by DEBIAN/{script} (issue #495)"
 assert "spaced-home-traverse" in (root / "etc/calamares/modules/shellprocess@spaced-postinstall.conf").read_text(encoding="utf-8") \
     and "spaced-home-traverse" in meta_postinst \
     and "chmod 0711 /home/user" in iso_configure_hook, \
