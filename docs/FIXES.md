@@ -317,6 +317,16 @@ Delivered in the 10.26.6 ISO and `10.26.6-1` settings package.
    — an APT package revision, not a new ISO; see the CHANGELOG's
    12.26.2-4 section. The cold-boot benchmark (#490) ships with the
    repository, not through APT.
+- The reopened half of the Sound Manager report (#492) — the slider and
+   meter not tracking volume changed outside the app, and the dead
+   per-app sliders — reaches installed systems as the `12.26.2-5` package
+   revision of `spaced-meta`, `spaced-mate-default-settings`,
+   `spaced-themes` and `spaced-nm-focus` — an APT package revision, not a
+   new ISO; see the CHANGELOG's 12.26.2-5 section. The Sound Manager now
+   follows `pactl subscribe` events (coalesced, deferred during a drag) and
+   each per-app slider writes its own stream's volume. Five end-to-end
+   tests run the real app against a private PulseAudio server with null
+   sinks. #492 stays open until the reporter confirms.
 
 ### Panel recovery follow-up (#479, #484)
 

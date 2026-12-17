@@ -362,12 +362,24 @@ class SoundManager:
         self._listening_raw = None
         self._tick_id = None
         self._visible = True
+        # Issue #492: the app must track volume changed outside it. The
+        # event subscription below drives a debounced page refresh; the
+        # drag flags keep that refresh from rebuilding the page under the
+        # pointer while a slider is being dragged.
+        self._event_stream = None
+        self._event_watch = None
+        self._event_carry = ""
+        self._dragging = False
+        self._refresh_pending = False
+        self._refresh_id = None
+        self._volume_pills = {}
         self.win = Gtk.Window(title="Spaced Sound Manager")
         # Issue #480: the launcher and window carry the app's own icon.
         self.win.set_icon_name("spaced-sound-manager")
         self.win.set_default_size(900, 680)
         self.win.set_size_request(720, 540)
         self.win.connect("destroy", Gtk.main_quit)
+        self.win.connect("destroy", self._stop_event_tracking)
         self.win.connect("window-state-event", self._on_state)
 
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
@@ -735,11 +747,17 @@ class SoundManager:
         vol_row.pack_start(_lbl("Volume", "small-label"), False, False, 0)
         vol_row.pack_start(mute, False, False, 0)
         # Issue #492: the slider had no handler at all, so dragging it never
-        # reached the sound server. It writes the volume now.
+        # reached the sound server. It writes the volume now. The button
+        # handlers mark an active drag so the server events the write causes
+        # do not rebuild the page under the pointer until the drag ends.
         slider = _scale(d.volume)
         slider.connect("value-changed", self._set_volume, d.raw)
+        slider.connect("button-press-event", self._on_slider_press)
+        slider.connect("button-release-event", self._on_slider_release)
         vol_row.pack_start(slider, True, True, 0)
-        vol_row.pack_start(_value_pill("%d%%" % d.volume), False, False, 0)
+        pill = _value_pill("%d%%" % d.volume)
+        self._volume_pills[d.raw] = pill.get_children()[0]
+        vol_row.pack_start(pill, False, False, 0)
         card.pack_start(vol_row, False, False, 0)
 
         if d.ports:
@@ -823,7 +841,13 @@ class SoundManager:
         row.pack_start(col, True, True, 0)
         row.pack_start(Meter(self.pal, s["levels"], None, width=90), False,
                        False, 0)
-        row.pack_start(_scale(s["volume"]), False, True, 0)
+        # Issue #492: the per-app sliders did nothing. Each one now writes
+        # its own stream's volume; the drag guard works as on the big card.
+        slider = _scale(s["volume"])
+        slider.connect("value-changed", self._set_stream_volume, s)
+        slider.connect("button-press-event", self._on_slider_press)
+        slider.connect("button-release-event", self._on_slider_release)
+        row.pack_start(slider, False, True, 0)
         row.set_size_request(200, -1)
         move = Gtk.Button(label="Move to…")
         move.get_style_context().add_class("outline")
@@ -1143,6 +1167,121 @@ class SoundManager:
             self.backend.set_volume(target, percent)
         except Exception as exc:
             self._set_status("Could not set the volume: %s" % exc, "warn")
+            return
+        # Keep the percent pill honest while the slider is being dragged
+        # (issue #492): the debounced event refresh would only catch up
+        # after the drag ends.
+        pill = getattr(self, "_volume_pills", {}).get(raw)
+        if pill is not None:
+            pill.set_text("%d%%" % percent)
+
+    def _set_stream_volume(self, scale, stream):
+        # Issue #492: the per-app (sink-input/source-output) sliders were
+        # dead. Each one writes its own stream's volume through the backend.
+        percent = int(round(scale.get_value()))
+        stream_id = stream.get("id") or stream.get("index")
+        if not stream_id:
+            self._set_status("This sound has no stream id; only the app "
+                             "itself can set its volume.", "warn")
+            return
+        try:
+            self.backend.set_stream_volume(stream.get("kind", "playing"),
+                                           stream_id, percent)
+        except Exception as exc:
+            self._set_status("Could not set the volume: %s" % exc, "warn")
+
+    # ----- issue #492: tracking volume changed outside the app -------------
+    def _on_slider_press(self, _w, _e):
+        # Mark an active drag: the server events the slider's own writes
+        # cause must not rebuild the page under the pointer.
+        self._dragging = True
+        return False
+
+    def _on_slider_release(self, _w, _e):
+        self._dragging = False
+        if self._refresh_pending:
+            self._refresh_pending = False
+            self._schedule_refresh()
+        return False
+
+    def _start_event_tracking(self):
+        # Issue #492: volume changed outside the app (keyboard volume keys,
+        # the panel applet, pactl, another mixer) never moved the app's
+        # slider or meter. Watch the sound server's events and refresh the
+        # pages from them, so the app tracks the real volume — including
+        # default-sink switches between the speakers and a USB DAC.
+        try:
+            stream = self.backend.subscribe_events()
+        except Exception:
+            stream = None
+        if stream is None:
+            return
+        self._event_stream = stream
+        self._event_watch = GLib.io_add_watch(
+            stream, GLib.PRIORITY_DEFAULT,
+            GLib.IO_IN | GLib.IO_ERR | GLib.IO_HUP, self._on_server_event)
+
+    def _on_server_event(self, stream, cond):
+        if cond & (GLib.IO_ERR | GLib.IO_HUP):
+            self._stop_event_tracking()
+            return False
+        try:
+            data = os.read(stream.fileno(), 4096)
+        except OSError:
+            self._stop_event_tracking()
+            return False
+        if not data:
+            self._stop_event_tracking()
+            return False
+        if self._events_mean_sound_changed(data):
+            self._schedule_refresh()
+        return True
+
+    def _events_mean_sound_changed(self, data):
+        # "pactl subscribe" reports every server object, and the app's own
+        # pactl queries raise "client" events too. Reacting to those would
+        # make every reload chase its own tail, so only sink, source,
+        # sink-input, source-output and server events count: they are the
+        # sound state the app paints that changed (issue #492).
+        text = data.decode("utf-8", "replace")
+        if self._event_carry:
+            text = self._event_carry + text
+        lines = text.split("\n")
+        self._event_carry = lines.pop()  # keep a split trailing line
+        for line in lines:
+            line = line.strip()
+            if not line or " on client " in line:
+                continue
+            if line.startswith("Event "):
+                return True
+        return False
+
+    def _schedule_refresh(self):
+        # Coalesce the burst of events one change produces into one refresh.
+        if self._dragging:
+            self._refresh_pending = True
+            return
+        if self._refresh_id is None:
+            self._refresh_id = GLib.timeout_add(120, self._event_refresh)
+
+    def _event_refresh(self):
+        self._refresh_id = None
+        self._reload()
+        return False
+
+    def _stop_event_tracking(self):
+        if self._event_watch is not None:
+            GLib.source_remove(self._event_watch)
+            self._event_watch = None
+        self._event_stream = None
+        self._event_carry = ""
+        if self._refresh_id is not None:
+            GLib.source_remove(self._refresh_id)
+            self._refresh_id = None
+        try:
+            self.backend.close_events()
+        except Exception:
+            pass
 
     def _test_sound(self, _btn, raw):
         # DESIGN.md §5.1: only ever plays on a click, never in --fake/--preview.
@@ -1173,6 +1312,7 @@ class SoundManager:
 
     def _reload(self):
         # Rebuild the pages from the backend without leaking the old widgets.
+        self._volume_pills = {}  # the rebuild repopulates it (issue #492)
         for name in list(PAGES):
             child = self.stack.get_child_by_name(name)
             if child is not None:
@@ -1237,6 +1377,7 @@ class SoundManager:
     def run(self):
         self.win.show_all()
         self._start_timers()
+        self._start_event_tracking()  # issue #492: follow the real volume
         Gtk.main()
 
 
