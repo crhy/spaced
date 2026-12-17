@@ -13,6 +13,9 @@ folders.
   Devuan, historical boot failures and their guards.
 - [NVIDIA-RECOVERY.md](NVIDIA-RECOVERY.md) — the GPU driver manager: install,
   rollback, SSH recovery and the error-code table.
+- [agent-desktop.md](agent-desktop.md) — install a coding agent on Spaced,
+  customize the desktop with it, and the plan-test-undo loop tied to Spaced
+  Update restore points (#444, #449).
 - `troubleshooting/` — one guide per reported problem:
   [218-virtualbox-installer.md](troubleshooting/218-virtualbox-installer.md),
   [227-default-uid-gid.md](troubleshooting/227-default-uid-gid.md),
