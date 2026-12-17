@@ -1803,6 +1803,31 @@ theme_monitor_autostart = (root / "etc/xdg/autostart/spaced-theme-monitor.deskto
 assert "Exec=/usr/local/bin/spaced-theme-monitor --supervise" in theme_monitor_autostart, \
     "theme monitor autostart does not run the supervisor"
 
+# Issues #493 and #478: the window frame scale must follow a live scale
+# change. The watcher re-runs spaced-window-frame-scale on both event sources
+# and restarts the decorator; it must never write the user's scale setting.
+frame_scale_watch_path = root / "usr/local/bin/spaced-frame-scale-watch"
+frame_scale_watch = frame_scale_watch_path.read_text(encoding="utf-8")
+assert frame_scale_watch_path.stat().st_mode & 0o111, \
+    "the frame-scale watcher is not executable"
+assert "gsettings monitor org.mate.interface window-scaling-factor" in frame_scale_watch \
+    and "xprop -root -spy" in frame_scale_watch \
+    and "RESOURCE_MANAGER*" in frame_scale_watch, \
+    "the frame-scale watcher does not follow both scale-change event sources"
+assert "read -r -u 3 -t" in frame_scale_watch \
+    and "gsettings set" not in frame_scale_watch, \
+    "the frame-scale watcher must settle bursts and never write a setting"
+assert "spaced-window-frame-scale" in frame_scale_watch \
+    and "--export-root" in frame_scale_watch \
+    and "spaced-window-decorator" in frame_scale_watch, \
+    "the frame-scale watcher does not refresh the frames and restart the decorator"
+assert "flock -n 8" in frame_scale_watch and "pkill -P" in frame_scale_watch, \
+    "the frame-scale watcher lacks its singleton lock or orphan cleanup"
+frame_scale_watch_autostart = (root / "etc/xdg/autostart/spaced-frame-scale-watch.desktop").read_text(encoding="utf-8")
+assert "Exec=/usr/local/bin/spaced-frame-scale-watch" in frame_scale_watch_autostart \
+    and "OnlyShowIn=MATE;" in frame_scale_watch_autostart, \
+    "the frame-scale watcher autostart does not start it in MATE sessions"
+
 first_login_repair = (root / "usr/local/bin/spaced-first-login-repair").read_text(encoding="utf-8")
 assert "first-login-repair-v5" in first_login_repair, "first-login repair marker was not advanced"
 assert "window-scaling-factor" not in first_login_repair and "xdpyinfo" not in first_login_repair, \
@@ -2050,6 +2075,7 @@ assert (root / "etc/cron.daily/spaced-prune-crashes").exists(), \
 assert "/etc/default/rcS" in defaults_postinst and "ulimit -c" in defaults_postinst, \
     "daemons started by sysvinit never get a core limit, so elogind still cannot be diagnosed"
 assert "etc/xdg/autostart/spaced-window-decorator.desktop" in local_package_builder \
+    and "etc/xdg/autostart/spaced-frame-scale-watch.desktop" in local_package_builder \
     and "etc/sysctl.d/60-spaced-coredump.conf" in local_package_builder \
     and "etc/security/limits.d/60-spaced-coredump.conf" in local_package_builder \
     and "etc/cron.daily/spaced-prune-crashes" in local_package_builder, \
