@@ -119,8 +119,26 @@ class Backend:
     def set_volume(self, raw: str, percent: int) -> None:
         raise NotImplementedError
 
+    def set_stream_volume(self, kind: str, stream_id: str, percent: int) -> None:
+        """The volume of one app's stream (issue #492: the per-app sliders)."""
+        raise NotImplementedError
+
     def set_mute(self, raw: str, muted: bool) -> None:
         raise NotImplementedError
+
+    # ----- issue #492: tracking volume changed outside the app -------------
+    def subscribe_events(self):
+        """A readable stream of sound-server events, or None when unsupported.
+
+        The Sound Manager watches it so its slider and meter follow volume
+        changes made outside the app (keyboard volume keys, the panel applet,
+        pactl, another mixer). The returned object has ``fileno()``; the
+        caller reads it until it ends and must call :meth:`close_events`.
+        """
+        return None
+
+    def close_events(self) -> None:
+        """Release the :meth:`subscribe_events` child process, if any."""
 
     # ----- issue #480: connectors, card profiles, stream moves ------------
     def set_port(self, raw: str, port: str) -> None:
@@ -223,6 +241,7 @@ class PactlBackend(Backend):
     """Live PulseAudio/PipeWire-Pulse backend through ``pactl``."""
 
     def __init__(self, runner=None):
+        self._event_proc = None  # issue #492: the "pactl subscribe" child
         if runner is None:
             if shutil.which(PACTL) is None:
                 raise BackendUnavailable("pactl is not installed")
@@ -544,6 +563,14 @@ class PactlBackend(Backend):
             except BackendUnavailable:
                 pass  # one of the two will not apply to this device
 
+    def set_stream_volume(self, kind: str, stream_id: str, percent: int) -> None:
+        # Issue #492: the per-app sliders were dead; each one writes its own
+        # stream's volume, exactly like pavucontrol's per-app sliders do.
+        percent = max(0, min(150, int(percent)))
+        verb = ("set-source-output-volume" if kind == "recording"
+                else "set-sink-input-volume")
+        self._run([verb, stream_id, "%d%%" % percent])
+
     def set_mute(self, raw: str, muted: bool) -> None:
         flag = "1" if muted else "0"
         for cmd in (["set-sink-mute", raw, flag],
@@ -551,6 +578,36 @@ class PactlBackend(Backend):
             try:
                 self._run(cmd)
             except BackendUnavailable:
+                pass
+
+    def subscribe_events(self):
+        # Issue #492: "pactl subscribe" in a child process; the Sound Manager
+        # reads its stdout through a GLib IO watch so the app follows volume
+        # changes made outside it. The same protocol PipeWire implements.
+        if self._event_proc is not None:
+            return self._event_proc.stdout
+        if shutil.which(PACTL) is None:
+            return None
+        try:
+            self._event_proc = subprocess.Popen(
+                [PACTL, "subscribe"], stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        except OSError:
+            self._event_proc = None
+            return None
+        return self._event_proc.stdout
+
+    def close_events(self) -> None:
+        proc, self._event_proc = self._event_proc, None
+        if proc is None:
+            return
+        try:
+            proc.terminate()
+            proc.wait(timeout=2)
+        except (OSError, subprocess.SubprocessError):
+            try:
+                proc.kill()
+            except OSError:
                 pass
 
     def _open_monitor(self, raw: str) -> bool:  # real capture monitor
@@ -679,6 +736,12 @@ class FakeBackend(Backend):
         d = self._find(raw)
         if d:
             d.volume = percent
+
+    def set_stream_volume(self, kind: str, stream_id: str, percent: int) -> None:
+        # Issue #492: record the call so the tests can prove the per-app
+        # slider reached the backend; the fake streams are static data.
+        percent = max(0, min(150, int(percent)))
+        self.calls.append(("set-stream-volume", kind, stream_id, percent))
 
     def set_mute(self, raw: str, muted: bool) -> None:
         self.calls.append(("set-mute", raw, bool(muted)))
