@@ -7,6 +7,7 @@ set -euo pipefail
 [ ! -x /usr/lib/spaced-linux/spaced-configure-printing ] || \
     /usr/lib/spaced-linux/spaced-configure-printing
 [ ! -e /etc/init.d/smbd ] || update-rc.d smbd defaults
+[ ! -e /etc/init.d/ipp-usb ] || update-rc.d ipp-usb defaults
 [ ! -e /etc/init.d/spaced-wsdd ] || update-rc.d spaced-wsdd defaults
 
 # Retain smartctl while disabling the desktop-unnecessary background scanner.

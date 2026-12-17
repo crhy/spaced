@@ -14,6 +14,14 @@
 #   d. The paper default follows the system locale: en_US -> Letter,
 #      en_GB/de_DE -> A4 (#455, spaced-testpage-select).
 #   e. A plain-text job and a PDF job from lp both complete.
+#   f. Every CUPS backend the image's package set promises (usb, ipp, ipps,
+#      dnssd, socket, lpd, smb) exists and is executable (#495).
+#   g. ipp-usb - USB-only IPP printers - is in the image's package set and
+#      starts through a sysvinit init script; the installed-system runtime
+#      check runs where the package is present (#495).
+#   h. A PPD-based driver path (pxlmono.ppd on a file: queue) renders the
+#      test page to a PXL/UCL stream - not only driverless (#495).
+#   i. A socket:// queue delivers the job to a local listener (#495).
 #
 # Seams this relies on, all measured on the reference machine:
 #   * cupsd runs as the current user, so a scratch instance needs no root. A
@@ -130,6 +138,13 @@ cleanup() {
     for pid in "${PIDS[@]:-}"; do
         [ -n "$pid" ] && kill "$pid" >/dev/null 2>&1
     done
+    # cupsd's shutdown flushes into request/ while it exits; removing $WORK
+    # before it is gone races the deletion and leaves a half-removed tree.
+    for pid in "${PIDS[@]:-}"; do
+        [ -n "$pid" ] || continue
+        for _ in {1..20}; do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+        kill -KILL "$pid" >/dev/null 2>&1 || true
+    done
     if [ "$KEEP" = 1 ] || [ "$FAILURES" -gt 0 ]; then
         echo "printing-gate: kept scratch dir at $WORK"
     else
@@ -188,6 +203,7 @@ StateDir $WORK/state
 CacheDir $WORK/cache
 RequestRoot $WORK/request
 ServerBin $WORK/cupslib
+FileDevice Yes
 ErrorLog $WORK/log/error_log
 AccessLog $WORK/log/access_log
 PageLog $WORK/log/page_log
@@ -660,6 +676,176 @@ case_e() {
 }
 
 # ---------------------------------------------------------------------------
+# Case f (#495): every CUPS backend Spaced's package set promises exists and
+# is executable - usb and the backend-available five (cups), ipp/ipps
+# (cups-daemon, via cups), and smb (smbclient). dnssd is 0744-root on the
+# system, so its executability is proved through the gate-owned ServerBin
+# copy the scratch cupsd runs from.
+# ---------------------------------------------------------------------------
+case_f() {
+    local b missing=() nonexec=()
+    for b in usb ipp ipps dnssd socket lpd smb; do
+        if [ ! -e "/usr/lib/cups/backend/$b" ]; then
+            missing+=("$b")
+        elif [ ! -x "/usr/lib/cups/backend/$b" ] && [ ! -x "$WORK/cupslib/backend/$b" ]; then
+            nonexec+=("$b")
+        fi
+    done
+    if [ "${#missing[@]}" -gt 0 ] || [ "${#nonexec[@]}" -gt 0 ]; then
+        record "f backend coverage" FAIL "missing: ${missing[*]:-none}; not executable: ${nonexec[*]:-none}"
+        return
+    fi
+    record "f backend coverage" PASS "usb ipp ipps dnssd socket lpd smb all present and executable"
+}
+
+# ---------------------------------------------------------------------------
+# Case g (#495): ipp-usb, the daemon that serves USB-only IPP/AirPrint
+# printers, is part of the image's package set and starts through a sysvinit
+# init script - the Debian package ships only a systemd unit and a udev rule
+# that triggers it. Where the machine also has ipp-usb installed, the
+# installed init script is asserted too.
+# ---------------------------------------------------------------------------
+case_g() {
+    if ! grep -q '^  - ipp-usb$' "$REPO/config/packages.yaml"; then
+        record "g ipp-usb" FAIL "ipp-usb is not in config/packages.yaml's printing group"
+        return
+    fi
+    local init="$REPO/overlays/etc/init.d/ipp-usb"
+    if [ ! -f "$init" ] || ! grep -q '### BEGIN INIT INFO' "$init" \
+       || ! grep -q '/usr/sbin/ipp-usb' "$init" || ! grep -q 'standalone' "$init"; then
+        record "g ipp-usb" FAIL "no sysvinit init script for ipp-usb in the repo"
+        return
+    fi
+    if ! grep -q 'etc/init.d/ipp-usb' "$REPO/scripts/iso/build-local-packages.sh" \
+       || ! grep -q 'update-rc.d ipp-usb defaults' "$REPO/scripts/iso/configure.d/50-services-boot.sh" \
+       || ! grep -q 'update-rc.d ipp-usb defaults' "$REPO/packages/spaced-mate-default-settings/DEBIAN/postinst"; then
+        record "g ipp-usb" FAIL "the ipp-usb init script is not shipped or not started at boot"
+        return
+    fi
+    if ! dpkg-query -W -f='${Status}' ipp-usb 2>/dev/null | grep -q 'install ok installed'; then
+        record "g ipp-usb" SKIP "image wiring asserted; ipp-usb is not installed here (apt install ipp-usb runs the runtime check)"
+        return
+    fi
+    if [ ! -x /etc/init.d/ipp-usb ] || ! grep -q '### BEGIN INIT INFO' /etc/init.d/ipp-usb; then
+        record "g ipp-usb" FAIL "ipp-usb is installed but /etc/init.d/ipp-usb is missing or not sysvinit"
+        return
+    fi
+    record "g ipp-usb" PASS "image set + sysvinit init script + installed-system init script"
+}
+
+# ---------------------------------------------------------------------------
+# Case h (#495): a PPD-based driver path, not only driverless - a file:
+# queue with the generic PCL driver (pxlmono.ppd, cups-filters) renders the
+# test page through the PPD filter chain (bannertopdf -> pdftopdf ->
+# gstopxl -> gstoraster -> ghostscript, a cups-filters Depends) to a PXL/UCL
+# stream. Measured: the file device needs its target to exist up front,
+# because cupsd does not create it.
+# ---------------------------------------------------------------------------
+case_h() {
+    local ppd=/usr/share/ppd/cupsfilters/pxlmono.ppd
+    if [ ! -f "$ppd" ]; then
+        record "h PPD driver path" SKIP "pxlmono.ppd is missing (apt install cups-filters)"
+        return
+    fi
+    cups -x gate-ppd 2>/dev/null
+    : > "$WORK/ppd-out.pxl"
+    if ! cups -p gate-ppd -v "file:$WORK/ppd-out.pxl" -P "$ppd" -E; then
+        record "h PPD driver path" FAIL "lpadmin could not add the PPD file: queue"
+        return
+    fi
+    use_template "$LETTER_PAGE"
+    lpcups -d gate-ppd "$WORK/mirror/data/testprint" >/dev/null 2>&1
+    local st; st=$(wait_terminal gate-ppd 30)
+    if [ "$st" != 9 ]; then
+        record "h PPD driver path" FAIL "the PPD job did not complete (state $st)"
+        return
+    fi
+    if [ ! -s "$WORK/ppd-out.pxl" ]; then
+        record "h PPD driver path" FAIL "the job completed but the PPD output file is empty"
+        return
+    fi
+    # PXL/UCL magic (ESC %-12345X) proves the PPD chain ran: a driverless
+    # queue would have spooled PWG-Raster or PDF, not PCL.
+    if [ "$(head -c 9 "$WORK/ppd-out.pxl" | od -An -tx1 | tr -d ' \n')" != "1b252d313233343558" ]; then
+        record "h PPD driver path" FAIL "the PPD output is not a PXL/UCL stream"
+        return
+    fi
+    record "h PPD driver path" PASS "pxlmono.ppd file: queue rendered $(wc -c < "$WORK/ppd-out.pxl") bytes of PXL"
+}
+
+# ---------------------------------------------------------------------------
+# Case i (#495): a socket:// queue delivers the job to a local listener -
+# the raw-TCP path a network printer uses. The python listener stands in for
+# "nc -l", which is not part of the gate's dependency set.
+# ---------------------------------------------------------------------------
+case_i() {
+    local ppd=/usr/share/ppd/cupsfilters/pxlmono.ppd
+    if [ ! -f "$ppd" ]; then
+        record "i socket listener" SKIP "pxlmono.ppd is missing (apt install cups-filters)"
+        return
+    fi
+    local sport; sport=$(free_port)
+    python3 - "$sport" "$WORK/socket-job.bin" <<'PY' >"$WORK/log/listener.log" 2>&1 &
+import socket, sys
+port = int(sys.argv[1]); out = sys.argv[2]
+srv = socket.socket()
+srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+srv.bind(("127.0.0.1", port))
+srv.listen(1)
+srv.settimeout(60)
+try:
+    conn, _ = srv.accept()
+except Exception as exc:
+    print("accept failed:", exc)
+    sys.exit(1)
+conn.settimeout(30)
+data = b""
+try:
+    while len(data) < 8_000_000:
+        chunk = conn.recv(65536)
+        if not chunk:
+            break
+        data += chunk
+except Exception as exc:
+    print("recv ended:", exc)
+with open(out, "wb") as fh:
+    fh.write(data)
+print("received", len(data), "bytes")
+conn.close()
+srv.close()
+PY
+    local listener=$!
+    PIDS+=("$listener")
+    sleep 0.5
+    use_template "$LETTER_PAGE"
+    cups -x gate-socket 2>/dev/null
+    if ! cups -p gate-socket -v "socket://127.0.0.1:$sport" -P "$ppd" -E; then
+        record "i socket listener" FAIL "lpadmin could not add the socket:// queue"
+        return
+    fi
+    lpcups -d gate-socket "$WORK/mirror/data/testprint" >/dev/null 2>&1
+    local st; st=$(wait_terminal gate-socket 30)
+    local i
+    for i in $(seq 20); do
+        [ -s "$WORK/socket-job.bin" ] && break
+        sleep 0.5
+    done
+    if [ "$st" != 9 ]; then
+        record "i socket listener" FAIL "the socket job did not complete (state $st)"
+        return
+    fi
+    if [ ! -s "$WORK/socket-job.bin" ]; then
+        record "i socket listener" FAIL "the job completed but the listener received nothing"
+        return
+    fi
+    if [ "$(head -c 9 "$WORK/socket-job.bin" | od -An -tx1 | tr -d ' \n')" != "1b252d313233343558" ]; then
+        record "i socket listener" FAIL "the listener did not receive a PXL/UCL stream"
+        return
+    fi
+    record "i socket listener" PASS "socket:// queue delivered $(wc -c < "$WORK/socket-job.bin") bytes of PXL to the listener"
+}
+
+# ---------------------------------------------------------------------------
 GATE_START=$(date +%s)
 echo "printing-gate: scratch CUPS on port $CUPS_PORT, simulating driverless printers"
 if ! start_cupsd; then
@@ -672,6 +858,10 @@ case_b
 case_c
 case_d
 case_e
+case_f
+case_g
+case_h
+case_i
 
 ELAPSED=$(( $(date +%s) - GATE_START ))
 echo

@@ -24,16 +24,25 @@ RCS = 'PATH=/sbin:/bin\n'
 
 # Every absolute path the postinst reads, tests or writes. The sed patterns keep
 # their host paths, so the migrations themselves are exercised unchanged.
+# Issue #495: the cups-browsed and GRUB/testpage paths were missing, so on a
+# machine that has the Spaced printing tools or the cups-browsed init script
+# installed, every configure() run started the real /usr/sbin/cups-browsed as
+# the invoking user (start-stop-daemon --background, parent 1, never cleaned
+# up; ~3.4 GB RSS each). With them redirected into the scratch root the blocks
+# are skipped exactly like on a machine without those files.
 FAKE_PATHS = (
     '/etc/lightdm/lightdm.conf', '/etc/lightdm/lightdm-gtk-greeter.conf',
-    '/etc/default/rcS', '/etc/sysctl.d/60-spaced-coredump.conf',
+    '/etc/default/rcS', '/etc/default/grub', '/etc/sysctl.d/60-spaced-coredump.conf',
     '/etc/init.d/spaced-boot-good', '/etc/init.d/spaced-first-boot-snapshot', '/etc/init.d/spaced-wsdd',
+    '/etc/init.d/spaced-gpu-guard', '/etc/init.d/cups-browsed',
     '/usr/lib/spaced-linux/spaced-clean-duplicate-apt-source',
+    '/usr/lib/spaced-linux/spaced-configure-printing',
     '/usr/lib/spaced-linux/spaced-repair-devuan-mirror',
+    '/usr/lib/spaced-linux/spaced-testpage-select',
     '/usr/lib/spaced-linux/spaced-policy-rc.d', '/usr/sbin/policy-rc.d',
     '/usr/share/glib-2.0/schemas', '/usr/share/applications',
     '/usr/local/share/applications', '/usr/share/flatpak', '/usr/bin/flatpak',
-    '/var/crash',
+    '/var/crash', '/var/lib/spaced-gpu-manager',
 )
 
 
@@ -67,6 +76,9 @@ class FakeRootConfigureTests(unittest.TestCase):
         bin_dir = temp / 'bin'
         bin_dir.mkdir(exist_ok=True)
         write_stub(bin_dir, 'update-rc.d', 'exit 0')
+        # Belt and braces (#495): even if the postinst grows another service
+        # action, the test can never reach the host's invoke-rc.d.
+        write_stub(bin_dir, 'invoke-rc.d', 'exit 0')
         if fail_sed_for:
             write_stub(bin_dir, 'sed', (
                 'for arg in "$@"; do\n'
@@ -188,6 +200,7 @@ class SessionGuardTests(unittest.TestCase):
             bin_dir = Path(temp) / 'bin'
             bin_dir.mkdir()
             write_stub(bin_dir, 'update-rc.d', 'exit 0')
+            write_stub(bin_dir, 'invoke-rc.d', 'exit 0')
             env = dict(os.environ, PATH=f'{bin_dir}{os.pathsep}{os.environ["PATH"]}')
             result = subprocess.run(['sh', '-c', in_fake_root(POSTINST, root), 'sh', 'configure'],
                                     env=env, capture_output=True, text=True)

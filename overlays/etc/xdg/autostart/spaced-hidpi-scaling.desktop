@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Spaced Early Scaling Offer
+Comment=Ask once whether a very dense small screen should show everything twice as big
+Exec=/usr/local/bin/spaced-hidpi-scaling
+OnlyShowIn=MATE;
+NoDisplay=true
+X-MATE-Autostart-Delay=2

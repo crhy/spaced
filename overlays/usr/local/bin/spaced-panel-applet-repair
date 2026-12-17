@@ -12,19 +12,9 @@ lists an applet but its process is not running, reload just that applet: save
 its keys, take its id off object-id-list, write the keys back and add the id
 again so mate-panel activates it once more.
 
-The reload is safe against every way it can be interrupted (#479 review):
-
-- SIGTERM/SIGINT raise, so the finally block runs and the id goes back before
-  the process exits; a failed or incomplete write is checked, and when the id
-  cannot be restored the pending marker below keeps it.
-- Before an id is taken off the list a pending marker is written with the full
-  original list. A kill -9, a crash or a power loss leaves that marker behind,
-  and the next run re-adds the id from it before anything else. An interrupted
-  reload can therefore never drop the applet for good.
-- The whole repair holds the same lock as spaced-switch-theme, and the id is
-  restored against the latest list rather than the one captured before the
-  reload, so a theme switch or a user-added launcher that lands during the
-  reload is never overwritten.
+Reloads save the full dconf subtree in a durable journal before removal.
+Both ordinary termination and the next login restore settings before the ID.
+Repair and theme changes share spaced-switch-theme.lock.
 
 window-list and show-desktop are applets of one Wncklet process: the applets
 found missing are repaired as a group, because starting the process for the
@@ -33,18 +23,17 @@ first one proves nothing about the second instance.
 object-id-list is written only when an applet is actually missing, so a healthy
 login leaves the panel untouched and user-added launchers and placement survive.
 """
-import ast
-import fcntl
 import os
 import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
-PANEL = 'org.mate.panel'
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lib/spaced-linux'))
+import spaced_panel_recovery as recovery
+
 WAIT = float(os.environ.get('SPACED_APPLET_REPAIR_WAIT', '15'))
-# How long to wait for the theme-switch lock before giving up on the writes.
-LOCK_WAIT = float(os.environ.get('SPACED_APPLET_REPAIR_LOCK_WAIT', '60'))
 # object id -> the pgrep arguments that find the process mate-panel started for
 # it. window-list and show-desktop are two applets of one Wncklet process;
 # notification-area-applet is truncated in /proc/comm, so match its path.
@@ -58,53 +47,38 @@ APPLETS = (
 )
 MATCH = dict(APPLETS)
 
-# The same lock file spaced-switch-theme flocks (issue #181): one exclusive
-# lock per user serialises every panel writer, so a theme switch and this
-# repair can never interleave their object-id-list writes.
-LOCK_DIR = (os.environ.get('XDG_RUNTIME_DIR')
-            or os.environ.get('XDG_CACHE_HOME')
-            or os.path.expanduser('~/.cache'))
-LOCK_PATH = os.path.join(LOCK_DIR, 'spaced-switch-theme.lock')
-
-# Pending markers: "<oid> was taken off object-id-list by a reload that did
-# not finish". Each file holds the full list as it was before the removal.
-STATE_DIR = os.environ.get('SPACED_APPLET_REPAIR_STATE') or os.path.join(
-    os.environ.get('XDG_STATE_HOME') or os.path.expanduser('~/.local/state'),
-    'spaced-panel-applet-repair', 'pending')
-
-
 def run(cmd, **kwargs):
     return subprocess.run(cmd, capture_output=True, text=True, check=False, **kwargs)
 
 
-def panel_objects():
-    raw = run(['gsettings', 'get', PANEL, 'object-id-list']).stdout.strip()
-    raw = raw.replace('@as ', '')
-    try:
-        return list(ast.literal_eval(raw))
-    except (ValueError, SyntaxError):
-        return []
-
-
-def set_objects(items):
-    """Write object-id-list; True only when gsettings accepted the write."""
-    value = str(items) if items else '@as []'
-    return run(['gsettings', 'set', PANEL, 'object-id-list', value]).returncode == 0
+panel_objects = recovery.objects
+pending_markers = recovery.pending_markers
+log = recovery.log
 
 
 def running(oid):
     try:
-        return run(['pgrep', *MATCH[oid]]).returncode == 0
+        result = run(['pgrep', '-u', str(os.getuid()), *MATCH[oid]])
+        if result.returncode != 0:
+            return result.returncode != 1  # errors are not evidence of absence
+        pids = result.stdout.split()
+        if not pids:
+            return True  # cannot inspect candidates
+        for pid in pids:
+            try:
+                environ = Path('/proc', pid, 'environ').read_bytes().split(b'\0')
+            except FileNotFoundError:
+                continue
+            values = dict(item.split(b'=', 1) for item in environ if b'=' in item)
+            # A second login (or another user's desktop) must not mask a
+            # missing applet in this session. Do not log process environments.
+            if all(not os.environ.get(key) or values.get(key.encode()) == os.environ[key].encode()
+                   for key in ('DISPLAY', 'DBUS_SESSION_BUS_ADDRESS')):
+                return True
+        return False
     except OSError:
         # Cannot tell whether it is running: leave the panel alone.
         return True
-
-
-def log(message):
-    try:
-        run(['logger', '-t', 'spaced-panel-applet-repair', message])
-    except OSError:
-        pass
 
 
 def _terminate(signum, _frame):
@@ -114,158 +88,28 @@ def _terminate(signum, _frame):
     raise SystemExit(128 + int(signum))
 
 
-def mark_pending(oid, objects):
-    """Record the removal before it happens, so an interrupted reload can be
-    recovered by a later run even when no code of this one gets to run."""
-    try:
-        os.makedirs(STATE_DIR, exist_ok=True)
-        with open(os.path.join(STATE_DIR, oid), 'w', encoding='utf-8') as fh:
-            fh.write(str(objects))
-    except OSError:
-        # No marker directory: the reload still runs, but without the
-        # durable recovery this adds.
-        pass
-
-
-def clear_pending(oid):
-    try:
-        os.unlink(os.path.join(STATE_DIR, oid))
-    except OSError:
-        pass
-
-
-def pending_markers():
-    try:
-        return sorted(os.listdir(STATE_DIR))
-    except OSError:
-        return []
-
-
-def recover_pending(objects):
-    """Re-add ids whose reload was interrupted by a kill, a crash or a power
-    loss. Only markers this helper wrote mean anything: they exist solely
-    because a reload took the id off the list. Returns the updated list."""
-    for name in pending_markers():
-        oid = name
-        try:
-            with open(os.path.join(STATE_DIR, oid), encoding='utf-8') as fh:
-                original = ast.literal_eval(fh.read())
-            if not isinstance(original, list):
-                original = []
-        except (OSError, ValueError):
-            original = []
-        if oid in objects:
-            # Somebody already put it back; nothing to recover.
-            clear_pending(oid)
-            continue
-        index = original.index(oid) if oid in original else len(objects)
-        objects = objects[:index] + [oid] + objects[index:]
-        if set_objects(objects):
-            clear_pending(oid)
-            log('recovered %s after an interrupted reload' % oid)
-        else:
-            # Keep the marker: the next run tries again.
-            log('could not restore %s to the panel; recovery stays pending' % oid)
-    return objects
-
-
-def restore_id(oid, index):
-    """Put the id back against the latest list, never the stale capture.
-
-    A theme switch or a user action can rewrite object-id-list while the
-    reload sleeps; re-reading the list and re-inserting only the repaired id
-    keeps those concurrent changes. True when the id is back on the panel.
-    """
-    latest = panel_objects()
-    if oid in latest:
-        return True
-    latest = latest[:min(index, len(latest))] + [oid] + latest[min(index, len(latest)):]
-    if set_objects(latest):
-        return True
-    log('could not put %s back on the panel; recovery stays pending' % oid)
-    return False
-
-
-def reload_applet(oid, objects):
-    obj = f'/org/mate/panel/objects/{oid}/'
-    keys = {}
-    for line in run(['dconf', 'dump', obj]).stdout.splitlines():
-        if '=' in line and not line.startswith('['):
-            key, value = line.split('=', 1)
-            keys[key] = value
-    index = objects.index(oid)
-    mark_pending(oid, objects)
-    try:
-        if set_objects([item for item in objects if item != oid]):
-            time.sleep(1)
-            body = ''.join(f'{key}={value}\n' for key, value in keys.items())
-            run(['dconf', 'load', obj], input='[/]\n' + body)
-        else:
-            log('could not take %s off the panel; reload skipped' % oid)
-    finally:
-        # Always put the id back: a failure or interrupt in the middle of the
-        # reload must not leave the applet permanently off the panel. When the
-        # write itself fails, the marker stays and the next run recovers it.
-        if restore_id(oid, index):
-            clear_pending(oid)
-
-
 def missing_applets(objects):
     return [oid for oid, _ in APPLETS if oid in objects and not running(oid)]
 
 
-def acquire_lock():
-    """Hold spaced-switch-theme's lock so panel writes never interleave.
-
-    Returns the open descriptor, or None when the lock cannot be held. When
-    the lock file cannot be opened at all the repair proceeds without it
-    (spaced-switch-theme itself tolerates that), but when a writer holds the
-    lock and does not release it in time the writes are skipped rather than
-    raced.
-    """
-    try:
-        os.makedirs(LOCK_DIR, exist_ok=True)
-        fd = os.open(LOCK_PATH, os.O_RDWR | os.O_CREAT, 0o600)
-    except OSError:
-        return -1  # no lock file possible: proceed unlocked, like the writers
-    deadline = time.monotonic() + LOCK_WAIT
-    while True:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return fd
-        except OSError:
-            if time.monotonic() >= deadline:
-                os.close(fd)
-                return None
-            time.sleep(0.2)
-
-
 def repair():
-    """Recover interrupted reloads, then reload the missing applets as a group.
-
-    The group is decided once, under the lock: window-list and show-desktop
-    share one wnck-applet process, so re-checking each applet's process after
-    the first reload would skip the second even though its instance is still
-    missing. Only list membership is re-checked per applet, never the process.
-    """
-    fd = acquire_lock()
-    if fd is None:
-        log('the theme-switch lock is held; panel repair was skipped')
-        return 0
     try:
-        objects = recover_pending(panel_objects())
-        missing = [oid for oid, _ in APPLETS
-                   if oid in objects and not running(oid)]
-        if not missing:
-            return 0
-        for oid in missing:
-            objects = panel_objects()
-            if oid in objects:
-                reload_applet(oid, objects)
-                log('reloaded %s' % oid)
-    finally:
-        if fd >= 0:
-            os.close(fd)
+        with recovery.panel_lock():
+            recovery.recover_pending()
+            recovery.restore_stashed_applets()
+            # Decide the group before restarting its shared Wncklet factory.
+            missing = missing_applets(panel_objects())
+            failed = False
+            for oid in missing:
+                if recovery.reload_object(oid):
+                    log('reloaded %s' % oid)
+                else:
+                    failed = True
+            if failed or recovery.pending_markers():
+                return 1
+    except recovery.ERRORS as error:
+        log('panel repair skipped: %s' % error)
+        return 1
     return 0
 
 
@@ -280,10 +124,12 @@ def main():
         # Give applets that are still starting a chance to come up before
         # reloading them. A pending marker is an interrupted reload and is
         # recovered by repair() under the lock, so it never waits here.
-        if not missing or time.monotonic() >= deadline:
+        if pending_markers() or not missing or time.monotonic() >= deadline:
             break
         time.sleep(0.5)
-    if not missing and not pending_markers():
+    if not missing and not pending_markers() and not any(
+            (recovery.STASH / (oid + '.ini')).exists()
+            for oid in ('window-list', 'show-desktop')):
         return 0
     if missing:
         log('applets listed but not running after login: %s' % ' '.join(missing))
@@ -291,4 +137,8 @@ def main():
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except recovery.ERRORS as error:
+        log('panel repair skipped: %s' % error)
+        sys.exit(1)

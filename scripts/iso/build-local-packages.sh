@@ -55,6 +55,10 @@ SETTINGS_PATHS=(
     etc/init.d/spaced-gpu-guard
     etc/init.d/spaced-testpage-live
     etc/init.d/spaced-wsdd
+    # Issue #495: the ipp-usb package ships only a systemd unit and a udev
+    # rule that triggers it, so the sysvinit image starts the IPP-over-USB
+    # daemon through this script (standalone mode scans the USB ports).
+    etc/init.d/ipp-usb
     etc/kernel/postinst.d/zz-spaced-boot-once
     etc/lightdm/lightdm.conf.d/60-spaced-installed.conf
     etc/NetworkManager/dispatcher.d/90-spaced-samba-ready
@@ -76,6 +80,7 @@ SETTINGS_PATHS=(
     etc/xdg/autostart/spaced-flatpak-desktop-entries.desktop
     etc/xdg/autostart/spaced-frame-scale-watch.desktop
     etc/xdg/autostart/spaced-gpu-trial.desktop
+    etc/xdg/autostart/spaced-hidpi-scaling.desktop
     etc/xdg/autostart/spaced-nvidia-postboot.desktop
     etc/xdg/autostart/spaced-gpu-trial.desktop
     etc/xdg/autostart/spaced-panel-applet-repair.desktop

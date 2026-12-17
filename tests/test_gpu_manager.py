@@ -639,6 +639,7 @@ class HidpiOfferTests(unittest.TestCase):
 
     PROBE = ROOT / 'tests' / 'gpu_manager_click_probe.py'
     FAKE_4K = ROOT / 'docs/design/gpu-manager/fake-4k-move.json'
+    FAKE_SMALL_HIDPI = ROOT / 'docs/design/gpu-manager/fake-small-hidpi.json'
 
     @classmethod
     def setUpClass(cls):
@@ -666,6 +667,77 @@ class HidpiOfferTests(unittest.TestCase):
         self.assertFalse(offer(3840, None, None)) # factor unreadable
         self.assertFalse(offer(3840, 0, 'no'))    # answered before
         self.assertFalse(offer(3840, 1, 'yes'))   # answered before
+
+    def test_mode_height(self):
+        self.assertEqual(self.ui.mode_height('1920x1080+0+0'), 1080)
+        self.assertEqual(self.ui.mode_height('3840x2160'), 2160)
+        self.assertEqual(self.ui.mode_height(''), 0)
+        self.assertEqual(self.ui.mode_height(None), 0)
+        self.assertEqual(self.ui.mode_height('junk'), 0)
+
+    def test_screen_dpi_is_the_validated_panel_density(self):
+        """Issue #485: density comes from the mode over the physical size.
+        The 7-inch Full HD panel of the report is ~315 dpi and a 27-inch
+        1080p monitor ~82; a missing or impossible size reports 0 so the
+        width-only decision stays in charge."""
+        dpi = self.ui.screen_dpi
+        self.assertEqual(dpi('1920x1080', (15.5, 8.7)), 315)   # 7-inch panel
+        self.assertEqual(dpi('1920x1080+0+0', (15.5, 8.7)), 315)
+        self.assertEqual(dpi('1920x1080', (59.8, 33.6)), 82)   # 27-inch monitor
+        self.assertEqual(dpi('3840x2160', (94, 53)), 104)      # 42-inch TV
+        self.assertEqual(dpi('1920x1080', (29.4, 16.5)), 166)  # 13.3-inch laptop
+        self.assertEqual(dpi('', (15.5, 8.7)), 0)
+        self.assertEqual(dpi('1920x1080', (0, 0)), 0)
+        self.assertEqual(dpi('1920x1080', (1, 1)), 0)          # bogus EDID size
+        self.assertEqual(dpi('1920x1080', (400, 300)), 0)      # implausibly large
+        self.assertEqual(dpi('1920x1080', None), 0)
+
+    def test_edid_screen_dpi_reads_the_physical_size_block(self):
+        """Issue #485: bytes 0x15-0x16 of the screen's own EDID carry the
+        physical size in centimetres; a short block or an absent size is 0."""
+        edid = bytearray(128)
+        edid[0x15], edid[0x16] = 15, 9
+        self.assertEqual(self.ui.edid_screen_dpi('1920x1080', bytes(edid)),
+                         self.ui.screen_dpi('1920x1080', (15, 9)))
+        self.assertGreaterEqual(
+            self.ui.edid_screen_dpi('1920x1080', bytes(edid)),
+            self.ui.HIDPI_DPI)
+        blank = bytearray(128)
+        self.assertEqual(self.ui.edid_screen_dpi('1920x1080', bytes(blank)), 0)
+        self.assertEqual(self.ui.edid_screen_dpi('1920x1080', b'short'), 0)
+
+    def test_should_offer_hidpi_uses_validated_density(self):
+        """Issue #485: the 2x offer also fires on a screen whose validated
+        EDID density is HIDPI_DPI or more - the 7-inch Full HD panel of the
+        report qualifies with no move staged - while an ordinary 1080p
+        monitor never does, and an answered or already-scaled machine is
+        left alone exactly like the 4K offer."""
+        offer = self.ui.should_offer_hidpi
+        self.assertTrue(offer(1920, 0, None, 315))  # 7-inch panel, early offer
+        self.assertTrue(offer(0, 0, None, 315))     # density alone qualifies
+        self.assertFalse(offer(1920, 0, None, 82))  # 27-inch 1080p monitor
+        self.assertFalse(offer(1920, 0, None, 166)) # 13.3-inch 1080p laptop
+        self.assertFalse(offer(1920, 2, None, 315)) # already twice as big
+        self.assertFalse(offer(1920, 0, 'no', 315)) # answered before
+        self.assertFalse(offer(1920, 0, None, 0))   # no validated size
+
+    def test_fake_backend_reports_the_screen_density(self):
+        """Issue #485: the fake machine carries size_cm per connected
+        connector; the fake backend reports its density the same way the
+        real machine reads it from the EDID."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'fake.json'
+            path.write_text(json.dumps({
+                'gpus': [{'pci': '0000:01:00.0', 'connectors': [
+                    {'name': 'eDP-1', 'status': 'connected',
+                     'mode': '1920x1080', 'size_cm': [15.5, 8.7]},
+                    {'name': 'HDMI-A-1', 'status': 'disconnected',
+                     'mode': ''}]}],
+                'trial': {}, 'roles': {}, 'seen': True,
+                'window_scaling_factor': 0}))
+            backend = self.ui.Backend(str(path))
+            self.assertEqual(backend.screen_dpi(), 315)
+            self.assertEqual(backend.screen_width(), 1920)
 
     def test_fake_backend_scaling_round_trip(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -707,6 +779,22 @@ class HidpiOfferTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('PROBE_ALL_OK', result.stdout)
         self.assertGreaterEqual(result.stdout.count('PROBE ok '), 5,
+                                'the probe checked too little')
+
+    @unittest.skipUnless(shutil.which('xvfb-run') and shutil.which('Xvfb'),
+                         'requires Xvfb')
+    def test_dense_small_screen_offers_twice_as_big_early(self):
+        """Issue #485: the 7-inch Full HD panel (~315 dpi from its EDID size)
+        gets the 2x offer with no move staged, and declining is remembered
+        exactly like the confirmed-move 4K offer."""
+        result = subprocess.run(
+            ['xvfb-run', '-a', sys.executable, str(self.PROBE),
+             '--fake-data', str(self.FAKE_SMALL_HIDPI), '--small-hidpi'],
+            capture_output=True, text=True, timeout=300,
+            env=dict(os.environ, NO_AT_BRIDGE='1'))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('PROBE_ALL_OK', result.stdout)
+        self.assertGreaterEqual(result.stdout.count('PROBE ok '), 8,
                                 'the probe checked too little')
 
 

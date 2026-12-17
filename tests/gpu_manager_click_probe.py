@@ -430,12 +430,48 @@ def hidpi_checks(window):
           Fake.dialogs[dialogs:])
 
 
-def hidpi_declined_checks(window, again, start, start_again):
+def small_hidpi_checks(window):
+    """Issue #485: a 7-inch Full HD panel (~315 dpi, validated from its own
+    EDID size) gets the 2x offer early - with no GPU move staged at all - and
+    the answer is remembered exactly like the confirmed-move 4K offer."""
+    check('the dense-screen offer appears with no move staged',
+          any('Your screen is very dense' in ' '.join(texts)
+              for texts in Fake.dialogs),
+          Fake.dialogs)
+    check('twice as big sets window-scaling-factor 2',
+          window.backend.fake.get('window_scaling_factor') == 2,
+          window.backend.fake.get('window_scaling_factor'))
+    check('the answer is remembered once in the config marker',
+          window.backend.fake.get('hidpi_answer') == 'yes',
+          window.backend.fake.get('hidpi_answer'))
+    check('after yes it says open programs stay tiny until a new login',
+          any('read the new size only when they start' in ' '.join(texts)
+              for texts in Fake.dialogs),
+          Fake.dialogs)
+    check('the logout offer has "Log out now" and "Later"',
+          any('Log out now' in buttons and 'Later' in buttons
+              for buttons in Fake.dialog_buttons),
+          Fake.dialog_buttons)
+    check('Log out now opens the session logout dialog',
+          window.backend.fake.get('launched') == [['mate-session-save',
+                                                  '--logout-dialog']],
+          window.backend.fake.get('launched'))
+    dialogs = len(Fake.dialogs)
+    find_button(window, 'Refresh').emit('clicked')
+    pump(0.5)
+    check('a later render does not ask again',
+          not any('Your screen is very dense' in ' '.join(texts)
+                  for texts in Fake.dialogs[dialogs:]),
+          Fake.dialogs[dialogs:])
+
+
+def hidpi_declined_checks(window, again, start, start_again,
+                          offer_text='Your screen now shows 4K'):
     """Task r12hd: answering "Leave it" remembers the answer in
     ~/.config/spaced/, so nothing changes and the offer never comes back -
     not even in a fresh window over the same machine."""
     check('the offer appears on a machine that has not answered',
-          any('Your screen now shows 4K' in ' '.join(texts)
+          any(offer_text in ' '.join(texts)
               for texts in Fake.dialogs[start:]),
           Fake.dialogs[start:])
     check('leaving it changes nothing',
@@ -474,6 +510,8 @@ def main():
                         help='check the multi-card machine instead of Intel-only')
     parser.add_argument('--hidpi', action='store_true',
                         help='check the confirmed 4K move offer (issue #439 item 7)')
+    parser.add_argument('--small-hidpi', action='store_true',
+                        help='check the early dense-small-screen offer (issue #485)')
     args = parser.parse_args()
     fake_path = Path(args.fake_data)
 
@@ -481,7 +519,25 @@ def main():
     ui.subprocess.Popen = fake_popen
     ui.shutil.which = lambda command: '/usr/bin/' + command
 
-    if args.hidpi:
+    if args.small_hidpi:
+        Fake.response = ['ok', 'ok']  # offer: Twice as big; logout offer: Log out now
+        window = manager_for(fake_path, seen=True)
+        pump(1.0)
+        small_hidpi_checks(window)
+        start = len(Fake.dialogs)
+        Fake.response = ['cancel']    # offer: Leave it
+        declined = manager_for(fake_path, seen=True)
+        pump(1.0)
+        start_again = len(Fake.dialogs)
+        again = ui.Manager(False, declined.backend, palette='dark')
+        again.show_all()
+        if not wait_for(lambda: bool(again.gpus)):
+            raise SystemExit('PROBE fail the fake machine never loaded')
+        pump(0.5)
+        hidpi_declined_checks(declined, again, start, start_again,
+                              offer_text='Your screen is very dense')
+        again.set_visible(False)
+    elif args.hidpi:
         Fake.response = ['ok', 'ok']  # 4K offer: Twice as big; logout offer: Log out now
         window = manager_for(fake_path, seen=True)
         pump(1.0)
