@@ -131,6 +131,7 @@ import glob
 import hashlib
 import json
 import re
+import zlib
 from collections import Counter
 from pathlib import Path
 from xml.etree import ElementTree
@@ -2299,6 +2300,52 @@ assert "Replace Working NVIDIA Driver" in nvidia_installer \
 
 fastfetch_logo = (root / "usr/share/fastfetch/logos/spaced-linux.txt").read_text(encoding="utf-8")
 assert "~**+<{{{{{{{{)+~~" in fastfetch_logo, "fastfetch logo is not the current Spaced ASCII art"
+
+# Issue #375: print-ready sticker assets under artwork/stickers/. Every master
+# keeps its separate cut-line layer, and the exports must match the stated
+# physical sizes: the PDFs are bleed-size vector pages and the PNGs are 300 dpi
+# renders whose pixel count is mm/25.4*300 including the 2 mm bleed.
+sticker_bleed_mm = {
+    "round-50mm": (54.0, 54.0),
+    "square-50mm": (54.0, 54.0),
+    "badge-25x18mm": (29.0, 22.0),
+}
+assert (Path("artwork/stickers/README.md")).is_file(), \
+    "sticker assets lack their README (issue #375)"
+for sticker_name, (bleed_w_mm, bleed_h_mm) in sticker_bleed_mm.items():
+    master = Path(f"artwork/stickers/spaced-sticker-{sticker_name}.svg")
+    assert master.is_file(), f"sticker master is missing: {master} (issue #375)"
+    master_text = master.read_text(encoding="utf-8")
+    assert '<g id="artwork">' in master_text and '<g id="cut-line"' in master_text, \
+        f"sticker master lacks its artwork or cut-line layer: {master} (issue #375)"
+    pdf = Path(f"artwork/stickers/exports/spaced-sticker-{sticker_name}.pdf")
+    png = Path(f"artwork/stickers/exports/spaced-sticker-{sticker_name}.png")
+    assert pdf.is_file(), f"sticker PDF export is missing: {pdf} (issue #375)"
+    assert png.is_file(), f"sticker PNG export is missing: {png} (issue #375)"
+    pdf_bytes = pdf.read_bytes()
+    media_boxes = list(re.finditer(rb"/MediaBox\s*\[([^\]]+)\]", pdf_bytes))
+    if not media_boxes:
+        # cairo compresses its page objects, so look inside the flate streams.
+        for stream in re.finditer(rb"stream\r?\n(.*?)endstream", pdf_bytes, re.DOTALL):
+            try:
+                decompressed = zlib.decompress(stream.group(1).rstrip(b"\r\n"))
+            except zlib.error:
+                continue
+            media_boxes.extend(re.finditer(rb"/MediaBox\s*\[([^\]]+)\]", decompressed))
+    assert media_boxes, f"sticker PDF has no MediaBox: {pdf} (issue #375)"
+    box = [float(value) for value in media_boxes[0].group(1).split()]
+    pt_per_mm = 72.0 / 25.4
+    assert abs(box[2] - box[0] - bleed_w_mm * pt_per_mm) < 0.5 \
+        and abs(box[3] - box[1] - bleed_h_mm * pt_per_mm) < 0.5, \
+        f"sticker PDF page is not the stated bleed size: {pdf} (issue #375)"
+    png_head = png.read_bytes()[:24]
+    assert png_head[:8] == b"\x89PNG\r\n\x1a\n", f"sticker PNG is corrupt: {png} (issue #375)"
+    png_w = int.from_bytes(png_head[16:20], "big")
+    png_h = int.from_bytes(png_head[20:24], "big")
+    expected_w = round(bleed_w_mm / 25.4 * 300)
+    expected_h = round(bleed_h_mm / 25.4 * 300)
+    assert abs(png_w - expected_w) <= 1 and abs(png_h - expected_h) <= 1, \
+        f"sticker PNG is not 300 dpi at the stated bleed size: {png} (issue #375)"
 PY
 
 python3 -m json.tool overlays/usr/share/spaced-themes/themes.json >/dev/null

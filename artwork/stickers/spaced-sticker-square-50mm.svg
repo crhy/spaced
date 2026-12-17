@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="54mm" height="54mm" viewBox="0 0 54 54">
+  <!-- Spaced Linux square sticker master - issue #375.
+       Finished size 50 x 50 mm; 2 mm bleed (canvas
+       54 x 54 mm); the cut-line layer is the die line and
+       the safe-margin layer keeps content 2 mm inside it. Colours are the official
+       flat-logo neutrals (CMYK-safe, see README.md); the artwork is traced from
+       overlays/usr/share/pixmaps/spaced.png, rhY License 1.0.
+       Regenerate with: python3 artwork/stickers/generate.py -->
+  <g id="artwork">
+    <rect x="0" y="0" width="54" height="54" fill="#ffffff"/>
+    <circle cx="27" cy="27" r="22" fill="#15161b"/>
+    <path d="M27.64 12.662L31.115 12.702L34.313 13.018L37.393 13.571L40.67 14.439L34.945 14.874L31.628 15.229L28.548 15.703L25.587 16.374L23.534 17.085L21.836 18.032L21.046 18.783L20.73 19.296L20.572 19.888L20.691 20.599L21.046 21.152L21.639 21.665L22.626 22.218L24.916 23.007L30.72 24.468L33.129 25.298L35.379 26.364L36.445 27.035L37.432 27.825L38.262 28.733L38.933 29.759L39.407 30.904L39.604 31.813L39.604 33.787L39.249 35.09L38.775 36.077L38.064 37.104L37.117 38.091L36.169 38.841L34.945 39.591L33.958 40.065L32.102 40.736L30.602 41.131L28.825 41.447L25.705 41.684L23.652 41.644L21.323 41.447L19.348 41.17L17.177 40.736L15.203 40.223L13.386 39.631L20.77 39.117L23.889 38.722L27.008 38.13L29.496 37.419L31.47 36.551L32.418 35.919L32.892 35.485L33.366 34.853L33.642 34.103L33.602 33.313L33.247 32.642L32.497 31.931L31.549 31.378L30.286 30.865L22.823 28.772L20.849 28.022L19.348 27.311L17.493 26.127L16.269 24.982L15.479 23.876L14.847 22.376L14.65 21.31L14.65 20.204L14.966 18.862L15.439 17.874L16.071 16.966L17.493 15.624L19.151 14.597L20.494 14.005L21.915 13.531L24.402 12.978Z" fill="#676669"/>
+  </g>
+  <g id="cut-line" fill="none" stroke="#ff00ff" stroke-width="0.1">
+    <rect x="2" y="2" width="50" height="50"/>
+  </g>
+  <g id="safe-margin" fill="none" stroke="#00a2ff" stroke-width="0.1" stroke-dasharray="1 0.8">
+    <rect x="4" y="4" width="46" height="46"/>
+  </g>
+</svg>
