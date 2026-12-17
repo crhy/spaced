@@ -43,16 +43,19 @@ class RebootNoticeTests(unittest.TestCase):
             self.assertIn(phrase, properties["text"])
 
     def test_both_tabs_pack_notice_directly_outside_status_and_logs(self):
-        for class_name, method_name, parent in (
-                ("App", "_build_updates_page", "page"),
-                ("OsUpdateTab", "__init__", "self")):
+        # Issue #494: both pages now scroll their content inside a `body` box,
+        # so the notice is packed directly into that box — still a sibling of
+        # the status card and the collapsed logs, never nested inside either.
+        for class_name, method_name in (
+                ("App", "_build_updates_page"),
+                ("OsUpdateTab", "__init__")):
             with self.subTest(tab=class_name):
                 cls = next(node for node in self.tree.body
                            if isinstance(node, ast.ClassDef) and node.name == class_name)
                 method = next(node for node in cls.body
                               if isinstance(node, ast.FunctionDef)
                               and node.name == method_name)
-                expected = f"{parent}.pack_start(make_reboot_notice(), False, False, 0)"
+                expected = "body.pack_start(make_reboot_notice(), False, False, 0)"
                 self.assertIn(expected, [ast.unparse(node) for node in method.body])
 
 

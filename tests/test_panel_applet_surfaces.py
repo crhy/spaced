@@ -41,6 +41,29 @@ HOST_DECLARATIONS = ("background-color: transparent",
 # Themes that already shipped this rule before issue #387 was scoped.
 ALREADY_INHERITING = ("Spaced-Win7", "Spaced-Win7Aero-Dark", "Spaced-Ubuntu")
 
+# The reopened half of issue #387: clearing the hosts was not enough, because
+# the applets' own children (buttons, boxes) still paint the shared grey block
+# on top of the panel picture. mate-panel tags every out-of-process applet's
+# GtkPlug with mate-custom-panel-background exactly when it paints the plug
+# window itself (image or colour panel mode), so the child surfaces may only
+# clear under that class; solid mode keeps the grey block.
+SCOPED_SELECTORS = (
+    "#PanelPlug.mate-custom-panel-background > box",
+    "#PanelPlug.mate-custom-panel-background > widget",
+    "#PanelPlug.mate-custom-panel-background button",
+    "#PanelPlug.mate-custom-panel-background #PanelApplet > box",
+    "#PanelPlug.mate-custom-panel-background #PanelApplet > widget",
+    "#PanelPlug.mate-custom-panel-background #PanelApplet button",
+    "#PanelPlug.mate-custom-panel-background #PanelApplet togglebutton",
+    "#PanelPlug.mate-custom-panel-background #showdesktop-button",
+    "#PanelPlug.mate-custom-panel-background #PanelApplet #showdesktop-button",
+)
+
+SCOPED_DECLARATIONS = ("background-color: transparent",
+                       "background-image: none",
+                       "border-color: transparent",
+                       "box-shadow: none")
+
 HEX_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 
 
@@ -61,6 +84,14 @@ def host_rules(css):
     for selectors, declarations in css_rules(css):
         tokens = rule_tokens(selectors)
         if all(host in tokens for host in HOST_SELECTORS):
+            yield tokens, declarations
+
+
+def scoped_rules(css):
+    """Rules that clear the applet child surfaces under a tagged plug."""
+    for selectors, declarations in css_rules(css):
+        tokens = rule_tokens(selectors)
+        if all(token in tokens for token in SCOPED_SELECTORS):
             yield tokens, declarations
 
 
@@ -171,6 +202,39 @@ class PanelAppletSurfaceTests(unittest.TestCase):
             with self.subTest(theme=gtk_theme):
                 self.assertTrue(list(host_rules(self.css_for(gtk_theme))))
                 self.assertIn("#PanelPlug", self.css_for(gtk_theme))
+
+    def test_picture_and_colour_modes_let_the_applet_children_inherit(self):
+        # The reopened half of issue #387: clearing the hosts was not enough,
+        # because the applets' own children (buttons, boxes) still paint the
+        # shared grey block on top of the panel picture. The shared overrides
+        # must clear those child surfaces under the mate-custom-panel-background
+        # class mate-panel adds to the plug only in image/colour panel mode.
+        css = (THEME_ROOT / "Spaced-Dark" / "gtk-3.0/spaced-overrides.css").read_text(
+            encoding="utf-8")
+        rules = list(scoped_rules(css))
+        with self.subTest(rule="spaced-overrides.css"):
+            self.assertTrue(
+                rules,
+                "applet buttons/boxes still paint grey slabs over the panel "
+                "picture in image and colour panel modes")
+            for tokens, declarations in rules:
+                for declaration in SCOPED_DECLARATIONS:
+                    self.assertIn(declaration, declarations)
+                color = re.search(r"(^|;)\s*color:\s*([^;]+)", declarations)
+                self.assertIsNotNone(
+                    color, "applet labels lose the theme's text colour")
+                self.assertEqual("@panel_fg_color", color.group(2).strip())
+                for hex_value in HEX_PATTERN.findall(declarations):
+                    self.fail(f"{hex_value} is a hard-coded colour in the "
+                              "scoped applet rule")
+            # Several selectors tie between the grey block and the scoped rule
+            # (e.g. the grey block's `#PanelApplet button:not(.brisk-button)`
+            # against the scoped `#PanelPlug.mate-custom-panel-background
+            # button`), so the scoped rule must load after the grey block.
+            self.assertGreater(
+                css.find("#PanelPlug.mate-custom-panel-background > box,"),
+                css.find("#PanelPlug button,"),
+                "the scoped rule must follow the grey block to win the ties")
 
     def test_registry_covers_sixteen_themes(self):
         self.assertEqual(16, len(self.themes))
