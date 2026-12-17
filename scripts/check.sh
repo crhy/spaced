@@ -275,6 +275,12 @@ assert "dbus-x11" in packages, "SysVinit MATE and GTK portals require the dbus-x
 assert {"cups", "cups-browsed", "cups-client", "cups-filters", "cups-ipp-utils",
         "system-config-printer"}.issubset(packages), \
     "network printing requires CUPS, its separate discovery daemon, and the desktop tools"
+assert {"ipp-usb", "hplip", "printer-driver-brlaser", "printer-driver-escpr",
+        "printer-driver-foo2zjs", "printer-driver-gutenprint", "printer-driver-hpcups",
+        "printer-driver-postscript-hp", "printer-driver-splix"}.issubset(packages), \
+    "everyday printer classes are missing from the image set (issue #495): " \
+    "ipp-usb serves USB-only IPP printers, hplip is the Debian/Mint HP default, " \
+    "the printer-driver-* packages cover the non-driverless laser and inkjet classes"
 application_theming = Path("overlays/etc/profile.d/spaced-application-theming.sh").read_text(encoding="utf-8")
 assert "QT_QPA_PLATFORMTHEME=gtk3" in application_theming \
     and "QT_STYLE_OVERRIDE=Fusion" in application_theming, \
@@ -1051,6 +1057,21 @@ for script, action in (("preinst", "--add"), ("postrm", "--remove")):
     assert "--divert /usr/share/cups/data/testprint.distrib" in maintainer \
         and "--rename" in maintainer and action in maintainer, \
         f"the test-print banner divert is not handled by DEBIAN/{script} (issue #495)"
+# Issue #495: USB-only IPP printers need the ipp-usb daemon, and this
+# sysvinit distribution starts it through the settings package's init
+# script - the Debian package ships only a systemd unit and a udev rule
+# that triggers that unit.
+ipp_usb_init = root / "etc/init.d/ipp-usb"
+assert ipp_usb_init.exists() and "etc/init.d/ipp-usb" in local_packages, \
+    "ipp-usb has no sysvinit init script shipped by the settings package (issue #495)"
+ipp_usb_init_text = ipp_usb_init.read_text(encoding="utf-8")
+assert "### BEGIN INIT INFO" in ipp_usb_init_text \
+    and "/usr/sbin/ipp-usb" in ipp_usb_init_text and "standalone" in ipp_usb_init_text, \
+    "the ipp-usb init script is not a sysvinit script that runs the daemon (issue #495)"
+settings_postinst_495 = Path("packages/spaced-mate-default-settings/DEBIAN/postinst").read_text(encoding="utf-8")
+assert "update-rc.d ipp-usb defaults" in iso_configure_hook \
+    and "update-rc.d ipp-usb defaults" in settings_postinst_495, \
+    "ipp-usb does not start at boot, so USB-only IPP printers stay invisible (issue #495)"
 assert "spaced-home-traverse" in (root / "etc/calamares/modules/shellprocess@spaced-postinstall.conf").read_text(encoding="utf-8") \
     and "spaced-home-traverse" in meta_postinst \
     and "chmod 0711 /home/user" in iso_configure_hook, \

@@ -129,12 +129,28 @@ firmware:
 printing:
   # Issue #495: avahi-browse (avahi-utils) is how spaced-print-stall
   # resolves a dnssd:// queue's address for its fallback offer.
+  # Issue #495 (coverage): ipp-usb serves USB-only IPP/AirPrint printers
+  # (a cups-daemon Recommend the ISO build excludes); hplip is the Debian
+  # task-print-service and Linux Mint default for HP; the printer-driver-*
+  # packages cover the everyday non-driverless classes (Brother and Samsung
+  # lasers, Epson and legacy photo inkjets, ZjStream MFPs, HP PCL and
+  # PostScript). The full table, ISO size deltas and the deliberate omissions
+  # are in docs/notes/printing-coverage.md.
   - avahi-utils
   - cups
   - cups-browsed
   - cups-client
   - cups-filters
   - cups-ipp-utils
+  - hplip
+  - ipp-usb
+  - printer-driver-brlaser
+  - printer-driver-escpr
+  - printer-driver-foo2zjs
+  - printer-driver-gutenprint
+  - printer-driver-hpcups
+  - printer-driver-postscript-hp
+  - printer-driver-splix
   - system-config-printer
 system:
   - accountsservice
