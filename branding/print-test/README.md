@@ -15,3 +15,12 @@ shrinks a page that is larger than the paper.
 is a link to `/var/lib/spaced-linux/default-testpage.pdf`, which
 `/usr/lib/spaced-linux/spaced-testpage-select` points at the Letter or A4 page
 from the system's paper size.
+
+The CUPS banner that prints the page is `/usr/share/cups/data/testprint`
+(diverted from cups-filters, #495). It carries only `#PDF-BANNER` and
+`Template default-testpage.pdf`: no `Show` line, because CUPS stamped the
+printer and job fields as a monospace text block over the design - it covered
+the end of section 02 and all of section 03, and the make-and-model line ran
+off the right edge on a real printer. The page carries its own information,
+so the overlay is off; do not add a `Show` line back without redesigning the
+page around it.
