@@ -76,6 +76,20 @@ repository, not through APT.
   benchmark rig, `docs/FOOTPRINT.md` and `footprint.json` land in the
   repository (#487), with the website page still a draft pending
   re-verification. None of these is delivered through APT.
+- Spaced Update can undo the last update (issue #449 item 2): "Undo Last
+  Update…" restores the newest `Spaced update:` Timeshift snapshot (rsync
+  restore, the same transaction lock as updates) and offers "Restart now" or
+  "Later". The confirmation names what is undone (the update of that date, N
+  packages) and what is kept (home folders are never touched); a snapshot
+  without the marker is always refused. The polkit rule is unchanged: it
+  authorizes the helper's exec path only, so the new modes need no broader
+  rule. Delivered in `spaced-mate-default-settings`;
+  `tests/test_update_undo.py` covers the helper modes and the GUI wording.
+  With the button in place, the boot-fallback notice (#449 item 3) is back
+  to the sentence the issue asks for — "Spaced started the previous system
+  because the update did not boot. Open Spaced Update to undo it." — with an
+  Open Spaced Update button, replacing the interim Timeshift wording that
+  12.26 shipped while the button did not exist yet.
 
 ## 12.26.2-2 - 2026-12-15
 
@@ -354,14 +368,6 @@ Delivered to installed systems through the `12.26.2-2` APT packages
   `--no-restore-point`). Timeshift excludes `/home` by default, so only system
   files are snapshotted; a machine without Timeshift updates without asking.
   See `tests/test_update_restore_point.py`.
-- Spaced Update can undo the last update (issue #449 item 2): "Undo Last
-  Update…" restores the newest `Spaced update:` Timeshift snapshot (rsync
-  restore, the same transaction lock as updates) and offers "Restart now" or
-  "Later". The confirmation names what is undone (the update of that date, N
-  packages) and what is kept (home folders are never touched); a snapshot
-  without the marker is always refused. The polkit rule is unchanged: it
-  authorizes the helper's exec path only, so the new modes need no broader
-  rule. See `tests/test_update_undo.py`.
 - Repair the Audacious Flatpak's chosen audio output at login. A fresh
   `org.atheme.audacious` (4.6.2) probes output plugins and always accepts
   its PipeWire plugin - that plugin's `init()` never connects to a server,
