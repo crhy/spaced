@@ -1,5 +1,31 @@
 # Changelog
 
+## 12.26.2-5 - 2026-12-17
+
+Delivered to installed systems through the `12.26.2-5` APT packages
+(`spaced-meta`, `spaced-mate-default-settings`, `spaced-themes`,
+`spaced-nm-focus`). This is a Debian package revision, not a new ISO: the
+12.26.2 ISO and the reported release version are unchanged. It ships the
+reopened half of the Sound Manager report (#492): the meter and slider now
+track the real volume, and the per-app sliders work.
+
+- The Sound Manager follows volume changed outside the app (#492).
+  Delivered in `spaced-mate-default-settings`: keyboard volume keys, the
+  panel applet, `pactl` or any other mixer now move the Sound Manager's
+  slider and percent pill within about a third of a second, and switching
+  the default output between the speakers and a USB DAC retargets the main
+  card like the keyboard keys always did. Dragging a slider never fights
+  the tracking: the server events a drag causes are coalesced and deferred
+  until the pointer is released, and each user action writes the volume
+  exactly once.
+- The per-app volume sliders work (#492). Delivered in
+  `spaced-mate-default-settings`: each per-app slider sets that app's own
+  stream volume, and its row appears as an app starts playing and
+  disappears when it stops, exactly like pavucontrol.
+- Five new end-to-end tests run the real app against a private PulseAudio
+  server with null sinks, so the tracking and the per-app sliders are
+  covered without touching a live audio session.
+
 ## 12.26.2-4 - 2026-12-17
 
 Delivered to installed systems through the `12.26.2-4` APT packages

@@ -1,10 +1,10 @@
 Package: spaced-meta
-Version: 12.26.2-4
+Version: 12.26.2-5
 Section: metapackages
 Priority: optional
 Architecture: all
 Maintainer: Spaced Linux Team
-Depends: base-files, anacron, eject, flatpak, libpam-gnome-keyring, libfuse2t64, libmarco-private2 (>= 1.26.2-6+spaced9.26.1), cups-browsed, spaced-mate-default-settings (= 12.26.2-4), spaced-nm-focus (= 12.26.2-4), spaced-themes (= 12.26.2-4), spaced-wallpapers (>= 2026.12-2), spaced-welcome (>= 0.1.23), spaced-monitor (>= 0.1.11)
+Depends: base-files, anacron, eject, flatpak, libpam-gnome-keyring, libfuse2t64, libmarco-private2 (>= 1.26.2-6+spaced9.26.1), cups-browsed, spaced-mate-default-settings (= 12.26.2-5), spaced-nm-focus (= 12.26.2-5), spaced-themes (= 12.26.2-5), spaced-wallpapers (>= 2026.12-2), spaced-welcome (>= 0.1.23), spaced-monitor (>= 0.1.11)
 Recommends: fonts-noto-cjk
 Provides: spaced-release
 Breaks: base-files (<< 13)
