@@ -355,8 +355,11 @@ echo "Update helper under test: $HELPER_SOURCE"
 build_probe_deb "$WORK" "$WORK/pool" "$PROBE_OLD"
 build_probe_deb "$WORK" "$WORK/pool" "$PROBE_NEW"
 build_probe_repo "$WORK" "$WORK/pool" "$REPO"
-tar -C "$WORK" -cf - repo |
-    guest_ssh "rm -rf $GUEST_REPO && install -d -m 0755 /var/tmp && tar -C /var/tmp -xf -"
+# The archive carries the repository's contents, not its host directory name,
+# so it lands in GUEST_REPO whatever the host called the directory.
+tar -C "$REPO" -cf - . |
+    guest_ssh "rm -rf $GUEST_REPO && install -d -m 0755 $GUEST_REPO &&
+        tar -C $GUEST_REPO -xf -"
 echo "Probe repository copied into the guest at $GUEST_REPO"
 
 # The installed system must not reach a Devuan mirror: the helper runs
