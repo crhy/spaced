@@ -163,6 +163,7 @@ system:
   - zstd
   - pciutils
   - usbutils
+  - eject
   - openssh-client
   - fastfetch
   - anacron

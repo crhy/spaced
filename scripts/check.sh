@@ -51,7 +51,8 @@ for required_package in \
     xserver-xorg-video-ati \
     xserver-xorg-video-radeon \
     xserver-xorg-video-nouveau \
-    wmctrl
+    wmctrl \
+    eject
 do
     if ! grep -Fxq "$required_package" <<<"$generated_packages"; then
         echo "Generated package list is missing: $required_package" >&2
@@ -675,6 +676,10 @@ assert f"spaced-mate-default-settings (= {package_version})" in meta_control \
     "spaced-meta does not pull in the standalone applications and desktop defaults"
 assert "cups-browsed" in meta_control, \
     "spaced-meta does not keep the separate network-printer discovery daemon installed"
+meta_depends = {item.strip().split()[0]
+                for item in re.search(r"^Depends: (.+)$", meta_control, re.M).group(1).split(",")}
+assert "eject" in meta_depends, \
+    "spaced-meta does not depend on eject, so USB media eject fails with \"eject\" not found (issue #481)"
 # The artwork split moves payload out of spaced-mate-default-settings. No
 # overlay path may be staged into two packages: dpkg refuses to overwrite a
 # file owned by another package.
