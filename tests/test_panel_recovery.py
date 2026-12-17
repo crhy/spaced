@@ -11,6 +11,11 @@ import time
 import unittest
 from unittest import mock
 
+# The recovery module is loaded with importlib; dont_write_bytecode keeps
+# overlays free of __pycache__ pollution, which check.sh rejects as bytecode
+# leaking into the image.
+sys.dont_write_bytecode = True
+
 ROOT = Path(__file__).resolve().parents[1]
 MODULE = ROOT / 'overlays/usr/lib/spaced-linux/spaced_panel_recovery.py'
 SETTINGS = "[/]\napplet-iid='WnckletFactory::WindowListApplet'\nposition=20\n\n[prefs]\ngroup-windows='auto'\n"

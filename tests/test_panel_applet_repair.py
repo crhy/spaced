@@ -6,9 +6,16 @@ journalling the complete settings so interrupted or failed reloads can recover."
 import ast
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+# Some tests exec the repair helper in-process and it imports
+# spaced_panel_recovery; dont_write_bytecode keeps overlays free of
+# __pycache__ pollution, which check.sh rejects as bytecode leaking into
+# the image.
+sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / 'overlays/usr/local/bin'
@@ -55,6 +62,10 @@ esac''')
     def run_repair(self, **extra):
         env = dict(os.environ, TEST_STATE=str(self.state),
                    SPACED_APPLET_REPAIR_WAIT='1', DEAD='',
+                   # The helper imports spaced_panel_recovery; without this the
+                   # subprocess leaves __pycache__ in overlays, which check.sh
+                   # rejects as bytecode leaking into the image.
+                   PYTHONDONTWRITEBYTECODE='1',
                    # Keep pending markers and the panel lock inside the temp
                    # dir so a test never touches rhY's real state or lock.
                    SPACED_APPLET_REPAIR_STATE=str(self.state / 'pending'),

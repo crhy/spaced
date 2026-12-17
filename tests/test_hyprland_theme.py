@@ -368,7 +368,11 @@ class PanelArrangeTests(unittest.TestCase):
         self.env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}",
                         XDG_CONFIG_HOME=str(self.tmp / "config"),
                         XDG_STATE_HOME=str(self.tmp / "state"),
-                        XDG_RUNTIME_DIR=str(self.tmp / "run"))
+                        XDG_RUNTIME_DIR=str(self.tmp / "run"),
+                        # spaced-panel-arrange imports spaced_panel_recovery;
+                        # without this the subprocess leaves __pycache__ in
+                        # overlays, which check.sh rejects as bytecode.
+                        PYTHONDONTWRITEBYTECODE='1')
 
     def run_arrange(self, *args):
         subprocess.run([str(OVERLAY / "usr/local/bin/spaced-panel-arrange"), *args],
@@ -480,7 +484,11 @@ class TrayOrderMigrationTests(unittest.TestCase):
         self.env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}",
                         XDG_CONFIG_HOME=str(self.tmp / "config"),
                         XDG_STATE_HOME=str(self.tmp / "state"),
-                        XDG_RUNTIME_DIR=str(self.tmp / "run"))
+                        XDG_RUNTIME_DIR=str(self.tmp / "run"),
+                        # spaced-panel-arrange imports spaced_panel_recovery;
+                        # without this the subprocess leaves __pycache__ in
+                        # overlays, which check.sh rejects as bytecode.
+                        PYTHONDONTWRITEBYTECODE='1')
         self.marker = self.tmp / "config" / "spaced" / "panel-tray-order-v2"
 
     def run_arrange(self, *args):
