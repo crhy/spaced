@@ -2397,6 +2397,24 @@ if ! command -v desktop-file-validate >/dev/null 2>&1; then
     echo "desktop-file-validate is missing; install it (make deps / apt install desktop-file-utils)." >&2
     exit 1
 fi
+# Issue #495 (task s1228i2): the print-stall button test never skips - it
+# drives the real dialog and the real Debian module - so what it needs is a
+# prerequisite of this check: a machine missing one fails here rather than
+# proving nothing there.
+for tool in xvfb-run Xvfb; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "$tool is missing; install it (make deps / apt install xvfb)." >&2
+        exit 1
+    fi
+done
+if [ ! -f /usr/share/system-config-printer/printerproperties.py ]; then
+    echo "the Debian system-config-printer printerproperties.py is missing; install it (make deps / apt install system-config-printer-common)." >&2
+    exit 1
+fi
+if ! python3 -c 'import cups' >/dev/null 2>&1; then
+    echo "python3-cups (import cups) is missing; install it (make deps / apt install python3-cups)." >&2
+    exit 1
+fi
 # Cairo-Dock launcher files intentionally carry its legacy Container,
 # Order, and "Icon Type" keys, which are not freedesktop desktop keys.
 find overlays -name '*.desktop' -type f \
