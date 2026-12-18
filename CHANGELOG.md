@@ -1,5 +1,29 @@
 # Changelog
 
+## 12.26.2-6 - 2026-12-17
+
+Delivered to installed systems through the `12.26.2-6` APT packages
+(`spaced-meta`, `spaced-mate-default-settings`, `spaced-themes`,
+`spaced-nm-focus`). This is a Debian package revision, not a new ISO: the
+12.26.2 ISO and the reported release version are unchanged. It stops
+cups-browsed from ballooning to gigabytes of RAM (#495). The panel applet
+background work (#387) is deliberately not in this revision: its branch is
+parked until its real-panel gate passes.
+
+- cups-browsed stays within its memory budget on machines with shared LAN
+  printers (#495). The daemon runs four threads, and glibc grows a separate
+  mmap'd heap per thread under the discovery/event churn; on the reference
+  machine the system daemon reached 3191 MiB and was earlyoom-killed, and a
+  reproduced ten-instance storm grew at 15-19 MB/s to 2.8 GB in three
+  minutes. The growth is arena retention of the churn, not a code leak. The
+  settings package now diverts Debian's init script and ships a wrapper that
+  exports `MALLOC_ARENA_MAX=1` before starting the daemon: 14x less growth
+  under the same reproduced load and flat RSS in the single-daemon case,
+  with LAN printer discovery unchanged. The printing gate gained case j,
+  which fails if the daemon passes 100 MB or grows over 5 MB/min in three
+  minutes. The diagnosis, the per-variant RSS tables and the root restart
+  command for the reference machine are in the task notes.
+
 ## 12.26.2-5 - 2026-12-17
 
 Delivered to installed systems through the `12.26.2-5` APT packages
