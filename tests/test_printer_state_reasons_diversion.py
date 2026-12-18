@@ -24,8 +24,13 @@ Issue #495 also uses the mechanism for the printer dialog module:
 system-config-printer-common, so preinst diverts it to
 printerproperties.py.distrib and the Spaced thin override (which starts the
 stall-watching helper on the "Print Test Page" click) owns the real path.
-All four diverts ship in spaced-mate-default-settings, so one package
-build checks all four pairs.
+Issue #495 also uses it for the cups-browsed init script: /etc/init.d/cups-browsed
+is owned by Debian's cups-browsed, and the memory-growth fix (glibc per-thread
+arena heaps under the discovery churn) is an environment variable the init
+script has to export, so preinst diverts it to cups-browsed.init.distrib and
+the Spaced wrapper - which exports MALLOC_ARENA_MAX=1 and then execs the
+diverted script - owns the real path. All five diverts ship in
+spaced-mate-default-settings, so one package build checks all five pairs.
 """
 import re
 import shutil
@@ -44,6 +49,8 @@ TESTPAGE = 'usr/share/cups/data/default-testpage.pdf'
 TESTPAGE_DIVERTED = TESTPAGE + '.distrib'
 TESTPRINT = 'usr/share/cups/data/testprint'
 TESTPRINT_DIVERTED = TESTPRINT + '.distrib'
+CUPS_BROWSED_INIT = 'etc/init.d/cups-browsed'
+CUPS_BROWSED_INIT_DIVERTED = 'usr/lib/spaced-linux/cups-browsed.init.distrib'
 
 
 class PrinterStateReasonDiversionTests(unittest.TestCase):
@@ -59,7 +66,7 @@ class PrinterStateReasonDiversionTests(unittest.TestCase):
         # The wrappers, test page and banner are staged from overlays/ by
         # build-local-packages.sh; stage them the same way so the scratch
         # build holds real package bytes.
-        for staged in (WRAPPER, PRINTERPROPS, TESTPAGE, TESTPRINT):
+        for staged in (WRAPPER, PRINTERPROPS, TESTPAGE, TESTPRINT, CUPS_BROWSED_INIT):
             subprocess.run(['cp', '-a', '--parents', staged, str(stage)],
                            cwd=ROOT / 'overlays', check=True)
         cls.deb = str(tmp / 'pkg.deb')
@@ -105,6 +112,15 @@ class PrinterStateReasonDiversionTests(unittest.TestCase):
         self.assert_divert_pair(postrm, '--remove', PRINTERPROPS,
                                 PRINTERPROPS_DIVERTED)
 
+    def test_preinst_diverts_cups_browsed_init_and_postrm_undiverts(self):
+        # Issue #495: the init script the arena-cap wrapper replaces.
+        preinst = (PKG / 'DEBIAN/preinst').read_text()
+        postrm = (PKG / 'DEBIAN/postrm').read_text()
+        self.assert_divert_pair(preinst, '--add', CUPS_BROWSED_INIT,
+                                CUPS_BROWSED_INIT_DIVERTED)
+        self.assert_divert_pair(postrm, '--remove', CUPS_BROWSED_INIT,
+                                CUPS_BROWSED_INIT_DIVERTED)
+
     def test_maintainer_scripts_are_executable(self):
         for script in ('preinst', 'postrm'):
             mode = (PKG / 'DEBIAN' / script).stat().st_mode
@@ -112,11 +128,14 @@ class PrinterStateReasonDiversionTests(unittest.TestCase):
 
     def test_build_settings_paths_stage_the_diverted_paths(self):
         script = (ROOT / 'scripts/iso/build-local-packages.sh').read_text()
-        paths = re.search(r'SETTINGS_PATHS=\(([^)]*)\)', script, re.S).group(1)
+        # The array is closed by a ')' at the start of a line; comments inside
+        # it contain parentheses, so a [^)]* match would stop at the first one.
+        paths = re.search(r'SETTINGS_PATHS=\((.*?)^\)', script, re.S | re.M).group(1)
         self.assertIn(WRAPPER, paths)
         self.assertIn(PRINTERPROPS, paths)
         self.assertIn(TESTPAGE, paths)
         self.assertIn(TESTPRINT, paths)
+        self.assertIn(CUPS_BROWSED_INIT, paths)
 
     def test_built_package_ships_wrapper_and_scripts(self):
         listing = subprocess.run(['dpkg-deb', '-c', self.deb],
@@ -126,10 +145,12 @@ class PrinterStateReasonDiversionTests(unittest.TestCase):
         self.assertIn('/' + PRINTERPROPS, listing)
         self.assertIn('/' + TESTPAGE, listing)
         self.assertIn('/' + TESTPRINT, listing)
+        self.assertIn('/' + CUPS_BROWSED_INIT, listing)
         self.assertNotIn(DIVERTED, listing)  # the .distrib name is dpkg's job
         self.assertNotIn(PRINTERPROPS_DIVERTED, listing)
         self.assertNotIn(TESTPAGE_DIVERTED, listing)
         self.assertNotIn(TESTPRINT_DIVERTED, listing)
+        self.assertNotIn(CUPS_BROWSED_INIT_DIVERTED, listing)
         ctrl = Path(self.deb).parent / 'ctrl'
         subprocess.run(['dpkg-deb', '-e', self.deb, str(ctrl)],
                        check=True, capture_output=True)
@@ -157,6 +178,21 @@ class PrinterStateReasonDiversionTests(unittest.TestCase):
         self.assertIn('PrinterPropertiesDialog.on_btnPrintTestPage_clicked =',
                       override)
         self.assertLess(len(override.splitlines()), 130)
+
+    def test_cups_browsed_init_wrapper_caps_the_arenas_and_delegates(self):
+        wrapper = (ROOT / 'overlays' / CUPS_BROWSED_INIT).read_text()
+        # Issue #495: the wrapper is not a copy of Debian's init script. It
+        # keeps the LSB header so insserv still registers the service, caps
+        # the glibc thread arenas (the daemon's memory growth under discovery
+        # churn is per-thread arena heaps), and then execs the diverted
+        # Debian script so future package updates keep working.
+        self.assertIn('### BEGIN INIT INFO', wrapper)
+        self.assertIn('# Provides:          cups-browsed', wrapper)
+        self.assertIn('MALLOC_ARENA_MAX=1', wrapper)
+        self.assertIn('export MALLOC_ARENA_MAX', wrapper)
+        self.assertIn(CUPS_BROWSED_INIT_DIVERTED, wrapper)
+        self.assertIn('exec "$REAL" "$@"', wrapper)
+        self.assertLess(len(wrapper.splitlines()), 60)
 
 
 if __name__ == '__main__':

@@ -1073,6 +1073,24 @@ settings_postinst_495 = Path("packages/spaced-mate-default-settings/DEBIAN/posti
 assert "update-rc.d ipp-usb defaults" in iso_configure_hook \
     and "update-rc.d ipp-usb defaults" in settings_postinst_495, \
     "ipp-usb does not start at boot, so USB-only IPP printers stay invisible (issue #495)"
+# Issue #495: cups-browsed's memory growth under discovery churn is the glibc
+# per-thread arena heaps its four threads accumulate (measured: 3.2 GB on a
+# real machine, 15 MB/s under a reproduced storm; capping the arenas cuts the
+# growth 14x). The settings package diverts Debian's init script and ships a
+# wrapper that exports MALLOC_ARENA_MAX=1 before starting the daemon.
+cups_browsed_init = root / "etc/init.d/cups-browsed"
+assert cups_browsed_init.exists() and "etc/init.d/cups-browsed" in local_packages, \
+    "the cups-browsed arena-cap init wrapper is not shipped (issue #495)"
+cups_browsed_init_text = cups_browsed_init.read_text(encoding="utf-8")
+assert "### BEGIN INIT INFO" in cups_browsed_init_text \
+    and "MALLOC_ARENA_MAX=1" in cups_browsed_init_text \
+    and "cups-browsed.init.distrib" in cups_browsed_init_text, \
+    "the cups-browsed init wrapper does not cap the glibc arenas (issue #495)"
+for script, action in (("preinst", "--add"), ("postrm", "--remove")):
+    maintainer = Path(f"packages/spaced-mate-default-settings/DEBIAN/{script}").read_text(encoding="utf-8")
+    assert "--divert /usr/lib/spaced-linux/cups-browsed.init.distrib" in maintainer \
+        and "--rename" in maintainer and action in maintainer, \
+        f"the cups-browsed init divert is not handled by DEBIAN/{script} (issue #495)"
 assert "spaced-home-traverse" in (root / "etc/calamares/modules/shellprocess@spaced-postinstall.conf").read_text(encoding="utf-8") \
     and "spaced-home-traverse" in meta_postinst \
     and "chmod 0711 /home/user" in iso_configure_hook, \

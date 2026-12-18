@@ -59,6 +59,10 @@ SETTINGS_PATHS=(
     # rule that triggers it, so the sysvinit image starts the IPP-over-USB
     # daemon through this script (standalone mode scans the USB ports).
     etc/init.d/ipp-usb
+    # Issue #495: cups-browsed's memory growth under discovery churn is glibc
+    # per-thread arena retention; this wrapper exports MALLOC_ARENA_MAX=1 and
+    # then execs Debian's init script (diverted to cups-browsed.init.distrib).
+    etc/init.d/cups-browsed
     etc/kernel/postinst.d/zz-spaced-boot-once
     etc/lightdm/lightdm.conf.d/60-spaced-installed.conf
     etc/NetworkManager/dispatcher.d/90-spaced-samba-ready
