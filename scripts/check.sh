@@ -2537,4 +2537,16 @@ if [ "$cups_after" -gt "$cups_before" ]; then
     exit 1
 fi
 
+# Issue #387 (task s1228v): unit tests alone let a real-panel regression ship
+# once, so the fast half of the panel background gate runs here: a real
+# mate-panel on a scratch Xvfb, with the panel background set to a picture and
+# to a colour, must paint through the Menu/clock/tray applets on the reported
+# theme and on the most divergent one. The release gate runs the full matrix
+# with PANEL_GATE_FULL=1 bash scripts/panel-background-gate.sh.
+if ! scripts/panel-background-gate.sh >"$CHECK_TMP/panel-background-gate.log" 2>&1; then
+    echo "panel-background-gate fast mode failed:" >&2
+    tail -40 "$CHECK_TMP/panel-background-gate.log" >&2
+    exit 1
+fi
+
 echo "All source checks passed."

@@ -52,12 +52,13 @@
 @import url("../../Spaced-Dark/gtk-3.0/apps/lightdm-gtk-greeter.css");
 @import url("../../Spaced-Dark/gtk-3.0/spaced-overrides.css");
 
+/* Issue #387: fill the panel toplevel and its applet surfaces with the
+ * theme's panel colour, but never the toplevel's child containers (its
+ * grid): mate-panel paints the user's picture or colour on the panel window
+ * and tags only the toplevel, so an opaque child surface would cover it.
+ * In solid mode the toplevel fill below covers the panel. */
 .mate-panel-menu-bar,
 .gnome-panel-menu-bar,
-.mate-panel-menu-bar > box,
-.gnome-panel-menu-bar > box,
-.mate-panel-menu-bar > grid,
-.gnome-panel-menu-bar > grid,
 .mate-panel-menu-bar menubar,
 .gnome-panel-menu-bar menubar,
 .mate-panel-menu-bar menuitem,
