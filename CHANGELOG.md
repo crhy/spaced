@@ -6,7 +6,9 @@ Delivered to installed systems through the `12.26.2-6` APT packages
 (`spaced-meta`, `spaced-mate-default-settings`, `spaced-themes`,
 `spaced-nm-focus`). This is a Debian package revision, not a new ISO: the
 12.26.2 ISO and the reported release version are unchanged. It stops
-cups-browsed from ballooning to gigabytes of RAM (#495).
+cups-browsed from ballooning to gigabytes of RAM (#495). The panel applet
+background work (#387) is deliberately not in this revision: its branch is
+parked until its real-panel gate passes.
 
 - cups-browsed stays within its memory budget on machines with shared LAN
   printers (#495). The daemon runs four threads, and glibc grows a separate
