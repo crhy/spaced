@@ -11,8 +11,8 @@ and every neighbouring pair of icons sits flush. One test checks that every
 layout file (Hyprland included) has that order; the probe tests run
 scripts/vm/panel-tray-gap-probe.sh on a headless mate-panel with spaced-win7
 and spaced-hyprland and require GAP 0 and GAP_END 0. The probe tests skip
-when Xvfb or mate-panel is not installed, or when the probe cannot get a free
-X display.
+when Xvfb, mate-panel or pulseaudio is not installed, when the probe's private
+PulseAudio does not come up, or when the probe can't get a free X display.
 """
 import shutil
 import subprocess
