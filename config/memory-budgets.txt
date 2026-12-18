@@ -1,0 +1,32 @@
+# Spaced Linux soak gate - per-process resident-set budgets.
+#
+# scripts/vm/soak-gate.sh soaks a freshly installed Spaced Linux for an hour and
+# scripts/vm/soak/analyze-soak.py fails the run when any process's peak resident
+# set exceeds the budget below. The companion check is a growth rate (20 MB over
+# the last 30 minutes of the soak), which catches a leak early; these budgets are
+# the ceiling a healthy process must never reach, so a slow leak that the growth
+# window is too short to extrapolate still fails the release.
+#
+# One entry per line, tab-separated: NAME<TAB>BUDGET_MB<TAB>COMMENT. NAME is the
+# process name as ps reports it (comm, truncated to 15 characters, exactly as
+# scripts/vm/qemu/duplicates-check.py reads it); the budget is the largest
+# resident set any single instance of that name may reach during the soak.
+#
+# The numbers are generous ceilings, not tight fits, as the task asked: each is
+# set well above what a healthy daemon reaches on the installed release image,
+# with room for a process that behaves differently on real hardware before the
+# gate fires. The derivation is recorded under each entry, and the peak the gate
+# actually measured is recorded in build/soak/latest/summary.txt; re-run the
+# gate after any change to the printing or desktop stack and update the table
+# from its output.
+
+# --- printing -----------------------------------------------------------------
+# issue s1228s: cups-browsed reached 3.2 GB on a real install and died without
+# anyone noticing. scripts/printing-gate.sh case j holds it to 100 MB over three
+# minutes of driverless discovery; an hour of a desktop in use gets eight times
+# that, because a discovery burst and a print job both allocate and the peak of
+# a healthy daemon is not its average. 100 MB x 8 is 800 MB, rounded up to the
+# next power of two; the s1228s leak was four times that, so the gate still
+# catches the regression it exists for.
+cups-browsed	1024	LAN IPP discovery; the 3.2 GB leak of issue s1228s, held to 100 MB by scripts/printing-gate.sh case j over three minutes, scaled eight-fold for an hour and rounded up
+cupsd	512	The CUPS scheduler itself; it spools every job the soak prints, so its peak is the size of the print load, not of the daemon. A round, generous ceiling: the soak's print load is a dozen small pages
