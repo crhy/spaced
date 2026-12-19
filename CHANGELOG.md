@@ -12,6 +12,9 @@ Emergency release: a new ISO and the `12.26.3-1` APT packages (`spaced-meta`,
   owned by root on the first boot. It now runs as the user, and at the next
   boot it hands a root-owned `~/.cache` back to its owner, so 12.26.2 installs
   heal after this update and one restart.
+- **Spaced Welcome 0.1.24 checks the internet connection first.** Offline it
+  says so, offers the network settings and Try again, and keeps installs off
+  instead of failing every app.
 - New release gate: the live image must leave nothing in the desktop user's
   home owned by another user, and Flatpak must work for that user, before a
   release can ship.
