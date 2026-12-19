@@ -5,6 +5,18 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 WORK=$(mktemp -d)
 trap 'rm -rf -- "$WORK"' EXIT
+# Reject the retired default before any privilege check or APT changes.
+for url in '' https://crhy.github.io/spaced-apt/; do
+    args=(--apply)
+    if [[ -n "$url" ]]; then args+=(--repository "$url"); fi
+    status=0
+    bash "$ROOT/scripts/spaced-upgrade-testing.sh" "${args[@]}" > "$WORK/error" 2>&1 || status=$?
+    [[ $status == 2 ]] && grep -q 'retired' "$WORK/error" || {
+        cat "$WORK/error" >&2
+        exit 1
+    }
+done
+
 mkdir -p "$WORK/bin"
 cat > "$WORK/bin/apt-get" <<'MOCK'
 #!/bin/bash

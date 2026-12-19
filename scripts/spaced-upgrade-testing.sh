@@ -1,15 +1,19 @@
 #!/bin/bash
 # Explicit opt-in for existing Spaced systems, including versions without
-# spaced-meta or an archive key. Run from a verified release/9.26 checkout.
+# spaced-meta or an archive key. The remote spaced-testing suite is retired
+# (issue #489), so --repository is required: point it at a local or file
+# repository you built yourself, for example with
+#   SPACED_APT_SUITE=spaced-testing bash scripts/build-apt-repo.sh <dir>.
 set -Eeuo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 KEY_SOURCE="$ROOT/overlays/usr/share/keyrings/spaced-archive-keyring.gpg"
 KEY_SHA256=2a0635bdf3d775eeb5c477b50ab5b592c28b207a957e8573a3fd97c612adbdb5
-REPOSITORY=https://crhy.github.io/spaced-apt
+REPOSITORY=
 APPLY=0
 usage() {
-    echo 'Usage: sudo bash scripts/spaced-upgrade-testing.sh --apply [--repository URL] [--keyring FILE]'
-    echo 'Opts this Spaced installation into the signed spaced-testing suite and upgrades it.'
+    echo 'Usage: sudo bash scripts/spaced-upgrade-testing.sh --apply --repository URL [--keyring FILE]'
+    echo 'Opts this Spaced installation into a signed spaced-testing repository and upgrades it.'
+    echo 'The remote spaced-testing suite is retired; supply your own HTTP(S) or file URL.'
 }
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -21,12 +25,20 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 [[ "$APPLY" == 1 ]] || { usage; exit 2; }
+[[ -n "$REPOSITORY" ]] || {
+    echo 'A --repository URL is required: the remote spaced-testing suite is retired (issue #489).' >&2
+    usage >&2; exit 2;
+}
+[[ "$REPOSITORY" =~ ^(https?|file)://[^[:space:]]+$ ]] || {
+    echo 'Repository must be an HTTP(S) or file URL without whitespace.' >&2; exit 2;
+}
+if [[ "$REPOSITORY" =~ ^https?://crhy\.github\.io/spaced-apt/*$ ]]; then
+    echo 'The public spaced-testing suite is retired. Supply your own repository.' >&2
+    exit 2
+fi
 [[ "$EUID" == 0 ]] || { echo 'Run this explicit testing upgrade with sudo.' >&2; exit 1; }
 grep -Eq '^ID="?spaced"?$' /etc/os-release || {
     echo 'This entrypoint is for an existing Spaced Linux installation.' >&2; exit 1;
-}
-[[ "$REPOSITORY" =~ ^https?://[^[:space:]]+$ ]] || {
-    echo 'Repository must be an HTTP(S) URL without whitespace.' >&2; exit 2;
 }
 [[ -f "$KEY_SOURCE" ]] || { echo "Missing shipped archive key: $KEY_SOURCE" >&2; exit 1; }
 printf '%s  %s\n' "$KEY_SHA256" "$KEY_SOURCE" | sha256sum --check --status || {
