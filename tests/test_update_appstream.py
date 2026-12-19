@@ -30,7 +30,7 @@ class AppstreamRefreshTests(unittest.TestCase):
         def run_capture(command, timeout=60):
             calls.append(command)
             # Display listing across every installation (one call).
-            if command[:2] == ['flatpak', 'list'] and '--columns=application,installation,ref,name' in command:
+            if command[:2] == ['flatpak', 'list'] and '--columns=application,installation,ref,name,origin' in command:
                 return 'io.github.crhy.rhYciv\tsystem\tapp/io.github.crhy.rhYciv/x86_64/master\trhYciv\n'
             # Per-installation installed-version listing (crhy/spacedupdate#16).
             if command[:2] == ['flatpak', 'list'] and '--columns=application,branch,version' in command:

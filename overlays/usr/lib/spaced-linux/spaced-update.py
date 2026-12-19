@@ -745,13 +745,14 @@ def enumerate_flatpak(warnings=None, stats=None):
     if not flatpak_available():
         return []
     listed = run_capture(
-        ["flatpak", "list", "--all", "--columns=application,installation,ref,name"]
+        ["flatpak", "list", "--all", "--columns=application,installation,ref,name,origin"]
     )
-    installed = [line.split("\t", 3) for line in listed.splitlines()]
+    installed = [line.split("\t", 4) for line in listed.splitlines()]
     scopes = {row[1] for row in installed if len(row) >= 3}
     errors = []
     local_versions = {}
     newest = {}
+    update_sources = {}
     for scope in scopes:
         try:
             local_versions[scope] = installed_versions(scope)
@@ -760,25 +761,31 @@ def enumerate_flatpak(warnings=None, stats=None):
             continue
         try:
             remote_rows = run_capture(
-                ["flatpak", "remotes", flatpak_scope(scope), "--columns=name,options"]
+                ["flatpak", "remotes", flatpak_scope(scope), "--columns=name,options,url"]
             )
         except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
             errors.append(f"{scope}: {error}")
             continue
         remotes = []
+        manual = set()
+        optional = set()
         for line in remote_rows.splitlines():
-            parts = line.split("\t", 1)
-            if not parts or not parts[0].strip():
+            name, options, url = (line.split("\t", 2) + ["", ""])[:3]
+            flags = {flag.strip() for flag in options.split(",")}
+            if not name or "disabled" in flags:
                 continue
-            options = parts[1].split(",") if len(parts) == 2 else []
-            # no-enumerate hides new apps from search; installed refs still
-            # receive updates from these remotes.
-            if "disabled" not in options:
-                remotes.append(parts[0].strip())
+            if url.startswith("file:"):
+                manual.add(name)
+                continue
+            # Online no-enumerate origins can still update installed refs.
+            if "no-enumerate" in flags:
+                optional.add(name)
+            remotes.append(name)
 
+        responsive = []
         scope_newest = {}
         for remote in remotes:
-            if stats is not None:
+            if stats is not None and remote not in optional:
                 stats["remotes_total"] += 1
             # Installed systems otherwise keep the appstream data from when
             # the remote was added, so Spaced Update and SpacedBazaar show a
@@ -801,25 +808,34 @@ def enumerate_flatpak(warnings=None, stats=None):
             try:
                 versions = remote_versions(scope, remote)
             except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+                if remote in optional:
+                    continue
                 errors.append(f"{scope}/{remote}: {error}")
                 if stats is not None:
                     stats["remotes_failed"] += 1
                 continue
+            responsive.append(remote)
             for key, version in versions.items():
                 best = scope_newest.get(key)
                 if best is None or version_key(version) > version_key(best):
                     scope_newest[key] = version
+        if manual and stats is not None:
+            for row in installed:
+                if (len(row) == 5 and row[1] == scope and row[4] in manual
+                        and not row[2].startswith("runtime/")):
+                    stats.setdefault("manual_apps", []).append(row[3] or row[0])
+
         newest[scope] = scope_newest
+        update_sources[scope] = (responsive, optional) if manual or optional else ([None], set())
 
     # Refs flatpak itself calls updatable. Flatpak carries no version for many
     # runtimes - Locale, Codecs and GL extension runtimes have none at all -
     # so the version comparison above can never decide them, and refusing to
     # offer what cannot be compared would leave security fixes uninstalled.
     # flatpak's own update query is commit-based, so it answers for those refs;
-    # it runs once per installation that has a ref the comparison cannot
-    # decide, and a failing query is reported like the per-remote queries.
+    # query only installations with undecided refs.
     update_refs = {}
-    for scope in scopes:
+    for scope, (sources, optional) in update_sources.items():
         undecided = any(
             not local_versions.get(scope, {}).get((row[0], ref_branch(row[2])), "")
             or not newest.get(scope, {}).get((row[0], ref_branch(row[2])), "")
@@ -828,27 +844,25 @@ def enumerate_flatpak(warnings=None, stats=None):
         )
         if not undecided:
             continue
-        try:
-            updates = run_capture(
-                [
-                    "flatpak",
-                    "remote-ls",
-                    "--updates",
-                    "--all",
-                    flatpak_scope(scope),
-                    "--columns=ref",
-                ],
-                timeout=90,
-            )
-        except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
-            errors.append(f"{scope}: {error}")
-            continue
+        # An installation-wide query would contact skipped bundle origins
+        # again. Restrict it to enabled repositories in mixed installations.
         refs = set()
-        for line in updates.splitlines():
-            ref = line.strip().split()[0] if line.strip() else ""
-            ref = ref.removeprefix("app/").removeprefix("runtime/")
-            if ref:
-                refs.add(ref)
+        for remote in sources:
+            command = ["flatpak", "remote-ls", "--updates", "--all",
+                       flatpak_scope(scope), "--columns=ref"]
+            if remote:
+                command.append(remote)
+            try:
+                updates = run_capture(command, timeout=90)
+            except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+                if remote not in optional:
+                    errors.append(f"{scope}: {error}")
+                continue
+            for line in updates.splitlines():
+                ref = line.strip().split()[0] if line.strip() else ""
+                ref = ref.removeprefix("app/").removeprefix("runtime/")
+                if ref:
+                    refs.add(ref)
         update_refs[scope] = refs
 
     if errors:
@@ -1212,6 +1226,12 @@ class App(Gtk.Window):
         self.content_stack.add_named(self.progress_page, "progress")
         self.content_stack.set_visible_child_name("empty")
         body.pack_start(self.content_stack, True, True, 0)
+        self.manual_details = Gtk.Expander(label="Apps installed from local files")
+        self.manual_details.set_no_show_all(True)
+        self.manual_list = make_label("", "spaced-muted", wrap=True)
+        self.manual_details.add(self.manual_list)
+        self.manual_list.show()
+        body.pack_start(self.manual_details, False, False, 0)
         page.pack_start(make_scroller(body), True, True, 0)
 
         actions = Gtk.Box(spacing=8)
@@ -1416,6 +1436,8 @@ class App(Gtk.Window):
         self.selectall.set_sensitive(False)
         self.runbtn.set_sensitive(False)
         self._clear_list()
+        self.manual_details.hide()
+        self.manual_details.set_expanded(False)
         self._set_status(
             "content-loading-symbolic",
             "Checking for updates",
@@ -1468,10 +1490,16 @@ class App(Gtk.Window):
             errors.append(f"Flatpak: {error}")
         GLib.idle_add(
             self._check_done, apt, flatpak, "; ".join(errors) or None,
-            apt_checked or flatpak_checked,
+            apt_checked or flatpak_checked, stats.get("manual_apps", []),
         )
 
-    def _check_done(self, apt, flatpak, error, checked=True):
+    def _check_done(self, apt, flatpak, error, checked=True, manual_apps=()):
+        if manual_apps:
+            self.manual_list.set_text(
+                "Get updates from the same place you got the original file.\n"
+                + "\n".join(sorted(set(manual_apps), key=str.casefold))
+            )
+            self.manual_details.show()
         self._set_busy(False)
         if error and not checked:
             notify_desktop(self, "Update check failed", shorten(error, 200))

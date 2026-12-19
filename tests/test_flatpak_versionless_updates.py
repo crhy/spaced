@@ -82,7 +82,7 @@ class FlatpakVersionlessUpdatesTests(unittest.TestCase):
 
         def run_capture(command, timeout=60):
             calls.append(command)
-            if command[:2] == ['flatpak', 'list'] and '--columns=application,installation,ref,name' in command:
+            if command[:2] == ['flatpak', 'list'] and '--columns=application,installation,ref,name,origin' in command:
                 return display
             if command[:2] == ['flatpak', 'list'] and '--columns=application,branch,version' in command:
                 return installed

@@ -52,7 +52,7 @@ class FlatpakUpdateVersionsTests(unittest.TestCase):
         version_calls = []
 
         def run_capture(command, timeout=60):
-            if command[:2] == ['flatpak', 'list'] and '--columns=application,installation,ref,name' in command:
+            if command[:2] == ['flatpak', 'list'] and '--columns=application,installation,ref,name,origin' in command:
                 return DISPLAY
             if command[:2] == ['flatpak', 'list'] and '--columns=application,branch,version' in command:
                 list_calls.append(command)
@@ -123,6 +123,43 @@ class FlatpakUpdateVersionsTests(unittest.TestCase):
                        'system': [('spaced-github', 'enabled')]}
         items, _l, _v = self.enumerate_with(remote_versions_map, remotes_map, warnings=[])
         self.assertEqual(items, [])
+
+    def test_bundle_origins_do_not_hide_network_failures_or_runtime_updates(self):
+        origins = ['brutal-local', 'brutalchess1-origin', 'voxa2-origin']
+        calls = []
+
+        def capture(command, timeout=60):
+            calls.append(command)
+            if command[1] == 'list' and '--all' in command:
+                return '\n'.join(
+                    f'app{i}\tuser\tapp/app{i}/x86_64/stable\tApp {i}\t{origin}'
+                    for i, origin in enumerate(origins)
+                ) + '\nGL\tuser\truntime/GL/x86_64/stable\tGL\tflathub'
+            if command[1] == 'remotes':
+                self.assertIn('--columns=name,options,url', command)
+                return ('brutal-local\t\tfile:///repo\n'
+                        'brutalchess1-origin\tno-enumerate,no-gpg-verify\tfile:///repo\n'
+                        'voxa2-origin\tno-enumerate\tfile:///gone\n'
+                        'hidden\tno-enumerate\thttps://hidden.example\n'
+                        'offline\t\thttps://broken.example\n'
+                        'flathub\t\thttps://flathub.example')
+            if '--updates' in command:
+                self.assertEqual(command[-1], 'flathub')
+                return 'runtime/GL/x86_64/stable'
+            if command[1] == 'remote-ls' and command[2] in ('hidden', 'offline'):
+                raise RuntimeError('unreachable')
+            return ''
+
+        warnings, stats = [], {}
+        with mock.patch.object(spaced_update, 'run_capture', capture), \
+                mock.patch.object(spaced_update, 'flatpak_available', return_value=True):
+            items = spaced_update.enumerate_flatpak(warnings, stats)
+        self.assertEqual([item['name'] for item in items], ['GL'])
+        self.assertEqual(warnings, ['user/offline: unreachable'])
+        self.assertEqual(stats['remotes_failed'], 1)
+        self.assertEqual(stats['remotes_total'], 2)
+        self.assertEqual(stats['manual_apps'], ['App 0', 'App 1', 'App 2'])
+        self.assertFalse(any(set(origins).intersection(call) for call in calls))
 
     def test_disabled_remote_is_never_consulted(self):
         remote_versions_map = {
