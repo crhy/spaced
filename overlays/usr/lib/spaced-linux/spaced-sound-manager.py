@@ -1140,10 +1140,16 @@ class SoundManager:
                          "on this system.", "warn")
 
     def _toggle_mute(self, _btn, raw):
-        d = next((x for x in self._devices() if x.raw == raw), None)
-        if d:
+        try:
+            d = next((x for x in self._devices() if x.raw == raw), None)
+            if d is None:
+                self._set_status("Sound device is no longer available.", "warn")
+                return
             self.backend.set_mute(raw, not d.muted)
-            self._reload()
+        except spaced_sound.BackendUnavailable as exc:
+            self._set_status("Could not change mute: %s" % exc, "warn")
+            return
+        self._reload()
 
     def _set_volume(self, scale, raw):
         # Issue #492: the slider was dead, so the keyboard volume keys —

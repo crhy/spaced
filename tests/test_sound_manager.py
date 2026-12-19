@@ -136,7 +136,32 @@ Index: 1
             return ""
         b = spaced_sound.PactlBackend(runner=runner)
         b.set_volume(RAW_ONBOARD, 42)
-        self.assertIn(["set-sink-volume", RAW_ONBOARD, "42%"], seen)
+        self.assertEqual(seen, [["set-sink-volume", RAW_ONBOARD, "42%"]])
+
+    def test_virtual_microphone_writes_only_target_the_source(self):
+        writes = []
+
+        def runner(args):
+            if args[-1] == "sources":
+                return '[{"name":"virtual_mic"}]'
+            if args[0].startswith("set-"):
+                writes.append(args)
+            return "[]"
+
+        backend = spaced_sound.PactlBackend(runner=runner)
+        backend.set_volume("virtual_mic", 47)
+        backend.set_mute("virtual_mic", True)
+        self.assertEqual(writes, [["set-source-volume", "virtual_mic", "47%"],
+                                  ["set-source-mute", "virtual_mic", "1"]])
+
+    def test_rejected_device_writes_reach_the_caller(self):
+        def reject(args):
+            raise spaced_sound.BackendUnavailable("server disconnected")
+
+        backend = spaced_sound.PactlBackend(runner=reject)
+        for operation, value in ((backend.set_volume, 50), (backend.set_mute, False)):
+            with self.assertRaisesRegex(spaced_sound.BackendUnavailable, "disconnected"):
+                operation(RAW_ONBOARD, value)
 
 
 APP = ROOT / "overlays/usr/lib/spaced-linux/spaced-sound-manager.py"

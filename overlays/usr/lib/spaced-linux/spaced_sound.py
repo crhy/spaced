@@ -252,6 +252,7 @@ class PactlBackend(Backend):
     """Live PulseAudio/PipeWire-Pulse backend through ``pactl``."""
 
     def __init__(self, runner=None):
+        self._device_types = {}
         self._event_proc = None  # issue #492: the "pactl subscribe" child
         if runner is None:
             if shutil.which(PACTL) is None:
@@ -286,6 +287,7 @@ class PactlBackend(Backend):
         out.extend(self._list_json_then_text(
             ["-f", "json", "list", "sources"], ["list", "sources"],
             is_input=True, default_name=default_source))
+        self._device_types = {d.raw: "source" if d.is_input else "sink" for d in out}
         return out
 
     def _list_json_then_text(self, json_args, text_args, *, is_input,
@@ -565,14 +567,23 @@ class PactlBackend(Backend):
     def set_default_input(self, raw: str) -> None:
         self._run(["set-default-source", raw])
 
+    def _device_type(self, raw: str) -> str:
+        # Use the enumerated type for USB, Bluetooth and virtual devices.
+        # Direct callers can also supply a standard ALSA name before listing.
+        if raw in self._device_types:
+            return self._device_types[raw]
+        if raw.startswith("alsa_input."):
+            return "source"
+        if raw.startswith("alsa_output."):
+            return "sink"
+        self.devices()
+        if raw not in self._device_types:
+            raise BackendUnavailable("Sound device is no longer available")
+        return self._device_types[raw]
+
     def set_volume(self, raw: str, percent: int) -> None:
         percent = max(0, min(150, int(percent)))
-        for cmd in (["set-sink-volume", raw, "%d%%" % percent],
-                    ["set-source-volume", raw, "%d%%" % percent]):
-            try:
-                self._run(cmd)
-            except BackendUnavailable:
-                pass  # one of the two will not apply to this device
+        self._run([f"set-{self._device_type(raw)}-volume", raw, f"{percent}%"])
 
     def set_stream_volume(self, kind: str, stream_id: str, percent: int) -> None:
         # Issue #492: the per-app sliders were dead; each one writes its own
@@ -583,13 +594,7 @@ class PactlBackend(Backend):
         self._run([verb, stream_id, "%d%%" % percent])
 
     def set_mute(self, raw: str, muted: bool) -> None:
-        flag = "1" if muted else "0"
-        for cmd in (["set-sink-mute", raw, flag],
-                    ["set-source-mute", raw, flag]):
-            try:
-                self._run(cmd)
-            except BackendUnavailable:
-                pass
+        self._run([f"set-{self._device_type(raw)}-mute", raw, "1" if muted else "0"])
 
     def subscribe_events(self):
         # Issue #492: "pactl subscribe" in a child process; the Sound Manager

@@ -99,6 +99,17 @@ class VolumeSliderWiringTests(unittest.TestCase):
         self.assertIn(("set-volume", MIC, 55), b.calls)
         self.assertNotIn(("set-volume", HDMI, 55), b.calls)
 
+    def test_mute_reports_a_disconnected_server(self):
+        def disconnected():
+            raise spaced_sound.BackendUnavailable("server disconnected")
+
+        statuses = []
+        stub = types.SimpleNamespace(
+            _devices=disconnected,
+            _set_status=lambda text, kind: statuses.append((text, kind)))
+        self.mod.SoundManager._toggle_mute(stub, None, HDMI)
+        self.assertEqual(statuses, [("Could not change mute: server disconnected", "warn")])
+
     def test_a_failed_write_reports_instead_of_crashing(self):
         class RaisingBackend:
             def devices(self):
