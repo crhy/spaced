@@ -574,7 +574,7 @@ class SoundManager:
                        inputs[0] if inputs else None)
         box.pack_start(self._page_heading(
             "Sound input",
-            "%d microphones · Audio is working" % len(inputs)), False, False, 0)
+            "%d microphones" % len(inputs)), False, False, 0)
         if default:
             box.pack_start(self._big_card(default), False, False, 0)
         for d in inputs:
@@ -750,7 +750,7 @@ class SoundManager:
         # reached the sound server. It writes the volume now. The button
         # handlers mark an active drag so the server events the write causes
         # do not rebuild the page under the pointer until the drag ends.
-        slider = _scale(d.volume)
+        slider = _scale(d.volume, above100=d.is_input and d.volume > 100)
         slider.connect("value-changed", self._set_volume, d.raw)
         slider.connect("button-press-event", self._on_slider_press)
         slider.connect("button-release-event", self._on_slider_release)
@@ -778,6 +778,8 @@ class SoundManager:
             card.pack_start(conn, False, False, 0)
 
         if d.is_input:
+            if d.input_warning:
+                card.pack_start(_status_pill(d.input_warning, "warn"), False, False, 0)
             card.pack_start(self._mic_guard_row(d), False, False, 0)
 
         actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -820,7 +822,7 @@ class SoundManager:
             row.pack_start(_status_pill("Disconnected", "off"), False, False, 0)
         row.pack_start(Meter(self.pal, d.levels, d.peak_db, width=90), False,
                        False, 0)
-        btn = Gtk.Button(label="Unmute" if d.muted else "Use output")
+        btn = Gtk.Button(label="Use input" if is_input else "Use output")
         if not d.available and not d.muted:
             btn.set_sensitive(False)
         btn.get_style_context().add_class("outline")
@@ -859,10 +861,12 @@ class SoundManager:
         return row
 
     def _pill_for(self, d: Device):
+        if d.is_input and d.input_warning:
+            return None  # The full warning appears beside the gain control.
         if d.muted:
             return _status_pill("Muted", "warn")
         if d.is_default:
-            return _status_pill("Default output", "ok")
+            return _status_pill("Default input" if d.is_input else "Default output", "ok")
         if not d.available:
             return _status_pill("Disconnected", "off")
         return None

@@ -84,6 +84,17 @@ class Device:
     def has_level(self) -> bool:
         return bool(self.levels) and any(v > 0.0 for v in self.levels)
 
+    @property
+    def input_warning(self) -> str:
+        if not self.is_input:
+            return ""
+        warnings = []
+        if self.muted:
+            warnings.append("Microphone muted.")
+        if self.volume > 100:
+            warnings.append("Gain above 100% adds noise.")
+        return " ".join(warnings)
+
     def descriptor(self) -> dict:
         """The raw field mapping consumed by the naming layer."""
         return {"name": self.raw}

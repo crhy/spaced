@@ -47,6 +47,22 @@ def _stub(backend):
         _set_status=lambda text, kind="ok": None)
 
 
+class InputWarningTests(unittest.TestCase):
+    def test_only_warn_for_muted_or_boosted_microphones(self):
+        mic = spaced_sound.Device(MIC, "Mic", "microphone", is_input=True)
+        self.assertEqual(mic.input_warning, "")
+        mic.volume = 101
+        self.assertIn("noise", mic.input_warning)
+        mic.muted = True
+        self.assertIn("muted", mic.input_warning)
+        self.assertIn("noise", mic.input_warning)
+        mic.volume = 100
+        self.assertEqual(mic.input_warning, "Microphone muted.")
+        mic.is_input = False
+        mic.volume = 110
+        self.assertEqual(mic.input_warning, "")
+
+
 class VolumeSliderWiringTests(unittest.TestCase):
     """Issue #492: the slider must be connected and must write the volume."""
 
