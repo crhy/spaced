@@ -3,8 +3,7 @@
 """Sound backend for Spaced Sound Manager (issue #429, 11.26.4).
 
 One module owns every conversation with the sound server so the UI never calls
-``pactl`` itself. It speaks the PulseAudio native protocol through ``pactl``
-only — the same protocol PipeWire's PulseAudio server implements — and never
+``pactl`` itself. It speaks the PulseAudio native protocol through ``pactl`` and ``parec`` — the same protocol PipeWire's PulseAudio server implements — and never
 touches ALSA directly (no ``amixer``, ``alsactl``, ``asoundrc``) and never a
 PipeWire-only ``wpctl`` (docs/notes and DESIGN.md §12).
 
@@ -27,6 +26,9 @@ is on the Input page and the user pressed the listening button
 from __future__ import annotations
 
 import json
+import math
+import os
+import struct
 import re
 import shutil
 import subprocess
@@ -174,6 +176,13 @@ class Backend:
             return False
         return self._open_monitor(raw)
 
+    def microphone_peak(self) -> float | None:
+        """Peak amplitude in [0, 1], or None while waiting for data."""
+        raise NotImplementedError
+
+    def close_microphone(self) -> None:
+        raise NotImplementedError
+
     def _open_monitor(self, raw: str) -> bool:  # pragma: no cover - overridden
         raise NotImplementedError
 
@@ -252,6 +261,7 @@ class PactlBackend(Backend):
     """Live PulseAudio/PipeWire-Pulse backend through ``pactl``."""
 
     def __init__(self, runner=None):
+        self._monitor = None
         self._device_types = {}
         self._event_proc = None  # issue #492: the "pactl subscribe" child
         if runner is None:
@@ -626,9 +636,55 @@ class PactlBackend(Backend):
             except OSError:
                 pass
 
-    def _open_monitor(self, raw: str) -> bool:  # real capture monitor
-        # The guard already approved it; open a peak-reading monitor record.
-        return self._run(["set-source-mute", raw, "0"]) == ""
+    def _open_monitor(self, raw: str) -> bool:
+        self.close_microphone()
+        try:
+            self._monitor = subprocess.Popen(
+                ["parec", "--device=" + raw, "--raw", "--format=s16le",
+                 "--channels=1", "--rate=48000", "--latency-msec=50"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL)
+            os.set_blocking(self._monitor.stdout.fileno(), False)
+        except OSError as exc:
+            self.close_microphone()
+            raise BackendUnavailable("Could not start the microphone meter") from exc
+        self._remainder = b""
+        return True
+
+    def microphone_peak(self) -> float | None:
+        data = self._monitor.stdout.read(65536)
+        if data is None:
+            return None
+        if not data:
+            raise BackendUnavailable("Microphone stream ended")
+        data = self._remainder + data
+        end = len(data) - len(data) % 2
+        self._remainder = data[end:]
+        if not end:
+            return None
+        peak = max(abs(v) for v, in struct.iter_unpack("<h", data[:end]))
+        return min(1.0, peak / 32767)
+
+    def close_microphone(self) -> None:
+        proc, self._monitor = self._monitor, None
+        if proc is None:
+            return
+        proc.stdout.close()
+        proc.terminate()
+        try:
+            proc.wait(timeout=0.25)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+
+def microphone_reading(peak):
+    """Return the meter fraction and speech guidance on a -60 to 0 dBFS scale."""
+    if not peak:
+        return 0.0, "Silent"
+    db = 20 * math.log10(peak)
+    verdict = "Too quiet" if db < -18 else "Good" if db < -6 else "Too loud"
+    return max(0.0, 1 + db / 60), f"{db:.1f} dBFS · {verdict}"
 
 
 # ---------------------------------------------------------------------------
@@ -786,6 +842,12 @@ class FakeBackend(Backend):
     def _open_monitor(self, raw: str) -> bool:
         self.opened_microphone = True
         return True
+
+    def microphone_peak(self):
+        return max(self._inputs[0].levels, default=0.0)
+
+    def close_microphone(self):
+        self.opened_microphone = False
 
 
 def make_backend(fake: bool = False):

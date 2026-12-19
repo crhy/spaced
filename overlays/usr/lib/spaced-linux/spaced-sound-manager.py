@@ -284,8 +284,9 @@ def _art_image():
 class Meter(Gtk.DrawingArea):
     """Segmented level meter; em dash on no data, never a fake bar."""
 
-    def __init__(self, pal, levels, peak_db=None, width=150, height=14):
+    def __init__(self, pal, levels, peak_db=None, width=150, height=14, db_scale=False):
         super().__init__()
+        self.db_scale = db_scale
         self.pal, self.levels, self.peak_db = pal, levels, peak_db
         self.set_size_request(width, height)
         self.connect("draw", self._draw)
@@ -297,16 +298,19 @@ class Meter(Gtk.DrawingArea):
     def _draw(self, _w, cr):
         alloc = self.get_allocation()
         w, h = alloc.width, alloc.height
-        segs, gap = 14, 2
+        # A 60 dB span with 2 dB segments, changing colour at -18 and -6.
+        segs, gap = (30 if self.db_scale else 14), 2
+        yellow, red = (0.70, 0.90) if self.db_scale else (0.62, 0.86)
         sw = (w - gap * (segs - 1)) / segs
         levels = self.levels or ()
         top = max(levels) if levels else 0.0
         for i in range(segs):
             frac = (i + 1) / segs
-            if frac <= top:
-                if frac > 0.86:
+            lit = i / segs < top if self.db_scale else frac <= top
+            if lit:
+                if frac > red:
                     cr.set_source_rgba(*self.pal.level_peak)
-                elif frac > 0.62:
+                elif frac > yellow:
                     cr.set_source_rgba(*self.pal.level_mid)
                 else:
                     cr.set_source_rgba(*self.pal.level_start)
@@ -314,8 +318,9 @@ class Meter(Gtk.DrawingArea):
                 cr.set_source_rgba(*self.pal.meter_track, 0.55)
             cr.rectangle(i * (sw + gap), 0, sw, h)
             cr.fill()
-        if self.peak_db is not None and top > 0:
-            x = min(w - 2, top * w)
+        if self.peak_db is not None and (self.db_scale or top > 0):
+            marker = 1 + self.peak_db / 60 if self.db_scale else top
+            x = min(w - 2, max(0, marker * w))
             cr.set_source_rgba(*self.pal.text)
             cr.rectangle(x, 0, 1.5, h)
             cr.fill()
@@ -360,6 +365,8 @@ class SoundManager:
         self._which = which or shutil.which
         self.current_page = "output"
         self._listening_raw = None
+        self._mic_timer = None
+        self._mic_clipped = False
         self._tick_id = None
         self._visible = True
         # Issue #492: the app must track volume changed outside it. The
@@ -378,6 +385,8 @@ class SoundManager:
         self.win.set_icon_name("spaced-sound-manager")
         self.win.set_default_size(900, 680)
         self.win.set_size_request(720, 540)
+        self.win.connect("destroy", self._stop_microphone)
+        self.win.connect("hide", self._stop_microphone)
         self.win.connect("destroy", Gtk.main_quit)
         self.win.connect("destroy", self._stop_event_tracking)
         self.win.connect("window-state-event", self._on_state)
@@ -479,6 +488,8 @@ class SoundManager:
                 ctx.remove_class("active")
 
     def _switch_page(self, _btn, name):
+        if name != "input":
+            self._stop_microphone()
         self.current_page = name
         self.stack.set_visible_child_name(name)
         self._set_active_tab(name)
@@ -572,6 +583,9 @@ class SoundManager:
         inputs = self._inputs()
         default = next((d for d in inputs if d.is_default),
                        inputs[0] if inputs else None)
+        if self._listening_raw and (not default or default.raw != self._listening_raw):
+            self._stop_microphone()
+            self._mic_clipped = False
         box.pack_start(self._page_heading(
             "Sound input",
             "%d microphones" % len(inputs)), False, False, 0)
@@ -728,13 +742,14 @@ class SoundManager:
         mid.pack_start(_lbl(detail, "detail"), False, False, 0)
         head.pack_start(mid, True, True, 0)
 
-        meter_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        meter_col.set_valign(Gtk.Align.CENTER)
-        meter_col.pack_start(_lbl("Audio activity", "small-label"), False,
-                             False, 0)
-        meter_col.pack_start(Meter(self.pal, d.levels, d.peak_db), False,
-                             False, 0)
-        head.pack_start(meter_col, False, False, 0)
+        if not d.is_input:
+            meter_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            meter_col.set_valign(Gtk.Align.CENTER)
+            meter_col.pack_start(_lbl("Audio activity", "small-label"), False,
+                                 False, 0)
+            meter_col.pack_start(Meter(self.pal, d.levels, d.peak_db), False,
+                                 False, 0)
+            head.pack_start(meter_col, False, False, 0)
         card.pack_start(head, False, False, 0)
 
         # mute button + "Volume" label + slider + percent pill (issue #429
@@ -783,10 +798,11 @@ class SoundManager:
             card.pack_start(self._mic_guard_row(d), False, False, 0)
 
         actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        test = Gtk.Button(label="Test sound")
-        test.get_style_context().add_class("outline")
-        test.connect("clicked", self._test_sound, d.raw)
-        actions.pack_start(test, False, False, 0)
+        if not d.is_input:
+            test = Gtk.Button(label="Test sound")
+            test.get_style_context().add_class("outline")
+            test.connect("clicked", self._test_sound, d.raw)
+            actions.pack_start(test, False, False, 0)
         dev_btn = Gtk.Button(label="Device settings")
         dev_btn.get_style_context().add_class("outline")
         dev_btn.connect("clicked", self._device_settings, d.raw)
@@ -874,21 +890,79 @@ class SoundManager:
     # ----- microphone-listening guard (DESIGN.md §7) -----------------------
     def _mic_guard_row(self, d: Device):
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        btn = Gtk.Button(label="Show my microphone level")
-        btn.get_style_context().add_class("outline")
-        btn.connect("clicked", self._toggle_mic_level, d.raw)
-        row.pack_start(btn, False, False, 0)
+        self._mic_button = Gtk.Button(label="Stop" if self._listening_raw
+                                      else "Show my microphone level")
+        self._mic_button.get_style_context().add_class("outline")
+        self._mic_button.connect("clicked", self._toggle_mic_level, d.raw)
+        row.pack_start(self._mic_button, False, False, 0)
+        self._mic_meter = Meter(self.pal, (), width=180, height=24, db_scale=True)
+        row.pack_start(self._mic_meter, True, True, 0)
+        self._mic_readout = _lbl("", "detail")
+        row.pack_start(self._mic_readout, False, False, 0)
+        self._clip_reset = Gtk.Button(label="Clipped · Reset")
+        self._clip_reset.set_no_show_all(True)
+        self._clip_reset.set_visible(self._mic_clipped)
+        self._clip_reset.connect("clicked", self._reset_clip)
+        row.pack_start(self._clip_reset, False, False, 0)
         return row
 
+    def _reset_clip(self, button):
+        self._mic_clipped = False
+        button.hide()
+
     def _toggle_mic_level(self, _btn, raw):
-        # The guard opens the microphone only on the Input page, on a click.
         if self._listening_raw:
-            self._listening_raw = None
-        else:
-            self._listening_raw = raw
-            if self.current_page == "input":
-                self.backend.open_microphone_level(raw, on_input_page=True,
-                                                   user_authorized=True)
+            self._stop_microphone()
+            return
+        if self.current_page != "input" or not self._visible or self.preview:
+            return
+        try:
+            if not self.backend.open_microphone_level(raw, on_input_page=True,
+                                                      user_authorized=True):
+                return
+        except spaced_sound.BackendUnavailable as exc:
+            self._set_status(str(exc), "warn")
+            return
+        self._peak_until = 0
+        self._listening_raw = raw
+        self._mic_button.set_label("Stop")
+        self._mic_timer = GLib.timeout_add(60, self._read_microphone)
+
+    def _read_microphone(self):
+        try:
+            peak = self.backend.microphone_peak()
+        except (OSError, spaced_sound.BackendUnavailable) as exc:
+            self._mic_timer = None
+            self._stop_microphone()
+            self._set_status(str(exc), "warn")
+            return False
+        if peak is not None:
+            level, text = spaced_sound.microphone_reading(peak)
+            if peak >= 1:
+                self._mic_clipped = True
+                self._clip_reset.show()
+            now = time.monotonic()
+            db = (level - 1) * 60
+            held = self._mic_meter.peak_db
+            if now >= self._peak_until or held is None or db >= held:
+                self._mic_meter.peak_db = db if level else None
+                self._peak_until = now + 1
+            self._mic_meter.set_levels((level,))
+            self._mic_readout.set_text(text)
+        return True
+
+    def _stop_microphone(self, *_args):
+        if not self._listening_raw:
+            return
+        self._listening_raw = None
+        if self._mic_timer is not None:
+            GLib.source_remove(self._mic_timer)
+            self._mic_timer = None
+        self.backend.close_microphone()
+        self._mic_button.set_label("Show my microphone level")
+        self._mic_meter.peak_db = None
+        self._mic_meter.set_levels(())
+        self._mic_readout.set_text("")
 
     # ----- actions ---------------------------------------------------------
     def _use_device(self, _btn, raw, is_input):
@@ -1351,6 +1425,7 @@ class SoundManager:
         hidden = bool(new & Gdk.WindowState.ICONIFIED) or bool(
             new & Gdk.WindowState.WITHDRAWN)
         if hidden:
+            self._stop_microphone()
             self._visible = False
             self._stop_timers()
         else:

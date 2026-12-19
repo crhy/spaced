@@ -99,6 +99,27 @@ class VolumeSliderWiringTests(unittest.TestCase):
         self.assertIn(("set-volume", MIC, 55), b.calls)
         self.assertNotIn(("set-volume", HDMI, 55), b.calls)
 
+    def test_microphone_clip_hold_reset_and_page_exit(self):
+        if not self.mod.Gdk.Display.get_default():
+            self.skipTest("requires a GTK display")
+        backend = spaced_sound.FakeBackend()
+        app = self.mod.SoundManager(backend, self.mod.resolve_palette("light"))
+        app._switch_page(None, "input")
+        app._mic_button.clicked()
+        self.addCleanup(app._stop_microphone)
+        self.assertTrue(backend.opened_microphone)
+        backend.microphone_peak = lambda: 1
+        app._read_microphone()
+        backend.microphone_peak = lambda: 0
+        app._read_microphone()
+        self.assertTrue(app._clip_reset.get_visible())
+        self.assertEqual(app._mic_meter.peak_db, 0)
+        app._clip_reset.clicked()
+        self.assertFalse(app._clip_reset.get_visible())
+        app._switch_page(None, "output")
+        self.assertFalse(backend.opened_microphone)
+        self.assertIsNone(app._mic_timer)
+
     def test_mute_reports_a_disconnected_server(self):
         def disconnected():
             raise spaced_sound.BackendUnavailable("server disconnected")
