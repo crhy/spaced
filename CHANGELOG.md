@@ -1,5 +1,31 @@
 # Changelog
 
+## 12.26.3 - 2026-12-18
+
+Emergency release: a new ISO and the `12.26.3-1` APT packages (`spaced-meta`,
+`spaced-mate-default-settings`, `spaced-themes`, `spaced-nm-focus`).
+
+- **Flatpak apps and Spaced Welcome work on fresh installs again (#496).** On a
+  computer installed from the 12.26.2 ISO, every `flatpak run` and every Spaced
+  Welcome install failed with "Permission denied". The boot-time GPU cache
+  warm-up (`spaced-gpu-guard`) ran as root and created the user's `~/.cache`
+  owned by root on the first boot. It now runs as the user, and at the next
+  boot it hands a root-owned `~/.cache` back to its owner, so 12.26.2 installs
+  heal after this update and one restart.
+- **Spaced Welcome 0.1.24 checks the internet connection first.** Offline it
+  says so, offers the network settings and Try again, and keeps installs off
+  instead of failing every app.
+- **Network printers are found automatically on fresh installs again.** The
+  12.26.2-6 cups-browsed memory cap (#495) wraps Debian's init script; on an
+  image built from scratch the wrapper was installed before Debian's script
+  had been moved aside, so cups-browsed never started. The settings package now
+  makes dpkg finish installing cups-browsed and NetworkManager first
+  (Pre-Depends), and the release checks verify cups-browsed runs. Upgraded
+  systems were not affected.
+- New release gate: the live image must leave nothing in the desktop user's
+  home owned by another user, and Flatpak must work for that user, before a
+  release can ship.
+
 ## 12.26.2-6 - 2026-12-17
 
 Delivered to installed systems through the `12.26.2-6` APT packages

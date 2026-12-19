@@ -394,6 +394,24 @@ test -z "$found" || { echo "$found" >&2; exit 1; }
 '
 check 'e: /etc/skel/.config/mate/monitors.xml does not exist' \
       '! test -e /etc/skel/.config/mate/monitors.xml'
+# Issue #496: a boot service created ~/.cache as root on 12.26.2 and every
+# Flatpak (and every Spaced Welcome install) then failed with "Permission
+# denied". Nothing in a user's home may belong to anyone else, and Flatpak must
+# work for the desktop user. Waits out the detached boot-time pre-warm first.
+# shellcheck disable=SC2016  # the $... below runs in the guest, not here
+check 'e: nothing under /home/user belongs to another user (#496)' '
+for _ in 1 2 3 4 5 6; do pgrep -f "spaced-gpu-env --session" >/dev/null || break; sleep 5; done
+found=$(find /home/user -xdev ! -user user -printf "%u %p\n" | head -n 20)
+test -z "$found" || { echo "$found" >&2; exit 1; }
+'
+# shellcheck disable=SC2016  # the $... below runs in the guest, not here
+check 'f: cups-browsed runs and its wrapped Debian init script is present (#495)' '
+test -x /usr/lib/spaced-linux/cups-browsed.init.distrib || { echo "cups-browsed.init.distrib is missing" >&2; exit 1; }
+for _ in 1 2 3 4 5 6; do pgrep -x cups-browsed >/dev/null && exit 0; sleep 5; done
+echo "cups-browsed is not running" >&2; exit 1
+'
+check 'e: flatpak works for the desktop user (#496)' \
+      'su - user -s /bin/sh -c "flatpak remotes --system && flatpak list >/dev/null && flatpak remotes --user >/dev/null"'
 
 # f. apt/dpkg state of the released image
 check 'f: /etc/apt/apt.conf.d/60spaced-transaction-guard exists' \

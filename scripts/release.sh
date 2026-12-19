@@ -228,6 +228,11 @@ main() {
     # Step 3: KVM BIOS and UEFI boots, then the two-machine network-services gate.
     run_gate "iso-smoke-kvm" make iso-smoke-kvm ROOT_RUN='sudo -A'
     run_gate "iso-smoke-kvm-efi" make iso-smoke-kvm-efi ROOT_RUN='sudo -A'
+    # The live image as the desktop user sees it: versions, leftovers, and
+    # (#496) that nothing in the user's home belongs to root and Flatpak runs.
+    # A release once shipped with every Flatpak broken because no gate ran
+    # flatpak as the user.
+    run_gate "live-checks" bash scripts/vm/qemu/live-checks.sh "$ISO"
     run_gate "network-services-gate" make network-services-gate ROOT_RUN='sudo -A'
 
     # Step 4: VirtualBox smokes on VBoxSVGA and on VirtualBox's own controller.
