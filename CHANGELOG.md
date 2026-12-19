@@ -1,5 +1,21 @@
 # Changelog
 
+## 12.26.3 - 2026-12-18
+
+Emergency release: a new ISO and the `12.26.3-1` APT packages (`spaced-meta`,
+`spaced-mate-default-settings`, `spaced-themes`, `spaced-nm-focus`).
+
+- **Flatpak apps and Spaced Welcome work on fresh installs again (#496).** On a
+  computer installed from the 12.26.2 ISO, every `flatpak run` and every Spaced
+  Welcome install failed with "Permission denied". The boot-time GPU cache
+  warm-up (`spaced-gpu-guard`) ran as root and created the user's `~/.cache`
+  owned by root on the first boot. It now runs as the user, and at the next
+  boot it hands a root-owned `~/.cache` back to its owner, so 12.26.2 installs
+  heal after this update and one restart.
+- New release gate: the live image must leave nothing in the desktop user's
+  home owned by another user, and Flatpak must work for that user, before a
+  release can ship.
+
 ## 12.26.2-6 - 2026-12-17
 
 Delivered to installed systems through the `12.26.2-6` APT packages
