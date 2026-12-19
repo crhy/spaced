@@ -404,6 +404,12 @@ for _ in 1 2 3 4 5 6; do pgrep -f "spaced-gpu-env --session" >/dev/null || break
 found=$(find /home/user -xdev ! -user user -printf "%u %p\n" | head -n 20)
 test -z "$found" || { echo "$found" >&2; exit 1; }
 '
+# shellcheck disable=SC2016  # the $... below runs in the guest, not here
+check 'f: cups-browsed runs and its wrapped Debian init script is present (#495)' '
+test -x /usr/lib/spaced-linux/cups-browsed.init.distrib || { echo "cups-browsed.init.distrib is missing" >&2; exit 1; }
+for _ in 1 2 3 4 5 6; do pgrep -x cups-browsed >/dev/null && exit 0; sleep 5; done
+echo "cups-browsed is not running" >&2; exit 1
+'
 check 'e: flatpak works for the desktop user (#496)' \
       'su - user -s /bin/sh -c "flatpak remotes --system && flatpak list >/dev/null && flatpak remotes --user >/dev/null"'
 

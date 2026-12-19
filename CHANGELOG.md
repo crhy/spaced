@@ -15,6 +15,13 @@ Emergency release: a new ISO and the `12.26.3-1` APT packages (`spaced-meta`,
 - **Spaced Welcome 0.1.24 checks the internet connection first.** Offline it
   says so, offers the network settings and Try again, and keeps installs off
   instead of failing every app.
+- **Network printers are found automatically on fresh installs again.** The
+  12.26.2-6 cups-browsed memory cap (#495) wraps Debian's init script; on an
+  image built from scratch the wrapper was installed before Debian's script
+  had been moved aside, so cups-browsed never started. The settings package now
+  makes dpkg finish installing cups-browsed and NetworkManager first
+  (Pre-Depends), and the release checks verify cups-browsed runs. Upgraded
+  systems were not affected.
 - New release gate: the live image must leave nothing in the desktop user's
   home owned by another user, and Flatpak must work for that user, before a
   release can ship.
