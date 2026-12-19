@@ -6,6 +6,7 @@ reachable even when Cairo-Dock is unavailable (#484). Hyprland centres the
 clock on the same panel; other themes restore its saved placement.
 
 Usage: spaced-panel-arrange THEME_ID [PANEL_SIZE] [PANEL_COLOR] [PANEL_OPACITY]
+       spaced-panel-arrange --shrink-to-content | --expand
 """
 import ast
 import json
@@ -171,12 +172,24 @@ def restore():
 def main(argv):
     signal.signal(signal.SIGTERM, _terminate)
     signal.signal(signal.SIGINT, _terminate)
-    if len(argv) < 2:
-        print(__doc__.strip().splitlines()[-1], file=sys.stderr)
+    if len(argv) == 2 and argv[1] in ('--help', '-h'):
+        print(__doc__)
+        return 0
+    if len(argv) < 2 or (argv[1].startswith('-') and
+                         (len(argv) != 2 or argv[1] not in ('--shrink-to-content', '--expand'))):
+        print(__doc__, file=sys.stderr)
         return 2
     try:
         with recovery.panel_lock():
             theme = argv[1]
+            if theme in ('--shrink-to-content', '--expand'):
+                panels = get_list('toplevel-id-list')
+                if not panels or not recovery.valid_id(panels[0]):
+                    raise ValueError('no active MATE panel found')
+                schema = f'org.mate.panel.toplevel:{TOP}{panels[0]}/'
+                subprocess.run(['gsettings', 'set', schema, 'expand',
+                                'true' if theme == '--expand' else 'false'], check=True)
+                return 0
             recovery.recover_pending()
             recovery.restore_stashed_applets()
             migrate_tray_order()

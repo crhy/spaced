@@ -4,6 +4,13 @@ This document describes the panel implementation at commit `f462bdb4b4d3916caf16
 
 For the complete theme runtime, see [MATE-theming.md](MATE-theming.md). For panel colors, see [THEME-COLORS.md](THEME-COLORS.md#panel-colors).
 
+## Shrink to content
+
+Run `spaced-panel-arrange --shrink-to-content` in your desktop session to
+let MATE size the first panel to its applets as you add or remove items.
+Run `spaced-panel-arrange --expand` to fill the screen edge again.
+These commands change only the panel’s Expand setting.
+
 ## One applet composition
 
 Every selectable Spaced theme uses the same applet composition:
