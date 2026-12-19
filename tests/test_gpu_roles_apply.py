@@ -394,6 +394,67 @@ class BootPrewarmTests(unittest.TestCase):
         # The pre-warm runs in a detached subshell: start returns at once.
         self.assertIn(') >/dev/null 2>&1 &', self.text)
 
+    def test_prewarm_never_writes_into_a_home_as_root(self):
+        # #496: root created ~/.cache on a fresh install and broke every Flatpak.
+        # The helper must run as the home's owner; the only root write in a
+        # home is the one-directory repair of a root-owned ~/.cache.
+        env_lines = [line for line in self.text.splitlines()
+                     if 'spaced-gpu-env --session' in line]
+        self.assertEqual(len(env_lines), 1, env_lines)
+        block = self.text.split('runuser -u "$spaced_user" -- env HOME=', 1)
+        self.assertEqual(len(block), 2, 'spaced-gpu-env must run through runuser')
+        self.assertIn('spaced-gpu-env --session', block[1].split('done', 1)[0])
+        self.assertNotIn('chown -R', self.text)
+        self.assertIn('chown "$spaced_uid:$spaced_gid" "$spaced_home/.cache"\n', self.text)
+
+    def test_prewarm_runs_as_each_user_in_a_fake_boot(self):
+        # Run the start block for real against a fake /home with stat, id,
+        # runuser and chown stubbed, and record what would run as whom.
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            log = tmp / 'calls.log'
+            stubs = tmp / 'bin'
+            stubs.mkdir()
+            (tmp / 'home/alice/.cache').mkdir(parents=True)
+            (tmp / 'home/bob').mkdir(parents=True)
+            owners = {str(tmp / 'home/alice'): '1000', str(tmp / 'home/bob'): '1001',
+                      str(tmp / 'home/alice/.cache'): '0'}
+            stub = {
+                'stat': 'case "$3" in ' + ' '.join(f'"{k}") echo {v};;' for k, v in owners.items())
+                        + ' *) echo 0;; esac',
+                'id': 'case "$1 $2" in "-nu 1000") echo alice;; "-nu 1001") echo bob;; '
+                      '"-g 1000"|"-g 1001") echo 100;; '
+                      '"-u alice") echo 1000;; "-u bob") echo 1001;; "-g alice"|"-g bob") echo 100;; '
+                      '*) exit 1;; esac',
+                'runuser': f'echo "runuser $*" >> {log}',
+                'env': f'echo "root-env $*" >> {log}',
+                'chown': f'echo "chown $*" >> {log}',
+                'start-stop-daemon': 'exit 0',
+            }
+            for name, body in stub.items():
+                path = stubs / name
+                path.write_text('#!/bin/sh\n' + body + '\n')
+                path.chmod(0o755)
+            text = (self.text.replace('/sbin/start-stop-daemon', 'start-stop-daemon')
+                    .replace('/home/*', f'{tmp}/home/*')
+                    .replace('[ -x /usr/lib/spaced-linux/spaced-gpu-env ]', 'true')
+                    .replace(') >/dev/null 2>&1 &', ')'))
+            script = tmp / 'guard'
+            script.write_text(text)
+            env = dict(os.environ, PATH=f'{stubs}:/usr/bin:/bin')
+            result = subprocess.run(['/bin/sh', str(script), 'start'], env=env,
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            calls = log.read_text().splitlines() if log.exists() else []
+            self.assertFalse([c for c in calls if c.startswith('root-env')],
+                             'spaced-gpu-env ran as root: ' + repr(calls))
+            self.assertIn(f'chown 1000:100 {tmp}/home/alice/.cache', calls)
+            self.assertFalse([c for c in calls if c.startswith('chown') and '/bob' in c], calls)
+            for user in ('alice', 'bob'):
+                self.assertTrue(
+                    [c for c in calls if c.startswith(f'runuser -u {user} -- env HOME={tmp}/home/{user}')
+                     and c.endswith('spaced-gpu-env --session')], calls)
+
 
 class SteamOverrideTests(unittest.TestCase):
     """steam.desktop override: every Exec line goes through spaced-game-launch."""

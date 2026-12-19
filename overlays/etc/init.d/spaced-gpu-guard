@@ -15,20 +15,28 @@ case "${1:-}" in
             -- watchdog
         # Warm every user's GPU env cache at boot so the first login does not
         # pay GPU discovery. Best effort: detached, and it can never block or
-        # fail the boot. The cache lands root-owned here and is handed back
-        # to the user, so a later role change can replace it.
+        # fail the boot. The helper runs AS the home's owner (runuser): root
+        # must never create files inside a home. On a fresh install ~/.cache
+        # did not exist yet, root created it root-owned, and every Flatpak and
+        # Spaced Welcome install then failed with "Permission denied" (#496).
         if [ -x /usr/lib/spaced-linux/spaced-gpu-env ]; then
             (
                 for spaced_home in /home/*; do
-                    [ -d "$spaced_home" ] || continue
-                    spaced_user=$(basename "$spaced_home")
-                    spaced_uid=$(id -u "$spaced_user" 2>/dev/null) || continue
-                    env HOME="$spaced_home" \
+                    [ -d "$spaced_home" ] && [ ! -L "$spaced_home" ] || continue
+                    spaced_uid=$(stat -c %u "$spaced_home" 2>/dev/null) || continue
+                    [ "$spaced_uid" -ge 1000 ] && [ "$spaced_uid" -lt 60000 ] || continue
+                    spaced_user=$(id -nu "$spaced_uid" 2>/dev/null) || continue
+                    spaced_gid=$(id -g "$spaced_uid" 2>/dev/null) || continue
+                    # Heal 12.26.2 fresh installs: give a root-owned ~/.cache
+                    # back (the directory itself only, never recursively).
+                    if [ -d "$spaced_home/.cache" ] && [ ! -L "$spaced_home/.cache" ] \
+                        && [ "$(stat -c %u "$spaced_home/.cache")" = 0 ]; then
+                        chown "$spaced_uid:$spaced_gid" "$spaced_home/.cache"
+                    fi
+                    runuser -u "$spaced_user" -- env HOME="$spaced_home" \
                         XDG_CACHE_HOME="$spaced_home/.cache" \
                         XDG_DATA_HOME="$spaced_home/.local/share" \
-                        /usr/lib/spaced-linux/spaced-gpu-env --session >/dev/null 2>&1 || true
-                    spaced_gid=$(id -g "$spaced_user" 2>/dev/null) || continue
-                    chown -R "$spaced_uid:$spaced_gid" "$spaced_home/.cache/spaced" 2>/dev/null || true
+                        /usr/lib/spaced-linux/spaced-gpu-env --session || true
                 done
             ) >/dev/null 2>&1 &
         fi

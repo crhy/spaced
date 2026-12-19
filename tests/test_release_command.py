@@ -24,6 +24,7 @@ GATES = [
     "printing-gate",
     "iso-smoke-kvm",
     "iso-smoke-kvm-efi",
+    "live-checks",  # #496: home ownership + Flatpak as the desktop user
     "network-services-gate",
     "vbox-smoke",
     "vbox-smoke-default",

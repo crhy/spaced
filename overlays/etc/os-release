@@ -1,9 +1,9 @@
-PRETTY_NAME="Spaced Linux 12.26.2"
+PRETTY_NAME="Spaced Linux 12.26.3"
 NAME="Spaced Linux"
-VERSION_ID="12.26.2"
-VERSION="12.26.2"
-VERSION_CODENAME="12262"
-BUILD_ID="12.26.2-1"
+VERSION_ID="12.26.3"
+VERSION="12.26.3"
+VERSION_CODENAME="12263"
+BUILD_ID="12.26.3-1"
 ID=spaced
 ID_LIKE=debian
 HOME_URL="https://github.com/crhy/spaced"
