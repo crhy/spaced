@@ -41,3 +41,58 @@ class MicrophoneTests(unittest.TestCase):
         proc.terminate.assert_called_once()
         proc.wait.assert_called_once()
         runner.assert_not_called()  # No mute or gain changes.
+
+
+class CalibrationTests(unittest.TestCase):
+    def test_only_selected_source_and_exact_channel_restore(self):
+        runner = mock.Mock(return_value=(
+            'Volume: front-left: 45123 / 69% / -9.72 dB, '
+            'front-right: 23111 / 35% / -27.16 dB'))
+        backend = sound.PactlBackend(runner=runner)
+        original = backend.source_levels('usb_mic')
+        self.assertEqual(original, (45123, 23111))
+        backend.set_source_levels('usb_mic', original)
+        self.assertEqual(runner.call_args_list, [
+            mock.call(['get-source-volume', 'usb_mic']),
+            mock.call(['set-source-volume', 'usb_mic', '45123', '23111'])])
+
+    def test_voxa_target_and_balance(self):
+        for peak in (0.03, 0.1, 0.6, 1.0):
+            cal = sound.MicCalibration('mic', (32768, 16384, 0))
+            cal.add(cal.remaining, peak, cal.remaining * peak**2 / 2)
+            levels, summary = cal.result()
+            self.assertAlmostEqual(peak * (levels[0] / 32768)**3, 0.1, places=4)
+            self.assertAlmostEqual(levels[1] / levels[0], 0.5, places=4)
+            self.assertEqual(levels[2], 0)
+            self.assertIn('RMS', summary)
+        self.assertIn('Good', sound.microphone_reading(0.1)[1])
+
+    def test_does_not_apply_software_boost(self):
+        cal = sound.MicCalibration('mic', (60000,))
+        cal.add(cal.remaining, 0.01, cal.remaining * 0.005**2)
+        self.assertEqual(cal.result()[0], (65536,))
+
+    def test_insufficient_audio(self):
+        for count, peak, rms in [(100, 0.5, 0.25), (240000, 0, 0),
+                                 (240000, 0.01, 0.0001)]:
+            cal = sound.MicCalibration('mic', (45000,))
+            cal.add(count, peak, count * rms**2)
+            with self.assertRaises(sound.BackendUnavailable):
+                cal.result()
+
+    @mock.patch.object(sound.os, 'set_blocking')
+    @mock.patch.object(sound.subprocess, 'Popen')
+    def test_exactly_five_seconds_of_pcm(self, spawn, _blocking):
+        backend = sound.PactlBackend(runner=mock.Mock())
+        backend.open_microphone_level('mic', True, True)
+        self.addCleanup(backend.close_microphone)
+        cal = sound.MicCalibration('mic', (32768,))
+        stream = spawn.return_value.stdout
+        stream.read.return_value = struct.pack('<hh', -16384, 0) * 15000
+        for _ in range(7):
+            backend.microphone_peak(cal)
+        stream.read.return_value += struct.pack('<h', 32767)
+        backend.microphone_peak(cal)
+        self.assertEqual(cal.count, 240000)
+        self.assertAlmostEqual(cal.peak, 0.5, places=4)
+        self.assertIn('RMS -9.0 dBFS', cal.result()[1])

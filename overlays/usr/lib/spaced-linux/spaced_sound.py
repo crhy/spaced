@@ -111,6 +111,46 @@ class BackendUnavailable(Exception):
     """No ``pactl`` binary or no reachable server (DESIGN.md §11)."""
 
 
+MIC_RATE = 48000
+NORMAL_VOLUME = 65536
+TARGET_DBFS = -20.0  # Voxa's voxa/miclevel.py, TARGET_PEAK_DBFS (#498)
+
+
+@dataclass
+class MicCalibration:
+    """Five seconds of mono PCM statistics. No recorded audio is retained."""
+
+    raw: str
+    original: tuple[int, ...]
+    count: int = 0
+    peak: float = 0.0
+    energy: float = 0.0
+
+    @property
+    def remaining(self):
+        return 5 * MIC_RATE - self.count
+
+    def add(self, count, peak, energy):
+        self.count += count
+        self.peak = max(self.peak, peak)
+        self.energy += energy
+
+    def result(self):
+        if self.remaining or not max(self.original):
+            raise BackendUnavailable("Incomplete measurement. Check microphone gain and try again.")
+        rms = math.sqrt(self.energy / self.count)
+        if self.peak < 0.003 or rms < 0.001:
+            raise BackendUnavailable("Too little sound. Speak closer to the microphone and try again.")
+        peak_db = 20 * math.log10(self.peak)
+        rms_db = 20 * math.log10(rms)
+        # PulseAudio's software amplitude is the cube of its volume fraction.
+        # Scale all channels together so stereo balance and zeroes survive.
+        ratio = min(10 ** ((TARGET_DBFS - peak_db) / 60),
+                    NORMAL_VOLUME / max(self.original))
+        levels = tuple(round(v * ratio) for v in self.original)
+        return levels, f"Peak {peak_db:.1f} dBFS · RMS {rms_db:.1f} dBFS"
+
+
 class Backend:
     """The stable surface the UI talks to. Subclasses implement the calls."""
 
@@ -176,7 +216,14 @@ class Backend:
             return False
         return self._open_monitor(raw)
 
-    def microphone_peak(self) -> float | None:
+    def source_levels(self, raw):
+        """Native PulseAudio channel values, including any channel imbalance."""
+        raise NotImplementedError
+
+    def set_source_levels(self, raw, levels):
+        raise NotImplementedError
+
+    def microphone_peak(self, measurement=None) -> float | None:
         """Peak amplitude in [0, 1], or None while waiting for data."""
         raise NotImplementedError
 
@@ -636,12 +683,22 @@ class PactlBackend(Backend):
             except OSError:
                 pass
 
+    def source_levels(self, raw):
+        text = self._run(["get-source-volume", raw])
+        levels = tuple(int(v) for v in re.findall(r"(\d+)\s*/\s*\d+%", text))
+        if not levels:
+            raise BackendUnavailable("Could not read microphone gain.")
+        return levels
+
+    def set_source_levels(self, raw, levels):
+        self._run(["set-source-volume", raw, *map(str, levels)])
+
     def _open_monitor(self, raw: str) -> bool:
         self.close_microphone()
         try:
             self._monitor = subprocess.Popen(
                 ["parec", "--device=" + raw, "--raw", "--format=s16le",
-                 "--channels=1", "--rate=48000", "--latency-msec=50"],
+                 "--channels=1", f"--rate={MIC_RATE}", "--latency-msec=50"],
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL)
             os.set_blocking(self._monitor.stdout.fileno(), False)
@@ -651,7 +708,7 @@ class PactlBackend(Backend):
         self._remainder = b""
         return True
 
-    def microphone_peak(self) -> float | None:
+    def microphone_peak(self, measurement=None) -> float | None:
         data = self._monitor.stdout.read(65536)
         if data is None:
             return None
@@ -662,8 +719,13 @@ class PactlBackend(Backend):
         self._remainder = data[end:]
         if not end:
             return None
-        peak = max(abs(v) for v, in struct.iter_unpack("<h", data[:end]))
-        return min(1.0, peak / 32767)
+        if measurement is not None:
+            end = min(end, measurement.remaining * 2)
+        samples = struct.unpack(f"<{end // 2}h", data[:end])
+        peak = min(1.0, max(map(abs, samples)) / 32767)
+        if measurement is not None:
+            measurement.add(len(samples), peak, sum(v * v for v in samples) / 32768**2)
+        return peak
 
     def close_microphone(self) -> None:
         proc, self._monitor = self._monitor, None
@@ -683,7 +745,7 @@ def microphone_reading(peak):
     if not peak:
         return 0.0, "Silent"
     db = 20 * math.log10(peak)
-    verdict = "Too quiet" if db < -18 else "Good" if db < -6 else "Too loud"
+    verdict = "Too quiet" if db < -24 else "Good" if db < -6 else "Too loud"
     return max(0.0, 1 + db / 60), f"{db:.1f} dBFS · {verdict}"
 
 
@@ -843,8 +905,18 @@ class FakeBackend(Backend):
         self.opened_microphone = True
         return True
 
-    def microphone_peak(self):
-        return max(self._inputs[0].levels, default=0.0)
+    def source_levels(self, raw):
+        return (round(self._find(raw).volume * NORMAL_VOLUME / 100),)
+
+    def set_source_levels(self, raw, levels):
+        self.set_volume(raw, round(levels[0] * 100 / NORMAL_VOLUME))
+
+    def microphone_peak(self, measurement=None):
+        peak = max(self._find(self.default_source).levels, default=0.0)
+        if measurement is not None:
+            count = min(measurement.remaining, MIC_RATE * 60 // 1000)
+            measurement.add(count, peak, count * peak**2 / 2)
+        return peak
 
     def close_microphone(self):
         self.opened_microphone = False

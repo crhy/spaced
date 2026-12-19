@@ -367,6 +367,8 @@ class SoundManager:
         self._listening_raw = None
         self._mic_timer = None
         self._mic_clipped = False
+        self._calibration = None
+        self._mic_undo = {}
         self._tick_id = None
         self._visible = True
         # Issue #492: the app must track volume changed outside it. The
@@ -798,7 +800,17 @@ class SoundManager:
             card.pack_start(self._mic_guard_row(d), False, False, 0)
 
         actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        if not d.is_input:
+        if d.is_input:
+            self._calibrate_button = Gtk.Button(label="Set level for me")
+            self._calibrate_button.set_sensitive(self._calibration is None)
+            self._calibrate_button.connect("clicked", self._start_calibration, d.raw)
+            actions.pack_start(self._calibrate_button, False, False, 0)
+            self._undo_button = Gtk.Button(label="Undo")
+            self._undo_button.set_tooltip_text("Restore the gain before the last calibration")
+            self._undo_button.connect("clicked", self._undo_calibration, d.raw)
+            self._undo_button.set_sensitive(d.raw in self._mic_undo and not self._calibration)
+            actions.pack_start(self._undo_button, False, False, 0)
+        else:
             test = Gtk.Button(label="Test sound")
             test.get_style_context().add_class("outline")
             test.connect("clicked", self._test_sound, d.raw)
@@ -928,9 +940,74 @@ class SoundManager:
         self._mic_button.set_label("Stop")
         self._mic_timer = GLib.timeout_add(60, self._read_microphone)
 
+    def _check_microphone(self, raw):
+        inputs = self._inputs()
+        selected = next((d for d in inputs if d.is_default), inputs[0] if inputs else None)
+        if not selected or selected.raw != raw or not selected.available:
+            raise spaced_sound.BackendUnavailable("Microphone changed. Please try again.")
+        if selected.muted:
+            raise spaced_sound.BackendUnavailable("Unmute the microphone before setting its level.")
+
+    def _start_calibration(self, button, raw):
+        if self.current_page != "input" or self.preview or not self._visible or self._calibration:
+            return
+        try:
+            self._check_microphone(raw)
+            levels = self.backend.source_levels(raw)
+            if not max(levels):
+                raise spaced_sound.BackendUnavailable("Raise the microphone gain above zero first.")
+        except spaced_sound.BackendUnavailable as exc:
+            self._set_status(str(exc), "warn")
+            return
+        # Start a fresh stream so the five seconds exclude buffered meter audio.
+        self._stop_microphone()
+        self._toggle_mic_level(button, raw)
+        if self._listening_raw != raw:
+            return
+        self._calibration = spaced_sound.MicCalibration(raw, levels)
+        self._calibration_deadline = time.monotonic() + 8
+        button.set_sensitive(False)
+        self._undo_button.set_sensitive(False)
+        self._set_status("Talk normally for 5 seconds. Press Stop to cancel.")
+
+    def _finish_calibration(self, measurement):
+        raw = measurement.raw
+        self._calibration = None
+        self._stop_microphone()
+        try:
+            levels, summary = measurement.result()
+            self._check_microphone(raw)
+            if self.backend.source_levels(raw) != measurement.original:
+                raise spaced_sound.BackendUnavailable("Gain changed during measurement. Try again.")
+            if levels == measurement.original:
+                self._set_status(summary + " · Gain unchanged.")
+                return
+            self.backend.set_source_levels(raw, levels)
+            self._mic_undo[raw] = measurement.original
+            percent = round(100 * max(levels) / spaced_sound.NORMAL_VOLUME)
+            self._set_status(f"{summary} · Gain set to {percent}%.")
+            self._reload()
+        except spaced_sound.BackendUnavailable as exc:
+            self._set_status(str(exc), "warn")
+
+    def _undo_calibration(self, _button, raw):
+        if self._calibration or raw not in self._mic_undo:
+            return
+        try:
+            self.backend.set_source_levels(raw, self._mic_undo[raw])
+            del self._mic_undo[raw]
+            self._set_status("Previous microphone gain restored.")
+            self._reload()
+        except spaced_sound.BackendUnavailable as exc:
+            self._set_status(str(exc), "warn")
+
     def _read_microphone(self):
         try:
-            peak = self.backend.microphone_peak()
+            measurement = self._calibration
+            if measurement and time.monotonic() >= self._calibration_deadline:
+                raise spaced_sound.BackendUnavailable("Microphone timed out. Try again.")
+            peak = (self.backend.microphone_peak(measurement) if measurement
+                    else self.backend.microphone_peak())
         except (OSError, spaced_sound.BackendUnavailable) as exc:
             self._mic_timer = None
             self._stop_microphone()
@@ -949,12 +1026,24 @@ class SoundManager:
                 self._peak_until = now + 1
             self._mic_meter.set_levels((level,))
             self._mic_readout.set_text(text)
+            if measurement:
+                if not measurement.remaining:
+                    self._mic_timer = None
+                    self._finish_calibration(measurement)
+                    return False
+                seconds = (measurement.remaining - 1) // spaced_sound.MIC_RATE + 1
+                self._set_status(f"Talk normally · {seconds} s left · Press Stop to cancel.")
         return True
 
     def _stop_microphone(self, *_args):
         if not self._listening_raw:
             return
+        self._undo_button.set_sensitive(self._listening_raw in self._mic_undo)
         self._listening_raw = None
+        if self._calibration:
+            self._calibration = None
+            self._set_status("Calibration cancelled. Gain unchanged.")
+        self._calibrate_button.set_sensitive(True)
         if self._mic_timer is not None:
             GLib.source_remove(self._mic_timer)
             self._mic_timer = None

@@ -188,12 +188,16 @@ Same shape as Output, microphones only: Blue Yeti, webcam, any other.
 
 - Selected card: "Blue Yeti microphone (USB)" · "USB · mono · plugged in" · live input
   level meter (green→amber, red = clipping) · gain/volume slider · mute.
-- **"Show my microphone level"** button, off by default: the app only opens a monitor of a
-  microphone when this is pressed, and while it runs a red-tinted line appears under the
-  meter: "Spaced is listening to your microphone right now — you can stop it." (Stop is
-  always next to it.) Without the button, the page only shows levels of streams apps have
-  already opened — no hidden microphone use. (This is a deliberate improvement on today's
-  always-on "Input level:" bar.)
+- **Show my microphone level** and **Set level for me** start capture only when
+  clicked. Spaced is listening to your microphone while **Stop** is visible.
+  Stop, leaving Input, minimizing the window or changing microphones ends capture.
+- **Set level for me** measures peak and RMS while you speak normally for five
+  seconds. It adjusts only the selected microphone, aiming for Voxa’s −20 dBFS
+  peak target. Automatic gain stops at 100% to avoid software boost. The result
+  reports the measured levels and the new gain. No audio is saved.
+- **Undo** restores that microphone’s previous channel levels during this session.
+  A muted microphone, insufficient signal or a gain change during measurement
+  leaves your settings untouched.
 - "Make this the one apps record from" for the default source.
 - One short line: "Your microphone is the Blue Yeti. If an app records silence, check the
   app's own microphone setting."

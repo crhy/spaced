@@ -99,6 +99,60 @@ class VolumeSliderWiringTests(unittest.TestCase):
         self.assertIn(("set-volume", MIC, 55), b.calls)
         self.assertNotIn(("set-volume", HDMI, 55), b.calls)
 
+    def _calibration_app(self):
+        if not self.mod.Gdk.Display.get_default():
+            self.skipTest("requires a GTK display")
+        app = self.mod.SoundManager(spaced_sound.FakeBackend(), self.mod.resolve_palette("light"))
+        app._switch_page(None, "input")
+        self.addCleanup(app._stop_microphone)
+        return app
+
+    def test_calibration_and_undo(self):
+        app = self._calibration_app()
+        b = app.backend
+        app._calibrate_button.clicked()
+        self.assertTrue(b.opened_microphone)
+        app._reload()  # A sound-server event rebuilds the card mid-measurement.
+        self.assertFalse(app._calibrate_button.get_sensitive())
+        measurement = app._calibration
+        measurement.add(measurement.remaining, 0.5, measurement.remaining * 0.1)
+        app._finish_calibration(measurement)
+        self.assertFalse(b.opened_microphone)
+        self.assertEqual(b.calls, [("set-volume", MIC, 47)])
+        self.assertTrue(app._undo_button.get_sensitive())
+        app._undo_button.clicked()
+        self.assertEqual(b.calls[-1], ("set-volume", MIC, 80))
+        self.assertNotIn(MIC, app._mic_undo)
+
+    def test_calibration_cancels_without_writing(self):
+        app = self._calibration_app()
+        b = app.backend
+        app._calibrate_button.clicked()
+        app._mic_button.clicked()
+        self.assertIsNone(app._calibration)
+        self.assertFalse(b.opened_microphone)
+        app._calibrate_button.clicked()
+        app._switch_page(None, "output")
+        self.assertFalse(b.opened_microphone)
+        self.assertEqual(b.calls, [])
+
+    def test_calibration_respects_mute_gain_and_device_changes(self):
+        app = self._calibration_app()
+        b = app.backend
+        b.set_mute(MIC, True)
+        app._calibrate_button.clicked()
+        self.assertFalse(b.opened_microphone)
+        b.set_mute(MIC, False)
+        for change in (lambda: b.set_volume(MIC, 33),
+                       lambda: b.set_default_input(app._inputs()[1].raw)):
+            app._calibrate_button.clicked()
+            measurement = app._calibration
+            measurement.add(measurement.remaining, 0.5, measurement.remaining * 0.1)
+            change()
+            b.calls.clear()
+            app._finish_calibration(measurement)
+            self.assertEqual(b.calls, [])
+
     def test_microphone_clip_hold_reset_and_page_exit(self):
         if not self.mod.Gdk.Display.get_default():
             self.skipTest("requires a GTK display")
