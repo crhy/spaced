@@ -4,7 +4,7 @@
 # against a running Compiz re-sorts the whole active list and can drop the
 # decorator (measured 2026-12-12: the cursor vanished until
 # `compiz ccp --replace`). The repair is textual, one-time (its own marker)
-# and changes nothing else in the profile. See
+# and also restores a missing decoration plugin for the Spaced supervisor. See
 # usr/lib/spaced-linux/migrate-desktop.py migrate_imgjpeg_once.
 if [ -f /usr/lib/spaced-linux/migrate-desktop.py ]; then
     python3 /usr/lib/spaced-linux/migrate-desktop.py --imgjpeg || true

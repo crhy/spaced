@@ -295,6 +295,26 @@ def migrate_compiz_imgjpeg(path):
     save_ini(path, parser)
 
 
+def migrate_decoration_once(config):
+    """Repair a dropped decoration plugin before Compiz loads the profile."""
+    marker = config / "spaced/desktop-migration-decoration-v1"
+    path = config / "compiz/compizconfig/Default.ini"
+    if marker.exists() or not path.is_file():
+        return
+    parser = read_ini(path)
+    command = parser.get("decoration", "as_command", fallback="")
+    plugins = parser.get("core", "as_active_plugins", fallback="").split(";")
+    # A running decorator cannot attach frames without the Compiz plugin.
+    # Restrict the one-time repair to profiles using our own supervisor.
+    if (command in ("spaced-window-decorator", "/usr/local/bin/spaced-window-decorator")
+            and "ccp" in plugins and "decoration" not in plugins):
+        anchor = "commands" if "commands" in plugins else "ccp"
+        plugins.insert(plugins.index(anchor) + 1, "decoration")
+        parser["core"]["as_active_plugins"] = ";".join(plugins)
+        save_ini(path, parser)
+    atomic_write(marker, "1\n")
+
+
 def migrate_imgjpeg_once(config):
     """The #466 repair on its own, behind its own marker.
 
@@ -610,6 +630,7 @@ def migrate(config):
         # imgjpeg plug-in is active (#466). The Xsession fragment normally
         # runs this before Compiz starts; this is the backstop.
         migrate_imgjpeg_once(config)
+        migrate_decoration_once(config)
         # #464: the top-left hot corner belongs only to themes whose panel sits
         # along the top edge. Accounts still carry Spaced's old TopLeft corner;
         # it follows the active theme's hot_corner value. The marker is written
@@ -663,8 +684,9 @@ if __name__ == "__main__":
         config = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
         if sys.argv[1:] == ["--imgjpeg"]:
             # The Xsession fragment (etc/X11/Xsession.d/12spaced-compiz-imgjpeg)
-            # runs just this repair, before the session and Compiz start (#466).
+            # runs both profile repairs before the session and Compiz start.
             migrate_imgjpeg_once(config)
+            migrate_decoration_once(config)
         else:
             migrate(config)
     except (OSError, configparser.Error, UnicodeError) as error:
