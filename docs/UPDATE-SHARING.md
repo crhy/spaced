@@ -1,11 +1,17 @@
 # Update sharing
 
-Open **Spaced Update → Sharing** to set a computer-wide upload limit or
+Open **Spaced Update → Sharing** or **Spaced Bazaar → Preferences → BitTorrent sharing**
+to set a computer-wide upload limit or
 turn off BitTorrent entirely. Saving requires administrator authentication.
 Every Spaced Linux machine defaults to **2 MB/s** (2,000,000 bytes per second,
 about 16 Mbit/s) shared across all peers, packages and logged-in users.
 The control accepts 1–1000 MB/s. Turning it off stops downloads from peers,
 uploads and peer discovery. Regular APT updates still work.
+
+Both apps read the same host setting when you open the controls. Save in
+Update or choose Apply in Bazaar. Bazaar shows the controls when the Spaced
+host helper is available. Only signed Spaced system packages use this
+transport. Flatpak and AppImage downloads keep their usual sources.
 
 The default applies to new installs, live sessions and existing systems
 when they receive the sharing feature. A missing `/etc/spaced-update-upload`

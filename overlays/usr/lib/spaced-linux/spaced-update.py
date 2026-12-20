@@ -1345,8 +1345,10 @@ class App(Gtk.Window):
             value = int(run_capture(["/usr/bin/python3", "-I",
                                      "/usr/lib/spaced-linux/spaced_peers.py", "get"], timeout=5))
         except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
-            value = 0
-        dialog = Gtk.Dialog(title="Update sharing", transient_for=self, modal=True)
+            return self._sharing_error("Could not read the computer’s upload limit.")
+        if not 0 <= value <= 1000:
+            return self._sharing_error("Invalid upload limit.")
+        dialog = Gtk.Dialog(title="BitTorrent update sharing", transient_for=self, modal=True)
         dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
         dialog.add_button("Save", Gtk.ResponseType.OK)
         box = dialog.get_content_area()
@@ -1364,7 +1366,8 @@ class App(Gtk.Window):
         box.pack_start(row, False, False, 0)
         info = Gtk.Label(xalign=0, wrap=True, max_width_chars=52)
         info.set_text(
-            "BitTorrent shares public Spaced packages for up to 7 days, even when "
+            "This setting also appears in Spaced Bazaar. BitTorrent shares only "
+            "signed Spaced system packages for up to 7 days, even when "
             "this window is closed. Peers can see your IP address and package "
             "identifiers. This uses data on metered connections too.\n\n"
             "The default is 2 MB/s for the whole computer. Turn sharing off to "
@@ -1390,7 +1393,7 @@ class App(Gtk.Window):
         dialog = Gtk.MessageDialog(transient_for=self, modal=True,
                                    message_type=Gtk.MessageType.ERROR,
                                    buttons=Gtk.ButtonsType.CLOSE,
-                                   text="Could not apply update sharing settings")
+                                   text="Update sharing settings unavailable")
         dialog.format_secondary_text(detail)
         dialog.run()
         dialog.destroy()
