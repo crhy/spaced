@@ -50,6 +50,30 @@ class MigrationTests(unittest.TestCase):
         for p, state in files.items():
             self.assertEqual((p.read_bytes(), p.stat().st_mtime_ns), state)
 
+    def test_pre_session_restores_missing_frame_plugin_once(self):
+        profile = self.config / 'compiz/compizconfig/Default.ini'
+        profile.parent.mkdir(parents=True)
+        broken = ('[core]\nas_active_plugins=core;ccp;commands;fade;move;\n'
+                  '[decoration]\nas_command=spaced-window-decorator\n')
+        profile.write_text(broken)
+        migration.migrate_imgjpeg_once(self.config)
+        subprocess.run([sys.executable, migration.__file__, '--imgjpeg'], check=True,
+                       env=dict(os.environ, XDG_CONFIG_HOME=str(self.config)))
+        self.assertEqual(migration.read_ini(profile)['core']['as_active_plugins'],
+                         'core;ccp;commands;decoration;fade;move;')
+        profile.write_text(broken)
+        migration.migrate_decoration_once(self.config)
+        self.assertEqual(profile.read_text(), broken)
+
+    def test_custom_decorator_keeps_its_plugin_list(self):
+        profile = self.config / 'compiz/compizconfig/Default.ini'
+        profile.parent.mkdir(parents=True)
+        custom = ('[core]\nas_active_plugins=core;ccp;fade;\n'
+                  '[decoration]\nas_command=emerald --replace\n')
+        profile.write_text(custom)
+        migration.migrate_decoration_once(self.config)
+        self.assertEqual(profile.read_text(), custom)
+
     def test_custom_decorator_shortcut_and_btop_survive(self):
         profile = self.config / 'compiz/compizconfig/Default.ini'
         profile.parent.mkdir(parents=True)
@@ -354,6 +378,35 @@ class SessionTests(unittest.TestCase):
                 self.assertEqual(self.run_helper(helper).returncode, 139)
                 self.assertEqual((self.state / 'count').read_text().strip(), '1')
                 self.assertFalse((self.state / 'delays').exists())
+
+    def test_refresh_only_replaces_the_requested_displays_child(self):
+        self.command('gtk-window-decorator',
+                     'echo "$DISPLAY $$" >> "$TEST_STATE/starts"\n'
+                     'trap "exit 0" TERM\nwhile :; do /bin/sleep 0.05; done')
+        starts = self.state / 'starts'
+
+        def wait_for(count):
+            for _ in range(100):
+                if starts.exists() and len(starts.read_text().splitlines()) >= count:
+                    return
+                time.sleep(0.03)
+            self.fail('missing decorator start')
+
+        processes = []
+        try:
+            for display in (self.env['DISPLAY'], ':other'):
+                processes.append(subprocess.Popen([str(BIN / 'spaced-window-decorator')],
+                                                  env=dict(self.env, DISPLAY=display)))
+                wait_for(len(processes))
+            self.assertEqual(self.run_helper('spaced-window-decorator', ['--refresh']).returncode, 0)
+            wait_for(3)
+            self.assertEqual([line.split()[0] for line in starts.read_text().splitlines()],
+                             [self.env['DISPLAY'], ':other', self.env['DISPLAY']])
+            self.assertFalse((self.state / 'delays').exists())
+        finally:
+            for proc in processes:
+                proc.terminate()
+                proc.wait(timeout=3)
 
     def test_clean_decorator_replacement_does_not_restart(self):
         self.crash_program('gtk-window-decorator', 0)

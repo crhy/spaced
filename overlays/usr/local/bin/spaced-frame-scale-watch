@@ -28,8 +28,9 @@ if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
     chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
 fi
 
-# Singleton guard: one watcher per user session.
-LOCK="$XDG_RUNTIME_DIR/spaced-frame-scale-watch.lock"
+# Singleton guard: one watcher per X display.
+display_key=${DISPLAY//[^a-zA-Z0-9_.-]/_}
+LOCK="$XDG_RUNTIME_DIR/spaced-frame-scale-watch-$display_key.lock"
 exec 8>"$LOCK" 2>/dev/null || exit 0
 flock -n 8 || exit 0
 
@@ -49,7 +50,7 @@ effective_scale() {
 last_scale=$(effective_scale)
 
 rescale_if_changed() {
-    local current pids
+    local current
     current=$(effective_scale)
     [ "$current" = "$last_scale" ] && return 0
     last_scale="$current"
@@ -58,23 +59,15 @@ rescale_if_changed() {
     /usr/lib/spaced-linux/spaced-window-frame-scale \
         --export-root "${XDG_DATA_HOME:-$HOME/.local/share}/themes" \
         >/dev/null 2>&1 || true
-    # Restart the decorator once so Marco picks the refreshed frames up. A
-    # decorator that exits nonzero is restarted by its spaced-window-decorator
-    # supervisor (a clean exit would end that supervisor), so the restart is a
-    # TERM on the running decorator. When none is running - or no supervisor is
-    # left to bring it back - start the supervisor; its per-display lock makes
-    # a concurrent start a no-op.
-    pids=$(pidof gtk-window-decorator 2>/dev/null) || true
-    if [ -n "$pids" ]; then
-        kill $pids 2>/dev/null || true
-    fi
-    setsid /usr/local/bin/spaced-window-decorator \
+    # Ask the display's supervisor to replace only its own decorator.
+    # If the supervisor is missing, this starts it normally.
+    setsid /usr/local/bin/spaced-window-decorator --refresh \
         >/dev/null 2>&1 8>&- 3>&- </dev/null &
 }
 
 # Both event sources feed one channel; the main loop below is the only reader,
 # so a burst of events collapses into a single settled action.
-fifo="$XDG_RUNTIME_DIR/spaced-frame-scale-watch.fifo"
+fifo="$XDG_RUNTIME_DIR/spaced-frame-scale-watch-$display_key.fifo"
 rm -f "$fifo"
 mkfifo "$fifo" 2>/dev/null || exit 0
 exec 3<>"$fifo"

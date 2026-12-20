@@ -15,7 +15,7 @@ The watcher is copied into the test directory with its two hardcoded install
 paths replaced: the frame-scale tool by a wrapper that points it at the
 checkout's themes and assets, and the decorator by a stub that records the
 restart. Every external command the watcher uses (gsettings, xrdb, xprop,
-pidof, logger) is stubbed on PATH, so the tests need no X display, no D-Bus
+logger) is stubbed on PATH, so the tests need no X display, no D-Bus
 and no real decorator.
 """
 import os
@@ -33,10 +33,6 @@ ASSETS = OVERLAY / "usr/share/spaced-themes/hidpi-2x"
 FRAME_TOOL = OVERLAY / "usr/lib/spaced-linux/spaced-window-frame-scale"
 WATCHER_SRC = OVERLAY / "usr/local/bin/spaced-frame-scale-watch"
 AUTOSTART = OVERLAY / "etc/xdg/autostart/spaced-frame-scale-watch.desktop"
-
-# A pid above any real process on the test machine, so the watcher's kill of
-# the running decorator can never touch an innocent process.
-FAKE_DECORATOR_PID = 5000000
 
 
 class FrameScaleWatchTests(unittest.TestCase):
@@ -78,7 +74,7 @@ class FrameScaleWatchTests(unittest.TestCase):
         decorator = self.bin / "spaced-window-decorator"
         decorator.write_text(
             '#!/bin/bash\n'
-            'echo "decorator-restart" >> "$TEST_LOG"\n'
+            'echo "decorator-restart $*" >> "$TEST_LOG"\n'
             "exit 0\n", encoding="utf-8")
         decorator.chmod(0o755)
         # gsettings: a scripted scale. The first `get` (the watcher's startup
@@ -128,12 +124,6 @@ if [ "$1" = "-root" ] && [ "$2" = "-spy" ]; then
 fi
 exit 0
 ''')
-        # pidof: reports a running decorator so the kill-and-restart path
-        # runs; the pid is fake, so the kill itself is a no-op.
-        self._tool("pidof", f'''
-echo "pidof $*" >> "$TEST_LOG"
-echo {FAKE_DECORATOR_PID}
-''')
         self._tool("logger", "exit 0")
 
     def _write_watcher(self):
@@ -175,7 +165,7 @@ echo {FAKE_DECORATOR_PID}
         self.addCleanup(self._stop_watcher)
         # The fifo appears once the watcher has taken its lock and read the
         # baseline scale, so events sent from here on are never lost.
-        fifo = self.runtime / "spaced-frame-scale-watch.fifo"
+        fifo = self.runtime / "spaced-frame-scale-watch-_99.fifo"
         deadline = time.time() + 10
         while not fifo.exists() and time.time() < deadline:
             if self.proc.poll() is not None:
@@ -235,8 +225,8 @@ echo {FAKE_DECORATOR_PID}
         self.assertEqual(installed,
                          (export / "metacity-theme-3.xml").read_text(encoding="utf-8"))
         self.assertFalse((export / "close_focused_normal.png").is_symlink())
-        # The running decorator was killed and the supervisor restarted.
-        self.assertIn("pidof gtk-window-decorator", self.log_text())
+        # Only the display supervisor is asked to refresh.
+        self.assertIn("decorator-restart --refresh", self.log_text())
         self.assertIn("--export-root", self.log_text())
         self.assertNotIn("FORBIDDEN", self.log_text())
 
@@ -259,7 +249,15 @@ echo {FAKE_DECORATOR_PID}
         export = self.home / ".local/share/themes/Spaced-Hyprland/metacity-1"
         self.assertIn('<distance name="button_width" value="64"/>',
                       (export / "metacity-theme-3.xml").read_text(encoding="utf-8"))
-        self.assertIn("pidof gtk-window-decorator", self.log_text())
+        # The default Spaced Clear must be visible at the same scale from
+        # both of Marco's theme lookup locations.
+        for root in (self.home / ".themes", self.home / ".local/share/themes"):
+            frame = root / "Spaced-Clear/metacity-1"
+            self.assertIn('<distance name="button_width" value="64"/>',
+                          (frame / "metacity-theme-3.xml").read_text())
+            for action in ("close", "maximize", "minimize"):
+                self.assertTrue((frame / f"{action}_focused_normal.png").is_file())
+        self.assertIn("decorator-restart --refresh", self.log_text())
         self.assertNotIn("FORBIDDEN", self.log_text())
 
     # -- the event handling the watcher promises ----------------------------

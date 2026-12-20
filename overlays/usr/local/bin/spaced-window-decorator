@@ -8,19 +8,37 @@ command -v gtk-window-decorator >/dev/null 2>&1 || exit 1
 state_dir=${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/spaced}
 mkdir -p "$state_dir" || exit 1
 display_key=${DISPLAY//[^a-zA-Z0-9_.-]/_}
-exec 9>"$state_dir/spaced-window-decorator-$display_key.lock" || exit 1
-flock -n 9 || exit 0
+lock="$state_dir/spaced-window-decorator-$display_key.lock"
+exec 9>>"$lock" || exit 1
+if ! flock -n 9; then
+    # Ask only the owner of this display's lock to refresh its child.
+    if [ "${1:-}" = --refresh ] && read -r owner < "$lock" &&
+       [[ $owner =~ ^[1-9][0-9]*$ ]] && [ "/proc/$owner/fd/9" -ef "$lock" ]; then
+        kill -USR1 "$owner" 2>/dev/null || true
+    fi
+    exit 0
+fi
+
+child=''
+refresh=0
+refresh_frames() {
+    refresh=1
+    if [ -n "$child" ]; then
+        kill "$child" 2>/dev/null || true
+    fi
+}
+trap refresh_frames USR1
+printf '%s\n' "$$" > "$lock"
 
 # Issue #445: Marco reads ~/.themes before the system theme directories, so
 # refresh the HiDPI frame variants for the desktop scale before the decorator
 # starts. Issue #478: Marco also reads the Flatpak export under
 # ~/.local/share/themes, so pass it too and let the tool scale both trees.
-# A scale change applies at the next start, like the dock preset.
+# The watcher refreshes these files before requesting a live restart.
 /usr/lib/spaced-linux/spaced-window-frame-scale \
     --export-root "${XDG_DATA_HOME:-$HOME/.local/share}/themes" \
     9>&- >/dev/null 2>&1 || true
 
-child=''
 cleanup() {
     if [ -n "$child" ]; then
         kill "$child" 2>/dev/null || true
@@ -31,11 +49,20 @@ trap 'exit 0' HUP INT TERM
 trap cleanup EXIT
 delay=1
 while :; do
+    refresh=0
     started=$SECONDS
     gtk-window-decorator --replace 9>&- &
     child=$!
     wait "$child"
     status=$?
+    # USR1 interrupts wait. Reap the old process even if it exits cleanly,
+    # and restart immediately without counting a scale change as a crash.
+    if [ "$refresh" -eq 1 ]; then
+        wait "$child" 2>/dev/null || true
+        child=''
+        delay=1
+        continue
+    fi
     child=''
     # A clean exit means logout or an explicit replacement by another
     # decorator. Respect it instead of fighting the replacement.
@@ -46,6 +73,7 @@ while :; do
     sleep "$delay" 9>&- &
     child=$!
     wait "$child"
+    if [ "$refresh" -eq 1 ]; then wait "$child" 2>/dev/null || true; fi
     child=''
     (( delay < 30 )) && delay=$((delay * 2))
     (( delay > 30 )) && delay=30
