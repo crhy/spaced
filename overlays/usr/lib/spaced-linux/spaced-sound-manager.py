@@ -366,7 +366,7 @@ class SoundManager:
         self.current_page = "output"
         self._listening_raw = None
         self._mic_timer = None
-        self._mic_clipped = False
+        self._clipped_sources = set()
         self._calibration = None
         self._mic_undo = {}
         self._tick_id = None
@@ -589,7 +589,6 @@ class SoundManager:
                 not default or default.raw != self._listening_raw
                 or default.muted or not default.available):
             self._stop_microphone()
-            self._mic_clipped = False
         box.pack_start(self._page_heading(
             "Sound input",
             "%d microphones" % len(inputs)), False, False, 0)
@@ -915,13 +914,13 @@ class SoundManager:
         row.pack_start(self._mic_readout, False, False, 0)
         self._clip_reset = Gtk.Button(label="Clipped · Reset")
         self._clip_reset.set_no_show_all(True)
-        self._clip_reset.set_visible(self._mic_clipped)
-        self._clip_reset.connect("clicked", self._reset_clip)
+        self._clip_reset.set_visible(d.raw in self._clipped_sources)
+        self._clip_reset.connect("clicked", self._reset_clip, d.raw)
         row.pack_start(self._clip_reset, False, False, 0)
         return row
 
-    def _reset_clip(self, button):
-        self._mic_clipped = False
+    def _reset_clip(self, button, raw):
+        self._clipped_sources.discard(raw)
         button.hide()
 
     def _toggle_mic_level(self, _btn, raw):
@@ -1027,7 +1026,7 @@ class SoundManager:
         if peak is not None:
             level, text = spaced_sound.microphone_reading(peak)
             if peak >= 1:
-                self._mic_clipped = True
+                self._clipped_sources.add(self._listening_raw)
                 self._clip_reset.show()
             now = time.monotonic()
             db = (level - 1) * 60

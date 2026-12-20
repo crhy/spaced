@@ -190,6 +190,25 @@ class VolumeSliderWiringTests(unittest.TestCase):
             app._finish_calibration(measurement)
             self.assertEqual(b.calls, [])
 
+    def test_clipping_and_reset_belong_to_the_selected_microphone(self):
+        app = self._calibration_app()
+        b = app.backend
+        other = app._inputs()[1].raw
+        b.microphone_peak = lambda: 1
+        app._mic_button.clicked()
+        app._read_microphone()
+        app._mic_button.clicked()
+        app._use_device(None, other, True)
+        self.assertFalse(app._clip_reset.get_visible())
+        app._mic_button.clicked()
+        app._read_microphone()
+        self.assertTrue(app._clip_reset.get_visible())
+        app._clip_reset.clicked()
+        app._use_device(None, MIC, True)
+        self.assertTrue(app._clip_reset.get_visible())
+        app._use_device(None, other, True)
+        self.assertFalse(app._clip_reset.get_visible())
+
     def test_microphone_clip_hold_reset_and_page_exit(self):
         if not self.mod.Gdk.Display.get_default():
             self.skipTest("requires a GTK display")
