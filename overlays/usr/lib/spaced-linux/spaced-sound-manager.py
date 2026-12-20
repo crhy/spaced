@@ -939,6 +939,7 @@ class SoundManager:
             return
         self._peak_until = 0
         self._listening_raw = raw
+        self._last_mic_sample = time.monotonic()
         self._mic_button.set_label("Stop")
         self._mic_timer = GLib.timeout_add(60, self._read_microphone)
 
@@ -1018,6 +1019,14 @@ class SoundManager:
                 raise spaced_sound.BackendUnavailable("Microphone timed out. Try again.")
             peak = (self.backend.microphone_peak(measurement) if measurement
                     else self.backend.microphone_peak())
+            # Calibration has its own deadline. Zero-amplitude samples are
+            # silence, while None means the stream supplied no samples.
+            now = time.monotonic()
+            if peak is not None:
+                self._last_mic_sample = now
+            elif not measurement and now - self._last_mic_sample >= 5:
+                raise spaced_sound.BackendUnavailable(
+                    "No microphone data for 5 seconds. Check the device and restart the meter.")
         except (OSError, spaced_sound.BackendUnavailable) as exc:
             self._mic_timer = None
             self._stop_microphone()
@@ -1028,7 +1037,6 @@ class SoundManager:
             if peak >= 1:
                 self._clipped_sources.add(self._listening_raw)
                 self._clip_reset.show()
-            now = time.monotonic()
             db = (level - 1) * 60
             held = self._mic_meter.peak_db
             if now >= self._peak_until or held is None or db >= held:
