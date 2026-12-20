@@ -988,7 +988,7 @@ class SoundManager:
                 self._set_status(summary + " · Gain unchanged.")
                 return
             self.backend.set_source_levels(raw, levels)
-            self._mic_undo[raw] = measurement.original
+            self._mic_undo[raw] = (measurement.original, levels)
             percent = round(100 * max(levels) / spaced_sound.NORMAL_VOLUME)
             self._set_status(f"{summary} · Gain set to {percent}%.")
             self._reload()
@@ -999,7 +999,13 @@ class SoundManager:
         if self._calibration or raw not in self._mic_undo:
             return
         try:
-            self.backend.set_source_levels(raw, self._mic_undo[raw])
+            original, applied = self._mic_undo[raw]
+            if self.backend.source_levels(raw) != applied:
+                del self._mic_undo[raw]
+                _button.set_sensitive(False)
+                self._set_status("Gain changed since calibration. Current gain kept.", "warn")
+                return
+            self.backend.set_source_levels(raw, original)
             del self._mic_undo[raw]
             self._set_status("Previous microphone gain restored.")
             self._reload()

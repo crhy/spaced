@@ -124,6 +124,23 @@ class VolumeSliderWiringTests(unittest.TestCase):
         self.assertEqual(b.calls[-1], ("set-volume", MIC, 80))
         self.assertNotIn(MIC, app._mic_undo)
 
+    def test_undo_preserves_later_gain_changes_even_below_one_percent(self):
+        app = self._calibration_app()
+        b = app.backend
+        b.set_source_levels(MIC, (52000, 45000))
+        app._calibrate_button.clicked()
+        measurement = app._calibration
+        measurement.add(measurement.remaining, 0.5, measurement.remaining * 0.1)
+        app._finish_calibration(measurement)
+        left, right = b.source_levels(MIC)
+        b.set_source_levels(MIC, (left, right + 1))
+        b.calls.clear()
+        app._undo_button.clicked()
+        self.assertEqual(b.calls, [])
+        self.assertEqual(b.source_levels(MIC), (left, right + 1))
+        self.assertFalse(app._undo_button.get_sensitive())
+        self.assertNotIn(MIC, app._mic_undo)
+
     def test_mute_stops_meter_and_cancels_calibration_until_explicit_restart(self):
         app = self._calibration_app()
         b = app.backend
