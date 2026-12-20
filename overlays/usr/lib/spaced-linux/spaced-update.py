@@ -1035,12 +1035,33 @@ class LogPanel(Gtk.Expander):
         self.view.set_monospace(True)
         self.view.set_wrap_mode(Gtk.WrapMode.NONE)
         self.buffer = self.view.get_buffer()
-        self.add(make_scroller(self.view, min_height=180))
+        self.copy_button = Gtk.Button(label="Copy log")
+        self.copy_button.set_halign(Gtk.Align.END)
+        self.copy_button.set_sensitive(False)
+        self.copy_button.set_tooltip_text(
+            "Copy all technical details. Review for personal information before sharing.")
+        self.copy_button.connect("clicked", self._copy_log)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        content.pack_start(self.copy_button, False, False, 0)
+        content.pack_start(make_scroller(self.view, min_height=180), True, True, 0)
+        self.add(content)
+
+    def _copy_log(self, button):
+        start, end = self.buffer.get_bounds()
+        text = self.buffer.get_text(start, end, False)
+        if text:
+            Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(text, -1)
+            button.set_label("Copied")
 
     def clear(self):
         self.buffer.set_text("")
+        self.copy_button.set_sensitive(False)
+        self.copy_button.set_label("Copy log")
 
     def append(self, text):
+        self.copy_button.set_sensitive(True)
+        if self.copy_button.get_label() != "Copy log":
+            self.copy_button.set_label("Copy log")
         end = self.buffer.get_end_iter()
         self.buffer.insert(end, f"{text}\n")
         self.view.scroll_to_iter(self.buffer.get_end_iter(), 0, False, 0, 0)

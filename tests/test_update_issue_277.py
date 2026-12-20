@@ -142,6 +142,27 @@ class AppTests(unittest.TestCase):
 @unittest.skipIf(spaced_update is None or not os.environ.get('DISPLAY'),
                      'requires GTK and a display')
 class UpdateControlsTests(unittest.TestCase):
+    def test_copy_log_tracks_current_run_and_new_output(self):
+        from unittest.mock import patch
+        panel = spaced_update.LogPanel()
+        self.addCleanup(panel.destroy)
+        self.assertFalse(panel.copy_button.get_sensitive())
+        with patch.object(spaced_update.Gtk, 'Clipboard') as clipboard:
+            panel.append('Checking…')
+            panel.append('Done')
+            self.assertTrue(panel.copy_button.get_sensitive())
+            clipboard.get.assert_not_called()
+            panel.copy_button.clicked()
+            clipboard.get.return_value.set_text.assert_called_once_with('Checking…\nDone\n', -1)
+            self.assertEqual(panel.copy_button.get_label(), 'Copied')
+            panel.append('More')
+            self.assertEqual(panel.copy_button.get_label(), 'Copy log')
+            panel.clear()
+            self.assertFalse(panel.copy_button.get_sensitive())
+            panel.append('Next run')
+            panel.copy_button.clicked()
+            clipboard.get.return_value.set_text.assert_called_with('Next run\n', -1)
+
     def test_select_all_tracks_mixed_rows_and_counts_once_per_batch(self):
         from unittest.mock import Mock
         gtk = spaced_update.Gtk
