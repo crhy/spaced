@@ -29,16 +29,29 @@ prefix=crhy.github.io_spaced-apt_dists_spaced_
 gpg --batch --clearsign -o "${prefix}InRelease" Release
 gzip -c "$dir/Packages" >"${prefix}main_binary-amd64_Packages.gz"
 python3 - <<'PY'
+import gzip
 import subprocess
 from pathlib import Path
 import spaced_peers as p
 p.LISTS = Path.cwd()
 p.KEY = str(p.LISTS / 'archive.gpg')
+signed = Path(p.PREFIX + 'InRelease')
+p.official_release = signed.read_bytes
 records, expires = p.signed_packages()
 r = records[0]
 line = f"'{p.ORIGIN}{r['Filename']}' spaced-peer-test_1.0_all.deb {r['Size']} MD5Sum:unused"
 assert r['SHA256'] in p.plan([line], records, expires)
-signed = Path(p.PREFIX + 'InRelease')
+index = Path(p.PREFIX + 'main_binary-amd64_Packages.gz')
+original = index.read_bytes()
+index.write_bytes(gzip.compress(gzip.decompress(original).replace(b'Version: 1.0', b'Version: 2.0')))
+try:
+    p.signed_packages()
+except ValueError as error:
+    assert 'unsigned Packages' in str(error)
+    print('PASS: altered local package index rejected against official signed release')
+else:
+    raise AssertionError('accepted altered package index')
+index.write_bytes(original)
 signed.write_bytes(signed.read_bytes().replace(b'Suite: spaced', b'Suite: forged'))
 try:
     p.signed_packages()

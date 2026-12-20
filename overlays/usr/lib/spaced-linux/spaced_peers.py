@@ -2,6 +2,7 @@
 import base64
 import email.utils
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -11,7 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 
 PIECE = 256 * 1024
 BUDGET = 512 * 1024**2
@@ -88,12 +89,31 @@ def verify_index(release, data):
     return expires
 
 
+def official_release():
+    """Fetch only the small signed release from Spaced's GitHub Pages origin."""
+    url = urlsplit(ORIGIN + 'dists/spaced/InRelease')
+    conn = http.client.HTTPSConnection(url.hostname, timeout=5)
+    try:
+        conn.request('GET', url.path, headers={'Cache-Control': 'no-cache'})
+        with conn.getresponse() as response:
+            # Do not follow redirects or accept a partial response.
+            if response.status != 200:
+                raise ValueError(f'GitHub returned HTTP {response.status}')
+            maximum = 1024 * 1024
+            data = response.read(maximum + 1)
+            if not data or len(data) > maximum:
+                raise ValueError('invalid GitHub InRelease size')
+            return data
+    finally:
+        conn.close()
+
+
 def signed_packages():
-    # Read exactly the locally refreshed stable index. Peers cannot supply
-    # torrent filenames, URLs, trackers, keys, dependencies or package lists.
+    # Authenticate the exact bytes fetched for this transaction. The signed
+    # SHA-256 binds our local Packages index and thus every individual .deb.
     release = subprocess.check_output(
-        ['/usr/bin/gpgv', '--keyring', KEY, '--output', '-',
-         LISTS / (PREFIX + 'InRelease')], timeout=5).decode()
+        ['/usr/bin/gpgv', '--keyring', KEY, '--output', '-', '-'],
+        input=official_release(), timeout=5).decode()
     path = LISTS / (PREFIX + 'main_binary-amd64_Packages')
     path = next(p for ext in ('', '.lz4', '.xz', '.gz', '.zst')
                 if (p := Path(str(path) + ext)).is_file())
@@ -124,7 +144,7 @@ def plan(lines, records, expires):
     return jobs
 
 
-def verified_copy(source, dest, digest, size):
+def verified_copy(source, dest, digest, size, *, expires):
     """Hash exactly the bytes written to a private file, then publish atomically."""
     try:
         fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -146,7 +166,7 @@ def verified_copy(source, dest, digest, size):
                     sha.update(chunk)
                     out.write(chunk)
                     left -= len(chunk)
-                if sha.hexdigest() != digest:
+                if sha.hexdigest() != digest or time.time() >= expires:
                     return False
                 out.flush()
                 os.fchmod(out.fileno(), 0o644)
@@ -183,13 +203,20 @@ def prepare(lines):
     lines = [line for line in lines if line.startswith("'" + ORIGIN)]
     if not lines:
         return
-    jobs = plan(lines, *signed_packages())
+    try:
+        jobs = plan(lines, *signed_packages())
+    except (OSError, http.client.HTTPException, subprocess.SubprocessError,
+            ValueError, KeyError, IndexError, StopIteration) as exc:
+        reason = str(exc) or type(exc).__name__
+        print(f'Could not verify the official GitHub update index ({reason}). Using APT.',
+              flush=True)
+        return
     if not jobs:
         return
     # APT may have cleaned its own cache since the last attempt.
     for digest, job in list(jobs.items()):
         if verified_copy(CACHE / (digest + '.deb'), ARCHIVES / job['archive'],
-                         digest, job['size']):
+                         digest, job['size'], expires=job['expires']):
             print('Reused verified package:', job['archive'], flush=True)
             del jobs[digest]
     if not jobs:
@@ -216,8 +243,8 @@ def prepare(lines):
             if not (incoming / (digest + '.ready')).is_file():
                 continue
             if verified_copy(incoming / (digest + '.deb'), ARCHIVES / job['archive'],
-                             digest, job['size']):
-                print('Verified peer download:', job['archive'], flush=True)
+                             digest, job['size'], expires=job['expires']):
+                print('Verified peer SHA-256 against GitHub:', job['archive'], flush=True)
             else:
                 failed = True
             del pending[digest]
@@ -239,7 +266,7 @@ def collect():
             break
         prune(job['size'])
         if verified_copy(ARCHIVES / job['archive'], CACHE / (digest + '.deb'),
-                         digest, job['size']):
+                         digest, job['size'], expires=job['expires']):
             job['expires'] = min(job['expires'], time.time() + TTL)
             atomic(CACHE / (digest + '.json'), json.dumps(job).encode())
             print('Sharing verified Spaced package:', job['archive'], flush=True)

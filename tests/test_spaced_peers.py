@@ -72,6 +72,43 @@ class TransportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             p.verify_index(release(self.expires), data + b'!')
 
+    def test_fresh_github_release_rejects_redirects_and_oversized_data(self):
+        with patch.object(p.http.client, 'HTTPSConnection') as connect:
+            conn = connect.return_value
+            response = conn.getresponse.return_value.__enter__.return_value
+            response.status = 200
+            response.read.return_value = b'signed release'
+            self.assertEqual(p.official_release(), b'signed release')
+            connect.assert_called_once_with('crhy.github.io', timeout=5)
+            conn.request.assert_called_once_with(
+                'GET', '/spaced-apt/dists/spaced/InRelease',
+                headers={'Cache-Control': 'no-cache'})
+            for status in (206, 302, 404, 503):
+                response.status = status
+                with self.assertRaises(ValueError):
+                    p.official_release()
+            response.status = 200
+            response.read.return_value = bytes(1024 * 1024 + 1)
+            with self.assertRaises(ValueError):
+                p.official_release()
+            self.assertEqual(conn.close.call_count, 6)
+
+    def test_offline_or_invalid_github_release_cannot_use_local_seed(self):
+        (p.CACHE / (self.digest + '.deb')).write_bytes(self.data)
+        for failure in (TimeoutError(), ValueError('mismatched index'),
+                        subprocess.CalledProcessError(1, 'gpgv')):
+            with patch.object(p, 'official_release', side_effect=failure) as fetch:
+                p.prepare([self.line])
+                fetch.assert_called_once()
+            self.assertFalse((p.CACHE / 'request.json').exists())
+            self.assertFalse(list(p.ARCHIVES.iterdir()))
+
+    def test_expiry_during_transfer_prevents_cache_admission(self):
+        dest = p.ARCHIVES / self.name
+        self.assertFalse(p.verified_copy(self.source, dest, self.digest,
+                                         len(self.data), expires=time.time() - 1))
+        self.assertFalse(dest.exists())
+
     def test_only_official_planned_files(self):
         for bad in (self.line.replace('crhy.github.io', 'other.example'),
                     self.line.replace(' ' + self.name, ' ../evil.deb'),
@@ -85,11 +122,11 @@ class TransportTests(unittest.TestCase):
         dest.write_bytes(b'old')
         src = p.CACHE / 'incoming' / 'input'
         src.symlink_to(self.source)
-        self.assertFalse(p.verified_copy(src, dest, self.digest, len(self.data)))
+        self.assertFalse(p.verified_copy(src, dest, self.digest, len(self.data), expires=self.expires))
         src.unlink()
         for data in (self.data[:-1], bytes(len(self.data))):
             src.write_bytes(data)
-            self.assertFalse(p.verified_copy(src, dest, self.digest, len(self.data)))
+            self.assertFalse(p.verified_copy(src, dest, self.digest, len(self.data), expires=self.expires))
         self.assertEqual(dest.read_bytes(), b'old')
 
     def test_fallback_then_seed_and_expire(self):

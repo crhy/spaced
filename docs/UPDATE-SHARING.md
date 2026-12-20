@@ -43,14 +43,19 @@ sudo /usr/lib/spaced-linux/spaced-peer-limit 0
    torrent locally. No external torrent file, magnet link or tracker is accepted.
 2. After the existing plan and restore-point checks, the updater intersects
    APT's requested URLs with the official stable Spaced index. It verifies the
-   local InRelease using the shipped archive keyring, checks its expiry and
-   matches the uncompressed Packages size and SHA-256. Old indexes without
-   piece data fall back to APT.
+   [official GitHub Pages InRelease](https://crhy.github.io/spaced-apt/dists/spaced/InRelease)
+   over HTTPS once per eligible update transaction, using the shipped archive
+   keyring. The signed release must be current and its size and SHA-256 for
+   Packages must match the local uncompressed index. That index supplies the
+   expected SHA-256 for each package, including local seed cache hits.
+   If GitHub is unavailable, redirects the request, or the signature or index
+   fails verification, Spaced skips the peer cache and uses ordinary APT.
+   Old indexes without piece data also fall back to APT.
 3. The unprivileged worker writes into a separate incoming directory. After
    12 seconds without progress or two minutes total the updater uses APT
    for unfinished files. For each completed file the helper checks size and
-   SHA-256 while copying to a private temporary file, then atomically moves
-   it into the APT cache. The normal APT download and install steps still run.
+   SHA-256 while copying to a private temporary file and checks expiry again
+   before atomically moving it into the APT cache. The normal APT download and install steps still run.
 4. After APT finishes downloading, the helper rechecks the packages before
    caching seeds. The first machine can therefore bootstrap a swarm from
    HTTPS. A peer supplies package data only. A working signed APT index is
