@@ -57,15 +57,15 @@ class CalibrationTests(unittest.TestCase):
             mock.call(['set-source-volume', 'usb_mic', '45123', '23111'])])
 
     def test_voxa_target_and_balance(self):
-        for peak in (0.03, 0.1, 0.6, 1.0):
+        for peak in (0.06, 0.1, 0.6, 1.0):
             cal = sound.MicCalibration('mic', (32768, 16384, 0))
             cal.add(cal.remaining, peak, cal.remaining * peak**2 / 2)
             levels, summary = cal.result()
-            self.assertAlmostEqual(peak * (levels[0] / 32768)**3, 0.1, places=4)
+            self.assertAlmostEqual(peak * (levels[0] / 32768)**3, 10 ** (-7 / 20), places=4)
             self.assertAlmostEqual(levels[1] / levels[0], 0.5, places=4)
             self.assertEqual(levels[2], 0)
             self.assertIn('RMS', summary)
-        self.assertIn('Good', sound.microphone_reading(0.1)[1])
+        self.assertIn('Good', sound.microphone_reading(10 ** (-7 / 20))[1])
 
     def test_does_not_apply_software_boost(self):
         cal = sound.MicCalibration('mic', (60000,))

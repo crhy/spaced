@@ -192,7 +192,7 @@ Same shape as Output, microphones only: Blue Yeti, webcam, any other.
   clicked. Spaced is listening to your microphone while **Stop** is visible.
   Stop, leaving Input, minimizing the window or changing microphones ends capture.
 - **Set level for me** measures peak and RMS while you speak normally for five
-  seconds. It adjusts only the selected microphone, aiming for Voxa’s −20 dBFS
+  seconds. It adjusts only the selected microphone, aiming for Voxa’s −7 dBFS
   peak target. Automatic gain stops at 100% to avoid software boost. The result
   reports the measured levels and the new gain. No audio is saved.
 - **Undo** restores that microphone’s previous channel levels during this session.

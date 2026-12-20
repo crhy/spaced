@@ -118,7 +118,7 @@ class VolumeSliderWiringTests(unittest.TestCase):
         measurement.add(measurement.remaining, 0.5, measurement.remaining * 0.1)
         app._finish_calibration(measurement)
         self.assertFalse(b.opened_microphone)
-        self.assertEqual(b.calls, [("set-volume", MIC, 47)])
+        self.assertEqual(b.calls, [("set-volume", MIC, 77)])
         self.assertTrue(app._undo_button.get_sensitive())
         app._undo_button.clicked()
         self.assertEqual(b.calls[-1], ("set-volume", MIC, 80))

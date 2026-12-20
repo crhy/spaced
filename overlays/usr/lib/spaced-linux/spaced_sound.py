@@ -113,7 +113,7 @@ class BackendUnavailable(Exception):
 
 MIC_RATE = 48000
 NORMAL_VOLUME = 65536
-TARGET_DBFS = -20.0  # Voxa's voxa/miclevel.py, TARGET_PEAK_DBFS (#498)
+TARGET_DBFS = -7.0  # Voxa's voxa/miclevel.py, TARGET_PEAK_DBFS (#498)
 
 
 @dataclass
@@ -745,7 +745,7 @@ def microphone_reading(peak):
     if not peak:
         return 0.0, "Silent"
     db = 20 * math.log10(peak)
-    verdict = "Too quiet" if db < -24 else "Good" if db < -6 else "Too loud"
+    verdict = "Too quiet" if db < -18 else "Good" if db < -6 else "Too loud"
     return max(0.0, 1 + db / 60), f"{db:.1f} dBFS · {verdict}"
 
 
