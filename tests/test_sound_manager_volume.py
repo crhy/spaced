@@ -124,6 +124,26 @@ class VolumeSliderWiringTests(unittest.TestCase):
         self.assertEqual(b.calls[-1], ("set-volume", MIC, 80))
         self.assertNotIn(MIC, app._mic_undo)
 
+    def test_mute_stops_meter_and_cancels_calibration_until_explicit_restart(self):
+        app = self._calibration_app()
+        b = app.backend
+        for button in ("_mic_button", "_calibrate_button"):
+            getattr(app, button).clicked()
+            self.assertTrue(b.opened_microphone)
+            measurement = app._calibration
+            app._toggle_mute(None, MIC)
+            self.assertFalse(b.opened_microphone)
+            self.assertIsNone(app._mic_timer)
+            self.assertIsNone(app._calibration)
+            app._mic_button.clicked()
+            self.assertFalse(b.opened_microphone)
+            app._toggle_mute(None, MIC)
+            self.assertFalse(b.opened_microphone)
+            if measurement:
+                measurement.add(measurement.remaining, 0.5, measurement.remaining * 0.1)
+                app._finish_calibration(measurement)
+            self.assertFalse(any(call[0] == "set-volume" for call in b.calls))
+
     def test_calibration_cancels_without_writing(self):
         app = self._calibration_app()
         b = app.backend

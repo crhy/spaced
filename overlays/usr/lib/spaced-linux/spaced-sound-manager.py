@@ -585,7 +585,9 @@ class SoundManager:
         inputs = self._inputs()
         default = next((d for d in inputs if d.is_default),
                        inputs[0] if inputs else None)
-        if self._listening_raw and (not default or default.raw != self._listening_raw):
+        if self._listening_raw and (
+                not default or default.raw != self._listening_raw
+                or default.muted or not default.available):
             self._stop_microphone()
             self._mic_clipped = False
         box.pack_start(self._page_heading(
@@ -929,6 +931,7 @@ class SoundManager:
         if self.current_page != "input" or not self._visible or self.preview:
             return
         try:
+            self._check_microphone(raw)
             if not self.backend.open_microphone_level(raw, on_input_page=True,
                                                       user_authorized=True):
                 return
@@ -946,7 +949,7 @@ class SoundManager:
         if not selected or selected.raw != raw or not selected.available:
             raise spaced_sound.BackendUnavailable("Microphone changed. Please try again.")
         if selected.muted:
-            raise spaced_sound.BackendUnavailable("Unmute the microphone before setting its level.")
+            raise spaced_sound.BackendUnavailable("Unmute the microphone to measure its level.")
 
     def _start_calibration(self, button, raw):
         if self.current_page != "input" or self.preview or not self._visible or self._calibration:
@@ -971,6 +974,8 @@ class SoundManager:
         self._set_status("Talk normally for 5 seconds. Press Stop to cancel.")
 
     def _finish_calibration(self, measurement):
+        if measurement is not self._calibration:
+            return
         raw = measurement.raw
         self._calibration = None
         self._stop_microphone()
