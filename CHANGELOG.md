@@ -4,9 +4,10 @@
 
 - Spaced Update can fetch and share signed Spaced APT packages over
   BitTorrent (#9). The settings package includes the client and the
-  machine-wide Sharing control. Existing installations stay off until enabled.
-  New Calamares installations default to 2 MB/s total upload, including on
-  metered networks. Peers can see IP addresses and package identifiers.
+  machine-wide Sharing control. All machines, including those upgrading from
+  earlier releases, default to 2 MB/s total upload, including on metered
+  networks. Upgrades preserve Off and custom limits. Peers can see IP
+  addresses and package identifiers.
   See [Update sharing](docs/UPDATE-SHARING.md) for limits and verification.
 
 ## 12.26.3 - 2026-12-18

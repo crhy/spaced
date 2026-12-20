@@ -44,22 +44,42 @@ class TransportTests(unittest.TestCase):
         self.expires = time.time() + 30 * 86400
         self.job = p.plan([self.line], [self.record], self.expires)[self.digest]
 
-    def test_new_install_only_and_rate(self):
-        installer = ROOT / 'overlays/etc/calamares/modules/shellprocess@spaced-postinstall.conf'
-        cmd = next(line.split('"')[1] for line in installer.read_text().splitlines()
-                   if 'spaced-update-upload' in line)
-        cmd = cmd.replace('/etc/spaced-update-upload', str(p.LIMIT))
+    def test_new_and_upgraded_systems_default_to_two_mb_per_second(self):
         p.LIMIT.unlink()
-        self.assertEqual(p.limit(), 0)
-        subprocess.run(['sh', '-ec', cmd], check=True)
+        self.assertEqual(p.limit(), 2)
         self.assertEqual(p.session_settings(p.limit())['upload_rate_limit'], 2000000)
+        self.assertFalse(p.LIMIT.exists())
+
+    def test_explicit_rate_and_off_override_default(self):
         p.LIMIT.write_text('8')
         self.assertEqual(p.session_settings(p.limit())['upload_rate_limit'], 8000000)
-        for setting in ('0', 'invalid', '-1', '1001'):
+        for setting in ('0', '', 'invalid', '-1', '1001'):
             p.LIMIT.write_text(setting)
-            subprocess.run(['sh', '-ec', cmd], check=True)
+            self.assertEqual(p.limit(), 0)
             with self.assertRaises(ValueError):
                 p.session_settings(p.limit())
+
+    def test_service_restart_uses_saved_preference_or_default(self):
+        # Exercise the real init decision and CLI with isolated paths and
+        # stubbed service commands. Never start a daemon on the test host.
+        worker = self.root / 'worker.py'
+        worker.write_text(Path(p.__file__).read_text().replace(
+            "Path('/etc/spaced-update-upload')", f"Path({str(p.LIMIT)!r})"))
+        script = (ROOT / 'overlays/etc/init.d/spaced-peers').read_text()
+        script = script.replace('/run/lock/spaced-peers.lock', str(self.root / 'lock'))
+        script = script.replace('/run/spaced-peers.pid', str(self.root / 'pid'))
+        script = script.replace('/usr/lib/spaced-linux/spaced_peers.py', str(worker))
+        script = script.replace('/usr/bin/python3', sys.executable)
+        script = 'install() { :; }\nstart-stop-daemon() { echo "$1"; }\n' + script
+        for setting, expected in [(None, ['--stop', '--start']), ('0', ['--stop']),
+                                  ('8', ['--stop', '--start']), ('invalid', ['--stop'])]:
+            if setting is None:
+                p.LIMIT.unlink()
+            else:
+                p.LIMIT.write_text(setting)
+            result = subprocess.run(['sh', '-ec', script, 'sh', 'restart'],
+                                    capture_output=True, text=True, check=True)
+            self.assertEqual(result.stdout.splitlines(), expected)
 
     def test_release_binds_index_and_expiry(self):
         data = self.index.read_bytes()

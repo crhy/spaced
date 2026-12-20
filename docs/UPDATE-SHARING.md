@@ -2,15 +2,16 @@
 
 Open **Spaced Update → Sharing** to set a computer-wide upload limit or
 turn off BitTorrent entirely. Saving requires administrator authentication.
-A new Calamares installation starts at **2 MB/s** (2,000,000 bytes per second,
+Every Spaced Linux machine defaults to **2 MB/s** (2,000,000 bytes per second,
 about 16 Mbit/s) shared across all peers, packages and logged-in users.
 The control accepts 1–1000 MB/s. Turning it off stops downloads from peers,
 uploads and peer discovery. Regular APT updates still work.
 
-The installer writes the default only if no previous choice exists. The live
-session and systems upgrading from an older release have no setting and start
-with sharing off. Administrators can use the following commands instead of
-the dialog.
+The default applies to new installs, live sessions and existing systems
+when they receive the sharing feature. A missing `/etc/spaced-update-upload`
+means 2 MB/s. Saving Off writes `0`. Reboots and upgrades preserve that
+choice and any custom rate. An unreadable or malformed setting disables
+sharing until corrected. Administrators can also use these commands.
 
 ```sh
 sudo /usr/lib/spaced-linux/spaced-peer-limit 5
@@ -73,5 +74,6 @@ candidate repository. Confirm default and upgraded states, first download
 from origin, subsequent discovery across hosts, a verified peer cache hit,
 and a normal update with discovery blocked. Check combined upload traffic
 with multiple receivers. Change the limit during a transfer, turn it off,
-reboot and verify that the worker remains stopped. Check the live session
-separately. Do not infer public DHT reachability from a loopback test.
+reboot and verify that the worker remains stopped. Reinstall the settings
+package and verify that Off and custom rates survive. Check the same default
+in a live session. Do not infer public DHT reachability from a loopback test.

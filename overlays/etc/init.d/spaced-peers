@@ -21,8 +21,9 @@ stop() {
     rm -f "$pid"
 }
 start() {
-    # The installer writes the default in the target only. No live USB seeding.
-    grep -Eq '^([1-9][0-9]{0,2}|1000)$' /etc/spaced-update-upload 2>/dev/null || return 0
+    # Ask the worker for the same effective setting shown in Spaced Update.
+    rate=$(/usr/bin/python3 -I "$worker" get)
+    [ "$rate" -gt 0 ] || return 0
     install -d -m 0755 "$cache"
     install -d -o spaced-peers -g spaced-peers -m 0700 "$cache/incoming"
     start-stop-daemon --start --quiet --oknodo --background --make-pidfile \

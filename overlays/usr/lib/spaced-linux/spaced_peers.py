@@ -31,10 +31,12 @@ DEB = re.compile(r'[a-z0-9][a-zA-Z0-9.+%_:~-]*\.deb')
 
 
 def limit():
-    """Decimal MB/s. Missing configuration on pre-feature installs means off."""
+    """Decimal MB/s. Use the same default on new installations and upgrades."""
     try:
         value = int(LIMIT.read_text().strip())
         return value if 1 <= value <= 1000 else 0
+    except FileNotFoundError:
+        return 2
     except (OSError, ValueError):
         return 0
 
@@ -369,6 +371,8 @@ if __name__ == '__main__':
         publish(Path(sys.argv[2]), Path(sys.argv[3]))
     elif mode == 'worker':
         worker()
+    elif mode == 'get':
+        print(limit())
     elif mode == 'set':
         if len(sys.argv) != 3 or not re.fullmatch(r'0|[1-9][0-9]{0,2}|1000', sys.argv[2]):
             raise SystemExit('Expected 0 (off) or 1–1000 MB/s')

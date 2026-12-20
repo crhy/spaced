@@ -1342,7 +1342,8 @@ class App(Gtk.Window):
 
     def _sharing_dialog(self, *_):
         try:
-            value = int(run_capture(["cat", "/etc/spaced-update-upload"], timeout=5))
+            value = int(run_capture(["/usr/bin/python3", "-I",
+                                     "/usr/lib/spaced-linux/spaced_peers.py", "get"], timeout=5))
         except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
             value = 0
         dialog = Gtk.Dialog(title="Update sharing", transient_for=self, modal=True)
