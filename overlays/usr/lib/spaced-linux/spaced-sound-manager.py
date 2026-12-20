@@ -366,7 +366,7 @@ class SoundManager:
         self.current_page = "output"
         self._listening_raw = None
         self._mic_timer = None
-        self._mic_clipped = False
+        self._clipped_sources = set()
         self._calibration = None
         self._mic_undo = {}
         self._tick_id = None
@@ -585,9 +585,10 @@ class SoundManager:
         inputs = self._inputs()
         default = next((d for d in inputs if d.is_default),
                        inputs[0] if inputs else None)
-        if self._listening_raw and (not default or default.raw != self._listening_raw):
+        if self._listening_raw and (
+                not default or default.raw != self._listening_raw
+                or default.muted or not default.available):
             self._stop_microphone()
-            self._mic_clipped = False
         box.pack_start(self._page_heading(
             "Sound input",
             "%d microphones" % len(inputs)), False, False, 0)
@@ -913,13 +914,13 @@ class SoundManager:
         row.pack_start(self._mic_readout, False, False, 0)
         self._clip_reset = Gtk.Button(label="Clipped · Reset")
         self._clip_reset.set_no_show_all(True)
-        self._clip_reset.set_visible(self._mic_clipped)
-        self._clip_reset.connect("clicked", self._reset_clip)
+        self._clip_reset.set_visible(d.raw in self._clipped_sources)
+        self._clip_reset.connect("clicked", self._reset_clip, d.raw)
         row.pack_start(self._clip_reset, False, False, 0)
         return row
 
-    def _reset_clip(self, button):
-        self._mic_clipped = False
+    def _reset_clip(self, button, raw):
+        self._clipped_sources.discard(raw)
         button.hide()
 
     def _toggle_mic_level(self, _btn, raw):
@@ -929,6 +930,7 @@ class SoundManager:
         if self.current_page != "input" or not self._visible or self.preview:
             return
         try:
+            self._check_microphone(raw)
             if not self.backend.open_microphone_level(raw, on_input_page=True,
                                                       user_authorized=True):
                 return
@@ -937,6 +939,7 @@ class SoundManager:
             return
         self._peak_until = 0
         self._listening_raw = raw
+        self._last_mic_sample = time.monotonic()
         self._mic_button.set_label("Stop")
         self._mic_timer = GLib.timeout_add(60, self._read_microphone)
 
@@ -946,7 +949,7 @@ class SoundManager:
         if not selected or selected.raw != raw or not selected.available:
             raise spaced_sound.BackendUnavailable("Microphone changed. Please try again.")
         if selected.muted:
-            raise spaced_sound.BackendUnavailable("Unmute the microphone before setting its level.")
+            raise spaced_sound.BackendUnavailable("Unmute the microphone to measure its level.")
 
     def _start_calibration(self, button, raw):
         if self.current_page != "input" or self.preview or not self._visible or self._calibration:
@@ -971,6 +974,8 @@ class SoundManager:
         self._set_status("Talk normally for 5 seconds. Press Stop to cancel.")
 
     def _finish_calibration(self, measurement):
+        if measurement is not self._calibration:
+            return
         raw = measurement.raw
         self._calibration = None
         self._stop_microphone()
@@ -983,7 +988,7 @@ class SoundManager:
                 self._set_status(summary + " · Gain unchanged.")
                 return
             self.backend.set_source_levels(raw, levels)
-            self._mic_undo[raw] = measurement.original
+            self._mic_undo[raw] = (measurement.original, levels)
             percent = round(100 * max(levels) / spaced_sound.NORMAL_VOLUME)
             self._set_status(f"{summary} · Gain set to {percent}%.")
             self._reload()
@@ -994,7 +999,13 @@ class SoundManager:
         if self._calibration or raw not in self._mic_undo:
             return
         try:
-            self.backend.set_source_levels(raw, self._mic_undo[raw])
+            original, applied = self._mic_undo[raw]
+            if self.backend.source_levels(raw) != applied:
+                del self._mic_undo[raw]
+                _button.set_sensitive(False)
+                self._set_status("Gain changed since calibration. Current gain kept.", "warn")
+                return
+            self.backend.set_source_levels(raw, original)
             del self._mic_undo[raw]
             self._set_status("Previous microphone gain restored.")
             self._reload()
@@ -1008,6 +1019,14 @@ class SoundManager:
                 raise spaced_sound.BackendUnavailable("Microphone timed out. Try again.")
             peak = (self.backend.microphone_peak(measurement) if measurement
                     else self.backend.microphone_peak())
+            # Calibration has its own deadline. Zero-amplitude samples are
+            # silence, while None means the stream supplied no samples.
+            now = time.monotonic()
+            if peak is not None:
+                self._last_mic_sample = now
+            elif not measurement and now - self._last_mic_sample >= 5:
+                raise spaced_sound.BackendUnavailable(
+                    "No microphone data for 5 seconds. Check the device and restart the meter.")
         except (OSError, spaced_sound.BackendUnavailable) as exc:
             self._mic_timer = None
             self._stop_microphone()
@@ -1016,9 +1035,8 @@ class SoundManager:
         if peak is not None:
             level, text = spaced_sound.microphone_reading(peak)
             if peak >= 1:
-                self._mic_clipped = True
+                self._clipped_sources.add(self._listening_raw)
                 self._clip_reset.show()
-            now = time.monotonic()
             db = (level - 1) * 60
             held = self._mic_meter.peak_db
             if now >= self._peak_until or held is None or db >= held:

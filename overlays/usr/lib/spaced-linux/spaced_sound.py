@@ -831,6 +831,7 @@ class FakeBackend(Backend):
     def __init__(self):
         self._outputs = [_to_device(d, False) for d in FAKE_OUTPUTS]
         self._inputs = [_to_device(d, True) for d in FAKE_INPUTS]
+        self._native_levels = {}
         self.opened_microphone = False   # set only when the guard approves it
         self.default_sink = self._outputs[0].raw
         self.default_source = self._inputs[0].raw
@@ -870,6 +871,7 @@ class FakeBackend(Backend):
         d = self._find(raw)
         if d:
             d.volume = percent
+            self._native_levels.pop(raw, None)
 
     def set_stream_volume(self, kind: str, stream_id: str, percent: int) -> None:
         # Issue #492: record the call so the tests can prove the per-app
@@ -906,10 +908,14 @@ class FakeBackend(Backend):
         return True
 
     def source_levels(self, raw):
+        if raw in self._native_levels:
+            return self._native_levels[raw]
         return (round(self._find(raw).volume * NORMAL_VOLUME / 100),)
 
     def set_source_levels(self, raw, levels):
-        self.set_volume(raw, round(levels[0] * 100 / NORMAL_VOLUME))
+        self.set_volume(raw, round(max(levels) * 100 / NORMAL_VOLUME))
+        # Keep exact channel values separately from the rounded UI percentage.
+        self._native_levels[raw] = tuple(levels)
 
     def microphone_peak(self, measurement=None):
         peak = max(self._find(self.default_source).levels, default=0.0)

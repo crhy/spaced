@@ -411,10 +411,12 @@ class DialogRenderTests(unittest.TestCase):
             "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n"
             "import spaced_sound, spaced_family_style as family\n"
             "app = m.SoundManager(spaced_sound.FakeBackend(), family.palette_for(True))\n"
+            "from functools import partial\n"
+            "m._about_details = partial(m._about_details, release_path=%r)\n"
             "dlg = app._build_about_dialog()\n"
             "print(json.dumps([dlg.get_program_name(), dlg.get_version(),\n"
             "                  dlg.get_license(), dlg.get_website()]))\n"
-            % (str(LIB), str(APP))
+            % (str(LIB), str(APP), str(ROOT / "overlays/etc/os-release"))
         )
         proc = subprocess.run(
             ["xvfb-run", "-a", sys.executable, "-c", script],

@@ -124,6 +124,43 @@ class VolumeSliderWiringTests(unittest.TestCase):
         self.assertEqual(b.calls[-1], ("set-volume", MIC, 80))
         self.assertNotIn(MIC, app._mic_undo)
 
+    def test_undo_preserves_later_gain_changes_even_below_one_percent(self):
+        app = self._calibration_app()
+        b = app.backend
+        b.set_source_levels(MIC, (52000, 45000))
+        app._calibrate_button.clicked()
+        measurement = app._calibration
+        measurement.add(measurement.remaining, 0.5, measurement.remaining * 0.1)
+        app._finish_calibration(measurement)
+        left, right = b.source_levels(MIC)
+        b.set_source_levels(MIC, (left, right + 1))
+        b.calls.clear()
+        app._undo_button.clicked()
+        self.assertEqual(b.calls, [])
+        self.assertEqual(b.source_levels(MIC), (left, right + 1))
+        self.assertFalse(app._undo_button.get_sensitive())
+        self.assertNotIn(MIC, app._mic_undo)
+
+    def test_mute_stops_meter_and_cancels_calibration_until_explicit_restart(self):
+        app = self._calibration_app()
+        b = app.backend
+        for button in ("_mic_button", "_calibrate_button"):
+            getattr(app, button).clicked()
+            self.assertTrue(b.opened_microphone)
+            measurement = app._calibration
+            app._toggle_mute(None, MIC)
+            self.assertFalse(b.opened_microphone)
+            self.assertIsNone(app._mic_timer)
+            self.assertIsNone(app._calibration)
+            app._mic_button.clicked()
+            self.assertFalse(b.opened_microphone)
+            app._toggle_mute(None, MIC)
+            self.assertFalse(b.opened_microphone)
+            if measurement:
+                measurement.add(measurement.remaining, 0.5, measurement.remaining * 0.1)
+                app._finish_calibration(measurement)
+            self.assertFalse(any(call[0] == "set-volume" for call in b.calls))
+
     def test_calibration_cancels_without_writing(self):
         app = self._calibration_app()
         b = app.backend
@@ -152,6 +189,53 @@ class VolumeSliderWiringTests(unittest.TestCase):
             b.calls.clear()
             app._finish_calibration(measurement)
             self.assertEqual(b.calls, [])
+
+    def test_clipping_and_reset_belong_to_the_selected_microphone(self):
+        app = self._calibration_app()
+        b = app.backend
+        other = app._inputs()[1].raw
+        b.microphone_peak = lambda: 1
+        app._mic_button.clicked()
+        app._read_microphone()
+        app._mic_button.clicked()
+        app._use_device(None, other, True)
+        self.assertFalse(app._clip_reset.get_visible())
+        app._mic_button.clicked()
+        app._read_microphone()
+        self.assertTrue(app._clip_reset.get_visible())
+        app._clip_reset.clicked()
+        app._use_device(None, MIC, True)
+        self.assertTrue(app._clip_reset.get_visible())
+        app._use_device(None, other, True)
+        self.assertFalse(app._clip_reset.get_visible())
+
+    def test_stalled_meter_closes_and_can_restart_but_silence_is_valid(self):
+        from unittest.mock import patch
+        app = self._calibration_app()
+        b = app.backend
+        with patch.object(self.mod.time, "monotonic", return_value=10) as clock:
+            app._mic_button.clicked()
+            # Drive the callback ourselves instead of leaving a live GLib timer.
+            self.mod.GLib.source_remove(app._mic_timer)
+            app._mic_timer = None
+            b.microphone_peak = lambda: 0
+            clock.return_value = 16
+            self.assertTrue(app._read_microphone())
+            self.assertEqual(app._mic_readout.get_text(), "Silent")
+            b.microphone_peak = lambda: 0.4
+            clock.return_value = 17
+            self.assertTrue(app._read_microphone())
+            b.microphone_peak = lambda: None
+            clock.return_value = 21
+            self.assertTrue(app._read_microphone())
+            clock.return_value = 22
+            self.assertFalse(app._read_microphone())
+            self.assertFalse(b.opened_microphone)
+            self.assertEqual(app._mic_readout.get_text(), "")
+            self.assertIn("No microphone data", app._status_label.get_text())
+            app._mic_button.clicked()
+            self.assertTrue(b.opened_microphone)
+            self.assertTrue(app._read_microphone())
 
     def test_microphone_clip_hold_reset_and_page_exit(self):
         if not self.mod.Gdk.Display.get_default():
