@@ -78,7 +78,7 @@ def load_functions(*names):
 
 
 class NoTimeoutOnRootHelpersTests(unittest.TestCase):
-    def test_the_two_pkexec_run_capture_calls_pass_no_finite_timeout(self):
+    def test_all_pkexec_run_capture_calls_pass_no_finite_timeout(self):
         tree = parse_source()
         found = 0
         for node in ast.walk(tree):
@@ -97,8 +97,8 @@ class NoTimeoutOnRootHelpersTests(unittest.TestCase):
                              "a pkexec run_capture call must state its timeout")
             self.assertIsNone(timeouts[0].value.value,
                               "the GUI must never time out a root helper")
-        self.assertEqual(found, 3,
-                         "expected the refresh, cleanup-plan and restore-source pkexec calls")
+        self.assertEqual(found, 4,
+                         "expected refresh, cleanup-plan, restore-source and sharing pkexec calls")
 
     def test_nothing_is_ever_killed(self):
         tree = parse_source()

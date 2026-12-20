@@ -31,6 +31,7 @@ RCS = 'PATH=/sbin:/bin\n'
 # up; ~3.4 GB RSS each). With them redirected into the scratch root the blocks
 # are skipped exactly like on a machine without those files.
 FAKE_PATHS = (
+    '/etc/spaced-update-upload', '/etc/init.d/spaced-peers',
     '/etc/lightdm/lightdm.conf', '/etc/lightdm/lightdm-gtk-greeter.conf',
     '/etc/default/rcS', '/etc/default/grub', '/etc/sysctl.d/60-spaced-coredump.conf',
     '/etc/init.d/spaced-boot-good', '/etc/init.d/spaced-first-boot-snapshot', '/etc/init.d/spaced-wsdd',
@@ -75,6 +76,7 @@ class FakeRootConfigureTests(unittest.TestCase):
             (root / 'var/crash').write_text('not a directory\n')
         bin_dir = temp / 'bin'
         bin_dir.mkdir(exist_ok=True)
+        write_stub(bin_dir, 'adduser', 'exit 0')
         write_stub(bin_dir, 'update-rc.d', 'exit 0')
         # Belt and braces (#495): even if the postinst grows another service
         # action, the test can never reach the host's invoke-rc.d.
@@ -199,6 +201,7 @@ class SessionGuardTests(unittest.TestCase):
             (root / 'etc/default/rcS').write_text(RCS)
             bin_dir = Path(temp) / 'bin'
             bin_dir.mkdir()
+            write_stub(bin_dir, 'adduser', 'exit 0')
             write_stub(bin_dir, 'update-rc.d', 'exit 0')
             write_stub(bin_dir, 'invoke-rc.d', 'exit 0')
             env = dict(os.environ, PATH=f'{bin_dir}{os.pathsep}{os.environ["PATH"]}')

@@ -75,6 +75,8 @@ echo "Indexing $package $version ($arch)…"
 # Filename must be relative to the repository root, not binary-amd64.
 sed -i "s|^Filename: \./|Filename: dists/$DIST/$COMP/binary-amd64/|" \
     "$work/metadata/$COMP/binary-amd64/Packages"
+python3 -I "$ROOT/overlays/usr/lib/spaced-linux/spaced_peers.py" publish \
+    "$work/metadata/$COMP/binary-amd64/Packages" "$binary_dir"
 gzip -n9c "$work/metadata/$COMP/binary-amd64/Packages" > \
     "$work/metadata/$COMP/binary-amd64/Packages.gz"
 

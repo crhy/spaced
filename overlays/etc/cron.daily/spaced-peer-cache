@@ -1,0 +1,3 @@
+#!/bin/sh
+# Remove expired seeds even on machines which have stopped updating.
+exec /usr/bin/python3 -I /usr/lib/spaced-linux/spaced_peers.py prune

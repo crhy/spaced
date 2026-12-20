@@ -74,6 +74,8 @@ apt-ftparchive packages . > "$metadata/$COMP/binary-amd64/Packages"
 # Filename must be relative to the repository root (where apt resolves
 # downloads from), not the binary-amd64 directory.
 sed -i "s|^Filename: \./|Filename: dists/$DIST/$COMP/binary-amd64/|" "$metadata/$COMP/binary-amd64/Packages"
+python3 -I "$ROOT/overlays/usr/lib/spaced-linux/spaced_peers.py" publish \
+    "$metadata/$COMP/binary-amd64/Packages" "."
 gzip -n9c "$metadata/$COMP/binary-amd64/Packages" > "$metadata/$COMP/binary-amd64/Packages.gz"
 
 # Publish the corresponding patched Marco sources beside the binaries.

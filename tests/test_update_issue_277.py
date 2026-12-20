@@ -38,15 +38,20 @@ class PolicyTests(unittest.TestCase):
     def test_only_the_refresh_action_skips_the_password(self):
         actions = {a.attrib['id']: a for a in ET.parse(POLICY).getroot().findall('action')}
         self.assertEqual(set(actions),
-                         {'com.spacedlinux.update', 'com.spacedlinux.update.refresh'})
+                         {'com.spacedlinux.update', 'com.spacedlinux.update.refresh',
+                          'com.spacedlinux.update.sharing'})
         for action_id, action in actions.items():
             defaults = action.find('defaults')
             self.assertEqual(defaults.findtext('allow_any'), 'auth_admin')
             self.assertEqual(defaults.findtext('allow_inactive'), 'auth_admin')
             refresh = action_id.endswith('.refresh')
             self.assertEqual(defaults.findtext('allow_active') == 'yes', refresh)
+            filename = (REFRESH if refresh else HELPER).name
+            if action_id.endswith('.sharing'):
+                self.assertEqual(defaults.findtext('allow_active'), 'auth_admin_keep')
+                filename = 'spaced-peer-limit'
             self.assertEqual(action.find('annotate').text,
-                             str(Path('/usr/lib/spaced-linux') / (REFRESH if refresh else HELPER).name))
+                             str(Path('/usr/lib/spaced-linux') / filename))
 
 
 class RefreshHelperTests(unittest.TestCase):
@@ -137,6 +142,36 @@ class AppTests(unittest.TestCase):
         # dialog must show the text instead of an empty label.
         broken = '- **bold `code** tail`'
         self.assertEqual(to_markup(broken), spaced_update.GLib.markup_escape_text(broken))
+
+
+class SharingDialogTests(unittest.TestCase):
+    @unittest.skipIf(spaced_update is None or not os.environ.get('DISPLAY'),
+                     'requires GTK and a display')
+    def test_switch_maps_off_to_zero_and_keeps_rate_editable(self):
+        from unittest import mock
+        gtk = spaced_update.Gtk
+        parent = gtk.Window()
+        self.addCleanup(parent.destroy)
+        for current, new in [(2, 0), (0, 8)]:
+            def respond(dialog):
+                box = dialog.get_content_area()
+                toggle = next(w for w in box if isinstance(w, gtk.CheckButton))
+                spin = next(c for w in box if isinstance(w, gtk.Box)
+                            for c in w if isinstance(c, gtk.SpinButton))
+                self.assertEqual(toggle.get_active(), bool(current))
+                self.assertEqual(spin.get_value_as_int(), 2)
+                toggle.set_active(bool(new))
+                self.assertEqual(spin.get_sensitive(), bool(new))
+                if new:
+                    spin.set_value(new)
+                return gtk.ResponseType.OK
+            with mock.patch.object(gtk.Dialog, 'run', respond), \
+                    mock.patch.object(spaced_update, 'run_capture', return_value=str(current)) as run, \
+                    mock.patch.object(spaced_update.threading, 'Thread') as thread:
+                spaced_update.App._sharing_dialog(parent)
+                thread.call_args.kwargs['target']()
+                run.assert_called_with(['pkexec', '/usr/lib/spaced-linux/spaced-peer-limit',
+                                        str(new)], timeout=None)
 
 
 class ReleaseNotesDialogTests(unittest.TestCase):

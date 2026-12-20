@@ -27,4 +27,10 @@ case "${1:-}" in
         ;;
 esac
 
+if [ "$1" = purge ]; then
+    update-rc.d spaced-peers remove
+    rm -f /etc/spaced-update-upload
+    rm -rf /var/cache/spaced-peers
+fi
+
 exit 0

@@ -1,0 +1,72 @@
+# Update sharing
+
+Open **Spaced Update → Sharing** to set a computer-wide upload limit or
+turn off BitTorrent entirely. Saving requires administrator authentication.
+A new Calamares installation starts at **2 MB/s** (2,000,000 bytes per second,
+about 16 Mbit/s) shared across all peers, packages and logged-in users.
+The control accepts 1–1000 MB/s. Turning it off stops downloads from peers,
+uploads and peer discovery. Regular APT updates still work.
+
+The installer writes the default only if no previous choice exists. The live
+session and systems upgrading from an older release have no setting and start
+with sharing off. Administrators can use the following commands instead of
+the dialog.
+
+```sh
+sudo /usr/lib/spaced-linux/spaced-peer-limit 5
+sudo /usr/lib/spaced-linux/spaced-peer-limit 0
+```
+
+## Network and disk use
+
+- The service shares public Spaced packages fetched by Spaced Update. A new
+  installation has nothing to seed until its first eligible update.
+  User documents, private torrents, Devuan packages, Flatpaks and ISO images
+  are outside this feature.
+- A single unprivileged sysvinit worker uses libtorrent's public DHT. Peers
+  can observe IP addresses and torrent identifiers and infer package versions.
+  Sharing continues when the window closes, including on metered networks.
+  Protocol and discovery traffic can add overhead. The service does not open
+  ports on the router or change firewall rules. Reachability depends on NAT.
+- Verified seeds live under `/var/cache/spaced-peers` for up to seven days
+  or until the signed release expires, whichever comes first. The seed budget
+  is 512 MiB, with up to 512 MiB additional transient download space. A daily
+  job prunes expired seeds. Disabling sharing stops transfers immediately
+  and leaves existing cache files for cleanup.
+
+## How packages travel
+
+1. Both APT publishing scripts add `X-Spaced-BT1` before signing the
+   Packages index. It contains base64-encoded BitTorrent v1 piece hashes
+   in order, using 256 KiB pieces. The single-file torrent name is the
+   lowercase SHA-256 of the package plus `.deb`. Clients construct the same
+   torrent locally. No external torrent file, magnet link or tracker is accepted.
+2. After the existing plan and restore-point checks, the updater intersects
+   APT's requested URLs with the official stable Spaced index. It verifies the
+   local InRelease using the shipped archive keyring, checks its expiry and
+   matches the uncompressed Packages size and SHA-256. Old indexes without
+   piece data fall back to APT.
+3. The unprivileged worker writes into a separate incoming directory. After
+   12 seconds without progress or two minutes total the updater uses APT
+   for unfinished files. For each completed file the helper checks size and
+   SHA-256 while copying to a private temporary file, then atomically moves
+   it into the APT cache. The normal APT download and install steps still run.
+4. After APT finishes downloading, the helper rechecks the packages before
+   caching seeds. The first machine can therefore bootstrap a swarm from
+   HTTPS. A peer supplies package data only. A working signed APT index is
+   still required.
+
+## Validation before release
+
+Run `bash scripts/check.sh`, `bash scripts/tests/test-spaced-peers.sh` and
+`python3 -B -m unittest discover -s tests -p test_spaced_peers.py` with
+`python3-libtorrent` installed. The last test uses two loopback sessions
+with public discovery disabled.
+
+Before publishing a release, use two disposable installations and a signed
+candidate repository. Confirm default and upgraded states, first download
+from origin, subsequent discovery across hosts, a verified peer cache hit,
+and a normal update with discovery blocked. Check combined upload traffic
+with multiple receivers. Change the limit during a transfer, turn it off,
+reboot and verify that the worker remains stopped. Check the live session
+separately. Do not infer public DHT reachability from a loopback test.

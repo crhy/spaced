@@ -27,6 +27,7 @@ panel:
 brisk:
   - mate-applet-brisk-menu
 network:
+  - python3-libtorrent
   - gigolo
   - network-manager
   - network-manager-applet
