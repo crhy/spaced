@@ -1179,6 +1179,7 @@ class App(Gtk.Window):
         body.pack_start(make_reboot_notice(), False, False, 0)
 
         controls = Gtk.Box(spacing=10)
+        self._syncing_selection = False
         self.selectall = Gtk.CheckButton(label="Select all")
         self.selectall.set_sensitive(False)
         self.selectall.connect("toggled", self.on_select_all)
@@ -1432,6 +1433,7 @@ class App(Gtk.Window):
         self._set_busy(True)
         self.checkbtn.set_sensitive(False)
         self.header_refresh.set_sensitive(False)
+        self.selectall.set_inconsistent(False)
         self.selectall.set_active(False)
         self.selectall.set_sensitive(False)
         self.runbtn.set_sensitive(False)
@@ -1578,13 +1580,29 @@ class App(Gtk.Window):
         self.content_stack.set_visible_child_name("list")
 
     def on_select_all(self, *_):
+        if self._syncing_selection:
+            return
         active = self.selectall.get_active()
-        for row in self._apt_rows + self._fp_rows:
-            row.set_active(active)
+        # Row toggles emit synchronously. Recount once after the batch.
+        self._syncing_selection = True
+        try:
+            for row in self._apt_rows + self._fp_rows:
+                row.set_active(active)
+        finally:
+            self._syncing_selection = False
         self.on_selection_changed()
 
     def on_selection_changed(self, *_):
+        if self._syncing_selection:
+            return
         count = len(self.selected_items())
+        total = len(self._apt_rows) + len(self._fp_rows)
+        self._syncing_selection = True
+        try:
+            self.selectall.set_inconsistent(0 < count < total)
+            self.selectall.set_active(count > 0 and count == total)
+        finally:
+            self._syncing_selection = False
         self.selection_count.set_text(f"{count} selected")
         self.runbtn.set_sensitive(count > 0 and not self._busy)
 
