@@ -11,6 +11,7 @@ if [ "${1:-}" = remove ]; then
             exit 1
         }
     fi
+    if [ -x /etc/init.d/spaced-peers ]; then invoke-rc.d spaced-peers stop || true; fi
     policy_rc_d=/usr/sbin/policy-rc.d
     if [ "$(readlink "$policy_rc_d" 2>/dev/null)" = /usr/lib/spaced-linux/spaced-policy-rc.d ]; then
         rm -f "$policy_rc_d" || true

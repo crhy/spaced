@@ -12,7 +12,7 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GLib, Gio, Gtk, Pango
+from gi.repository import Gdk, GLib, Gio, GObject, Gtk, Pango
 
 
 GITHUB_API = "https://api.github.com/repos/crhy/spaced/releases/latest"
@@ -1133,6 +1133,11 @@ class App(Gtk.Window):
         )
         refresh.set_tooltip_text("Check for updates")
         refresh.connect("clicked", self.do_check)
+        sharing = Gtk.Button.new_from_icon_name("preferences-system-symbolic", Gtk.IconSize.BUTTON)
+        sharing.set_tooltip_text("Update sharing")
+        sharing.set_label("Sharing")
+        sharing.connect("clicked", self._sharing_dialog)
+        header.pack_end(sharing)
         header.pack_end(about)
         header.pack_end(refresh)
         self.header_refresh = refresh
@@ -1356,6 +1361,65 @@ class App(Gtk.Window):
                 step.set_state("error")
                 break
         self.details.set_expanded(True)
+
+    def _sharing_dialog(self, *_):
+        try:
+            value = int(run_capture(["/usr/bin/python3", "-I",
+                                     "/usr/lib/spaced-linux/spaced_peers.py", "get"], timeout=5))
+        except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
+            return self._sharing_error("Could not read the computer’s upload limit.")
+        if not 0 <= value <= 1000:
+            return self._sharing_error("Invalid upload limit.")
+        dialog = Gtk.Dialog(title="BitTorrent update sharing", transient_for=self, modal=True)
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Save", Gtk.ResponseType.OK)
+        box = dialog.get_content_area()
+        box.set_border_width(18)
+        box.set_spacing(12)
+        enabled = Gtk.CheckButton(label="Share Spaced updates with other computers")
+        enabled.set_active(1 <= value <= 1000)
+        box.pack_start(enabled, False, False, 0)
+        row = Gtk.Box(spacing=12)
+        row.pack_start(Gtk.Label(label="Total upload limit (MB/s)"), True, True, 0)
+        rate = Gtk.SpinButton.new_with_range(1, 1000, 1)
+        rate.set_value(value if enabled.get_active() else 2)
+        enabled.bind_property("active", rate, "sensitive", GObject.BindingFlags.SYNC_CREATE)
+        row.pack_end(rate, False, False, 0)
+        box.pack_start(row, False, False, 0)
+        info = Gtk.Label(xalign=0, wrap=True, max_width_chars=52)
+        info.set_text(
+            "This setting also appears in Spaced Bazaar. BitTorrent shares only "
+            "signed Spaced system packages for up to 7 days, even when "
+            "this window is closed. Peers can see your IP address and package "
+            "identifiers. This uses data on metered connections too.\n\n"
+            "The default is 2 MB/s for the whole computer. Turn sharing off to "
+            "stop peer downloads and uploads. Regular APT updates still work.")
+        box.pack_start(info, False, False, 0)
+        dialog.show_all()
+        response = dialog.run()
+        new_limit = rate.get_value_as_int() if enabled.get_active() else 0
+        dialog.destroy()
+        if response != Gtk.ResponseType.OK:
+            return
+
+        def apply():
+            try:
+                run_capture(["pkexec", "/usr/lib/spaced-linux/spaced-peer-limit",
+                             str(new_limit)], timeout=None)
+            except (RuntimeError, OSError) as exc:
+                GLib.idle_add(self._sharing_error, str(exc))
+
+        threading.Thread(target=apply, daemon=True).start()
+
+    def _sharing_error(self, detail):
+        dialog = Gtk.MessageDialog(transient_for=self, modal=True,
+                                   message_type=Gtk.MessageType.ERROR,
+                                   buttons=Gtk.ButtonsType.CLOSE,
+                                   text="Update sharing settings unavailable")
+        dialog.format_secondary_text(detail)
+        dialog.run()
+        dialog.destroy()
+        return False
 
     def _show_about(self, *_):
         about = Gtk.AboutDialog(transient_for=self)

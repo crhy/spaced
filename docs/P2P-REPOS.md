@@ -1,13 +1,11 @@
-# Peer-to-peer repository transport: design only
+# Peer-to-peer repository transport — original design
 
-Status: design document for [crhy/spaced#9](https://github.com/crhy/spaced/issues/9)
-("New torrent based repos. With blockchain verification."). **Nothing described in
-this file is implemented.** There is no client code, no configuration key, no
-published torrent, no init script, no scheduled job and no user-facing setting in
-any Spaced repository. Every sentence below is a requirement a later implementation
-must satisfy, not a description of behaviour Spaced Linux has today. The delivery
-contract that actually ships is [APPLICATION-DELIVERY.md](APPLICATION-DELIVERY.md);
-this document only proposes a transport that may sit in front of it.
+**Historical proposal for [#9](https://github.com/crhy/spaced/issues/9).**
+The first implementation covers signed Spaced APT packages. See
+[Update sharing](UPDATE-SHARING.md) for the current code, settings, threat
+model and tests. That implementation supersedes the proposed opt-in default,
+discovery, cache and transport order below. The remaining text records the
+original design and future work.
 
 ## Why this document exists
 

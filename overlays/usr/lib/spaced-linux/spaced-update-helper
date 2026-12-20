@@ -991,7 +991,24 @@ else
 fi
 
 step 20 'Downloading package upgrades'
+# Only the already approved transaction is eligible. APT still runs its
+# normal download and install passes even when every file came from peers.
+peer_helper=/usr/lib/spaced-linux/spaced_peers.py
+sharing=0
+if [[ ${SPACED_UPDATE_TEST:-} != 1 && -f "$peer_helper" ]] &&
+   /etc/init.d/spaced-peers status >/dev/null 2>&1; then
+  if apt_run -y --print-uris --download-only "${TRANSACTION[@]}" |
+     timeout 140 /usr/bin/python3 -I "$peer_helper" prepare; then
+    sharing=1
+  else
+    log 'Peer transport unavailable. Continuing with APT.'
+  fi
+fi
 apt_run_status -y --download-only "${TRANSACTION[@]}"
+if (( sharing )); then
+  timeout 30 /usr/bin/python3 -I "$peer_helper" collect ||
+    log 'Could not cache updates for sharing. Continuing installation.'
+fi
 step 35 'Installing APT upgrades'
 if ! apt_run_status -y "${TRANSACTION[@]}"; then
   # Issue #337: a transient maintainer-script/configuration failure left a

@@ -31,6 +31,7 @@ RCS = 'PATH=/sbin:/bin\n'
 # up; ~3.4 GB RSS each). With them redirected into the scratch root the blocks
 # are skipped exactly like on a machine without those files.
 FAKE_PATHS = (
+    '/etc/spaced-update-upload', '/etc/init.d/spaced-peers',
     '/etc/lightdm/lightdm.conf', '/etc/lightdm/lightdm-gtk-greeter.conf',
     '/etc/default/rcS', '/etc/default/grub', '/etc/sysctl.d/60-spaced-coredump.conf',
     '/etc/init.d/spaced-boot-good', '/etc/init.d/spaced-first-boot-snapshot', '/etc/init.d/spaced-wsdd',
@@ -75,10 +76,11 @@ class FakeRootConfigureTests(unittest.TestCase):
             (root / 'var/crash').write_text('not a directory\n')
         bin_dir = temp / 'bin'
         bin_dir.mkdir(exist_ok=True)
+        write_stub(bin_dir, 'adduser', 'exit 0')
         write_stub(bin_dir, 'update-rc.d', 'exit 0')
         # Belt and braces (#495): even if the postinst grows another service
         # action, the test can never reach the host's invoke-rc.d.
-        write_stub(bin_dir, 'invoke-rc.d', 'exit 0')
+        write_stub(bin_dir, 'invoke-rc.d', f'echo "$*" >> "{temp}/services"')
         if fail_sed_for:
             write_stub(bin_dir, 'sed', (
                 'for arg in "$@"; do\n'
@@ -100,6 +102,19 @@ class FakeRootConfigureTests(unittest.TestCase):
         """The steps after the injected failure must still have run."""
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('ulimit -c 1048576', (root / 'etc/default/rcS').read_text())
+
+    def test_peer_service_applies_default_without_overwriting_a_choice(self):
+        for choice in (None, '0', '8'):
+            with self.subTest(choice=choice), tempfile.TemporaryDirectory() as temp:
+                tmp = Path(temp)
+                setting = tmp / 'root/etc/spaced-update-upload'
+                setting.parent.mkdir(parents=True)
+                if choice is not None:
+                    setting.write_text(choice)
+                result, _ = self.configure(tmp)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('spaced-peers restart', (tmp / 'services').read_text().splitlines())
+                self.assertEqual(setting.read_text() if setting.exists() else None, choice)
 
     def test_every_migration_runs_against_the_scratch_root(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -199,6 +214,7 @@ class SessionGuardTests(unittest.TestCase):
             (root / 'etc/default/rcS').write_text(RCS)
             bin_dir = Path(temp) / 'bin'
             bin_dir.mkdir()
+            write_stub(bin_dir, 'adduser', 'exit 0')
             write_stub(bin_dir, 'update-rc.d', 'exit 0')
             write_stub(bin_dir, 'invoke-rc.d', 'exit 0')
             env = dict(os.environ, PATH=f'{bin_dir}{os.pathsep}{os.environ["PATH"]}')

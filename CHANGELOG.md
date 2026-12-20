@@ -1,5 +1,15 @@
 # Changelog
 
+## 12.26.3-2 (unreleased)
+
+- Spaced Update can fetch and share signed Spaced APT packages over
+  BitTorrent (#9). The settings package includes the client and the
+  machine-wide Sharing control. All machines, including those upgrading from
+  earlier releases, default to 2 MB/s total upload, including on metered
+  networks. Upgrades preserve Off and custom limits. Peers can see IP
+  addresses and package identifiers.
+  See [Update sharing](docs/UPDATE-SHARING.md) for limits and verification.
+
 ## 12.26.3 - 2026-12-18
 
 Emergency release: a new ISO and the `12.26.3-1` APT packages (`spaced-meta`,

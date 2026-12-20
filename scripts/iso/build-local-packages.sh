@@ -47,6 +47,8 @@ SETTINGS_PATHS=(
     etc/apt/preferences.d
     etc/apt/sources.list.d/spaced-apt.list
     etc/bazaar
+    etc/cron.daily/spaced-peer-cache
+    etc/init.d/spaced-peers
     etc/cron.daily/spaced-prune-crashes
     etc/default/spaced-first-boot-snapshot
     etc/fastfetch

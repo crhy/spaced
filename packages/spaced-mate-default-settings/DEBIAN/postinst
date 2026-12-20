@@ -3,6 +3,15 @@ set -e
 
 [ "${1:-}" = configure ] || exit 0
 
+if ! getent passwd spaced-peers >/dev/null; then
+    adduser --system --group --no-create-home --home /nonexistent \
+        --shell /usr/sbin/nologin spaced-peers
+fi
+update-rc.d spaced-peers defaults >/dev/null
+# Apply the default on the first upgrade too. The init script honours a
+# saved zero by stopping the worker without starting it again.
+invoke-rc.d spaced-peers restart || true
+
 # 7.26.x installed the live account's autologin in LightDM's package-owned
 # base file. Remove only those exact stale lines; the installed-system drop-in
 # supplied by this package keeps the user chooser visible.

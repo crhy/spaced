@@ -1,0 +1,5 @@
+#!/bin/sh
+# Narrow pkexec entry point. The worker, publisher and cache commands are private.
+set -eu
+[ "$#" -eq 1 ] || exit 2
+exec /usr/bin/python3 -I /usr/lib/spaced-linux/spaced_peers.py set "$1"
