@@ -139,6 +139,64 @@ class AppTests(unittest.TestCase):
         self.assertEqual(to_markup(broken), spaced_update.GLib.markup_escape_text(broken))
 
 
+@unittest.skipIf(spaced_update is None or not os.environ.get('DISPLAY'),
+                     'requires GTK and a display')
+class UpdateControlsTests(unittest.TestCase):
+    def test_copy_log_tracks_current_run_and_new_output(self):
+        from unittest.mock import patch
+        panel = spaced_update.LogPanel()
+        self.addCleanup(panel.destroy)
+        self.assertFalse(panel.copy_button.get_sensitive())
+        with patch.object(spaced_update.Gtk, 'Clipboard') as clipboard:
+            panel.append('Checking…')
+            panel.append('Done')
+            self.assertTrue(panel.copy_button.get_sensitive())
+            clipboard.get.assert_not_called()
+            panel.copy_button.clicked()
+            clipboard.get.return_value.set_text.assert_called_once_with('Checking…\nDone\n', -1)
+            self.assertEqual(panel.copy_button.get_label(), 'Copied')
+            panel.append('More')
+            self.assertEqual(panel.copy_button.get_label(), 'Copy log')
+            panel.clear()
+            self.assertFalse(panel.copy_button.get_sensitive())
+            panel.append('Next run')
+            panel.copy_button.clicked()
+            clipboard.get.return_value.set_text.assert_called_with('Next run\n', -1)
+
+    def test_select_all_tracks_mixed_rows_and_counts_once_per_batch(self):
+        from unittest.mock import Mock
+        gtk = spaced_update.Gtk
+        app = types.SimpleNamespace(selectall=gtk.CheckButton(), runbtn=gtk.Button(),
+                                    selection_count=gtk.Label(), _busy=False,
+                                    _syncing_selection=False)
+        for method in ('on_selection_changed', 'on_select_all', 'selected_items'):
+            setattr(app, method, types.MethodType(getattr(spaced_update.App, method), app))
+        app.selected_items = Mock(wraps=app.selected_items)
+        app.selectall.connect('toggled', app.on_select_all)
+        app._apt_rows = [spaced_update.UpdateRow(
+            dict(kind='apt', name='example', cur='1', new='2'), app.on_selection_changed)]
+        app._fp_rows = [spaced_update.UpdateRow(
+            dict(kind='flatpak', name='org.example.App', display='App', scope='user'),
+            app.on_selection_changed)]
+        app.selectall.clicked()
+        app.selected_items.assert_called_once()
+        self.assertEqual(app.selection_count.get_text(), '2 selected')
+        app._apt_rows[0].set_active(False)
+        self.assertTrue(app.selectall.get_inconsistent())
+        self.assertTrue(app._fp_rows[0].get_active())
+        self.assertEqual(app.selection_count.get_text(), '1 selected')
+        app.selectall.clicked()
+        self.assertFalse(app.selectall.get_inconsistent())
+        self.assertTrue(app._apt_rows[0].get_active())
+        app.selectall.clicked()
+        self.assertFalse(app.runbtn.get_sensitive())
+        self.assertEqual(app.selection_count.get_text(), '0 selected')
+        app._apt_rows[0].set_active(True)
+        app._fp_rows[0].set_active(True)
+        self.assertTrue(app.selectall.get_active())
+        self.assertFalse(app.selectall.get_inconsistent())
+
+
 class ReleaseNotesDialogTests(unittest.TestCase):
     @unittest.skipIf(spaced_update is None or not os.environ.get('DISPLAY'),
                      'requires GTK and an X display (run under xvfb-run)')
