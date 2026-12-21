@@ -14,7 +14,8 @@
 #
 # Restore anything removed with:
 #   apt install --reinstall firmware-nvidia-graphics firmware-amd-graphics \
-#       firmware-intel-graphics
+#       firmware-intel-graphics firmware-iwlwifi firmware-intel-sound \
+#       firmware-intel-misc firmware-sof-signed firmware-misc-nonfree
 set -eu
 
 log=/var/log/spaced-firmware-prune.log
