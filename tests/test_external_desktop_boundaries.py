@@ -71,6 +71,46 @@ class OfflineCajaMetadataTests(unittest.TestCase):
         self.assertEqual(self.repair(), [])
         self.assertFalse(self.path.exists())
 
+    def test_a_repair_is_skipped_while_another_copy_holds_the_lock(self):
+        # Finding a04-3: the read-modify-write was unlocked, so the pre-Caja
+        # copy and the watcher could silently revert each other's positions
+        # (or Caja's own writes). The pass must skip while the lock is held.
+        import fcntl
+        self.path.write_text('[share]\ncaja-icon-position=9000,4000\n', encoding='utf-8')
+        lock_path = self.path.parent / (self.path.name + '.lock')
+        with open(lock_path, 'w', encoding='utf-8') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.assertEqual(self.repair(), [],
+                             'a repair rewrote the metadata while the lock was held')
+            self.assertEqual(self.path.read_text(encoding='utf-8'),
+                             '[share]\ncaja-icon-position=9000,4000\n',
+                             'the metadata was rewritten while the lock was held')
+        # Once the lock is released the same repair must go through.
+        self.assertEqual(self.repair(), ['share'])
+
+    def test_the_monitor_event_router_names_only_the_changed_file(self):
+        # Finding a04-4: the watcher must repair the file the directory
+        # monitor names - the shared Caja metadata for events inside the
+        # config directory, the named file itself everywhere else - and must
+        # never fall back to rescanning the whole desktop for one change.
+        config = self.path.parent / ".config"
+        caja = config / "caja"
+
+        class FakeFile:
+            def __init__(self, path):
+                self._path = path
+
+            def get_path(self):
+                return self._path
+
+        self.assertEqual(
+            REPAIR["watched_icon_target"](FakeFile(str(caja / "desktop-metadata")), config),
+            "metadata")
+        self.assertEqual(
+            REPAIR["watched_icon_target"](FakeFile("/home/user/Desktop/a.txt"), config),
+            "/home/user/Desktop/a.txt")
+        self.assertIsNone(REPAIR["watched_icon_target"](None, config))
+
     def test_watcher_covers_desktop_files_and_caja_metadata(self):
         temporary = Path(self.path.parent)
         config = temporary / ".config"

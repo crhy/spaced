@@ -102,7 +102,16 @@ apply_for_gtk() {
         load_theme_ids
         id="${THEME_IDS[$gtk_theme]:-}"
     fi
-    [ -n "$id" ] || return 0
+    if [ -z "$id" ]; then
+        # A GTK theme outside the registry has no Spaced palette entry. Drop
+        # the previous theme's files first, then publish the palette derived
+        # from this theme's own stylesheet when it is installed; when the
+        # stylesheet is missing the files stay deleted and applications fall
+        # back to the portal colour scheme (finding a03-8).
+        rm -f "$STATE_DIR/libadwaita.css" "$STATE_DIR/theme.json"
+        /usr/local/bin/spaced-theme-palette "$gtk_theme" 2>/dev/null || true
+        return 0
+    fi
     # This never rewrites the metatheme keys, so Appearance keeps the selected
     # theme highlighted rather than falling back to "Custom".
     /usr/local/bin/spaced-switch-theme "$id" 2>/dev/null || true
@@ -142,7 +151,10 @@ kill_stale_gsettings_monitors() {
 supervise() {
     local child_pid='' status delay cutoff
     local -a restarts=() kept=()
-    local -a child_env=(SPACED_THEME_MONITOR_CHILD=1)
+    # The child needs the supervisor's PID for its watchdog (finding a03-3):
+    # the child runs in its own session, so without it a SIGKILLed supervisor
+    # would leave the child and its watchers running unsupervised.
+    local -a child_env=(SPACED_THEME_MONITOR_CHILD=1 SPACED_THEME_MONITOR_SUPERVISOR_PID=$$)
     local t
     supervise_stop() {
         # Each monitor owns a session/process group. Its watcher wrappers may
@@ -243,6 +255,7 @@ wallpaper_watch_pid=$!
 # killed here. Log every exit: the signal name from the HUP/INT/TERM traps, or
 # the exit status from the EXIT trap. This is how the next failure gets explained.
 main_watch_pid=''
+watchdog_pid=''
 cleanup_monitor() {
     local wpid pids=()
     for wpid in "${icon_watch_pid:-}" "${window_theme_watch_pid:-}" "${wallpaper_watch_pid:-}"; do
@@ -263,6 +276,15 @@ cleanup_monitor() {
         kill "$main_watch_pid" 2>/dev/null
         wait "$main_watch_pid" 2>/dev/null || true
     fi
+    # The supervisor watchdog (finding a03-3) is only meaningful while the
+    # supervisor lives; never leave it polling behind. Do NOT wait for it
+    # here: the watchdog subshell is blocked in its polling loop and bash
+    # defers its TERM trap until the loop exits, so waiting would hang this
+    # exit for as long as the supervisor lives. The subshell exits on its own
+    # within a fraction of a second of the supervisor going away.
+    if [ -n "${watchdog_pid:-}" ]; then
+        kill "$watchdog_pid" 2>/dev/null || true
+    fi
     return 0
 }
 monitor_signal() {
@@ -275,6 +297,29 @@ trap 'monitor_signal HUP' HUP
 trap 'monitor_signal INT' INT
 trap 'monitor_signal TERM' TERM
 trap 'st=$?; cleanup_monitor; logger -t spaced-theme-monitor "monitor exiting (status $st)" 2>/dev/null || true' EXIT
+
+# Watchdog for the supervisor (finding a03-3). The supervisor starts this
+# monitor in its own session, so a SIGKILLed supervisor leaves nothing to stop
+# this monitor and its watchers. tail --pid only returns once the /proc entry
+# disappears, which never happens for a SIGKILLed-but-unreaped supervisor, so
+# poll /proc/<pid>/stat and treat a missing entry or state Z as "gone". The
+# pause is a read builtin, not sleep, so a test stub of sleep never sees the
+# polling. The /proc/$$ check guards against a recycled PID before signalling
+# this monitor, whose TERM trap then reaps the watchers. The subshell is
+# signalled (not waited for) by cleanup_monitor.
+if [ -n "${SPACED_THEME_MONITOR_SUPERVISOR_PID:-}" ]; then
+    ( while :; do
+          state=$(cat "/proc/$SPACED_THEME_MONITOR_SUPERVISOR_PID/stat" 2>/dev/null) || break
+          state=${state##*) }
+          state=${state%% *}
+          [ "$state" = Z ] && break
+          read -t 0.25 -r _ < /dev/zero 2>/dev/null || true
+      done
+      if [ -r "/proc/$$/cmdline" ] && tr '\0' ' ' <"/proc/$$/cmdline" | grep -q spaced-theme-monitor; then
+          kill -TERM "$$" 2>/dev/null
+      fi ) &
+    watchdog_pid=$!
+fi
 
 # Use dconf's change notification instead of waking up every two seconds, and
 # let a burst of changes settle before doing any work. Clicking through themes

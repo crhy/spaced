@@ -273,6 +273,14 @@ def main(argv):
         print(USAGE, file=sys.stderr)
         return 2
     gtk_theme = args[0]
+    # The name is one path component under the themes root: a separator, a
+    # leading dot (".", "..", hidden names) or a NUL would escape or confuse
+    # the join, so reject it before any path is built or written (a03-7).
+    if (not gtk_theme or "/" in gtk_theme or gtk_theme.startswith(".")
+            or "\0" in gtk_theme):
+        print(f"spaced-theme-palette: invalid theme name {gtk_theme!r}", file=sys.stderr)
+        print(USAGE, file=sys.stderr)
+        return 2
 
     config_home = os.environ.get("XDG_CONFIG_HOME") or os.path.join(
         os.environ.get("HOME") or os.path.expanduser("~"), ".config")

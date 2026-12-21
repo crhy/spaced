@@ -81,6 +81,63 @@
   at 3.7 GiB of anonymous memory, while the configured image absorbed 4.4 GiB
   and earlyoom ended the stress process gracefully with no kernel OOM. See
   `tests/test_memory_policy.py`.
+- The theme monitor child has a supervisor watchdog (docs/ROADMAP.md
+  a03-3): the child runs in its own session, so a SIGKILLed supervisor used
+  to leave the monitor and its four `gsettings monitor` watchers running
+  unsupervised. The child now carries the supervisor's PID and a small
+  watchdog that stops the child as soon as the supervisor is gone - whether
+  reaped or still an unreaped zombie - so the child's trap reaps its
+  watchers. See `tests/test_desktop_reliability.py`.
+- Theme switching repositions only the panel toplevels that exist
+  (docs/ROADMAP.md a03-4): every shipped layout defines only `bottom`, but
+  the switch forced orientation, size and background onto both `bottom` and
+  `top`, so a session with a second panel had it forced onto the theme's
+  edge too. The loop now iterates the session's own main toplevel from
+  `gsettings get org.mate.panel toplevel-id-list`.
+- A broken theme registry is reported as such (docs/ROADMAP.md a03-5): a
+  missing or corrupt `themes.json` printed "Unknown Spaced Linux theme" and
+  the monitor discarded the traceback, so a broken install looked like a
+  typo. The switcher now reports "cannot read the theme registry" with its
+  own exit status and keeps the unknown-theme message for unknown ids only.
+- The libadwaita palette helper rejects theme names that are not a single
+  path component (docs/ROADMAP.md a03-7): a name with `/`, a leading `.` or
+  a NUL used to leave the themes root and publish another stylesheet's
+  colours as the session palette. Such names are rejected with the usage
+  line before any path is built or written. See
+  `tests/test_libadwaita_palette.py`.
+- Switching to an unregistered GTK theme removes the previous palette
+  (docs/ROADMAP.md a03-8): the palette files and the RustDesk preference
+  kept the previous Spaced theme's colours for the rest of the session. The
+  monitor now deletes both palette files before attempting a palette derived
+  from the selected theme's own stylesheet, so applications fall back to the
+  portal colour scheme. See `tests/test_desktop_reliability.py`.
+- Theme switching no longer forces the wallpaper mode to `zoom`
+  (docs/ROADMAP.md a03-10): a picture mode chosen in the Background
+  preference was silently discarded on every switch. The switcher now only
+  re-asserts `picture-options` while it still holds the schema default.
+- The two icon-repair copies no longer write the Caja metadata file at the
+  same time (docs/ROADMAP.md a04-3): the read-modify-write was unlocked, so
+  the pre-Caja pass and the watcher could silently revert positions written
+  by the other copy or by Caja itself. The pass is guarded by `fcntl.flock`
+  on a lock file next to `desktop-metadata` and skipped while the lock is
+  held. See `tests/test_external_desktop_boundaries.py`.
+- The icon watcher repairs only the file the directory-monitor event named
+  (docs/ROADMAP.md a04-4): it threw the named file away, rescanned the whole
+  Desktop for one change, and its own write re-triggered another full scan.
+  Events inside the Caja config directory now repair the shared metadata
+  file; everywhere else a single `gio info` call queries just the named
+  file. See `tests/test_desktop_reliability.py`.
+- The home traversal helper parses a passwd line whose GECOS field contains
+  a colon (docs/ROADMAP.md a04-5): such an account had its home field
+  shifted into the wrong variable, so its home was never opened to traversal
+  and its guest shares stayed unreachable. The loop now reads exactly four
+  fields positioned from both ends of the line. See
+  `tests/test_home_traverse.py`.
+- The `reboot` wrapper points desktop users somewhere usable
+  (docs/ROADMAP.md a04-6): a non-root user used to see only sysvinit's raw
+  "must be superuser" error. They now get one line pointing at the logout
+  menu or `sudo reboot` and exit 1; root's `exec` is unchanged. See
+  `tests/test_reboot_wrapper.py`.
 
 ## 12.26.3-2 (unreleased)
 

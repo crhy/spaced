@@ -10,6 +10,35 @@ SCRIPT = Path(__file__).resolve().parents[1] / 'overlays/usr/lib/spaced-linux/sp
 
 
 class HomeTraverseTests(unittest.TestCase):
+    def test_a_gecos_field_with_a_colon_still_opens_the_home(self):
+        # Finding a04-5: a GECOS field containing a colon used to shift every
+        # following field, so the loop read the wrong home, never opened it to
+        # traversal, and printed no message at all.
+        with tempfile.TemporaryDirectory() as temp:
+            temp = Path(temp)
+            homes = temp / 'home'
+            home = homes / 'gecos-user'
+            home.mkdir(parents=True)
+            home.chmod(0o700)
+            bin_dir = temp / 'bin'
+            bin_dir.mkdir()
+            # Eight colon-separated fields: the GECOS "Name: with colon"
+            # carries a colon of its own.
+            (bin_dir / 'getent').write_text(f'''#!/bin/sh
+cat <<END
+gecos-user:x:1004:1004:Name: with colon:{home}:/bin/bash
+END
+''')
+            (bin_dir / 'getent').chmod(0o755)
+            env = dict(os.environ, PATH=f'{bin_dir}:{os.environ["PATH"]}',
+                       SPACED_HOME_ROOT=str(homes))
+            result = subprocess.run(['bash', str(SCRIPT)], env=env, check=True,
+                                    capture_output=True, text=True)
+            self.assertIn('gecos-user', result.stdout,
+                          'the account with a colon in its GECOS was skipped')
+            self.assertEqual(home.stat().st_mode & 0o777, 0o711,
+                             'the home was not opened to traversal')
+
     def test_only_private_desktop_homes_open_to_traversal(self):
         with tempfile.TemporaryDirectory() as temp:
             temp = Path(temp)

@@ -17,6 +17,7 @@ and files downloaded onto the desktop (issues #407 and #412).
 """
 
 import configparser
+import fcntl
 import os
 import re
 import shutil
@@ -137,6 +138,38 @@ def reachable(position, rectangles):
     return False
 
 
+def parse_gio_positions(query):
+    """Map absolute paths to their stored icon positions, in gio info order."""
+    positions = {}
+    current = None
+    prefix = f"{METADATA_ATTRIBUTE}:"
+    for line in query.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("uri: "):
+            current = uri_file_path(stripped[len("uri: "):])
+        elif current is not None and stripped.startswith(prefix):
+            positions.setdefault(current, stripped[len(prefix):].strip())
+    return positions
+
+
+def repair_file_icon(entry, rectangles):
+    """Clear one file's stranded icon position, queried on its own (a04-4).
+
+    The watcher uses this for the single file a directory-monitor event
+    named, so one changed icon never forks a query over the whole desktop.
+    """
+    path = str(entry)
+    query = run(["gio", "info", "-a", METADATA_ATTRIBUTE, path], partial_output=True)
+    if not query:
+        return []
+    position = parse_gio_positions(query).get(os.path.abspath(path))
+    if position is None or reachable(position, rectangles):
+        return []
+    if run(["gio", "set", "-t", "unset", path, METADATA_ATTRIBUTE]) is not None:
+        return [Path(path).name]
+    return []
+
+
 def repair_file_icons(desktop, rectangles):
     """Clear stranded positions Caja stored in gvfs metadata for real files.
 
@@ -152,15 +185,7 @@ def repair_file_icons(desktop, rectangles):
                  *(str(entry) for entry in entries)], partial_output=True)
     if not query:
         return repaired
-    positions = {}
-    current = None
-    prefix = f"{METADATA_ATTRIBUTE}:"
-    for line in query.splitlines():
-        stripped = line.strip()
-        if stripped.startswith("uri: "):
-            current = uri_file_path(stripped[len("uri: "):])
-        elif current is not None and stripped.startswith(prefix):
-            positions.setdefault(current, stripped[len(prefix):].strip())
+    positions = parse_gio_positions(query)
     for entry in entries:
         position = positions.get(os.path.abspath(str(entry)))
         if position is None or reachable(position, rectangles):
@@ -174,32 +199,49 @@ def repair_desktop_metadata(path, rectangles):
     """Clear stranded positions for volumes, trash, and other non-file items."""
     if not path.is_file():
         return []
-    parser = configparser.ConfigParser(interpolation=None, strict=False)
-    parser.optionxform = str
+    # The pre-Caja pass, the watcher, and Caja itself share this file, and
+    # the read-modify-write below must not interleave with any of them (a04-3):
+    # skip the pass while another copy holds the lock rather than reverting
+    # its positions. The lock file only appears once the metadata exists.
+    lock_path = path.with_name(path.name + ".lock")
     try:
-        parser.read_string(path.read_text(encoding="utf-8", errors="replace"))
-    except configparser.Error:
+        lock = open(lock_path, "w", encoding="utf-8")
+    except OSError:
         return []
-    repaired = []
-    for section in parser.sections():
-        position = parser[section].get(POSITION_KEY)
-        if position is None or reachable(position, rectangles):
-            continue
-        parser.remove_option(section, POSITION_KEY)
-        repaired.append(section)
-    if not repaired:
-        return []
-    handle, temporary = tempfile.mkstemp(prefix="." + path.name + ".", dir=path.parent)
     try:
-        with os.fdopen(handle, "w", encoding="utf-8") as stream:
-            parser.write(stream, space_around_delimiters=False)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        lock.close()
+        return []
+    try:
+        parser = configparser.ConfigParser(interpolation=None, strict=False)
+        parser.optionxform = str
+        try:
+            parser.read_string(path.read_text(encoding="utf-8", errors="replace"))
+        except configparser.Error:
+            return []
+        repaired = []
+        for section in parser.sections():
+            position = parser[section].get(POSITION_KEY)
+            if position is None or reachable(position, rectangles):
+                continue
+            parser.remove_option(section, POSITION_KEY)
+            repaired.append(section)
+        if not repaired:
+            return []
+        handle, temporary = tempfile.mkstemp(prefix="." + path.name + ".", dir=path.parent)
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8") as stream:
+                parser.write(stream, space_around_delimiters=False)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+        return repaired
     finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
-    return repaired
+        lock.close()
 
 
 def desktop_directory(config):
@@ -231,6 +273,23 @@ def watched_directories(config):
     return (desktop_directory(config), config / "caja")
 
 
+def watched_icon_target(file, config):
+    """Name what one directory-monitor event should repair (finding a04-4).
+
+    Events inside the Caja config directory all concern the shared
+    desktop-metadata file; everywhere else the event names one desktop file.
+    ``None`` means the event carries no file to act on.
+    """
+    if file is None:
+        return None
+    path = file.get_path()
+    if path is None:
+        return None
+    if Path(path).parent == config / "caja":
+        return "metadata"
+    return path
+
+
 def watch():
     """Repair after monitor, desktop-file, or Caja metadata changes."""
     import gi
@@ -254,19 +313,56 @@ def watch():
         repair_once()
         return GLib.SOURCE_REMOVE
 
-    def schedule(delay):
+    def settle_metadata():
+        nonlocal pending
+        pending = 0
+        rectangles = usable_rectangles(screen_rectangles())
+        if rectangles:
+            repaired = repair_desktop_metadata(
+                config / "caja" / "desktop-metadata", rectangles)
+            if repaired:
+                print("Re-placed desktop icons stored off screen: " + ", ".join(repaired))
+        return GLib.SOURCE_REMOVE
+
+    def settle_file(target):
+        def repair_named_file():
+            nonlocal pending
+            pending = 0
+            # a04-4: query only the file the monitor named, never the whole
+            # desktop, so one changed icon costs one gio info call.
+            rectangles = usable_rectangles(screen_rectangles())
+            if rectangles:
+                repaired = repair_file_icon(target, rectangles)
+                if repaired:
+                    print("Re-placed desktop icons stored off screen: "
+                          + ", ".join(repaired))
+            return GLib.SOURCE_REMOVE
+        return repair_named_file
+
+    def schedule(delay, callback):
         # Rearranging monitors, downloading a file, and Caja updating its
         # metadata can each emit a burst. Run once after the burst settles.
         nonlocal pending
         if pending:
             GLib.source_remove(pending)
-        pending = GLib.timeout_add_seconds(delay, settle)
+        pending = GLib.timeout_add_seconds(delay, callback)
 
     def layout_changed(*_args):
-        schedule(3)
+        schedule(3, settle)
 
-    def icon_changed(*_args):
-        schedule(2)
+    def icon_changed(_monitor, file, other_file, _event_type):
+        # a04-4: repair exactly what the monitor named - the shared Caja
+        # metadata for events inside the config directory, the named file
+        # itself everywhere else. The inotify backend reports the changed
+        # child in the file slot (other_file is None); accept whichever
+        # slot carries it.
+        target = watched_icon_target(other_file or file, config)
+        if target is None:
+            schedule(2, settle)
+        elif target == "metadata":
+            schedule(2, settle_metadata)
+        else:
+            schedule(2, settle_file(target))
 
     screen.connect("size-changed", layout_changed)
     screen.connect("monitors-changed", layout_changed)

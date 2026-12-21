@@ -16,7 +16,9 @@ fi
 # One exclusive lock per user means the work happens once per settled choice.
 LOCK_DIR=${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}}
 mkdir -p "$LOCK_DIR" 2>/dev/null || true
-exec 7>"$LOCK_DIR/spaced-switch-theme.lock" 2>/dev/null || true
+# No 2>/dev/null here: it would also silence every error message this script
+# prints for the rest of its run (finding a03-5).
+exec 7>"$LOCK_DIR/spaced-switch-theme.lock" || true
 flock 7 2>/dev/null || true
 
 assignments=$(python3 - "$THEMES_JSON" "$THEME_ID" <<'PY'
@@ -24,18 +26,28 @@ import json
 import shlex
 import sys
 
-with open(sys.argv[1], encoding="utf-8") as source:
-    themes = json.load(source)["themes"]
-
-for theme in themes:
-    if theme["id"] == sys.argv[2]:
-        for key in ("name", "gtk_theme", "wallpaper", "panel_layout", "panel_position", "panel_size", "panel_color", "panel_opacity", "panel_dark", "cairo_dock", "dark", "hot_corner"):
-            print(f"{key}={shlex.quote(str(theme.get(key, '')))}")
-        break
-else:
-    sys.exit(1)
+try:
+    with open(sys.argv[1], encoding="utf-8") as source:
+        themes = json.load(source)["themes"]
+    for theme in themes:
+        if theme["id"] == sys.argv[2]:
+            for key in ("name", "gtk_theme", "wallpaper", "panel_layout", "panel_position", "panel_size", "panel_color", "panel_opacity", "panel_dark", "cairo_dock", "dark", "hot_corner"):
+                print(f"{key}={shlex.quote(str(theme.get(key, '')))}")
+            break
+    else:
+        sys.exit(1)
+except (OSError, ValueError, KeyError, TypeError) as error:
+    # A missing or corrupt registry is a broken install, not a bad theme name
+    # (finding a03-5): report the read failure with its own exit status.
+    print(f"spaced-switch-theme: Cannot read the theme registry {sys.argv[1]}: {error}",
+          file=sys.stderr)
+    sys.exit(3)
 PY
 ) || {
+    status=$?
+    if [ "$status" -eq 3 ]; then
+        exit 3
+    fi
     echo "Unknown Spaced Linux theme: $THEME_ID" >&2
     exit 1
 }
@@ -45,7 +57,12 @@ eval "$assignments"
 # user choose another background afterwards without a watcher fighting them.
 if [ -f "$wallpaper" ]; then
     gsettings set org.mate.background picture-filename "$wallpaper" 2>/dev/null || true
-    gsettings set org.mate.background picture-options 'zoom' 2>/dev/null || true
+    # A picture mode the user chose in the Background preference survives the
+    # switch; only the schema default (zoom) is re-asserted (finding a03-10).
+    picture_options=$(gsettings get org.mate.background picture-options 2>/dev/null | tr -d "'")
+    if [ -z "$picture_options" ] || [ "$picture_options" = zoom ]; then
+        gsettings set org.mate.background picture-options 'zoom' 2>/dev/null || true
+    fi
 fi
 
 # Keep applications that support MATE's dark preference aligned with the
@@ -105,8 +122,16 @@ fi
 
 # All layouts use one stable panel. Move and resize that panel in place; never
 # replace mate-panel, which can lose the notification-area X selection.
+# The session's own toplevel list decides which panels exist: every shipped
+# layout defines only "bottom", so a session that added a second panel used to
+# have it forced onto the theme's edge too (finding a03-4). Reposition only
+# the session's main toplevel - the first entry, as spaced-panel-arrange reads
+# it - and leave any additional panel with its own settings.
 gsettings set org.mate.panel default-layout "$panel_layout" 2>/dev/null || true
-for id in bottom top; do
+main_toplevel=$(gsettings get org.mate.panel toplevel-id-list 2>/dev/null |
+    tr -d "[]'" | tr ',' ' ' | awk '{print $1}')
+[ -n "$main_toplevel" ] || main_toplevel=bottom
+for id in "$main_toplevel"; do
     schema="org.mate.panel.toplevel:/org/mate/panel/toplevels/$id/"
     gsettings list-keys "$schema" >/dev/null 2>&1 || continue
     gsettings set "$schema" orientation "$panel_position" 2>/dev/null || true

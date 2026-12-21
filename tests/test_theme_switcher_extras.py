@@ -1,0 +1,202 @@
+"""Roadmap rows a03-4, a03-5 and a03-10: the theme switcher must skip
+toplevels the session does not have, report a broken theme registry with its
+own message and exit status, and never overwrite a picture mode the user
+chose. The real switcher runs against a disposable registry and a
+store-based fake gsettings; nothing touches the real desktop."""
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SWITCHER = ROOT / "overlays/usr/local/bin/spaced-switch-theme"
+REGISTRY = ROOT / "overlays/usr/share/spaced-themes/themes.json"
+
+
+class SwitcherHarness(unittest.TestCase):
+    """Run the real switcher against a disposable registry and fake gsettings."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.home = self.root / "home"
+        self.config = self.home / ".config"
+        self.config.mkdir(parents=True)
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        self.state = self.root / "state"
+        self.state.mkdir()
+        self.themes_dir = self.root / "themes"
+        self.themes_dir.mkdir()
+        (self.themes_dir / "themes.json").write_text(
+            REGISTRY.read_text(encoding="utf-8"), encoding="utf-8")
+        # A store-based gsettings: writable fails so the guarded blocks stay
+        # skipped, list-keys succeeds so the toplevel body runs, and the two
+        # keys these rows read come from per-test state files. Every set is
+        # recorded for the assertions below.
+        for name, body in (
+            ("gsettings",
+             '#!/bin/bash\n'
+             'case "$1" in\n'
+             '  writable) exit 1 ;;\n'
+             '  list-keys) exit 0 ;;\n'
+             '  get)\n'
+             '    case "$2 $3" in\n'
+             '      "org.mate.panel toplevel-id-list")\n'
+             '        cat "$TEST_STATE/toplevels" 2>/dev/null ;;\n'
+             '      "org.mate.background picture-options")\n'
+             '        cat "$TEST_STATE/picture-options" 2>/dev/null ;;\n'
+             '    esac\n'
+             '    ;;\n'
+             '  set) printf "%s\\n" "$*" >> "$TEST_STATE/settings-writes" ;;\n'
+             'esac\n'),
+            ("logger",
+             '#!/bin/bash\nprintf "%s\\n" "$*" >> "$TEST_STATE/logger-calls"\n'),
+            ("pgrep", '#!/bin/bash\nexit 1\n'),
+            ("pkill", '#!/bin/bash\nexit 0\n'),
+        ):
+            path = self.bin / name
+            path.write_text(body, encoding="utf-8")
+            path.chmod(0o755)
+        # An isolated copy of the real switcher: the registry is the disposable
+        # one above and every absolute helper path becomes a log stub, so no
+        # shipped helper or dock ever runs for real.
+        script = SWITCHER.read_text(encoding="utf-8")
+        script = script.replace("/usr/share/spaced-themes", str(self.themes_dir))
+        for helper in ("spaced-panel-arrange", "spaced-theme-palette",
+                       "spaced-theme-opacity", "spaced-flatpak-theme-migration"):
+            stub = self.bin / helper
+            stub.write_text(
+                '#!/bin/bash\nprintf "%s\\n" "$*" >> "$TEST_STATE/helper-calls"\n',
+                encoding="utf-8")
+            stub.chmod(0o755)
+            script = script.replace(f"/usr/local/bin/{helper}", str(stub))
+        script = script.replace("/usr/lib/spaced-linux/spaced-dock-preset",
+                                str(self.bin / "spaced-dock-preset"))
+        script = script.replace("command -v cairo-dock",
+                                "command -v spaced-dock-absent")
+        self.script = self.root / "spaced-switch-theme"
+        self.script.write_text(script, encoding="utf-8")
+        self.env = dict(
+            os.environ,
+            HOME=str(self.home),
+            XDG_CONFIG_HOME=str(self.config),
+            XDG_CACHE_HOME=str(self.root / "cache"),
+            XDG_RUNTIME_DIR=str(self.root / "runtime"),
+            TEST_STATE=str(self.state),
+            PATH=f"{self.bin}:/usr/bin:/bin")
+
+    def switch(self, theme_id):
+        return subprocess.run(["bash", str(self.script), theme_id],
+                              env=self.env, capture_output=True, text=True,
+                              timeout=60)
+
+    def writes(self):
+        path = self.state / "settings-writes"
+        return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+
+
+class SwitcherToplevelTests(SwitcherHarness):
+    """a03-4: the panel switch must skip toplevels the session does not have."""
+
+    def test_a_single_toplevel_session_is_not_forced_into_the_other_edge(self):
+        (self.state / "toplevels").write_text("['bottom']\n", encoding="utf-8")
+        result = self.switch("spaced-clear")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        writes = self.writes()
+        self.assertTrue(any("toplevels/bottom/" in line for line in writes),
+                        f"the main toplevel was never themed: {writes}")
+        self.assertFalse(any("toplevels/top/" in line for line in writes),
+                         "the switcher wrote into a toplevel the session does not have")
+
+    def test_a_second_toplevel_keeps_its_own_settings(self):
+        (self.state / "toplevels").write_text("['bottom', 'top']\n", encoding="utf-8")
+        result = self.switch("macos")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        writes = self.writes()
+        self.assertTrue(any("toplevels/bottom/ orientation" in line for line in writes),
+                        f"the main toplevel never received the theme orientation: {writes}")
+        self.assertFalse(any("/toplevels/top/" in line for line in writes),
+                         "a second toplevel was forced onto the theme's edge")
+
+    def test_an_unreadable_toplevel_list_falls_back_to_bottom(self):
+        result = self.switch("spaced-clear")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        writes = self.writes()
+        self.assertTrue(any("toplevels/bottom/" in line for line in writes),
+                        f"the fallback toplevel was never themed: {writes}")
+
+
+class SwitcherRegistryTests(SwitcherHarness):
+    """a03-5: a broken theme registry must not look like a typo."""
+
+    def test_an_unknown_theme_id_keeps_the_unknown_theme_message(self):
+        result = self.switch("no-such-theme")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Unknown Spaced Linux theme", result.stderr)
+
+    def test_a_missing_registry_reports_a_read_failure(self):
+        (self.themes_dir / "themes.json").unlink()
+        result = self.switch("spaced-clear")
+        self.assertEqual(result.returncode, 3)
+        self.assertIn("themes.json", result.stderr)
+        self.assertNotIn("Unknown Spaced Linux theme", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_a_corrupt_registry_reports_a_read_failure(self):
+        (self.themes_dir / "themes.json").write_text("{not json", encoding="utf-8")
+        result = self.switch("spaced-clear")
+        self.assertEqual(result.returncode, 3)
+        self.assertIn("themes.json", result.stderr)
+        self.assertNotIn("Unknown Spaced Linux theme", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+
+class SwitcherWallpaperModeTests(SwitcherHarness):
+    """a03-10: a picture mode the user chose must survive a theme switch."""
+
+    def setUp(self):
+        super().setUp()
+        # A self-contained registry so the wallpaper file always exists.
+        self.wallpaper = self.root / "wallpaper.png"
+        self.wallpaper.write_bytes(b"")
+        (self.themes_dir / "themes.json").write_text(json.dumps({"themes": [{
+            "id": "test-theme", "name": "Test Theme",
+            "gtk_theme": "Spaced-Linux-Dark",
+            "wallpaper": str(self.wallpaper),
+            "panel_layout": "spaced-linux", "panel_position": "bottom",
+            "panel_size": 30, "panel_color": "", "panel_opacity": 65535,
+            "panel_dark": True, "cairo_dock": False, "dark": True,
+            "hot_corner": False}]}, indent=2) + "\n", encoding="utf-8")
+
+    def test_a_user_picture_mode_is_not_forced_back_to_zoom(self):
+        (self.state / "picture-options").write_text("'stretch'\n", encoding="utf-8")
+        result = self.switch("test-theme")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        writes = self.writes()
+        self.assertTrue(any("picture-filename" in line for line in writes),
+                        f"the wallpaper itself was not applied: {writes}")
+        self.assertFalse(any("picture-options" in line for line in writes),
+                         "the user's picture mode was overwritten")
+
+    def test_the_schema_default_mode_still_gets_zoom(self):
+        # No picture-options state: the key holds the schema default (zoom),
+        # so the switcher may keep enforcing it.
+        result = self.switch("test-theme")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(any("picture-options zoom" in line for line in self.writes()),
+                        f"the default mode was not enforced: {self.writes()}")
+
+    def test_an_explicit_zoom_mode_is_left_at_zoom(self):
+        (self.state / "picture-options").write_text("'zoom'\n", encoding="utf-8")
+        result = self.switch("test-theme")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(any("picture-options zoom" in line for line in self.writes()))
+
+
+if __name__ == "__main__":
+    unittest.main()

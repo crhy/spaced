@@ -758,7 +758,9 @@ class DesktopIconRepairLoginCostTests(unittest.TestCase):
 
     # Emulates the real gio 2.90 batch output: one "uri:" block per queried
     # file, the metadata attribute line under "attributes:", and the set
-    # subcommand recorded for the writes.
+    # subcommand recorded for the writes. A file whose metadata was unset is
+    # remembered, so a later query reports it without the attribute (the way
+    # the real gio does), and the watcher's own write does not re-trigger it.
     GIO_STUB = (
         'printf "%s\\n" "$*" >> "$TEST_STATE/gio-calls"\n'
         'if [ "$1" = info ]; then\n'
@@ -766,6 +768,9 @@ class DesktopIconRepairLoginCostTests(unittest.TestCase):
         '  [ "${1-}" = -a ] && shift 2\n'
         '  for file in "$@"; do\n'
         '    printf "uri: file://%s\\n" "$file"\n'
+        '    if grep -qxF "$file" "$TEST_STATE/gio-unset" 2>/dev/null; then\n'
+        '      continue\n'
+        '    fi\n'
         '    echo "attributes:"\n'
         '    case "$file" in\n'
         '      *stranded*) printf "  metadata::caja-icon-position: 9000,4000\\n" ;;\n'
@@ -774,6 +779,9 @@ class DesktopIconRepairLoginCostTests(unittest.TestCase):
         '  done\n'
         'else\n'
         '  printf "%s\\n" "$*" >> "$TEST_STATE/gio-writes"\n'
+        '  if [ "${1-}" = set ] && [ "${2-}" = -t ] && [ "${3-}" = unset ]; then\n'
+        '    printf "%s\\n" "${4-}" >> "$TEST_STATE/gio-unset"\n'
+        '  fi\n'
         'fi')
 
     def setUp(self):
@@ -880,6 +888,54 @@ class DesktopIconRepairLoginCostTests(unittest.TestCase):
                              'the watcher repeated the login repair pass at start-up')
         finally:
             self.stop_watcher(watcher)
+
+    def test_the_watcher_repairs_only_the_file_the_monitor_names(self):
+        # Finding a04-4: the watcher used to throw away the file named by the
+        # directory-monitor signal and rescan the whole desktop for it; its own
+        # write re-triggered another full scan. It must repair only the named
+        # file, and its own unset must not re-trigger anything.
+        self.marker().touch()
+        target = self.desktop / 'watched-stranded.txt'
+        watcher = self.run_watcher()
+        try:
+            # Touch until the directory monitors are armed and the event
+            # lands; each attempt waits out the settle debounce so a landed
+            # event is not pushed back by the next touch.
+            deadline = time.time() + 25
+            while time.time() < deadline and not (self.state / 'gio-calls').exists():
+                target.unlink(missing_ok=True)
+                target.write_text('')
+                time.sleep(3)
+            self.assertTrue((self.state / 'gio-calls').exists(),
+                            'the watcher never reacted to a desktop file change')
+            self.assertTrue(self._wait_until(
+                lambda: (self.state / 'gio-writes').exists(), 10),
+                'the named stranded file was never repaired')
+            # Give the write's own re-trigger a chance to fire before asserting.
+            time.sleep(3)
+            calls = (self.state / 'gio-calls').read_text().splitlines()
+            info_calls = [line for line in calls if line.startswith('info ')]
+            self.assertTrue(info_calls, f'no gio info call recorded: {calls}')
+            prefix = 'info -a metadata::caja-icon-position '
+            for line in info_calls:
+                self.assertTrue(line.startswith(prefix), f'unexpected gio call: {line}')
+                files = line[len(prefix):].split()
+                self.assertEqual(files, [str(target)],
+                                 f'the watcher queried more than the changed file: {line}')
+            writes = (self.state / 'gio-writes').read_text().splitlines()
+            self.assertEqual(writes, [f'set -t unset {target} '
+                                      'metadata::caja-icon-position'],
+                             'the watcher did not repair exactly the named file once')
+        finally:
+            self.stop_watcher(watcher)
+
+    def _wait_until(self, predicate, timeout):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if predicate():
+                return True
+            time.sleep(0.2)
+        return False
 
 
 class ThemeSwitchTests(unittest.TestCase):
@@ -1163,11 +1219,89 @@ class ThemeMonitorSupervisionTests(unittest.TestCase):
     def test_cleanup_reaps_every_watcher_it_kills(self):
         # Issue #419: merely killing the watcher wrappers leaves defunct
         # children until their monitor parent exits. Keep the waits explicit so
-        # a future cleanup refactor cannot reintroduce live-session zombies.
+        # a future cleanup refactor can reintroduce live-session zombies.
         text = (BIN / 'spaced-theme-monitor').read_text(encoding='utf-8')
         cleanup = text.split('cleanup_monitor() {', 1)[1].split('\n}', 1)[0]
         self.assertIn('wait "$wpid"', cleanup)
         self.assertIn('wait "$main_watch_pid"', cleanup)
+
+    def test_killing_only_the_supervisor_stops_the_monitor_and_its_watchers(self):
+        # Finding a03-3: the monitor child runs in its own session, so a
+        # SIGKILLed supervisor used to leave the child and its four watchers
+        # running unsupervised, where the stale-monitor sweep could not find
+        # them. The child must notice the supervisor is gone and clean up.
+        self._isolated_script()
+        fifo = self.state / 'monitor-fifo'
+        os.mkfifo(str(fifo))
+        fifo_writer = os.open(str(fifo), os.O_RDWR)
+        self.addCleanup(os.close, fifo_writer)
+        supervisor = subprocess.Popen([str(self.script), '--supervise'],
+                                      env=self.env, stdout=subprocess.DEVNULL,
+                                      stderr=subprocess.STDOUT)
+        try:
+            self.assertTrue(self._wait_until(
+                lambda: len(self._proc_children(supervisor.pid)) >= 1, 5),
+                'supervisor never started a monitor child')
+            self.assertTrue(self._wait_until(
+                lambda: len(self._fake_gsettings_procs()) == 4, 5),
+                'monitor never started all four gsettings watchers')
+
+            # Kill only the supervisor: the child and its watchers must follow.
+            os.kill(supervisor.pid, signal.SIGKILL)
+
+            self.assertTrue(self._wait_until(
+                lambda: len(self._fake_gsettings_procs()) == 0, 10),
+                'killing the supervisor left the monitor or its watchers running')
+        finally:
+            try:
+                supervisor.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                supervisor.kill()
+
+    def test_an_unregistered_theme_does_not_leave_the_old_palette_in_place(self):
+        # Finding a03-8: picking a theme outside themes.json used to leave the
+        # previous theme's palette files (and RustDesk) in place for the rest
+        # of the session, so GTK 4 apps kept the old colours.
+        self._isolated_script()
+        # Report a GTK theme that is not in the disposable registry, so the
+        # monitor's login sequence takes the unregistered branch.
+        (self.bin / 'gsettings').write_text(
+            '#!/bin/bash\n'
+            'case "$1" in\n'
+            '  get) printf "'"'"'Unregistered-Theme'"'"'\n" ;;\n'
+            '  monitor) read -r _ < "$TEST_STATE/monitor-fifo" ;;\n'
+            '  set) printf "%s\n" "$*" >> "$TEST_STATE/settings-writes" ;;\n'
+            'esac\n', encoding='utf-8')
+        (self.bin / 'gsettings').chmod(0o755)
+        fifo = self.state / 'monitor-fifo'
+        os.mkfifo(str(fifo))
+        fifo_writer = os.open(str(fifo), os.O_RDWR)
+        self.addCleanup(os.close, fifo_writer)
+
+        # Seed stale palette files the monitor must get rid of.
+        state_dir = self.state / 'config' / 'spaced'
+        state_dir.mkdir(parents=True, exist_ok=True)
+        (state_dir / 'libadwaita.css').write_text('SENTINEL\n', encoding='utf-8')
+        (state_dir / 'theme.json').write_text('SENTINEL\n', encoding='utf-8')
+
+        supervisor = subprocess.Popen([str(self.script), '--supervise'],
+                                      env=self.env, stdout=subprocess.DEVNULL,
+                                      stderr=subprocess.STDOUT)
+
+        def _reap():
+            try:
+                supervisor.terminate()
+                supervisor.wait(timeout=5)
+            except (ProcessLookupError, subprocess.TimeoutExpired):
+                supervisor.kill()
+        self.addCleanup(_reap)
+
+        # The login sequence runs apply_for_gtk with the unregistered theme.
+        self.assertTrue(self._wait_until(
+            lambda: not (state_dir / 'libadwaita.css').exists(), 20),
+            'an unregistered theme left the stale palette in place')
+        self.assertFalse((state_dir / 'theme.json').exists(),
+                         'an unregistered theme left the stale palette sidecar')
 
 
 class WindowManagerNoticeTests(unittest.TestCase):

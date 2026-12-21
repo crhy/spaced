@@ -306,7 +306,7 @@ class PaletteGeneratorTests(unittest.TestCase):
 
     def test_option_without_equals_is_a_clean_usage_error(self):
         # Finding a03-6: "--verbose Spaced-Linux-Dark" used to die with an
-        # IndexError traceback instead of the usage message.
+        # IndexError tracebackinstead of the usage message.
         config_home = self.workspace / "config-noequals"
         result = subprocess.run(
             [sys.executable, str(HELPER), "--verbose", "Spaced-Linux-Dark",
@@ -319,6 +319,42 @@ class PaletteGeneratorTests(unittest.TestCase):
         self.assertNotIn("Traceback", result.stderr)
         self.assertFalse(config_home.exists())
 
+    def test_a_theme_name_that_leaves_the_root_is_rejected(self):
+        # Finding a03-7: a name with a path separator used to be joined into
+        # the themes root, so "../Outer-Theme" published a stylesheet from
+        # outside the root and an absolute path ignored the root entirely.
+        # The outer theme sits next to the (empty) catalogue root, so
+        # "../Outer-Theme" resolves to a real stylesheet outside the root.
+        outer_css = self.workspace / "Outer-Theme" / "gtk-3.0" / "gtk.css"
+        outer_css.parent.mkdir(parents=True)
+        outer_css.write_text(
+            "@define-color theme_bg_color #1a1a2e;\n"
+            "@define-color theme_base_color #16213e;\n"
+            "@define-color theme_fg_color #eaeaea;\n"
+            "@define-color theme_selected_bg_color #0f3460;\n"
+            "@define-color theme_selected_fg_color #ffffff;\n",
+            encoding="utf-8")
+        catalogue = self.workspace / "catalogue-themes"
+        for index, name in enumerate(
+                ("../Outer-Theme", str(self.workspace / "Outer-Theme"),
+                 "sub/dir", "..", ".hidden")):
+            with self.subTest(name=name):
+                config_home = self.workspace / f"config-reject-{index}"
+                result = subprocess.run(
+                    [sys.executable, str(HELPER), name],
+                    env={"HOME": str(self.workspace),
+                         "XDG_CONFIG_HOME": str(config_home),
+                         "SPACED_THEMES_ROOT": str(catalogue),
+                         "SPACED_THEMES_JSON": str(REGISTRY),
+                         "PYTHONDONTWRITEBYTECODE": "1"},
+                    capture_output=True, text=True, timeout=60)
+                self.assertEqual(2, result.returncode,
+                                 f"{name!r} was accepted: {result.stderr}")
+                self.assertIn("Usage:", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertFalse(config_home.exists(),
+                                 f"{name!r} published a palette outside the root")
+
     def test_switcher_and_monitor_publish_the_palette(self):
         switcher = SWITCHER.read_text(encoding="utf-8")
         monitor = MONITOR.read_text(encoding="utf-8")
@@ -327,7 +363,12 @@ class PaletteGeneratorTests(unittest.TestCase):
         # The switcher must publish after the gsettings changes, not before them.
         self.assertLess(switcher.index('gsettings set org.mate.panel default-layout'),
                         switcher.index("spaced-theme-palette"))
-        self.assertLess(monitor.index('apply_for_gtk "$LAST"'), monitor.index("spaced-theme-palette"))
+        # The login sequence must apply the theme before publishing its
+        # palette. Pin the login publish call by name: apply_for_gtk now also
+        # publishes a palette for unregistered themes (finding a03-8), so the
+        # bare substring no longer identifies the login call.
+        self.assertLess(monitor.index('apply_for_gtk "$LAST"'),
+                        monitor.index('spaced-theme-palette "$LAST"'))
 
 
 if __name__ == "__main__":

@@ -1,4 +1,10 @@
 #!/bin/sh
 # Keep the familiar unqualified command available to desktop users even when
 # their interactive PATH omits the administrative sbin directories.
+# A desktop user who types reboot would otherwise see only sysvinit's raw
+# "must be superuser" error (finding a04-6); point them somewhere usable.
+if [ "$(id -u)" -ne 0 ]; then
+    echo "reboot: only root can reboot the system; use the logout menu or sudo reboot." >&2
+    exit 1
+fi
 exec /sbin/reboot "$@"
