@@ -25,8 +25,7 @@ NEW_KERNEL = '6.12.0-spaced'
 OLD_KERNEL = '6.11.0-spaced'
 # The exact sentence issue #449 item 3 asks the desktop to show.
 NOTICE_TEXT = ('Spaced started the previous system because the update did not '
-               'boot. To go back fully, open Timeshift and restore the newest '
-               '"Spaced update" restore point.')
+               'boot. Open Spaced Update to undo it.')
 
 FAKE_GI = '''\
 def require_version(name, version):
@@ -102,7 +101,7 @@ def lsb_header(text):
 
 
 class FakeEnvironment:
-    """Scratch state, fake grub/uname/timeshift-launcher on PATH, command log."""
+    """Scratch state, fake grub/uname/spaced-update on PATH, command log."""
 
     def __init__(self, test):
         temp = tempfile.TemporaryDirectory()
@@ -121,7 +120,7 @@ class FakeEnvironment:
         self.command('grub-reboot', 'printf "grub-reboot %s\\n" "$*" >> "$TEST_LOG"')
         self.command('grub-set-default', 'printf "grub-set-default %s\\n" "$*" >> "$TEST_LOG"')
         self.command('uname', 'printf "%s\\n" "$FAKE_UNAME_R"')
-        self.command('timeshift-launcher', 'printf "timeshift-launcher\\n" >> "$TEST_LOG"')
+        self.command('spaced-update', 'printf "spaced-update\\n" >> "$TEST_LOG"')
         self.fakegi = base / 'fakegi' / 'gi'
         self.fakegi.mkdir(parents=True)
         (self.fakegi / '__init__.py').write_text(FAKE_GI)
@@ -387,8 +386,8 @@ class NoticeHelperTests(unittest.TestCase):
         dialog = self.fake.gtk_log.read_text()
         self.assertIn(self.helper.HEADLINE, dialog)
         self.assertIn(self.helper.ACTION, dialog)
-        self.assertIn('Open Timeshift', dialog)
-        self.assertTrue(self.fake.wait_for_command('timeshift-launcher'))
+        self.assertIn('Open Spaced Update', dialog)
+        self.assertTrue(self.fake.wait_for_command('spaced-update'))
 
     def test_closing_the_dialog_removes_the_notice_without_opening_the_updater(self):
         self.fake.state.mkdir(parents=True)
@@ -398,7 +397,7 @@ class NoticeHelperTests(unittest.TestCase):
             result = self.run_helper(FAKE_GTK_RESPONSE=response)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertFalse((self.fake.state / 'notice').exists())
-        self.assertFalse(self.fake.wait_for_command('timeshift-launcher'))
+        self.assertFalse(self.fake.wait_for_command('spaced-update'))
 
     def test_an_already_emptied_notice_never_shows_again(self):
         self.fake.state.mkdir(parents=True)
@@ -419,7 +418,7 @@ class NoticeHelperTests(unittest.TestCase):
         result = self.run_helper(FAKE_GTK_RESPONSE='-5')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(self.helper.HEADLINE, self.fake.gtk_log.read_text())
-        self.assertTrue(self.fake.wait_for_command('timeshift-launcher'))
+        self.assertTrue(self.fake.wait_for_command('spaced-update'))
         if notice.exists():
             self.assertEqual(notice.stat().st_size, 0)
 

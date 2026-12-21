@@ -33,6 +33,8 @@ GATES = [
     "install-reuse-home",
     "reboot-loop",
     "idle-duplicates-gate",
+    "undo-update-gate",
+    "boot-fallback-gate",
 ]
 
 STUBS = [
