@@ -48,6 +48,39 @@
   Atheros/Broadcom/Intel Wi-Fi and Bluetooth and SOF/HDA audio all survive on
   the hardware that uses them; the postinstall initramfs rebuild now runs
   after the prune so it sees the trimmed tree.
+- The desktop icon repair runs once per login and reads all icons'
+  metadata in one `gio info` call (docs/ROADMAP.md a02-3): the pre-Caja
+  pass forked one `gio info` per icon and the watcher repeated the whole
+  pass at start-up, so a 20-icon desktop cost about 44 forks per login.
+  Measured on a 20-icon desktop: 44 -> 3 forks per login, 72 ms -> 38 ms
+  for the pass that remains. See `tests/test_desktop_reliability.py`.
+- First-login user directories follow the user's own XDG configuration
+  (docs/ROADMAP.md a02-9): the hard-coded English loop recreated a stray
+  empty `~/Desktop` after the user moved the directory and targeted
+  `/Desktop` when `HOME` was unset. The script now runs the packaged
+  `xdg-user-dirs-update` when it ships and otherwise creates only the
+  directories the user's `user-dirs.dirs` names. See
+  `tests/test_xdg_user_dirs.py`.
+- The "no Compiz" notice marker is keyed on the user and the boot id and
+  is cleaned up (docs/ROADMAP.md a02-12): it used to be one world-readable
+  file per login attempt in `/tmp`, keyed on the parent PID and never
+  removed. A session that keeps failing graphics no longer accumulates
+  markers, and a failed dialog removes its marker so the component can
+  retry. See `tests/test_desktop_reliability.py`.
+- The Flatpak theme migration claims its one-shot marker before the
+  cleanup and its caller no longer hides errors (docs/ROADMAP.md a02-13,
+  a03-9): a failed `flatpak override` left the marker unwritten, so the
+  migration repeated at every login and theme switch, invisibly. The
+  override failure is now tolerated and logged to syslog. See
+  `tests/test_flatpak_theme_migration.py`.
+- 4 GB machines get a memory configuration (docs/ROADMAP.md a09 F9): the
+  image ships `zram-tools` compressed swap (started at boot by a sysvinit
+  wrapper the settings package installs, because the package ships only a
+  systemd unit), `earlyoom` as a userspace low-memory killer and
+  `vm.swappiness=100`. Measured in a 4 GB VM: the stock kernel was OOM-killed
+  at 3.7 GiB of anonymous memory, while the configured image absorbed 4.4 GiB
+  and earlyoom ended the stress process gracefully with no kernel OOM. See
+  `tests/test_memory_policy.py`.
 
 ## 12.26.3-2 (unreleased)
 
