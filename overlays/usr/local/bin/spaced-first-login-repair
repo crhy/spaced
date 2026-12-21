@@ -4,7 +4,7 @@ if [ -f /usr/lib/spaced-linux/migrate-desktop.py ]; then
   python3 /usr/lib/spaced-linux/migrate-desktop.py || exit 1
 fi
 # Run new migrations even when the older panel repair already completed.
-/usr/local/bin/spaced-flatpak-theme-migration 2>/dev/null || true
+/usr/local/bin/spaced-flatpak-theme-migration || true
 # Give the Orca Slicer Flatpak the WebKit environment its setup wizard needs (#423).
 # Successful application is recorded once; failures retry at the next login.
 /usr/local/bin/spaced-flatpak-app-env || true

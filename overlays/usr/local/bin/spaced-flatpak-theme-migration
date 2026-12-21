@@ -3,7 +3,13 @@
 set -euo pipefail
 marker="${XDG_CONFIG_HOME:-$HOME/.config}/spaced/flatpak-theme-10.26.1"
 [ ! -e "$marker" ] || exit 0
-flatpak override --user --unset-env=GTK_THEME
-rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/themes/.spaced-gtk-theme"
 mkdir -p "$(dirname "$marker")"
+# Claim the one-shot before doing the work: both callers swallow the result,
+# so a failed override would otherwise repeat silently at every login and
+# theme switch. The failure goes to the log, not into a loop (a02-13).
 touch "$marker"
+if ! flatpak override --user --unset-env=GTK_THEME; then
+    logger -t spaced-flatpak-theme-migration \
+        "Could not unset the global GTK_THEME override" || true
+fi
+rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/themes/.spaced-gtk-theme"
