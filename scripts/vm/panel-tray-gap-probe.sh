@@ -4,10 +4,10 @@
 #
 # Usage: panel-tray-gap-probe.sh <layout-name>
 #
-# Starts Xvfb, a private D-Bus session and an isolated dconf database, loads
-# the named Spaced layout into a fresh mate-panel profile, registers one tray
-# icon in the notification area, then prints the end-group slot geometry and
-# the gaps between the icons:
+# Starts Xvfb, a private D-Bus session, a private PulseAudio with a null sink
+# and an isolated dconf database, loads the named Spaced layout into a fresh
+# mate-panel profile, registers one tray icon in the notification area, then
+# prints the end-group slot geometry and the gaps between the icons:
 #
 #   SLOT volume x=<x> w=<w>
 #   SLOT tray x=<x> w=<w>
@@ -26,8 +26,8 @@
 # Xvfb with XDG_CONFIG_HOME pointing at a throwaway directory.
 #
 # Exit status: 0 on a measurement, 2 with a SKIP line when the probe cannot
-# run (missing Xvfb, mate-panel, xwininfo, dbus-run-session, gsettings or
-# python3-gi), 1 when the panel came up but the slots could not be found.
+# run (missing Xvfb, mate-panel, xwininfo, dbus-run-session, gsettings, python3-gi or
+# pulseaudio), 1 when the panel came up but the slots could not be found.
 # Set PANEL_TRAY_GAP_DEBUG=1 to keep the throwaway work directory and logs.
 set -u
 
@@ -48,7 +48,7 @@ if [ ! -f "$layout_file" ]; then
     exit 2
 fi
 
-for tool in Xvfb mate-panel xwininfo dbus-run-session gsettings python3; do
+for tool in Xvfb mate-panel xwininfo dbus-run-session gsettings python3 pulseaudio; do
     command -v "$tool" >/dev/null 2>&1 || { echo "SKIP: $tool is not installed"; exit 2; }
 done
 if ! python3 -c 'import gi' >/dev/null 2>&1; then
@@ -62,6 +62,10 @@ cleanup() {
     [ -n "${icon_pid:-}" ] && kill "$icon_pid" 2>/dev/null
     [ -n "${panel_pid:-}" ] && kill "$panel_pid" 2>/dev/null
     [ -n "${xvfb_pid:-}" ] && kill "$xvfb_pid" 2>/dev/null
+    if [ -n "${pa_pid:-}" ]; then
+        kill "$pa_pid" 2>/dev/null
+        kill -9 "$pa_pid" 2>/dev/null
+    fi
     if [ "${PANEL_TRAY_GAP_DEBUG:-0}" != 1 ]; then
         rm -rf "$work"
     else
@@ -88,6 +92,41 @@ export DISPLAY="$display"
 
 Xvfb "$display" -screen 0 1920x1080x24 -nolisten tcp >"$work/xvfb.log" 2>&1 &
 xvfb_pid=$!
+
+# The volume applet only renders at its real width when an audio server is
+# reachable; without one it collapses to a 1 px stub and the panel shows a gap
+# that is not the layout's fault. Give the probe a private PulseAudio with a
+# null sink under a private XDG_RUNTIME_DIR - the recipe of
+# tests/test_sound_manager_live.py - so the measurement reflects the shipped
+# desktop (which always has a sound server) and never the host's session. The
+# distro's default.pa loads module-native-protocol-unix too; the socket it
+# binds there is the one connected to, and the duplicate --file load fails
+# EADDRINUSE in the log, harmlessly.
+mkdir -p "$work/run"
+chmod 700 "$work/run"
+cat >"$work/pulse.pa" <<'PA'
+load-module module-native-protocol-unix
+load-module module-null-sink sink_name=probe-speakers sink_properties=device.description=Probe-Speakers
+PA
+env -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$work/run" pulseaudio \
+    --file="$work/pulse.pa" --exit-idle-time=-1 --disallow-exit \
+    --log-target=file:"$work/pulseaudio.log" --log-level=err \
+    </dev/null >/dev/null 2>&1 &
+pa_pid=$!
+for _ in $(seq 1 60); do
+    [ -S "$work/run/pulse/native" ] && break
+    sleep 0.25
+done
+if [ ! -S "$work/run/pulse/native" ]; then
+    echo "SKIP: the private PulseAudio did not come up"
+    tail -5 "$work/pulseaudio.log" 2>/dev/null
+    exit 2
+fi
+# The client cookie lives under XDG_CONFIG_HOME (already a throwaway directory
+# here), so the applet and the private server agree on it without touching the
+# host's $HOME.
+export PULSE_SERVER="unix:$work/run/pulse/native"
+export XDG_RUNTIME_DIR="$work/run"
 
 cat >"$work/tray-icon.py" <<'PY'
 import gi
@@ -197,7 +236,7 @@ python3 "$work/tray-icon.py" >"$work/tray-icon.log" 2>&1 &
 icon_pid=$!
 
 # Wait for the tray to actually show the icon (width grows past the 1 px empty
-# slot), then let the panel relayout settle.
+# slot), then let the panel settle.
 for _ in $(seq 1 40); do
     tray_geom=$(slot_geom notification-area-applet)
     tray_w=$(awk '{print $2}' <<<"$tray_geom")
@@ -206,7 +245,20 @@ for _ in $(seq 1 40); do
     fi
     sleep 0.5
 done
-sleep 2
+# The volume applet is still probing for an audio server and renders a
+# different width depending on the result, and the panel can still be
+# relaying out, so a fixed wait can measure an intermediate state. Sample the
+# end-group geometry until it stops changing, so the measurement below is of
+# the settled panel.
+settle_prev=
+for _ in $(seq 1 40); do
+    sleep 0.5
+    settle_now="$(slot_geom mate-volume-control-applet)|$(slot_geom notification-area-applet)|$(slot_geom_rightmost 'Clock-applet|clock-applet')|$(slot_geom_rightmost 'wnck-applet|Wnck-applet|show-desktop|ShowDesktop')"
+    if [ "$settle_now" = "$settle_prev" ]; then
+        break
+    fi
+    settle_prev=$settle_now
+done
 
 vol_geom=$(slot_geom mate-volume-control-applet)
 tray_geom=$(slot_geom notification-area-applet)

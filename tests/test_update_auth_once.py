@@ -210,6 +210,19 @@ class PlanFileGuardTests(unittest.TestCase):
         plan = Path(self.temp.name) / 'plan'
         plan.write_text('apt-refresh\n')
         plan.chmod(0o600)
+        if os.geteuid() == 0:
+            # The hermetic sandbox runs the suite as a fake root, so a plan
+            # file the test creates is root-owned there. Give the helper a
+            # plan file it sees as non-root-owned: as the real root, hand the
+            # file the overflow uid; as the sandbox's fake root, which may
+            # only chown to uids mapped into its namespace, use a file the
+            # real root owns on disk, which surfaces as the overflow uid
+            # inside the namespace. The guard refuses on the file's owner
+            # before reading its contents, so the plan text never matters.
+            try:
+                os.chown(plan, 65534, 65534)
+            except OSError:
+                plan = Path('/usr/bin/env')
         env = self.fake.env()
         env.pop('SPACED_UPDATE_TEST')
         result = self.fake.run_helper(['run-plan', '--plan', str(plan)], env)
