@@ -1,0 +1,25 @@
+# Spaced Linux soak gate - services that are meant to exit during a soak.
+#
+# scripts/vm/soak-gate.sh samples every /etc/init.d service's status every 30
+# seconds, and scripts/vm/soak/analyze-soak.py fails the run when a service that
+# was running when the soak started is not running when it ends. One-shot and
+# watchdog services are not daemons: they do their job and exit, which is the
+# healthy outcome, so they are listed here and their exit is reported rather than
+# failed.
+#
+# One entry per line, tab-separated: NAME<TAB>REASON. NAME is the file name under
+# /etc/init.d. A service is only ever allowed to exit; a service that is not in
+# this list and was running at the start must still be running at the end.
+#
+# Add an entry only with the reason a real soak run showed, never to make a
+# failing gate pass: a daemon that dies part-way through an hour is the failure
+# this gate exists to catch.
+
+# --- one-shot boot services ---------------------------------------------------
+# These run at boot, do their work and exit; the sampler's first sample usually
+# catches them already gone, so the entry only matters when the soak starts while
+# one is still finishing.
+spaced-first-boot-snapshot	Fresh-install restore point; exits once the snapshot is taken (the cached image is booted pristine, so this runs during the soak)
+spaced-gpu-guard	GPU trial watchdog from init.d; exits when no GPU trial is pending, which is the healthy idle case
+spaced-testpage-live	Live-session test page helper; exits after the page is offered
+spaced-boot-good	Boot health marker; records the outcome and exits
