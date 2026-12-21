@@ -1,13 +1,16 @@
 #!/usr/bin/python3
+import hashlib
 import os
 import pwd
 import subprocess
+import sys
 import time
 from pathlib import Path
 
 from spaced_nvidia_state import PENDING, ack_path, awaiting_reboot, marker_id
 
 HELPER = "/usr/lib/spaced-linux/spaced-nvidia-helper"
+CONFIG_TOOL = "/usr/lib/spaced-linux/spaced-nvidia-config.py"
 LOG_FILE = "/var/log/spaced-nvidia-installer.log"
 FULL_TIMEOUT = 15
 QUICK_TIMEOUT = 3
@@ -243,8 +246,65 @@ def show_recovery_error(message):
     dialog.destroy()
 
 
+def current_run_dir():
+    """Return the run directory of the last driver transaction, if one was recorded."""
+    try:
+        recorded = (PENDING.parent / "current-run").read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return Path(recorded) if recorded else None
+
+
+def interrupted_transaction(run_dir):
+    """True when the recorded transaction has a backup but no completed record."""
+    rc, _, _ = run([
+        sys.executable, CONFIG_TOOL, "pending", str(Path(run_dir) / "configuration.json"),
+    ], timeout=QUICK_TIMEOUT)
+    return rc == 0
+
+
+def interruption_ack_path(run_dir):
+    digest = hashlib.sha256(str(run_dir).encode("utf-8")).hexdigest()[:20]
+    return Path.home() / ".cache" / "spaced-nvidia-installer" / f"interrupted-{digest}"
+
+
+def show_interruption():
+    Gtk = load_gtk()
+    dialog = Gtk.MessageDialog(
+        message_type=Gtk.MessageType.WARNING,
+        buttons=Gtk.ButtonsType.NONE,
+        text="The NVIDIA driver installation was interrupted",
+    )
+    dialog.format_secondary_text(
+        "The last graphics transaction ended before it finished, so the system may be "
+        "using a partially updated graphics configuration. Restoring the saved graphics "
+        "configuration and rebooting repairs it."
+    )
+    dialog.add_button("Keep System Running", Gtk.ResponseType.CANCEL)
+    dialog.add_button("Restore Graphics and Reboot", Gtk.ResponseType.OK)
+    response = dialog.run()
+    dialog.destroy()
+    if response == Gtk.ResponseType.OK:
+        user = pwd.getpwuid(os.getuid()).pw_name
+        run_recovery(user)
+    elif response == Gtk.ResponseType.CANCEL:
+        # "Keep System Running" means the user declined recovery: acknowledge this
+        # interrupted transaction so the modal is not repeated at every later login.
+        run_dir = current_run_dir()
+        if run_dir is not None:
+            acknowledgement = interruption_ack_path(run_dir)
+            acknowledgement.parent.mkdir(parents=True, exist_ok=True)
+            acknowledgement.write_text("Interrupted NVIDIA install acknowledged.\n", encoding="utf-8")
+
+
 def main():
     if not PENDING.is_file():
+        run_dir = current_run_dir()
+        recovered = PENDING.parent / "recovery-reboot-required"
+        if (run_dir is not None and not recovered.exists()
+                and interrupted_transaction(run_dir)
+                and not interruption_ack_path(run_dir).exists()):
+            show_interruption()
         return
     if ack_path(PENDING).exists() or awaiting_reboot(PENDING):
         return

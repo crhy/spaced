@@ -677,5 +677,97 @@ class PostbootRecoveryResultTests(unittest.TestCase):
             recovery.assert_called_once_with("tester")
 
 
+class PostbootInterruptedInstallTests(unittest.TestCase):
+    """A transaction killed before its "after" record must offer recovery at login."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        work = Path(temp.name)
+        self.state = work / "state"
+        self.state.mkdir()
+        self.home = work / "home"
+        self.home.mkdir()
+        self.pending = self.state / "reboot-required"
+        self.recovered = self.state / "recovery-reboot-required"
+
+    def write_current_run(self, completed):
+        run_dir = self.state / "runs" / "run-1"
+        run_dir.mkdir(parents=True)
+        manifest = run_dir / "configuration.json"
+        config.backup(self.state, manifest)
+        if completed:
+            config.capture(self.state, manifest)
+        (self.state / "current-run").write_text(str(run_dir) + "\n")
+        return run_dir
+
+    def run_main(self, response=None):
+        repository = MagicMock()
+        if response is not None:
+            repository.Gtk.MessageDialog.return_value.run.return_value = \
+                getattr(repository.Gtk.ResponseType, response)
+        with patch.dict(sys.modules, {"gi": MagicMock(), "gi.repository": repository}), \
+                patch.object(postboot, "PENDING", self.pending), \
+                patch.object(postboot, "CONFIG_TOOL", str(LIB / "spaced-nvidia-config.py")), \
+                patch.dict(os.environ, {"HOME": str(self.home)}), \
+                patch.object(postboot.pwd, "getpwuid", return_value=MagicMock(pw_name="tester")), \
+                patch.object(postboot, "run_recovery") as recovery:
+            postboot.main()
+        return recovery
+
+    def test_interrupted_transaction_offers_recovery_at_login(self):
+        run_dir = self.write_current_run(completed=False)
+        with patch.object(postboot, "PENDING", self.pending), \
+                patch.object(postboot, "CONFIG_TOOL", str(LIB / "spaced-nvidia-config.py")), \
+                patch.object(postboot, "show_interruption") as interruption:
+            postboot.main()
+        interruption.assert_called_once_with()
+        with patch.dict(os.environ, {"HOME": str(self.home)}):
+            self.assertFalse(postboot.interruption_ack_path(run_dir).exists())
+
+    def test_completed_transaction_does_not_prompt(self):
+        self.write_current_run(completed=True)
+        with patch.object(postboot, "PENDING", self.pending), \
+                patch.object(postboot, "CONFIG_TOOL", str(LIB / "spaced-nvidia-config.py")), \
+                patch.object(postboot, "show_interruption") as interruption:
+            postboot.main()
+        interruption.assert_not_called()
+
+    def test_no_transaction_pointer_does_nothing(self):
+        with patch.object(postboot, "PENDING", self.pending), \
+                patch.object(postboot, "interrupted_transaction") as interrupted, \
+                patch.object(postboot, "show_interruption") as interruption:
+            postboot.main()
+        interrupted.assert_not_called()
+        interruption.assert_not_called()
+
+    def test_completed_recovery_does_not_prompt_again(self):
+        self.write_current_run(completed=False)
+        self.recovered.touch()
+        with patch.object(postboot, "PENDING", self.pending), \
+                patch.object(postboot, "show_interruption") as interruption:
+            postboot.main()
+        interruption.assert_not_called()
+
+    def test_restore_button_runs_recovery_without_acknowledging(self):
+        run_dir = self.write_current_run(completed=False)
+        recovery = self.run_main(response="OK")
+        recovery.assert_called_once_with("tester")
+        with patch.dict(os.environ, {"HOME": str(self.home)}):
+            self.assertFalse(postboot.interruption_ack_path(run_dir).exists())
+
+    def test_cancel_acknowledges_so_the_prompt_is_not_repeated(self):
+        run_dir = self.write_current_run(completed=False)
+        recovery = self.run_main(response="CANCEL")
+        recovery.assert_not_called()
+        with patch.dict(os.environ, {"HOME": str(self.home)}):
+            self.assertTrue(postboot.interruption_ack_path(run_dir).is_file())
+        with patch.object(postboot, "PENDING", self.pending), \
+                patch.dict(os.environ, {"HOME": str(self.home)}), \
+                patch.object(postboot, "show_interruption") as interruption:
+            postboot.main()
+        interruption.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
