@@ -1,5 +1,13 @@
 # Changelog
 
+## 12.26.4 - unreleased
+
+- Spaced Update can undo the last update (#449): every upgrade takes a Timeshift restore point first, "Undo Last Update…" restores the newest one, and a machine that fails to boot after an update comes back up on the previous entry with a notice pointing at the Undo button.
+- `scripts/check.sh` runs the whole test suite hermetically (private user namespace, fake /run and /etc, service-command shims) and fails if the run leaks a process.
+- A 60-minute release soak gate (`scripts/vm/soak-gate.sh`) soaks a real installed system and fails on runaway memory, missing services, duplicate singletons or kernel oops.
+- The remote `spaced-testing` APT suite is retired (#489); `scripts/spaced-upgrade-testing.sh` now requires an explicit `--repository` URL.
+- Battery and hibernation design doc plus the read-only `spaced-battery-status` tool (#447).
+
 ## 12.26.3-2 (unreleased)
 
 - Spaced Update can fetch and share signed Spaced APT packages over
