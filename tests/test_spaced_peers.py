@@ -70,7 +70,18 @@ class TransportTests(unittest.TestCase):
         script = script.replace('/run/spaced-peers.pid', str(self.root / 'pid'))
         script = script.replace('/usr/lib/spaced-linux/spaced_peers.py', str(worker))
         script = script.replace('/usr/bin/python3', sys.executable)
-        script = 'install() { :; }\nstart-stop-daemon() { echo "$1"; }\n' + script
+        # dash (the /bin/sh the init script runs under) rejects hyphenated
+        # function names, so the stubs are executables on the script's own
+        # PATH - the pattern tests/test_settings_postinst.py uses for the
+        # hermetic sandbox's service-command shims.
+        bin_dir = self.root / 'bin'
+        bin_dir.mkdir()
+        for name, body in (('install', ':'), ('start-stop-daemon', 'echo "$1"')):
+            stub = bin_dir / name
+            stub.write_text(f'#!/bin/sh\n{body}\n')
+            stub.chmod(0o755)
+        script = script.replace('PATH=/usr/sbin:/usr/bin:/sbin:/bin',
+                                f'PATH={bin_dir}:/usr/sbin:/usr/bin:/sbin:/bin')
         for setting, expected in [(None, ['--stop', '--start']), ('0', ['--stop']),
                                   ('8', ['--stop', '--start']), ('invalid', ['--stop'])]:
             if setting is None:
