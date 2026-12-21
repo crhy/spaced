@@ -37,6 +37,17 @@
   `scripts/spaced-nvidia-installer.sh` had neither, so AMD repair failed with
   code 21 and the NVIDIA install with code 24. See
   `tests/test_driver_recovery.py`.
+- The slim live ISO and the install-time firmware prune land on 12.26.3
+  (#488): the byte-identical duplicate `/boot/initrd.img-*` is excluded from
+  `filesystem.squashfs` (~156 MiB), and Calamares runs
+  `spaced-firmware-prune` on the installed target, which removes a firmware
+  family only when no PCI or USB device of its vendor is present. The live
+  ISO keeps the full firmware tree, and a new "Keep All Firmware" GRUB entry
+  (`spaced.firmware=full`) skips the prune, so nothing needed by common
+  laptops and desktops is lost: Intel/AMD/NVIDIA GPU, Realtek/MediaTek/
+  Atheros/Broadcom/Intel Wi-Fi and Bluetooth and SOF/HDA audio all survive on
+  the hardware that uses them; the postinstall initramfs rebuild now runs
+  after the prune so it sees the trimmed tree.
 
 ## 12.26.3-2 (unreleased)
 
