@@ -65,10 +65,21 @@ class PrinterStateReasonDiversionTests(unittest.TestCase):
         shutil.copytree(PKG, stage)
         # The wrappers, test page and banner are staged from overlays/ by
         # build-local-packages.sh; stage them the same way so the scratch
-        # build holds real package bytes.
+        # build holds real package bytes. Every path DEBIAN/conffiles declares
+        # must also be in the payload or dpkg-deb rejects the build, so stage
+        # each declared conffile from overlays/ too (build-local-packages.sh
+        # does the same via SETTINGS_PATHS).
         for staged in (WRAPPER, PRINTERPROPS, TESTPAGE, TESTPRINT, CUPS_BROWSED_INIT):
             subprocess.run(['cp', '-a', '--parents', staged, str(stage)],
                            cwd=ROOT / 'overlays', check=True)
+        conffiles = PKG / 'DEBIAN' / 'conffiles'
+        if conffiles.is_file():
+            for line in conffiles.read_text().splitlines():
+                entry = line.strip()
+                if not entry or entry.startswith('#'):
+                    continue
+                subprocess.run(['cp', '-a', '--parents', entry.lstrip('/'), str(stage)],
+                               cwd=ROOT / 'overlays', check=True)
         cls.deb = str(tmp / 'pkg.deb')
         subprocess.run(['dpkg-deb', '--build', str(stage), cls.deb],
                        check=True, capture_output=True)
