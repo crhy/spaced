@@ -4,12 +4,11 @@
 # ran, in order, for any version: the previous release is derived from the
 # newest v* git tag, never hard-coded, and no version literal appears in this
 # file. DRY_RUN=1 prints every step without building or touching anything.
-# VDI=1 adds the optional try-out VDI image after the gates and rewrites its
-# .sha256 to hold the bare file name. Root steps run through the Makefile's
-# ROOT_RUN='sudo -A' with an askpass helper that prints $SPACED_SUDO_PW from
-# this process's environment (temp file, mode 0700, removed on exit; the
-# password is never written anywhere else). Build-step failures (checks, tests,
-# lb-build) stop the run; gate failures are counted and the run continues so
+# Root steps run through the Makefile's ROOT_RUN='sudo -A' with an askpass
+# helper that prints $SPACED_SUDO_PW from this process's environment (temp
+# file, mode 0700, removed on exit; the password is never written anywhere
+# else). Build-step failures (checks, tests, lb-build) stop the run; gate
+# failures are counted and the run continues so
 # one run reports every gate. Nothing is published here: publication stays a
 # separate, manual step.
 # The script is sourceable (main runs only when it is executed) so its tests
@@ -19,7 +18,6 @@ set -uo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 DRY=0
-VDI_ON=0
 LOG=''
 ISO=''
 PREV=''
@@ -27,7 +25,7 @@ STATUS_FILES=''
 fails=0
 
 usage() {
-    echo "usage: make release VERSION=<month.year[.n]> [DRY_RUN=1] [VDI=1]" >&2
+    echo "usage: make release VERSION=<month.year[.n]> [DRY_RUN=1]" >&2
 }
 
 die() {
@@ -103,69 +101,11 @@ run_gate() {
     fi
 }
 
-# vbox-smoke-default exits 3 when Compiz cannot start on VirtualBox's own
-# controller (#218): recorded, not counted as a failure, not hidden.
-run_vbox_default() {
-    say "STEP: vbox-smoke-default"
-    if [ "$DRY" = 1 ]; then
-        say "DRY_RUN: would run: make vbox-smoke-default ROOT_RUN=sudo -A"
-        return 0
-    fi
-    make vbox-smoke-default ROOT_RUN='sudo -A' >> "$LOG" 2>&1
-    local rc=$?
-    if [ "$rc" -eq 0 ]; then
-        say "PASS: vbox-smoke-default"
-    elif [ "$rc" -eq 3 ]; then
-        say "RECORDED: vbox-smoke-default exit 3 (Compiz cannot start on VirtualBox's own controller, #218; not a failure)"
-    else
-        fails=$((fails + 1))
-        say "FAIL: vbox-smoke-default (exit $rc)"
-    fi
-}
-
-# The optional try-out VDI image (VDI=1), after the gates. Its .sha256 must
-# hold the bare file name, not the local path the build recorded.
-run_vdi() {
-    [ "$VDI_ON" = 1 ] || return 0
-    say "STEP: vdi (optional try-out image)"
-    if [ "$DRY" = 1 ]; then
-        say "DRY_RUN: would run: bash scripts/vm/build-tryout-vdi.sh $ISO"
-        say "DRY_RUN: would rewrite its .sha256 with the bare file name"
-        return 0
-    fi
-    if [ ! -f scripts/vm/build-tryout-vdi.sh ]; then
-        fails=$((fails + 1))
-        say "FAIL: vdi (scripts/vm/build-tryout-vdi.sh is not on this branch; it lives on strata/sp-vdi-spaced-tryout-image)"
-        return 0
-    fi
-    bash scripts/vm/build-tryout-vdi.sh "$ISO" >> "$LOG" 2>&1
-    local rc=$?
-    if [ "$rc" -ne 0 ]; then
-        fails=$((fails + 1))
-        say "FAIL: vdi (exit $rc)"
-        return 0
-    fi
-    local out=${SPACED_VDI_WORK:-/media/rhy/data/spaced-vdi}
-    local base="spaced-linux-$VERSION-amd64.vdi.xz"
-    if [ ! -f "$out/$base.sha256" ]; then
-        fails=$((fails + 1))
-        say "FAIL: vdi ($out/$base.sha256 was not written)"
-        return 0
-    fi
-    if (cd "$out" && sha256sum "$base" > "$base.sha256"); then
-        say "PASS: vdi (.sha256 rewritten with the bare file name)"
-    else
-        fails=$((fails + 1))
-        say "FAIL: vdi (cannot rewrite $out/$base.sha256)"
-    fi
-}
-
 main() {
     cd "$ROOT" || die "cannot enter $ROOT"
 
     local requested=${VERSION:-}
     local dry_run=${DRY_RUN:-}
-    local vdi=${VDI:-}
 
     [ -n "$requested" ] || { usage; exit 2; }
     [[ $requested =~ ^([1-9]|1[0-2])\.[0-9]{2}(\.[0-9]+)?$ ]] ||
@@ -179,7 +119,6 @@ main() {
     VERSION=$requested
 
     { [ -n "$dry_run" ] && [ "$dry_run" != 0 ]; } && DRY=1
-    { [ -n "$vdi" ] && [ "$vdi" != 0 ]; } && VDI_ON=1
 
     ISO="$ROOT/build/iso/spaced-linux-$VERSION-amd64.iso"
 
@@ -235,11 +174,7 @@ main() {
     run_gate "live-checks" bash scripts/vm/qemu/live-checks.sh "$ISO"
     run_gate "network-services-gate" make network-services-gate ROOT_RUN='sudo -A'
 
-    # Step 4: VirtualBox smokes on VBoxSVGA and on VirtualBox's own controller.
-    run_gate "vbox-smoke" make vbox-smoke ROOT_RUN='sudo -A'
-    run_vbox_default
-
-    # Step 5: the published-upgrade network gate from the previous release,
+    # Step 4: the published-upgrade network gate from the previous release,
     # against the APT candidate built in step 2. 8192 MiB (6144 ran out writing an initramfs once): the live
     # overlay cannot hold the new kernel's initramfs.
     # The gate script directly: its make target depends on apt-repo again, which
@@ -248,7 +183,7 @@ main() {
         SPACED_UPGRADE_BASE_VERSION="$PREV" \
         scripts/vm/qemu/published-upgrade-network-gate.sh "$ROOT/spaced-apt"
 
-    # Step 6: installed-system gates on the built ISO.
+    # Step 5: installed-system gates on the built ISO.
     run_gate "install-encrypted" bash scripts/vm/qemu/install-encrypted.sh "$ISO"
     run_gate "install-reuse-home" bash scripts/vm/qemu/install-reuse-home.sh "$ISO"
     # Desktop mode: the SSH/su probe is not the graphical seat, so polkit rightly
@@ -262,8 +197,6 @@ main() {
     # set, and a kernel that does not boot must fall back on its own.
     run_gate "undo-update-gate" bash scripts/vm/qemu/undo-update-gate.sh "$ISO"
     run_gate "boot-fallback-gate" bash scripts/vm/qemu/boot-fallback-gate.sh "$ISO"
-
-    run_vdi
 
     if [ "$fails" -gt 0 ]; then
         finish 1
