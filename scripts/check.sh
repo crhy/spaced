@@ -443,7 +443,7 @@ assert "live-media-timeout=" not in live_build_config + live_grub_cfg, \
 live_append_tokens = {"@APPEND_LIVE@", "@APPEND_VERIFY_CHECKSUMS@"}
 live_linux_lines = [line.strip() for line in live_grub_cfg.splitlines()
                     if line.strip().startswith("linux ")]
-assert len(live_linux_lines) == 4, "unexpected live GRUB kernel command lines"
+assert len(live_linux_lines) == 5, "unexpected live GRUB kernel command lines"
 for live_linux in live_linux_lines:
     assert "findiso=${iso_path}" in live_linux \
         or live_append_tokens & set(live_linux.split()), \

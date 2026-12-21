@@ -1,0 +1,80 @@
+#!/bin/sh
+# Drop firmware for hardware this machine does not have (issue #488).
+#
+# The Calamares installer runs this inside the installed target. The live
+# session keeps the whole firmware tree because the squashfs is read-only, so
+# booting the live medium still supports every device the ISO claims. Only the
+# installed copy is trimmed.
+#
+# A family is removed only when no PCI or USB device of its vendor is present.
+# Vendor IDs are stable and are not rebranded by module vendors, so an absent
+# vendor means the hardware really is gone. Wireless families are left alone on
+# purpose: their USB IDs are frequently rebranded and guessing wrong would
+# silently cost a network device.
+#
+# Restore anything removed with:
+#   apt install --reinstall firmware-nvidia-graphics firmware-amd-graphics \
+#       firmware-intel-graphics
+set -eu
+
+log=/var/log/spaced-firmware-prune.log
+firmware=/usr/lib/firmware
+
+note() {
+    echo "spaced-firmware-prune: $*"
+    echo "spaced-firmware-prune: $*" >> "$log"
+}
+
+[ -d "$firmware" ] || exit 0
+
+# The live GRUB "keep all firmware" entry passes this on the kernel command
+# line, which the installer's chroot still sees through /proc.
+if tr ' ' '\n' < /proc/cmdline 2>/dev/null | grep -qx 'spaced\.firmware=full'; then
+    note "spaced.firmware=full on the command line, keeping all firmware"
+    exit 0
+fi
+
+vendors=" "
+for id in /sys/bus/pci/devices/*/vendor /sys/bus/usb/devices/*/idVendor; do
+    if [ -r "$id" ]; then
+        vendors="$vendors$(cat "$id" 2>/dev/null) "
+    fi
+done
+
+# Without a bus inventory we would be guessing, so keep everything.
+if [ "$vendors" = " " ]; then
+    note "no PCI or USB inventory visible, keeping all firmware"
+    exit 0
+fi
+
+has_vendor() {
+    for vendor in "$@"; do
+        case "$vendors" in
+            *" $vendor "*) return 0 ;;
+        esac
+    done
+    return 1
+}
+
+remove_dirs() {
+    reason=$1
+    shift
+    for dir in "$@"; do
+        if [ -d "$firmware/$dir" ]; then
+            size=$(du -sm "$firmware/$dir" 2>/dev/null | cut -f1)
+            rm -rf "$firmware/$dir"
+            note "removed $dir (${size:-?} MiB): $reason"
+        fi
+    done
+    return 0
+}
+
+# 0x10de is NVIDIA and 0x1002 is AMD. The Intel tree also carries Bluetooth
+# (USB 0x8087), Wi-Fi and audio firmware, so it survives unless no Intel device
+# on either bus is present.
+has_vendor 0x10de || remove_dirs "no NVIDIA device (PCI 0x10de)" nvidia
+has_vendor 0x1002 || remove_dirs "no AMD device (PCI 0x1002)" amdgpu amdnpu radeon
+has_vendor 0x8086 0x8087 || remove_dirs \
+    "no Intel device (PCI 0x8086 or Bluetooth USB 0x8087)" intel i915 xe
+
+exit 0
