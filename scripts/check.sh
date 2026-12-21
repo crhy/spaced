@@ -511,6 +511,9 @@ assert "scripts/prune-apt-repo.sh --keep $(SPACED_APT_KEEP)" in makefile_text \
     and "$(foreach protect,$(NEW_PACKAGE_PROTECTS),--protect $(protect))" in makefile_text \
     and "packages/*/DEBIAN/control" in makefile_text, \
     "make apt-repo prunes without protecting the pins of the packages it stages"
+assert "$(foreach protect,$(TRANSITION_PACKAGE_PROTECTS),--protect $(protect))" in makefile_text \
+    and "scripts/iso/stage-transition-packages.sh" in makefile_text, \
+    "make apt-repo prunes without protecting the dependency.json transition pins"
 assert '$(HOST_RUN) scripts/tests/test-release-package-payload.sh "$(abspath $(APT_REPO_DIR))"' in makefile_text, \
     "APT repository publication can bypass package payload validation"
 assert '$(HOST_RUN) scripts/tests/test-apt-trust.sh "$(abspath $(APT_REPO_DIR))"' in makefile_text, \

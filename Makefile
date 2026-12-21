@@ -290,6 +290,16 @@ define LOCAL_PACKAGE_PIN_EXTRACTION
 grep -h '^Depends:' packages/*/DEBIAN/control | tr ',' '\n' | sed -n 's/^[[:space:]]*\([A-Za-z0-9][A-Za-z0-9.+-]*\)[[:space:]]*(=[[:space:]]*\([^)]*\))[[:space:]]*$$/\1=\2/p'
 endef
 NEW_PACKAGE_PROTECTS := $(shell $(LOCAL_PACKAGE_PIN_EXTRACTION))
+# The transition pins dependency.json stages for the Ceres xkb-data
+# hold-back (scripts/iso/stage-transition-packages.sh). They are not
+# staged-package pins, so they need their own protected entries: once
+# published, the pruner would otherwise drop the held-back revision and
+# leave installed systems with an unsatisfiable keyboard-configuration
+# dependency. Same $(shell)-in-a-define shape as above.
+define TRANSITION_PIN_EXTRACTION
+python3 -c "import json; d = json.load(open('dependency.json')); print(' '.join('%s=%s' % (e['name'], e['version']) for e in d['projectDependencies']['externalArtifacts'] if e.get('stagingScript') == 'scripts/iso/stage-transition-packages.sh'))"
+endef
+TRANSITION_PACKAGE_PROTECTS := $(shell $(TRANSITION_PIN_EXTRACTION))
 
 apt-repo: marco ## Rebuild the update repository into ./spaced-apt (from crhy/spaced-apt)
 	@if [ ! -d "$(APT_REPO_DIR)/.git" ]; then \
@@ -298,6 +308,7 @@ apt-repo: marco ## Rebuild the update repository into ./spaced-apt (from crhy/sp
 	fi
 	$(HOST_RUN) scripts/prune-apt-repo.sh --keep $(SPACED_APT_KEEP) \
 		$(foreach protect,$(NEW_PACKAGE_PROTECTS),--protect $(protect)) \
+		$(foreach protect,$(TRANSITION_PACKAGE_PROTECTS),--protect $(protect)) \
 		--apply "$(abspath $(APT_REPO_DIR))"
 	$(HOST_RUN) scripts/build-apt-repo.sh "$(abspath $(APT_REPO_DIR))"
 	$(HOST_RUN) scripts/tests/test-release-package-payload.sh "$(abspath $(APT_REPO_DIR))"
