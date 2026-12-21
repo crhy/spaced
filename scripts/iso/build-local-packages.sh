@@ -35,6 +35,7 @@ THEME_PATHS=(
 )
 SETTINGS_PATHS=(
     etc/X11/Xsession.d/05spaced-reset-session-env
+    etc/X11/Xsession.d/10spaced-xdg-runtime
     etc/X11/Xsession.d/12spaced-compiz-imgjpeg
     etc/X11/Xsession.d/25spaced-flatpak-exports
     etc/X11/Xsession.d/26spaced-portal-db-repair
@@ -55,6 +56,7 @@ SETTINGS_PATHS=(
     etc/init.d/spaced-boot-good
     etc/init.d/spaced-first-boot-snapshot
     etc/init.d/spaced-gpu-guard
+    etc/init.d/spaced-ssh-hostkeys
     etc/init.d/spaced-testpage-live
     etc/init.d/spaced-wsdd
     # Issue #495: the ipp-usb package ships only a systemd unit and a udev

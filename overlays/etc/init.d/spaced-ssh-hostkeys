@@ -1,0 +1,46 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          spaced-ssh-hostkeys
+# Required-Start:    $local_fs
+# Required-Stop:
+# X-Start-Before:    ssh
+# Default-Start:     2 3 4 5
+# Default-Stop:      0 1 6
+# Short-Description: Generate the missing SSH host keys at every boot (a07-01)
+# Description:       The image ships no host keys: the build-time ones are
+#                    removed by scripts/iso/99-cleanup.chroot so no two live
+#                    sessions of the same ISO can be told apart by their keys.
+#                    This service runs before ssh and generates any key type
+#                    openssh-server's postinst would have created that is
+#                    missing, so every live session and every install presents
+#                    keys of its own. Existing keys are never replaced.
+### END INIT INFO
+
+# The scratch directory the tests point at; the image and an installed system
+# both use /etc/ssh.
+HOSTKEY_DIR=${SPACED_SSH_HOSTKEY_DIR:-/etc/ssh}
+
+case "${1:-}" in
+    start)
+        mkdir -p "$HOSTKEY_DIR"
+        # The four key types openssh-server's postinst generates (OpenSSH
+        # 10.6p2): <ssh-keygen -t type> and the default sshd file name.
+        for spec in 'rsa ssh_host_rsa_key' \
+            'ecdsa ssh_host_ecdsa_key' \
+            'ed25519 ssh_host_ed25519_key' \
+            'mldsa44-ed25519 ssh_host_mldsa44_ed25519_key'; do
+            set -- $spec
+            file="$HOSTKEY_DIR/$2"
+            [ -f "$file" ] && continue
+            # A generation failure is logged but never blocks boot; sshd then
+            # reports the missing key itself.
+            ssh-keygen -q -t "$1" -f "$file" -N '' ||
+                echo "spaced-ssh-hostkeys: ssh-keygen -t $1 failed for $file" >&2
+        done
+        ;;
+    stop) : ;;
+    status) : ;;
+    restart|force-reload) "$0" start ;;
+    *) echo "Usage: $0 {start|stop|restart|force-reload}" >&2; exit 1 ;;
+esac
+exit 0

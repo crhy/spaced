@@ -19,3 +19,11 @@ find "$image_root/usr/share/doc" \( -type f -o -type l \) \
 # indexes live-build recreates after this hook during the binary stage.
 rm -f "$image_root/var/cache/apt/pkgcache.bin" \
     "$image_root/var/cache/apt/srcpkgcache.bin"
+
+# a07-01: the image ships no SSH host keys. openssh-server's postinst
+# generates a fixed set during the build, so an ISO that carried them would
+# let every live session of that ISO be told apart and spoofed by anyone
+# holding the image. The spaced-ssh-hostkeys init script generates the
+# missing keys at every boot, ordered before ssh, so each session presents
+# keys of its own.
+rm -f "$image_root"/etc/ssh/ssh_host_*

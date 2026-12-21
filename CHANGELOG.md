@@ -7,6 +7,9 @@
 - A 60-minute release soak gate (`scripts/vm/soak-gate.sh`) soaks a real installed system and fails on runaway memory, missing services, duplicate singletons or kernel oops.
 - The remote `spaced-testing` APT suite is retired (#489); `scripts/spaced-upgrade-testing.sh` now requires an explicit `--repository` URL.
 - Battery and hibernation design doc plus the read-only `spaced-battery-status` tool (#447).
+- The image ships no SSH host keys (audit a07-01): the cleanup hook removes the build-time ones and a new `spaced-ssh-hostkeys` boot service generates the missing keys on every boot before ssh starts, so every live session and every install presents keys of its own.
+- The APT repository generators accept any key the shipped keyring holds, not just its first fingerprint, so a key rotation no longer breaks the build (audit a08-12).
+- `XDG_RUNTIME_DIR` no longer falls back to a predictable per-uid path under `/tmp` (audit a02-8): it uses the elogind `/run/user/<uid>` path, creates a missing directory privately with `install -d -m 700`, and the graphical session loads the same logic through Xsession.d.
 
 ## 12.26.3-2 (unreleased)
 

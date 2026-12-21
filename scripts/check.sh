@@ -806,6 +806,11 @@ assert apt_repo_builder.index("stage-external-artifacts.sh") < \
     apt_repo_builder.index("build-local-packages.sh") \
     and 'for package in "$package_work/packages"/*.deb' in apt_repo_builder, \
     "the APT repository omits the verified standalone Welcome dependency"
+apt_repo_publisher = Path("scripts/publish-apt-package.sh").read_text(encoding="utf-8")
+for repo_script in (apt_repo_builder, apt_repo_publisher):
+    assert "{print $10; exit}" not in repo_script \
+        and 'grep -qxF -- "$SIGNING_KEY"' in repo_script, \
+        "the repository signing key is still pinned to the keyring's first fingerprint (a08-12)"
 
 flatpak_wrapper_path = root / "usr/local/bin/flatpak"
 flatpak_wrapper = flatpak_wrapper_path.read_text(encoding="utf-8")
@@ -888,6 +893,16 @@ assert "AT_SPI_BUS_ADDRESS" in session_reset and "var/lib/lightdm" in session_re
 theming_xsession_path = root / "etc/X11/Xsession.d/40spaced-application-theming"
 assert theming_xsession_path.is_file() and ". /etc/profile.d/spaced-application-theming.sh" in theming_xsession_path.read_text(encoding="utf-8"), \
     "X sessions never load the toolkit theming exports (issue #339)"
+xdg_runtime_profile = root / "etc/profile.d/spaced-xdg-runtime.sh"
+xdg_runtime_profile_text = xdg_runtime_profile.read_text(encoding="utf-8")
+assert "/tmp/runtime-" not in xdg_runtime_profile_text \
+    and "/run/user/$(id -u)" in xdg_runtime_profile_text \
+    and "install -d -m 700" in xdg_runtime_profile_text, \
+    "the XDG_RUNTIME_DIR fallback is still a predictable, unowned /tmp path (a02-8)"
+xdg_runtime_xsession = root / "etc/X11/Xsession.d/10spaced-xdg-runtime"
+assert xdg_runtime_xsession.is_file() \
+    and ". /etc/profile.d/spaced-xdg-runtime.sh" in xdg_runtime_xsession.read_text(encoding="utf-8"), \
+    "graphical sessions never load the XDG_RUNTIME_DIR logic (a02-8)"
 lightdm_config = (root / "etc/lightdm/lightdm.conf").read_text(encoding="utf-8")
 assert "session-setup-script=/usr/local/sbin/spaced-lightdm-session-setup" in lightdm_config, \
     "LightDM does not clean up greeter helpers before starting the user session"
@@ -1117,6 +1132,16 @@ assert "userdel" not in cleanup, \
     "Calamares cleanup deletes an account after the installed user was created"
 assert "rm -f /etc/ssh/ssh_host_*" in cleanup, \
     "installed systems must not inherit the live image's SSH host keys"
+iso_cleanup = Path("scripts/iso/99-cleanup.chroot").read_text(encoding="utf-8")
+assert 'rm -f "$image_root"/etc/ssh/ssh_host_*' in iso_cleanup, \
+    "the image still ships the build chroot's SSH host keys (a07-01)"
+hostkey_init_path = root / "etc/init.d/spaced-ssh-hostkeys"
+hostkey_init = hostkey_init_path.read_text(encoding="utf-8")
+assert hostkey_init_path.stat().st_mode & 0o111 \
+    and "X-Start-Before:    ssh" in hostkey_init \
+    and "update-rc.d spaced-ssh-hostkeys defaults" in live_configure \
+    and "etc/init.d/spaced-ssh-hostkeys" in local_packages, \
+    "the image neither generates nor orders its SSH host keys before ssh (a07-01)"
 configure_chroot = iso_configure_hook
 assert "for group in autologin bluetooth lpadmin netdev scanner; do" in configure_chroot \
     and 'groupadd --system "$group"' in configure_chroot \
