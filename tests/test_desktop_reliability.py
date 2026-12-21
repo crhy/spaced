@@ -631,6 +631,26 @@ class DesktopIconTests(unittest.TestCase):
         path.write_text(text)
         return path
 
+    def gio_batch_stub(self, stranded='Public on nas'):
+        # Emulates the real gio batch output (glib 2.90): one "uri:" block
+        # per queried file, the metadata attribute line under "attributes:",
+        # and the set subcommand recorded for the writes.
+        return (
+            'if [ "$1" = info ]; then\n'
+            '  shift\n'
+            '  [ "${1-}" = -a ] && shift 2\n'
+            '  for file in "$@"; do\n'
+            '    printf "uri: file://%s\\n" "$file"\n'
+            '    echo "attributes:"\n'
+            '    case "$file" in\n'
+            f'      *"{stranded}"*) printf "  metadata::caja-icon-position: 9000,4000\\n" ;;\n'
+            '      *) printf "  metadata::caja-icon-position: 100,200\\n" ;;\n'
+            '    esac\n'
+            '  done\n'
+            'else\n'
+            '  printf "%s\\n" "$*" >> "$TEST_STATE/gio-writes"\n'
+            'fi')
+
     def test_login_repair_finishes_before_caja_desktop_phase(self):
         pre_caja = (ROOT / 'overlays/etc/xdg/autostart/'
                     'spaced-desktop-icon-repair-before-caja.desktop').read_text()
@@ -704,15 +724,7 @@ class DesktopIconTests(unittest.TestCase):
     def test_stranded_file_icon_positions_are_unset_through_gio(self):
         (self.desktop / 'Public on nas').write_text('')
         (self.desktop / 'Notes.txt').write_text('')
-        self.command('gio',
-                     'if [ "$1" = info ]; then\n'
-                     '  case "$4" in\n'
-                     '    *"Public on nas") echo "  metadata::caja-icon-position: 9000,4000" ;;\n'
-                     '    *) echo "  metadata::caja-icon-position: 100,200" ;;\n'
-                     '  esac\n'
-                     'else\n'
-                     '  printf "%s\\n" "$*" >> "$TEST_STATE/gio-writes"\n'
-                     'fi')
+        self.command('gio', self.gio_batch_stub())
         result = self.run_repair()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.state / 'gio-writes').read_text().splitlines(),
@@ -727,17 +739,147 @@ class DesktopIconTests(unittest.TestCase):
         (custom_desktop / 'Public on nas').write_text('')
         environment = dict(self.env)
         environment.pop('XDG_DESKTOP_DIR')
-        self.command('gio',
-                     'if [ "$1" = info ]; then\n'
-                     '  echo "  metadata::caja-icon-position: 9000,4000"\n'
-                     '  else printf "%s\\n" "$*" >> "$TEST_STATE/gio-writes"\n'
-                     'fi')
+        self.command('gio', self.gio_batch_stub())
         result = subprocess.run([str(BIN / 'spaced-desktop-icon-repair')], env=environment,
                                 capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
             (self.state / 'gio-writes').read_text().splitlines(),
             [f'set -t unset {custom_desktop}/Public on nas metadata::caja-icon-position'])
+
+
+class DesktopIconRepairLoginCostTests(unittest.TestCase):
+    """Audit a02-3: the login repair must not fork one gio per icon, and the
+    watcher must not repeat the pre-Caja pass at every login."""
+
+    LAYOUT = ('Screen 0: minimum 8 x 8, current 1920 x 1080, maximum 16384 x 16384\n'
+              'DP-0 connected primary 1920x1080+0+0 (normal left inverted right)\n'
+              '   1920x1080 60.00*+\n')
+
+    # Emulates the real gio 2.90 batch output: one "uri:" block per queried
+    # file, the metadata attribute line under "attributes:", and the set
+    # subcommand recorded for the writes.
+    GIO_STUB = (
+        'printf "%s\\n" "$*" >> "$TEST_STATE/gio-calls"\n'
+        'if [ "$1" = info ]; then\n'
+        '  shift\n'
+        '  [ "${1-}" = -a ] && shift 2\n'
+        '  for file in "$@"; do\n'
+        '    printf "uri: file://%s\\n" "$file"\n'
+        '    echo "attributes:"\n'
+        '    case "$file" in\n'
+        '      *stranded*) printf "  metadata::caja-icon-position: 9000,4000\\n" ;;\n'
+        '      *) printf "  metadata::caja-icon-position: 100,200\\n" ;;\n'
+        '    esac\n'
+        '  done\n'
+        'else\n'
+        '  printf "%s\\n" "$*" >> "$TEST_STATE/gio-writes"\n'
+        'fi')
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.state = Path(self.temp.name)
+        self.fakebin = self.state / 'bin'
+        self.fakebin.mkdir()
+        self.config = self.state / '.config'
+        (self.config / 'caja').mkdir(parents=True)
+        self.desktop = self.state / 'Desktop'
+        self.desktop.mkdir()
+        self.runtime = self.state / 'run'
+        self.runtime.mkdir()
+        for index in range(20):
+            (self.desktop / f'icon-{index:02d}.txt').write_text('')
+        self.env = dict(os.environ, HOME=str(self.state), DISPLAY=':spaced-test',
+                        XDG_CONFIG_HOME=str(self.config), XDG_DESKTOP_DIR=str(self.desktop),
+                        XDG_RUNTIME_DIR=str(self.runtime),
+                        TEST_STATE=str(self.state),
+                        PATH=str(self.fakebin) + os.pathsep + os.environ['PATH'])
+        self.command('xrandr', 'cat "$TEST_STATE/xrandr"')
+        self.command('xprop', 'exit 1')
+        self.command('gio', self.GIO_STUB)
+        (self.state / 'xrandr').write_text(self.LAYOUT)
+
+    def command(self, name, body):
+        path = self.fakebin / name
+        path.write_text('#!/bin/bash\n' + body + '\n')
+        path.chmod(0o755)
+
+    def marker(self):
+        return self.runtime / f'spaced-desktop-icon-repair-{os.getuid()}'
+
+    def run_repair(self):
+        return subprocess.run([str(BIN / 'spaced-desktop-icon-repair')], env=self.env,
+                              capture_output=True, text=True, timeout=30)
+
+    def run_watcher(self):
+        xvfb = shutil.which('xvfb-run')
+        self.assertIsNotNone(xvfb, 'xvfb-run is needed to drive the watcher')
+        return subprocess.Popen([xvfb, '-a', str(BIN / 'spaced-desktop-icon-repair'),
+                                 '--watch'], env=self.env,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                start_new_session=True)
+
+    def stop_watcher(self, watcher):
+        # xvfb-run keeps Xvfb and the script in its own session; signal the
+        # whole group or the pipes stay open behind a surviving grandchild.
+        try:
+            os.killpg(os.getpgid(watcher.pid), signal.SIGTERM)
+        except (ProcessLookupError, OSError):
+            watcher.terminate()
+        try:
+            watcher.communicate(timeout=15)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(os.getpgid(watcher.pid), signal.SIGKILL)
+            except (ProcessLookupError, OSError):
+                watcher.kill()
+            watcher.communicate(timeout=15)
+
+    def test_the_login_repair_reads_every_icon_metadata_in_one_gio_call(self):
+        (self.desktop / 'stranded.txt').write_text('')
+        result = self.run_repair()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = (self.state / 'gio-calls').read_text().splitlines() \
+            if (self.state / 'gio-calls').exists() else []
+        info_calls = [line for line in calls if line.startswith('info ')]
+        self.assertEqual(
+            len(info_calls), 1,
+            f'the icon metadata read is not batched: {len(info_calls)} gio info calls')
+        self.assertIn(str(self.desktop / 'stranded.txt'), info_calls[0])
+        writes = (self.state / 'gio-writes').read_text().splitlines()
+        self.assertEqual(writes, [f'set -t unset {self.desktop}/stranded.txt '
+                                  'metadata::caja-icon-position'])
+
+    def test_the_one_shot_pass_records_that_this_login_repaired(self):
+        result = self.run_repair()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.marker().exists(),
+                        'the watcher has no way to know the pre-Caja pass ran')
+
+    def test_the_watcher_only_repeats_the_pass_when_the_login_did_not(self):
+        # Control: without the pre-Caja record the watcher's start-up pass
+        # repairs, proving the harness would see a repair under xvfb.
+        watcher = self.run_watcher()
+        try:
+            deadline = time.time() + 15
+            while time.time() < deadline and not (self.state / 'gio-calls').exists():
+                time.sleep(0.2)
+            self.assertTrue((self.state / 'gio-calls').exists(),
+                            'the watcher never repaired without the pre-Caja record')
+        finally:
+            self.stop_watcher(watcher)
+        # With the record, the same watcher must not fork the repair pass.
+        self.run_repair()
+        self.assertTrue(self.marker().exists())
+        (self.state / 'gio-calls').unlink()
+        watcher = self.run_watcher()
+        try:
+            time.sleep(3)
+            self.assertFalse((self.state / 'gio-calls').exists(),
+                             'the watcher repeated the login repair pass at start-up')
+        finally:
+            self.stop_watcher(watcher)
 
 
 class ThemeSwitchTests(unittest.TestCase):

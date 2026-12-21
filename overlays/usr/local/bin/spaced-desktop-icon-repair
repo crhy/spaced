@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 from pathlib import Path
 
 POSITION_KEY = "caja-icon-position"
@@ -32,13 +33,36 @@ DESKTOP_DIR_PATTERN = re.compile(r"^\s*XDG_DESKTOP_DIR=(.*)\s*$")
 CARDINAL_PATTERN = re.compile(r"=\s*(-?\d+(?:\s*,\s*-?\d+)*)\s*$")
 
 
-def run(command):
+def run(command, partial_output=False):
     try:
         result = subprocess.run(
             command, capture_output=True, text=True, timeout=20, check=False)
     except (OSError, subprocess.SubprocessError):
         return None
-    return result.stdout if result.returncode == 0 else None
+    if result.returncode == 0:
+        return result.stdout
+    # A batched query over many files can fail on a single entry that
+    # disappears between the listing and the query; keep what it printed.
+    return result.stdout if partial_output else None
+
+
+def repair_run_marker():
+    """Per-login record that the pre-Caja repair pass already ran (a02-3).
+
+    The pre-Caja autostart entry and the watcher are both MATE autostart
+    entries of the same login, so they share XDG_RUNTIME_DIR; the record
+    dies with the session and lets the watcher skip its duplicate start-up
+    pass. Outside a session the fallback stays per user.
+    """
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    return Path(runtime) / f"spaced-desktop-icon-repair-{os.getuid()}"
+
+
+def uri_file_path(uri):
+    """Local path behind a ``file://`` URI, percent-decoded."""
+    if not uri.startswith("file://"):
+        return None
+    return urllib.parse.unquote(uri[len("file://"):])
 
 
 def screen_rectangles():
@@ -114,23 +138,31 @@ def reachable(position, rectangles):
 
 
 def repair_file_icons(desktop, rectangles):
-    """Clear stranded positions Caja stored in gvfs metadata for real files."""
+    """Clear stranded positions Caja stored in gvfs metadata for real files.
+
+    The metadata read is one batched ``gio info`` call over every entry
+    (audit a02-3): a 20-icon desktop used to cost one fork per icon on top
+    of the pre-Caja pass the watcher then repeated at start-up.
+    """
     repaired = []
-    if not shutil.which("gio") or not desktop.is_dir():
+    entries = sorted(desktop.iterdir())
+    if not entries or not shutil.which("gio") or not desktop.is_dir():
         return repaired
-    for entry in sorted(desktop.iterdir()):
-        info = run(["gio", "info", "-a", METADATA_ATTRIBUTE, str(entry)])
-        if not info:
-            continue
-        position = None
-        prefix = f"{METADATA_ATTRIBUTE}:"
-        for line in info.splitlines():
-            stripped = line.strip()
-            # The attribute name itself contains "::", so trim the known
-            # prefix rather than splitting on the first colon.
-            if stripped.startswith(prefix):
-                position = stripped[len(prefix):].strip()
-                break
+    query = run(["gio", "info", "-a", METADATA_ATTRIBUTE,
+                 *(str(entry) for entry in entries)], partial_output=True)
+    if not query:
+        return repaired
+    positions = {}
+    current = None
+    prefix = f"{METADATA_ATTRIBUTE}:"
+    for line in query.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("uri: "):
+            current = uri_file_path(stripped[len("uri: "):])
+        elif current is not None and stripped.startswith(prefix):
+            positions.setdefault(current, stripped[len(prefix):].strip())
+    for entry in entries:
+        position = positions.get(os.path.abspath(str(entry)))
         if position is None or reachable(position, rectangles):
             continue
         if run(["gio", "set", "-t", "unset", str(entry), METADATA_ATTRIBUTE]) is not None:
@@ -208,7 +240,9 @@ def watch():
 
     display = Gdk.Display.get_default()
     if display is None:
-        return repair_once()
+        if not repair_run_marker().exists():
+            repair_once()
+        return 0
     screen = display.get_default_screen()
     loop = GLib.MainLoop()
     pending = 0
@@ -249,7 +283,11 @@ def watch():
         monitor.connect("changed", icon_changed)
         monitors.append(monitor)
 
-    repair_once()
+    # a02-3: the pre-Caja autostart entry already ran this login's repair
+    # pass; repeating it at start-up doubles the login cost. The monitors
+    # above still catch anything that changes from here on.
+    if not repair_run_marker().exists():
+        repair_once()
     loop.run()
     return 0
 
@@ -274,7 +312,14 @@ def main():
         return 0
     if "--watch" in sys.argv[1:]:
         return watch()
-    return repair_once()
+    result = repair_once()
+    # a02-3: record that this login already ran the repair pass so the
+    # watcher does not repeat it at start-up.
+    try:
+        repair_run_marker().touch()
+    except OSError:
+        pass
+    return result
 
 
 if __name__ == "__main__":
