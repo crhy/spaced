@@ -370,6 +370,20 @@ check_secure_boot() {
     fi
 }
 
+ensure_mokutil() {
+    # check_secure_boot needs mokutil before the bulk prerequisites are
+    # installed, so a Secure Boot machine is told to disable firmware Secure
+    # Boot before build-essential, dkms and kernel headers land on disk
+    # (docs/ROADMAP.md a05-6).
+    if mokutil --sb-state >/dev/null 2>&1; then
+        return 0
+    fi
+    status "Installing mokutil to check Secure Boot"
+    require_candidate mokutil 21
+    apt-get -o DPkg::Lock::Timeout=120 --no-remove install -y mokutil ||
+        fatal 21 "mokutil could not be installed to check Secure Boot."
+}
+
 install_prerequisites() {
     local packages=(
         "linux-headers-$KERNEL"
@@ -756,8 +770,9 @@ install_system() {
     status "Refreshing Devuan package information"
     apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=3 update || fatal 16 "Package information could not be downloaded."
     DISTRO_NVIDIA_VERSION="$(apt_candidate nvidia-driver)"
-    install_prerequisites
+    ensure_mokutil
     check_secure_boot
+    install_prerequisites
     backup_configuration
     rm -f "$RECOVERED_FILE"
     TRANSACTION_ACTIVE=1
