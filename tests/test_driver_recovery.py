@@ -1,4 +1,5 @@
 """Driver recovery behavior with temporary configuration and mocked host commands."""
+from fnmatch import fnmatch
 import importlib.util
 import os
 from pathlib import Path
@@ -805,6 +806,35 @@ class PostbootInterruptedInstallTests(unittest.TestCase):
                 patch.object(postboot, "show_interruption") as interruption:
             postboot.main()
         interruption.assert_not_called()
+
+
+class MaintainerInstallerTests(unittest.TestCase):
+    """a05-11 / a05-4: the maintainer installer must install every file the
+    helper's actions require, or a machine maintained from a source checkout
+    fails with the AMD repair's code 21 or the keyring record's code 24."""
+
+    def installer_targets(self):
+        script = (ROOT / "scripts/spaced-nvidia-installer.sh").read_text()
+        return script.split("FILES=(", 1)[1].split(")", 1)[0].split()
+
+    def assert_installed_with_mode(self, target, mode):
+        self.assertIn(target, self.installer_targets())
+        self.assertTrue((ROOT / "overlays" / target).is_file(), f"missing source {target}")
+        executable_patterns = ("usr/local/bin/*", "usr/lib/spaced-linux/spaced-nvidia-*",
+                               "usr/lib/spaced-linux/spaced-gpu-*", "etc/init.d/*")
+        self.assertEqual(any(fnmatch(target, pattern) for pattern in executable_patterns),
+                         mode == "0755", f"{target} would install with the wrong mode")
+
+    def test_maintainer_installer_includes_the_amd_configuration(self):
+        # install_amd requires this file and fails with code 21 without it.
+        self.assert_installed_with_mode("etc/X11/xorg.conf.d/20-spaced-amdgpu.conf", "0644")
+
+    def test_maintainer_installer_includes_the_keyring_record_and_packages(self):
+        # The helper reads the keyring record from /usr/share/spaced-linux and
+        # installs the bundled package from there (docs/ROADMAP.md a05-4).
+        self.assert_installed_with_mode("usr/share/spaced-linux/nvidia-keyring.conf", "0644")
+        self.assert_installed_with_mode("usr/share/spaced-linux/nvidia/debian12/cuda-keyring_1.1-1_all.deb", "0644")
+        self.assert_installed_with_mode("usr/share/spaced-linux/nvidia/debian13/cuda-keyring_1.1-1_all.deb", "0644")
 
 
 if __name__ == "__main__":

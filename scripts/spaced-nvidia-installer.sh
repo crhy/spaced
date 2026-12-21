@@ -26,6 +26,10 @@ FILES=(
     usr/share/applications/spaced-gpu-driver-manager.desktop
     etc/xdg/autostart/spaced-nvidia-postboot.desktop
     usr/share/polkit-1/actions/com.spacedlinux.nvidia.policy
+    etc/X11/xorg.conf.d/20-spaced-amdgpu.conf
+    usr/share/spaced-linux/nvidia-keyring.conf
+    usr/share/spaced-linux/nvidia/debian12/cuda-keyring_1.1-1_all.deb
+    usr/share/spaced-linux/nvidia/debian13/cuda-keyring_1.1-1_all.deb
 )
 
 if [ "$(id -u)" -ne 0 ]; then
