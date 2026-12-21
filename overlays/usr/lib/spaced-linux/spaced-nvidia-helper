@@ -678,7 +678,12 @@ verify_modprobe_policy() {
         fatal 42 "An active modprobe rule still blocks an NVIDIA module."
     fi
     grep -Eqi '^[[:space:]]*blacklist[[:space:]]+nouveau([[:space:]]|$)' <<<"$config" || fatal 43 "Nouveau is not blacklisted in the final module policy."
-    modprobe -S "$KERNEL" -n -v nvidia 2>&1 | tee "$RUN_DIR/modprobe-nvidia-dry-run.txt"
+    # Redirect to the run log and keep modprobe's own exit status: piping
+    # through tee made the check read tee's status, so a module the running
+    # kernel rejects passed verification silently (docs/ROADMAP.md a05-7).
+    if ! modprobe -S "$KERNEL" -n -v nvidia > "$RUN_DIR/modprobe-nvidia-dry-run.txt" 2>&1; then
+        fatal 42 "The NVIDIA module dry run failed for the running kernel. Review $RUN_DIR/modprobe-nvidia-dry-run.txt."
+    fi
     if grep -Eqi '(/bin/false|/bin/true)' "$RUN_DIR/modprobe-nvidia-dry-run.txt"; then
         fatal 42 "The NVIDIA module is redirected by an install rule."
     fi

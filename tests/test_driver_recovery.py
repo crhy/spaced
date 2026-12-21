@@ -192,6 +192,29 @@ modprobe() {
         self.assertEqual(result.returncode, 42, result.stdout + result.stderr)
         self.assertNotIn("SHOULD_NOT_CONTINUE", result.stdout)
 
+    def test_modprobe_dry_run_failure_is_fatal_and_logged(self):
+        # A module that modprobe itself rejects (wrong kernel, missing module)
+        # must fail the verification too, not only an install rule redirect.
+        result, _ = self.run_helper(r'''
+modprobe() {
+    if [ "$1" = --showconfig ]; then
+        printf 'blacklist nouveau\n'
+    else
+        printf 'modprobe: FATAL: Module nvidia not found in kernel test-kernel.\n' >&2
+        return 1
+    fi
+}
+rc=0
+( verify_modprobe_policy ) || rc=$?
+[ "$rc" -eq 42 ] || { printf 'WRONG_RC:%s\n' "$rc"; exit 1; }
+grep -q 'Module nvidia not found' "$RUN_DIR/modprobe-nvidia-dry-run.txt" || { echo MISSING_DRY_RUN_LOG; exit 1; }
+echo DRY_RUN_FAILURE_HANDLED
+''')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("DRY_RUN_FAILURE_HANDLED", result.stdout)
+        self.assertNotIn("WRONG_RC", result.stdout + result.stderr)
+        self.assertNotIn("MISSING_DRY_RUN_LOG", result.stdout + result.stderr)
+
     def test_fatal_cannot_be_swallowed_by_conditional_shell_context(self):
         result, _ = self.run_helper("fatal 47 'Unsafe GRUB' || true; echo SHOULD_NOT_CONTINUE")
         self.assertEqual(result.returncode, 47)
