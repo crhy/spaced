@@ -7,6 +7,8 @@
 - A 60-minute release soak gate (`scripts/vm/soak-gate.sh`) soaks a real installed system and fails on runaway memory, missing services, duplicate singletons or kernel oops.
 - The remote `spaced-testing` APT suite is retired (#489); `scripts/spaced-upgrade-testing.sh` now requires an explicit `--repository` URL.
 - Battery and hibernation design doc plus the read-only `spaced-battery-status` tool (#447).
+- Spaced Update can be stopped (a01 row 3): a Cancel button in the window header ends the step that is running, and a step that produces no output for 30 minutes is stopped on its own, so a password prompt nobody answers or a hung Flatpak remote no longer leaves the window with every button disabled. A root helper that has already started is never killed; Spaced Update waits for it to finish, as f620 requires.
+- No Spaced Update step is given a GUI timeout any more (a01 row 4, fixed by f620): a timeout used to kill pkexec while the root helper went on holding the transaction lock, so the next update failed with "Another Spaced Update transaction is running". Every step now reports what it is doing on the status card while the helper bounds its own wait.
 
 ## 12.26.3-2 (unreleased)
 
