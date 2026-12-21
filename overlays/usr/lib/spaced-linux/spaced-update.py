@@ -29,6 +29,9 @@ ELOGIND_REBOOT_NOTICE = (
     "If the desktop Restart button does not work, reboot from a terminal. "
     "Always wait until package installation has stopped before restarting."
 )
+# The login/session service is published as one coordinated set (issue #419),
+# so an update carrying any member replaces it and drops the running session.
+ELOGIND_PACKAGES = ("elogind", "libelogind0", "libelogind-compat", "libpam-elogind")
 APT_RE = re.compile(
     r"^(\S+?)/\S+\s+(\S+)\s+(\S+)\s+\[upgradable from:\s+(.+)\]$"
 )
@@ -827,6 +830,11 @@ def enumerate_apt():
                 }
             )
     return sorted(items, key=lambda item: item["name"].casefold())
+
+
+def elogind_in_update(items):
+    """True when an upgradable row carries the elogind package set."""
+    return any(item["name"] in ELOGIND_PACKAGES for item in items)
 
 
 def flatpak_available():
@@ -2769,6 +2777,13 @@ class App(Gtk.Window):
         tab = self.os_tab
         try:
             self._update_warnings = []
+            # An elogind update replaces the login service and the running
+            # desktop session does not survive it, so announce the restart
+            # before the transaction starts, while work can still be saved.
+            if elogind_in_update(enumerate_apt()):
+                GLib.idle_add(tab.set_message, "dialog-information-symbolic",
+                              "Restart required after this update",
+                              ELOGIND_REBOOT_NOTICE)
             stage(self, "Waiting for your password",
                   "Approve the update, then the system packages install.")
             # One pkexec of the root helper runs the whole system-update plan
