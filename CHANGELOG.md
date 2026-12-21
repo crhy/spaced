@@ -7,6 +7,36 @@
 - A 60-minute release soak gate (`scripts/vm/soak-gate.sh`) soaks a real installed system and fails on runaway memory, missing services, duplicate singletons or kernel oops.
 - The remote `spaced-testing` APT suite is retired (#489); `scripts/spaced-upgrade-testing.sh` now requires an explicit `--repository` URL.
 - Battery and hibernation design doc plus the read-only `spaced-battery-status` tool (#447).
+- Graphics recovery is offered at login after an interrupted NVIDIA install
+  (docs/ROADMAP.md, accepted in 11.26.1): a transaction killed before its
+  completion record left the machine on a black screen with only the console
+  rollback. `spaced-nvidia-postboot` now detects the interrupted transaction
+  and offers the restore dialog once at login; cancelling acknowledges it and
+  a completed recovery suppresses it. See `tests/test_driver_recovery.py`.
+- NVIDIA's keyring ships with Spaced Linux (docs/ROADMAP.md a05-4):
+  `cuda-keyring` is bundled under `/usr/share/spaced-linux/nvidia` with its
+  record in `nvidia-keyring.conf`, which Spaced Update can refresh, so a
+  driver install no longer fails when NVIDIA re-releases or removes the exact
+  download. The download stays as a fallback whose checksum error names the
+  expected version. See `tests/test_nvidia_keyring_data.py`.
+- Secure Boot is checked before the graphics prerequisites are installed
+  (docs/ROADMAP.md a05-6): a Secure Boot user is no longer told "No
+  graphics-driver changes were made" after build-essential, dkms and kernel
+  headers were already installed. `mokutil` installs alone first when it is
+  missing. See `tests/test_nvidia_secure_boot_order.py`.
+- The NVIDIA module dry run fails when the running kernel rejects the module
+  (docs/ROADMAP.md a05-7): it was piped through `tee`, so verification read
+  `tee`'s status and a module that could not load passed silently. It now
+  redirects to the run log and fails with code 42. See
+  `tests/test_driver_recovery.py`.
+- The driver helper's dead desktop-user path is removed (docs/ROADMAP.md
+  a05-10): `run_as_desktop_user` was never called and the `desktop_user=`
+  field written into the pending marker was never read.
+- The maintainer installer ships the AMD configuration and the keyring data
+  (docs/ROADMAP.md a05-11): a machine maintained with
+  `scripts/spaced-nvidia-installer.sh` had neither, so AMD repair failed with
+  code 21 and the NVIDIA install with code 24. See
+  `tests/test_driver_recovery.py`.
 
 ## 12.26.3-2 (unreleased)
 
