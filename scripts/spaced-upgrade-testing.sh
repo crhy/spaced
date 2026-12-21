@@ -49,7 +49,10 @@ flock -n 9 || { echo 'Another Spaced update is running; retry after it finishes.
 
 WORK=$(mktemp -d)
 KEEP_SOURCE=0
-SOURCE=/etc/apt/sources.list.d/spaced-apt.list
+# The testing suite gets its own list file. The settings package owns
+# spaced-apt.list (a conffile) and an administrator's mirror override there
+# must survive; writing the testing source beside it leaves that file alone.
+SOURCE=/etc/apt/sources.list.d/spaced-testing.list
 KEY=/usr/share/keyrings/spaced-archive-keyring.gpg
 for name in source key; do
     if [[ $name == source ]]; then file=$SOURCE; else file=$KEY; fi
@@ -96,9 +99,8 @@ KEEP_SOURCE=1
 dpkg --force-confdef --force-confold --configure --pending
 apt-get "${APT_OPTIONS[@]}" -y --download-only --no-remove install spaced-meta
 apt-get "${APT_OPTIONS[@]}" -y --no-remove install spaced-meta
-# The settings package also owns this file. Preserve an explicitly supplied
-# test-server URL for the rest of this transaction.
-install -Dm0644 "$WORK/testing.list" "$SOURCE"
+# spaced-testing.list is this script's own file, so the apt transaction above
+# leaves it intact; no package-owned source is rewritten here any more.
 /bin/true  # Source is now stable; the helper takes the same transaction lock.
 exec 9>&-
 /usr/lib/spaced-linux/spaced-update-helper all
