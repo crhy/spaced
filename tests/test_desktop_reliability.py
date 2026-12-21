@@ -1310,6 +1310,96 @@ class WindowManagerNoticeTests(unittest.TestCase):
         self.assertEqual(self.calls('compiz-calls'), [])
 
 
+class WindowManagerMarkerTests(unittest.TestCase):
+    """Audit a02-12: the no-Compiz notice marker was a world-readable /tmp
+    file keyed on the parent PID, one per login attempt and never removed.
+    It must be keyed on the boot id inside the user's own directory, and a
+    dialog that never appeared must not keep its marker."""
+
+    SENTINEL_PREFIX = 'spaced-window-manager-no-compiz-'
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.state = Path(self.temp.name)
+        self.bindir = self.state / 'bin'
+        self.bindir.mkdir()
+        # An isolated PATH without the real compiz: the notice path runs and
+        # only the tools the marker bookkeeping touches are provided. The
+        # session has no runtime directory, so the marker must fall back to
+        # the user's state directory, never to /tmp.
+        for tool in ('id', 'rm', 'mkdir', 'tr'):
+            target = shutil.which(tool)
+            self.assertIsNotNone(target, tool)
+            os.symlink(target, self.bindir / tool)
+        self.tmp_before = set(Path('/tmp').glob(self.SENTINEL_PREFIX + '*'))
+        self.env = dict(os.environ, HOME=str(self.state),
+                        DISPLAY=':spaced-test', TEST_STATE=str(self.state),
+                        PATH=str(self.bindir),
+                        XDG_STATE_HOME=str(self.state / 'state'))
+        self.env.pop('XDG_RUNTIME_DIR', None)
+        self.stub('logger', 'printf "%s\\n" "$*" >> "$TEST_STATE/logger-calls"')
+        self.stub('zenity', 'printf "%s\\n" "$*" | tr "\\n" "|" >> "$TEST_STATE/zenity-calls"\n'
+                            'exit "${ZENITY_STATUS:-0}"')
+        self.stub('mate-session-save', 'printf "%s\\n" "$*" >> "$TEST_STATE/logout-calls"')
+
+    def stub(self, name, body):
+        path = self.bindir / name
+        path.write_text('#!/bin/bash\n' + body + '\n')
+        path.chmod(0o755)
+
+    def tearDown(self):
+        for marker in Path('/tmp').glob(self.SENTINEL_PREFIX + '*'):
+            if marker not in self.tmp_before:
+                marker.unlink(missing_ok=True)
+
+    def run_manager(self, extra=None):
+        env = dict(self.env)
+        if extra:
+            env.update(extra)
+        return subprocess.run([str(BIN / 'spaced-window-manager')], env=env,
+                              capture_output=True, text=True, timeout=10)
+
+    def calls(self, name):
+        path = self.state / name
+        return path.read_text().splitlines() if path.exists() else []
+
+    def markers(self):
+        return sorted(self.state.rglob(self.SENTINEL_PREFIX + '*'))
+
+    def test_marker_is_keyed_on_the_boot_id_not_the_parent_pid(self):
+        result = self.run_manager({'ZENITY_STATUS': '0'})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(len(self.calls('zenity-calls')), 1)
+        self.assertEqual(self.calls('logout-calls'), ['--logout'])
+        boot_id = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+        markers = self.markers()
+        self.assertEqual(len(markers), 1,
+                         f'expected one marker under HOME, found {markers}')
+        self.assertEqual(markers[0].name,
+                         f'{self.SENTINEL_PREFIX}{os.getuid()}-{boot_id}')
+
+    def test_no_marker_is_left_in_tmp_when_the_session_has_none(self):
+        result = self.run_manager({'ZENITY_STATUS': '0'})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(set(Path('/tmp').glob(self.SENTINEL_PREFIX + '*')),
+                         self.tmp_before)
+        self.assertTrue(self.markers(),
+                        'the marker must live in the user directory')
+
+    def test_failed_dialog_removes_the_marker(self):
+        result = self.run_manager({'ZENITY_STATUS': '5'})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(len(self.calls('zenity-calls')), 1)
+        self.assertEqual(self.calls('logout-calls'), [])
+        # Wherever the notice path put the marker, a dialog that never
+        # appeared must not leave it behind.
+        self.assertEqual(self.markers(), [],
+                         'a dialog that never appeared must not keep its marker')
+        self.assertEqual(set(Path('/tmp').glob(self.SENTINEL_PREFIX + '*')),
+                         self.tmp_before)
+
+
 class FlatpakDesktopEntryTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

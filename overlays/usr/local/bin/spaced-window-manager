@@ -43,11 +43,18 @@ can_compiz() {
 # this required component after it exits.
 show_no_compiz_notice() {
     local reason="$1"
-    # Key the marker by user and parent session process: a restarted component
-    # shares its session manager parent, while the next login gets a new one.
-    local sentinel="${XDG_RUNTIME_DIR:-/tmp}/spaced-window-manager-no-compiz-$(id -u)-$PPID"
     [ -n "${DISPLAY:-}" ] || return 1
     command -v zenity >/dev/null 2>&1 || return 1
+    # Key the marker on the user and this boot's id, kept in the runtime
+    # directory or - when the session has none - the user's state directory:
+    # a restarted component shares it, and it never piles up one world-readable
+    # file per login attempt in /tmp the way the old parent-PID key did.
+    local marker_dir="${XDG_RUNTIME_DIR:-${XDG_STATE_HOME:-${HOME:+$HOME/.local/state}}}"
+    [ -n "$marker_dir" ] || return 1
+    mkdir -p "$marker_dir" 2>/dev/null || true
+    local boot_id=''
+    IFS= read -r boot_id < /proc/sys/kernel/random/boot_id || boot_id=''
+    local sentinel="$marker_dir/spaced-window-manager-no-compiz-$(id -u)${boot_id:+-$boot_id}"
     # Atomic take: only the first instance per session shows the dialog, even
     # if the session manager starts several in parallel.
     if ! (set -o noclobber; : > "$sentinel") 2>/dev/null; then
@@ -89,7 +96,10 @@ On physical hardware: the graphics driver failed to load. Run Spaced GPU Driver 
                 sleep 2
             fi
         else
-            # zenity itself failed (for example X went away): stop.
+            # zenity itself failed (for example X went away): nothing was
+            # shown, so drop the marker and stop; a restarted component may
+            # offer the dialog again.
+            rm -f "$sentinel"
             break
         fi
     done
