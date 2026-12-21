@@ -95,6 +95,10 @@ LOG_FILE="$TEST_ROOT/install.log"
 PENDING_FILE="$TEST_ROOT/pending"
 RECOVERED_FILE="$TEST_ROOT/recovered"
 CURRENT_RUN_FILE="$TEST_ROOT/current"
+# This harness drives the download fallback with its fake curl: no bundled
+# keyring directory exists here (docs/ROADMAP.md a05-4).
+CUDA_KEYRING_VERSION=1.1-1
+CUDA_KEYRING_LOCAL_DIR="$TEST_ROOT/absent-keyring-dir"
 REBOOT_AFTER=1
 TRANSACTION_ACTIVE=0
 require_root() { :; }

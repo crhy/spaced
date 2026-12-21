@@ -16,6 +16,10 @@ ARCH="$(dpkg --print-architecture)"
 DEBIAN_VERSION=""
 CUDA_KEYRING_URL=""
 CUDA_KEYRING_SHA256=""
+CUDA_KEYRING_DATA=/usr/share/spaced-linux/nvidia-keyring.conf
+CUDA_KEYRING_LOCAL_DIR=/usr/share/spaced-linux/nvidia
+CUDA_KEYRING_VERSION=""
+CUDA_KEYRING_LOCAL_FILE=""
 CUDA_SOURCE_FILE=""
 CUDA_DISABLED_SOURCE=""
 DRIVER_PACKAGE=""
@@ -163,15 +167,29 @@ detect_debian_release() {
             fi
             ;;
     esac
-    CUDA_KEYRING_URL="https://developer.download.nvidia.com/compute/cuda/repos/debian${DEBIAN_VERSION}/x86_64/cuda-keyring_1.1-1_all.deb"
     CUDA_SOURCE_FILE="/etc/apt/sources.list.d/cuda-debian${DEBIAN_VERSION}-x86_64.list"
     CUDA_DISABLED_SOURCE="${CUDA_SOURCE_FILE}.spaced-legacy-disabled"
+    cuda_keyring_record
+    printf 'Detected Debian compatibility version: %s\n' "$DEBIAN_VERSION"
+}
+
+cuda_keyring_record() {
+    # The keyring record and the bundled packages ship with Spaced Linux, and
+    # Spaced Update can refresh the data file when NVIDIA re-releases the
+    # keyring, so the download is only a fallback (docs/ROADMAP.md a05-4).
+    local prefix="CUDA_KEYRING_DEBIAN${DEBIAN_VERSION}"
     case "$DEBIAN_VERSION" in
-        12) CUDA_KEYRING_SHA256=e7f219eab6fe4819cdb5c15b98233dc3420302d9c00883219cd3d896857cf48d ;;
-        13) CUDA_KEYRING_SHA256=d0d4ef986a44400f9db33c600ef33a985175e7cc63d805a10e1839c7a1e78f5f ;;
+        12|13) ;;
         *) fatal 24 "Upgrade Spaced Linux before using this installer; NVIDIA's supported Debian repository versions are 12 and 13." ;;
     esac
-    printf 'Detected Debian compatibility version: %s\n' "$DEBIAN_VERSION"
+    [ -f "$CUDA_KEYRING_DATA" ] || fatal 24 "The NVIDIA keyring data file $CUDA_KEYRING_DATA is missing; update Spaced Linux and retry."
+    CUDA_KEYRING_VERSION="$(sed -n 's/^CUDA_KEYRING_VERSION=//p' "$CUDA_KEYRING_DATA")"
+    CUDA_KEYRING_LOCAL_FILE="$(sed -n "s/^${prefix}_FILE=//p" "$CUDA_KEYRING_DATA")"
+    CUDA_KEYRING_SHA256="$(sed -n "s/^${prefix}_SHA256=//p" "$CUDA_KEYRING_DATA")"
+    CUDA_KEYRING_URL="$(sed -n "s/^${prefix}_URL=//p" "$CUDA_KEYRING_DATA")"
+    [ -n "$CUDA_KEYRING_VERSION" ] && [ -n "$CUDA_KEYRING_LOCAL_FILE" ] &&
+        [ -n "$CUDA_KEYRING_SHA256" ] && [ -n "$CUDA_KEYRING_URL" ] ||
+        fatal 24 "The NVIDIA keyring data file has no complete record for Debian $DEBIAN_VERSION; update Spaced Linux and retry."
 }
 
 require_candidate() {
@@ -383,6 +401,31 @@ install_prerequisites() {
     [ -e "/lib/modules/$KERNEL/build/Makefile" ] || fatal 20 "The exact kernel headers were installed, but /lib/modules/$KERNEL/build is unavailable."
 }
 
+install_cuda_keyring_package() {
+    # Prefer the keyring bundled with Spaced Linux; NVIDIA's download can be
+    # re-released or removed at any time (docs/ROADMAP.md a05-4). The data
+    # file carries the expected version for the download fallback's error.
+    local bundle=""
+    if [ -n "$CUDA_KEYRING_LOCAL_FILE" ]; then
+        bundle="$CUDA_KEYRING_LOCAL_DIR/$CUDA_KEYRING_LOCAL_FILE"
+        if [ -f "$bundle" ] &&
+            printf '%s  %s\n' "$CUDA_KEYRING_SHA256" "$bundle" | sha256sum --check --status &&
+            [ "$(dpkg-deb -f "$bundle" Package 2>/dev/null)" = "cuda-keyring" ]; then
+            status "Installing the NVIDIA repository keyring bundled with Spaced Linux ($CUDA_KEYRING_VERSION)"
+            dpkg -i "$bundle" || fatal 22 "The bundled NVIDIA repository keyring could not be installed."
+            return 0
+        fi
+    fi
+    TMP_KEYRING="$(mktemp --suffix=.deb)"
+    curl --fail --location --show-error --connect-timeout 20 --retry 3 --output "$TMP_KEYRING" "$CUDA_KEYRING_URL" || fatal 22 "NVIDIA's official repository keyring could not be downloaded."
+    printf '%s  %s\n' "$CUDA_KEYRING_SHA256" "$TMP_KEYRING" | sha256sum --check --status ||
+        fatal 22 "NVIDIA's repository keyring checksum changed; expected cuda-keyring $CUDA_KEYRING_VERSION. No downloaded package was executed; refresh the Spaced Update keyring data or update Spaced Linux and retry."
+    [ "$(dpkg-deb -f "$TMP_KEYRING" Package 2>/dev/null)" = "cuda-keyring" ] || fatal 22 "The downloaded NVIDIA repository package failed validation."
+    dpkg -i "$TMP_KEYRING" || fatal 22 "NVIDIA's repository keyring could not be installed."
+    rm -f "$TMP_KEYRING"
+    TMP_KEYRING=""
+}
+
 install_official_repository() {
     detect_debian_release
     status "Enabling NVIDIA's official Debian $DEBIAN_VERSION repository"
@@ -390,13 +433,7 @@ install_official_repository() {
         [ ! -e "$CUDA_SOURCE_FILE" ] || fatal 22 "Both enabled and disabled NVIDIA repository files exist. Remove the duplicate and retry."
         mv -- "$CUDA_DISABLED_SOURCE" "$CUDA_SOURCE_FILE" || fatal 22 "The NVIDIA repository could not be re-enabled safely."
     fi
-    TMP_KEYRING="$(mktemp --suffix=.deb)"
-    curl --fail --location --show-error --connect-timeout 20 --retry 3 --output "$TMP_KEYRING" "$CUDA_KEYRING_URL" || fatal 22 "NVIDIA's official repository keyring could not be downloaded."
-    printf '%s  %s\n' "$CUDA_KEYRING_SHA256" "$TMP_KEYRING" | sha256sum --check --status || fatal 22 "NVIDIA's repository keyring checksum changed. No downloaded package was executed; update Spaced Linux and retry."
-    [ "$(dpkg-deb -f "$TMP_KEYRING" Package 2>/dev/null)" = "cuda-keyring" ] || fatal 22 "The downloaded NVIDIA repository package failed validation."
-    dpkg -i "$TMP_KEYRING" || fatal 22 "NVIDIA's repository keyring could not be installed."
-    rm -f "$TMP_KEYRING"
-    TMP_KEYRING=""
+    install_cuda_keyring_package
     apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=3 update || fatal 22 "NVIDIA's repository was enabled, but its package index could not be downloaded."
     require_candidate nvidia-driver-assistant 23
     apt-get -o DPkg::Lock::Timeout=120 --no-remove install -y nvidia-driver-assistant || fatal 23 "NVIDIA Driver Assistant could not be installed without removing existing packages."
