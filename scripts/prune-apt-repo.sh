@@ -6,9 +6,14 @@
 # adds files and regenerates the signed indexes. This script selects the
 # superseded .deb and component source files for deletion.
 #
-# Usage: bash scripts/prune-apt-repo.sh [--keep N] [--apply] <repo-dir>
+# Usage: bash scripts/prune-apt-repo.sh [--keep N] [--protect PATTERN] [--apply] <repo-dir>
 #
 #   --keep N   Keep the newest N versions per package/arch (default 2).
+#   --protect  Repeatable. PATTERN is a package-name glob keeping every
+#              version of the matched packages, or NAME=VERSION keeping
+#              that exact version. Extra protected entries on top of the
+#              newest spaced-meta's own exact pins, for the pins the
+#              packages still to be staged declare (see make apt-repo).
 #   --apply    Actually delete. Without it, this is a dry run that only
 #              prints which files would be deleted and the bytes freed.
 #
@@ -28,9 +33,10 @@ set -euo pipefail
 KEEP=2
 APPLY=0
 REPO=""
+PROTECT_PATTERNS=()
 
 usage() {
-    echo "Usage: bash scripts/prune-apt-repo.sh [--keep N] [--apply] <repo-dir>" >&2
+    echo "Usage: bash scripts/prune-apt-repo.sh [--keep N] [--protect PATTERN] [--apply] <repo-dir>" >&2
 }
 
 while [[ $# -gt 0 ]]; do
@@ -41,6 +47,14 @@ while [[ $# -gt 0 ]]; do
             ;;
         --keep=*)
             KEEP="${1#--keep=}"
+            shift
+            ;;
+        --protect)
+            PROTECT_PATTERNS+=("${2:?Missing value for --protect}")
+            shift 2
+            ;;
+        --protect=*)
+            PROTECT_PATTERNS+=("${1#--protect=}")
             shift
             ;;
         --apply)
@@ -121,6 +135,29 @@ is_pinned() {
         pin_pkg="${entry%%|*}"
         pin_ver="${entry#*|}"
         if [[ "$pkg" == "$pin_pkg" ]] && version_eq "$ver" "$pin_ver"; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+# is_protected PKG VER: true when PKG=VER matches one of the --protect
+# patterns. A pattern is either a package-name glob (every version of the
+# matched packages is protected) or NAME=VERSION (only that exact version,
+# with NAME globbed against the package name).
+is_protected() {
+    local pkg="$1" ver="$2" pattern pat_pkg pat_ver
+    for pattern in "${PROTECT_PATTERNS[@]}"; do
+        if [[ "$pattern" == *=* ]]; then
+            pat_pkg="${pattern%%=*}"
+            pat_ver="${pattern#*=}"
+        else
+            pat_pkg="$pattern"
+            pat_ver=""
+        fi
+        # Unquoted right-hand side: the pattern is a glob.
+        [[ "$pkg" == $pat_pkg ]] || continue
+        if [[ -z "$pat_ver" ]] || version_eq "$ver" "$pat_ver"; then
             return 0
         fi
     done
@@ -274,7 +311,8 @@ for bindir in "$REPO"/dists/*/main/binary-amd64; do
                 fi
                 continue
             fi
-            if is_pinned "$pkg" "${sorted_vers[$i]}" "${pins[@]}"; then
+            if is_pinned "$pkg" "${sorted_vers[$i]}" "${pins[@]}" \
+                || is_protected "$pkg" "${sorted_vers[$i]}"; then
                 comp="$(source_component_for_pkg "$pkg" || true)"
                 if [[ -n "$comp" ]]; then
                     kept_versions["$comp"]+="${sorted_vers[$i]}"$'\n'

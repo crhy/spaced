@@ -278,13 +278,27 @@ SPACED_APT_KEEP ?= 2
 UPGRADE_STATUS_FILES ?= $(wildcard build/upgrade-status/*.status)
 PUBLISHED_UPGRADE_EVIDENCE ?= build/test-artifacts/published-upgrade-network/PASS.env
 UPGRADE_BASE_VERSION ?= $(VERSION)
+# The exact "(= X)" pins the packages still to be staged declare. The pruner
+# runs before build-apt-repo.sh stages them and only sees the previously
+# published spaced-meta's pins, so these are handed over as extra protected
+# entries: a revision pinned by the new metapackage but older than the keep
+# window must survive the same run, or the new spaced-meta is uninstallable
+# (the #209 upgrade loop). The command lives in a define because $(shell)
+# scans for its closing paren before expanding, so the sed regex's own
+# parentheses must not sit directly inside the function call.
+define LOCAL_PACKAGE_PIN_EXTRACTION
+grep -h '^Depends:' packages/*/DEBIAN/control | tr ',' '\n' | sed -n 's/^[[:space:]]*\([A-Za-z0-9][A-Za-z0-9.+-]*\)[[:space:]]*(=[[:space:]]*\([^)]*\))[[:space:]]*$$/\1=\2/p'
+endef
+NEW_PACKAGE_PROTECTS := $(shell $(LOCAL_PACKAGE_PIN_EXTRACTION))
 
 apt-repo: marco ## Rebuild the update repository into ./spaced-apt (from crhy/spaced-apt)
 	@if [ ! -d "$(APT_REPO_DIR)/.git" ]; then \
 		rm -rf "$(APT_REPO_DIR)"; \
 		gh repo clone crhy/spaced-apt "$(APT_REPO_DIR)"; \
 	fi
-	$(HOST_RUN) scripts/prune-apt-repo.sh --keep $(SPACED_APT_KEEP) --apply "$(abspath $(APT_REPO_DIR))"
+	$(HOST_RUN) scripts/prune-apt-repo.sh --keep $(SPACED_APT_KEEP) \
+		$(foreach protect,$(NEW_PACKAGE_PROTECTS),--protect $(protect)) \
+		--apply "$(abspath $(APT_REPO_DIR))"
 	$(HOST_RUN) scripts/build-apt-repo.sh "$(abspath $(APT_REPO_DIR))"
 	$(HOST_RUN) scripts/tests/test-release-package-payload.sh "$(abspath $(APT_REPO_DIR))"
 	$(HOST_RUN) scripts/tests/test-apt-trust.sh "$(abspath $(APT_REPO_DIR))"

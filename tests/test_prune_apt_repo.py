@@ -500,6 +500,61 @@ class ComponentSourcePruningTest(FixtureCase):
             self.assertTrue(os.path.exists(p), "apply deleted kept %s" % p)
 
 
+class ProtectOptionTest(FixtureCase):
+    """a08-09: --protect hands extra protected entries to the pruner.
+
+    make apt-repo prunes before build-apt-repo.sh stages the new packages, so
+    the pruner only sees the previously published spaced-meta's pins. The
+    pins the packages still to be staged declare (packages/*/DEBIAN/control)
+    are passed as --protect entries; a revision they pin must survive even
+    when it falls outside the keep window, or the new spaced-meta would be
+    uninstallable the same run (the #209 upgrade loop).
+    """
+
+    def test_protected_exact_version_survives_outside_keep_window(self):
+        bindir, _ = self.suite()
+        make_deb(bindir, "spaced-meta", "2.0-1", "all")
+        for v in ("12.26.3-1", "12.26.3-2", "12.26.4-1"):
+            make_deb(bindir, "spaced-mate-default-settings", v, "all")
+        dry = run_prune(["--keep", "1", "--protect",
+                         "spaced-mate-default-settings=12.26.3-2", self.repo])
+        self.assertEqual(dry.returncode, 0, dry.stderr)
+        doomed = listed_would_delete(dry.stdout)
+        self.assertEqual(doomed, {"spaced-mate-default-settings_12.26.3-1_all.deb"})
+
+    def test_protected_bare_glob_keeps_every_version(self):
+        bindir, _ = self.suite()
+        make_deb(bindir, "spaced-meta", "2.0-1", "all")
+        for v in ("1.0", "2.0", "3.0"):
+            make_deb(bindir, "xkb-data", v, "all")
+        dry = run_prune(["--keep", "1", "--protect", "xkb-data", self.repo])
+        self.assertEqual(dry.returncode, 0, dry.stderr)
+        self.assertEqual(listed_would_delete(dry.stdout), set())
+
+    def test_protect_without_a_value_errors(self):
+        # Same shape as a missing --keep value: the shell's ${2:?} reports it.
+        proc = run_prune(["--protect"])
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("Missing value for --protect", proc.stderr)
+
+    def test_protected_version_keeps_its_component_source(self):
+        # A protected component binary keeps its source set alive too, the
+        # same way a kept or spaced-meta-pinned version does.
+        bindir, srcdir = self.suite()
+        make_deb(bindir, "spaced-meta", "2.0-1", "all")
+        make_deb(bindir, "marco", "1.26.2-6", "amd64")
+        make_deb(bindir, "marco", "1.26.2-6+spaced12.26", "amd64")
+        for name in ("marco_1.26.2-6.dsc", "marco_1.26.2-6+spaced12.26.dsc",
+                     "marco_1.26.2.orig.tar.gz", "marco_1.26.2-6.debian.tar.xz",
+                     "marco_1.26.2-6+spaced12.26.debian.tar.xz"):
+            write(os.path.join(srcdir, name), "source fixture\n")
+        # --keep 1 would prune the older marco revision and its sources, but
+        # the pin passed by the Makefile protects it.
+        dry = run_prune(["--keep", "1", "--protect", "marco=1.26.2-6", self.repo])
+        self.assertEqual(dry.returncode, 0, dry.stderr)
+        self.assertEqual(listed_would_delete(dry.stdout), set())
+
+
 class DpkgOrderingTest(FixtureCase):
     """Newest selection uses dpkg --compare-versions, never sort -V."""
 

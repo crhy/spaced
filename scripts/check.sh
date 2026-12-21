@@ -507,6 +507,10 @@ assert "scripts/iso/configure.d/*.sh" in makefile_text \
     "ordered live-image configuration helpers are not staged into the chroot"
 assert '$(HOST_RUN) scripts/build-apt-repo.sh "$(abspath $(APT_REPO_DIR))"' in makefile_text, \
     "APT repository builds do not use the host packaging tools"
+assert "scripts/prune-apt-repo.sh --keep $(SPACED_APT_KEEP)" in makefile_text \
+    and "$(foreach protect,$(NEW_PACKAGE_PROTECTS),--protect $(protect))" in makefile_text \
+    and "packages/*/DEBIAN/control" in makefile_text, \
+    "make apt-repo prunes without protecting the pins of the packages it stages"
 assert '$(HOST_RUN) scripts/tests/test-release-package-payload.sh "$(abspath $(APT_REPO_DIR))"' in makefile_text, \
     "APT repository publication can bypass package payload validation"
 assert '$(HOST_RUN) scripts/tests/test-apt-trust.sh "$(abspath $(APT_REPO_DIR))"' in makefile_text, \
