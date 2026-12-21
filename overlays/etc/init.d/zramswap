@@ -1,0 +1,43 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          zramswap
+# Required-Start:    $local_fs
+# Required-Stop:     $local_fs
+# Default-Start:     2 3 4 5
+# Default-Stop:      0 1 6
+# Short-Description: Compressed zram swap for small machines
+# Description:       Sets up the zram-tools compressed swap device at boot
+#                    (roadmap a09 F9). The zram-tools package ships only a
+#                    systemd unit, so on this sysvinit distribution the
+#                    settings package enables it through this script.
+### END INIT INFO
+
+PATH=/sbin:/usr/sbin:/bin:/usr/bin
+DAEMON=/usr/sbin/zramswap
+SWAP_DEV=/dev/zram0
+[ -x "$DAEMON" ] || exit 0
+
+case "${1:-}" in
+    start)
+        # zramswap start is not idempotent: skip when the compressed device
+        # is already active, so a repeated boot or upgrade start stays quiet.
+        if swapon --show=name 2>/dev/null | grep -qx "$SWAP_DEV"; then
+            exit 0
+        fi
+        "$DAEMON" start
+        ;;
+    stop)
+        "$DAEMON" stop
+        ;;
+    restart|force-reload)
+        "$DAEMON" restart
+        ;;
+    status)
+        "$DAEMON" status
+        ;;
+    *)
+        echo "Usage: $0 {start|stop|restart|force-reload|status}" >&2
+        exit 2
+        ;;
+esac
+exit 0

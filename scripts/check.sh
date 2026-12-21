@@ -2143,6 +2143,24 @@ assert "etc/xdg/autostart/spaced-window-decorator.desktop" in local_package_buil
     and "etc/security/limits.d/60-spaced-coredump.conf" in local_package_builder \
     and "etc/cron.daily/spaced-prune-crashes" in local_package_builder, \
     "installed systems never receive the decorator autostart or crash-dump collection"
+memory_sysctl = (root / "etc/sysctl.d/70-spaced-memory.conf").read_text(encoding="utf-8")
+assert re.search(r"^vm\.swappiness\s*=\s*100\s*$", memory_sysctl, re.M), \
+    "the image still has no memorypolicy for small machines (a09 F9)"
+zram_init_path = root / "etc/init.d/zramswap"
+zram_init = zram_init_path.read_text(encoding="utf-8")
+assert zram_init_path.stat().st_mode & 0o111 and "### BEGIN INIT INFO" in zram_init \
+    and "/usr/sbin/zramswap" in zram_init, \
+    "the zram-tools package ships only a systemd unit and never starts here (a09 F9)"
+assert "update-rc.d zramswap defaults" in iso_configure_hook, \
+    "fresh images never enable the zram swap wrapper at boot (a09 F9)"
+assert re.search(r"^  - zram-tools$", package_config, re.M) \
+    and re.search(r"^  - earlyoom$", package_config, re.M), \
+    "the image ships no compressed swap or low-memory killer for small machines (a09 F9)"
+assert "etc/init.d/zramswap" in local_package_builder \
+    and "etc/sysctl.d/70-spaced-memory.conf" in local_package_builder \
+    and "etc/init.d/zramswap" in defaults_postinst \
+    and "invoke-rc.d zramswap start" in defaults_postinst, \
+    "installed systems never receive the zram swap wrapper or the memorypolicy (a09 F9)"
 finished = yaml.safe_load((root / "etc/calamares/modules/finished.conf").read_text(encoding="utf-8"))
 assert finished["restartNowCommand"] == "/usr/local/bin/spaced-reboot-after-install", \
     "Calamares does not use the USB-removal warning before reboot (issue #192)"

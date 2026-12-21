@@ -65,6 +65,9 @@ SETTINGS_PATHS=(
     # per-thread arena retention; this wrapper exports MALLOC_ARENA_MAX=1 and
     # then execs Debian's init script (diverted to cups-browsed.init.distrib).
     etc/init.d/cups-browsed
+    # a09 F9: zram-tools ships only a systemd unit; this wrapper starts the
+    # compressed swap for small machines on this sysvinit image.
+    etc/init.d/zramswap
     etc/kernel/postinst.d/zz-spaced-boot-once
     etc/lightdm/lightdm.conf.d/60-spaced-installed.conf
     etc/NetworkManager/dispatcher.d/90-spaced-samba-ready
@@ -75,6 +78,7 @@ SETTINGS_PATHS=(
     etc/security/limits.d/60-spaced-coredump.conf
     etc/skel
     etc/sysctl.d/60-spaced-coredump.conf
+    etc/sysctl.d/70-spaced-memory.conf
     etc/brave/policies/managed/spaced-extensions.json
     etc/xdg/autostart/spaced-audio-restore.desktop
     etc/xdg/autostart/spaced-boot-fallback-notice.desktop

@@ -123,6 +123,15 @@ if [ "$1" = configure ] && [ -x /etc/init.d/ipp-usb ]; then
     invoke-rc.d ipp-usb start || true
 fi
 
+# a09 F9: zram-tools ships only a systemd unit, so this sysvinit distribution
+# enables compressed swap for small machines through the init script that
+# ships with this package. The wrapper skips a start when /dev/zram0 is
+# already active. Respect policies, including image builds.
+if [ "$1" = configure ] && [ -x /etc/init.d/zramswap ]; then
+    update-rc.d zramswap defaults >/dev/null 2>&1 || true
+    invoke-rc.d zramswap start || true
+fi
+
 # cups-browsed is a separate Ceres package and its upstream default currently
 # ignores LAN IPP printers. Install the explicit Spaced policy without
 # replacing an administrator's active CreateIPPPrinterQueues choice.

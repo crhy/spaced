@@ -35,7 +35,7 @@ FAKE_PATHS = (
     '/etc/lightdm/lightdm.conf', '/etc/lightdm/lightdm-gtk-greeter.conf',
     '/etc/default/rcS', '/etc/default/grub', '/etc/sysctl.d/60-spaced-coredump.conf',
     '/etc/init.d/spaced-boot-good', '/etc/init.d/spaced-first-boot-snapshot', '/etc/init.d/spaced-wsdd',
-    '/etc/init.d/spaced-gpu-guard', '/etc/init.d/cups-browsed',
+    '/etc/init.d/spaced-gpu-guard', '/etc/init.d/cups-browsed', '/etc/init.d/zramswap',
     '/usr/lib/spaced-linux/spaced-clean-duplicate-apt-source',
     '/usr/lib/spaced-linux/spaced-configure-printing',
     '/usr/lib/spaced-linux/spaced-repair-devuan-mirror',
@@ -62,11 +62,16 @@ def write_stub(bin_dir, name, body):
 
 class FakeRootConfigureTests(unittest.TestCase):
     def configure(self, temp, *, fail_sed_for=None, fail_cat=False, crash_is_file=False,
-                  foreign_policy=None):
+                  foreign_policy=None, zram_wrapper=False):
         root = temp / 'root'
         for directory in ('etc/lightdm', 'etc/default', 'usr/sbin', 'var'):
             (root / directory).mkdir(parents=True, exist_ok=True)
         (root / 'usr/lib/spaced-linux').mkdir(parents=True, exist_ok=True)
+        if zram_wrapper:
+            (root / 'etc/init.d').mkdir(exist_ok=True)
+            wrapper = root / 'etc/init.d/zramswap'
+            wrapper.write_text('#!/bin/sh\nexit 0\n')
+            wrapper.chmod(0o755)
         (root / 'etc/lightdm/lightdm.conf').write_text(LIGHTDM_CONF)
         (root / 'etc/lightdm/lightdm-gtk-greeter.conf').write_text(GREETER_CONF)
         (root / 'etc/default/rcS').write_text(RCS)
@@ -125,6 +130,14 @@ class FakeRootConfigureTests(unittest.TestCase):
                           (root / 'etc/lightdm/lightdm-gtk-greeter.conf').read_text())
             self.assertEqual(stat.S_IMODE(os.stat(root / 'var/crash').st_mode), 0o1777)
             self.assertIn('ulimit -c 1048576', (root / 'etc/default/rcS').read_text())
+
+    def test_the_zramswap_wrapper_is_enabled_and_started_when_present(self):
+        # a09 F9: zram-tools ships only a systemd unit, so upgraded systems
+        # get compressed swap through the init script this package installs.
+        with tempfile.TemporaryDirectory() as temp:
+            result, _ = self.configure(Path(temp), zram_wrapper=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('zramswap start', (Path(temp) / 'services').read_text().splitlines())
 
     def test_lightdm_autologin_migration_failure_still_configures_the_package(self):
         # a08-02: an unwritable package-owned LightDM base file must not leave

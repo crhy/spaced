@@ -154,6 +154,11 @@ printing:
   - printer-driver-splix
   - system-config-printer
 system:
+  # a09 F9: compressed zram swap and a userspace low-memory killer keep a 4 GB
+  # machine responsive under the desktop's memory pressure; the settings
+  # package carries the sysvinit wrapper and 70-spaced-memory.conf.
+  - zram-tools
+  - earlyoom
   - accountsservice
   - libfuse2t64
   - libglib2.0-bin
