@@ -888,18 +888,17 @@ assert "AT_SPI_BUS_ADDRESS" in session_reset and "var/lib/lightdm" in session_re
 theming_xsession_path = root / "etc/X11/Xsession.d/40spaced-application-theming"
 assert theming_xsession_path.is_file() and ". /etc/profile.d/spaced-application-theming.sh" in theming_xsession_path.read_text(encoding="utf-8"), \
     "X sessions never load the toolkit theming exports (issue #339)"
-lightdm_config = (root / "etc/lightdm/lightdm.conf").read_text(encoding="utf-8")
-assert "session-setup-script=/usr/local/sbin/spaced-lightdm-session-setup" in lightdm_config, \
-    "LightDM does not clean up greeter helpers before starting the user session"
-assert "greeter-setup-script=/usr/local/sbin/spaced-lightdm-greeter-setup" in lightdm_config, \
-    "LightDM does not wake and repaint the display before showing the greeter"
-assert "autologin-user=" not in lightdm_config and "greeter-hide-users=false" in lightdm_config, \
-    "installed LightDM either retains the live user or hides the remembered user list"
 installed_lightdm = (root / "etc/lightdm/lightdm.conf.d/60-spaced-installed.conf").read_text(encoding="utf-8")
-assert "greeter-hide-users=false" in installed_lightdm, \
-    "desktop update package lacks the installed-system LightDM user-list policy"
+assert "session-setup-script=/usr/local/sbin/spaced-lightdm-session-setup" in installed_lightdm, \
+    "LightDM does not clean up greeter helpers before starting the user session"
 assert "greeter-setup-script=/usr/local/sbin/spaced-lightdm-greeter-setup" in installed_lightdm, \
-    "desktop update package lacks the LightDM first-frame repair"
+    "LightDM does not wake and repaint the display before showing the greeter"
+assert "autologin-user=" not in installed_lightdm and "greeter-hide-users=false" in installed_lightdm, \
+    "installed LightDM either retains the live user or hides the remembered user list"
+assert "greeter-session=lightdm-gtk-greeter" in installed_lightdm, \
+    "installed LightDM does not select the Spaced greeter"
+assert "user-session=mate" in installed_lightdm, \
+    "installed LightDM does not start the MATE session"
 live_configure = iso_configure_hook
 assert "[LightDM]\n" in live_configure and "[LightDM]\n# Reuse Plymouth" in live_configure \
     and "minimum-vt=1\n\n[Seat:*]" in live_configure, \
@@ -912,7 +911,7 @@ greeter_setup = greeter_setup_path.read_text(encoding="utf-8")
 assert greeter_setup_path.stat().st_mode & 0o111, "LightDM greeter setup is not executable"
 assert 'dpms force on' in greeter_setup and 'xrefresh -display "$DISPLAY"' in greeter_setup, \
     "LightDM greeter setup does not wake and repaint the first frame"
-greeter_config = (root / "etc/lightdm/lightdm-gtk-greeter.conf").read_text(encoding="utf-8")
+greeter_config = (root / "etc/lightdm/lightdm-gtk-greeter.conf.d/60-spaced-installed.conf").read_text(encoding="utf-8")
 assert "default-user-image=/usr/share/pixmaps/spaced-medallion.png" in greeter_config, \
     "LightDM still uses the low-resolution fallback account image"
 
