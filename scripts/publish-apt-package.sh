@@ -67,16 +67,32 @@ trap cleanup EXIT HUP INT TERM
 mkdir -p "$work/metadata/$COMP/binary-amd64" "$work/metadata/$COMP/source" "$work/verify-key"
 chmod 0700 "$work/verify-key"
 
-cp "$DEB" "$destination"
-chmod 0644 "$destination"
+# Stage the package and every already published one in the work directory, so
+# the regenerated index never depends on the repository copy and a failed run
+# leaves the repository byte-identical (a08-07). The published files are linked
+# in with relative symlinks: apt-ftparchive and publish() read through them, so
+# their bytes are indexed without being copied a second time.
+staged_binary="$work/binary-amd64"
+mkdir -p "$staged_binary"
+cp "$DEB" "$staged_binary/${package}_${version}_${arch}.deb"
+chmod 0644 "$staged_binary/${package}_${version}_${arch}.deb"
+for published in "$binary_dir"/*.deb; do
+    [[ -e $published ]] || continue
+    name=${published##*/}
+    if [[ $name == "${package}_${version}_${arch}.deb" ]]; then
+        continue
+    fi
+    ln -s "$(realpath --relative-to="$staged_binary" "$published")" \
+        "$staged_binary/$name"
+done
 
 echo "Indexing $package $version ($arch)…"
-(cd "$binary_dir" && apt-ftparchive packages .) > "$work/metadata/$COMP/binary-amd64/Packages"
+(cd "$staged_binary" && apt-ftparchive packages .) > "$work/metadata/$COMP/binary-amd64/Packages"
 # Filename must be relative to the repository root, not binary-amd64.
 sed -i "s|^Filename: \./|Filename: dists/$DIST/$COMP/binary-amd64/|" \
     "$work/metadata/$COMP/binary-amd64/Packages"
 python3 -I "$ROOT/overlays/usr/lib/spaced-linux/spaced_peers.py" publish \
-    "$work/metadata/$COMP/binary-amd64/Packages" "$binary_dir"
+    "$work/metadata/$COMP/binary-amd64/Packages" "$staged_binary"
 gzip -n9c "$work/metadata/$COMP/binary-amd64/Packages" > \
     "$work/metadata/$COMP/binary-amd64/Packages.gz"
 
@@ -104,6 +120,9 @@ gpg --batch --homedir "$work/verify-key" --no-default-keyring \
     --keyring "$ROOT/overlays/usr/share/keyrings/spaced-archive-keyring.gpg" \
     --verify "$work/InRelease" >/dev/null
 
+# The final commit step: only now that every index is generated, signed and
+# verified does the repository change (a08-07).
+mv "$staged_binary/${package}_${version}_${arch}.deb" "$destination"
 cp "$work/metadata/$COMP/binary-amd64/Packages" \
    "$work/metadata/$COMP/binary-amd64/Packages.gz" "$binary_dir/"
 cp "$work/metadata/$COMP/source/Sources" \

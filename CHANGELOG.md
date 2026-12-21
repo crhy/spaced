@@ -8,6 +8,7 @@
 - The remote `spaced-testing` APT suite is retired (#489); `scripts/spaced-upgrade-testing.sh` now requires an explicit `--repository` URL.
 - Battery and hibernation design doc plus the read-only `spaced-battery-status` tool (#447).
 - The settings package declares `/etc/apt/sources.list.d/spaced-apt.list` a conffile, so an administrator's mirror override survives the next settings upgrade; `scripts/spaced-upgrade-testing.sh` opts into testing through its own `spaced-testing.list` and no longer rewrites the package-owned file.
+- `scripts/build-apt-repo.sh` and `scripts/publish-apt-package.sh` now stage the `.deb` copies in the work directory and move them into the output tree only in the final commit step, so a failed build or publish leaves the repository byte-identical and the immutability guard never sees a half-published package.
 
 ## 12.26.3-2 (unreleased)
 

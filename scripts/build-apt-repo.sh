@@ -25,8 +25,10 @@ VALID_DAYS=${SPACED_APT_VALID_DAYS:-180}
     exit 2
 }
 
-mkdir -p "$OUT/dists/$DIST/$COMP/binary-amd64"
+mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
+binary_dir="$OUT/dists/$DIST/$COMP/binary-amd64"
+source_dir="$OUT/dists/$DIST/$COMP/source"
 
 package_work=$(mktemp -d)
 cleanup() {
@@ -58,36 +60,55 @@ SPACED_EXTERNAL_STAGE_DIR="$package_work/external" \
 LOCAL_PACKAGE_OUTPUT="$package_work/packages" \
     bash "$ROOT/scripts/iso/build-local-packages.sh" >/dev/null
 
+# Stage the whole repository tree in the work directory. Nothing below touches
+# $OUT until the final commit step, so a failed run leaves the repository
+# byte-identical (a08-07). The already published packages and sources are
+# linked in with relative symlinks: apt-ftparchive and publish() read through
+# them, so the regenerated indexes keep describing them without copying their
+# bytes a second time.
+repo_stage=$package_work/repo
+binary_stage=$repo_stage/dists/$DIST/$COMP/binary-amd64
+source_stage=$repo_stage/dists/$DIST/$COMP/source
+mkdir -p "$binary_stage" "$source_stage"
+
 for package in "$package_work/packages"/*.deb; do
-    destination="$OUT/dists/$DIST/$COMP/binary-amd64/${package##*/}"
-    if [[ -e "$destination" ]] && ! cmp -s "$package" "$destination"; then
-        echo "Refusing to replace published package bytes: $destination. Bump its version." >&2
+    name=${package##*/}
+    published="$binary_dir/$name"
+    if [[ -e "$published" ]] && ! cmp -s "$package" "$published"; then
+        echo "Refusing to replace published package bytes: $published. Bump its version." >&2
         exit 1
     fi
-    cp "$package" "$destination"
+    cp "$package" "$binary_stage/$name"
+done
+for existing in "$binary_dir"/*.deb; do
+    [[ -e "$existing" ]] || continue
+    name=${existing##*/}
+    if [[ -e "$binary_stage/$name" ]]; then
+        continue
+    fi
+    ln -s "$(realpath --relative-to="$binary_stage" "$existing")" "$binary_stage/$name"
 done
 
-cd "$OUT/dists/$DIST/$COMP/binary-amd64"
+cd "$binary_stage"
 
 echo "Generating Packages index…"
 apt-ftparchive packages . > "$metadata/$COMP/binary-amd64/Packages"
 # Filename must be relative to the repository root (where apt resolves
-# downloads from), not the binary-amd64 directory.
+# downloads from), not binary-amd64.
 sed -i "s|^Filename: \./|Filename: dists/$DIST/$COMP/binary-amd64/|" "$metadata/$COMP/binary-amd64/Packages"
 python3 -I "$ROOT/overlays/usr/lib/spaced-linux/spaced_peers.py" publish \
-    "$metadata/$COMP/binary-amd64/Packages" "."
+    "$metadata/$COMP/binary-amd64/Packages" "$binary_stage"
 gzip -n9c "$metadata/$COMP/binary-amd64/Packages" > "$metadata/$COMP/binary-amd64/Packages.gz"
 
 # Publish the corresponding patched Marco sources beside the binaries.
 # Keep old source archives immutable just like the binary packages.
-source_dir="$OUT/dists/$DIST/$COMP/source"
-mkdir -p "$source_dir"
 marco_artifacts=${SPACED_MARCO_ARTIFACT_DIR:-$ROOT/build/marco/artifacts}
 for source in "$marco_artifacts"/marco_*.dsc "$marco_artifacts"/marco_*.orig.tar.* "$marco_artifacts"/marco_*.debian.tar.*; do
     [[ -f "$source" ]] || { echo "Missing corresponding Marco source: $source" >&2; exit 1; }
-    destination="$source_dir/${source##*/}"
-    if [[ -e "$destination" ]] && ! cmp -s "$source" "$destination"; then
-        echo "Refusing to replace published source bytes: $destination" >&2; exit 1
+    destination="$source_stage/${source##*/}"
+    published="$source_dir/${source##*/}"
+    if [[ -e "$published" ]] && ! cmp -s "$source" "$published"; then
+        echo "Refusing to replace published source bytes: $published" >&2; exit 1
     fi
     cp "$source" "$destination"
 done
@@ -95,9 +116,10 @@ done
 compiz_artifacts=${SPACED_COMPIZ_ARTIFACT_DIR:-$ROOT/build/compiz/artifacts}
 for source in "$compiz_artifacts"/compiz_*.dsc "$compiz_artifacts"/compiz_*.orig.tar.* "$compiz_artifacts"/compiz_*.debian.tar.*; do
     [[ -f "$source" ]] || { echo "Missing corresponding Compiz source: $source" >&2; exit 1; }
-    destination="$source_dir/${source##*/}"
-    if [[ -e "$destination" ]] && ! cmp -s "$source" "$destination"; then
-        echo "Refusing to replace published source bytes: $destination" >&2; exit 1
+    destination="$source_stage/${source##*/}"
+    published="$source_dir/${source##*/}"
+    if [[ -e "$published" ]] && ! cmp -s "$source" "$published"; then
+        echo "Refusing to replace published source bytes: $published" >&2; exit 1
     fi
     cp "$source" "$destination"
 done
@@ -105,9 +127,10 @@ done
 compiz_plugins_main_artifacts=${SPACED_COMPIZ_PLUGINS_MAIN_ARTIFACT_DIR:-$ROOT/build/compiz-plugins-main/artifacts}
 for source in "$compiz_plugins_main_artifacts"/compiz-plugins-main_*.dsc "$compiz_plugins_main_artifacts"/compiz-plugins-main_*.orig.tar.* "$compiz_plugins_main_artifacts"/compiz-plugins-main_*.debian.tar.*; do
     [[ -f "$source" ]] || { echo "Missing corresponding Compiz main plugins source: $source" >&2; exit 1; }
-    destination="$source_dir/${source##*/}"
-    if [[ -e "$destination" ]] && ! cmp -s "$source" "$destination"; then
-        echo "Refusing to replace published source bytes: $destination" >&2; exit 1
+    destination="$source_stage/${source##*/}"
+    published="$source_dir/${source##*/}"
+    if [[ -e "$published" ]] && ! cmp -s "$source" "$published"; then
+        echo "Refusing to replace published source bytes: $published" >&2; exit 1
     fi
     cp "$source" "$destination"
 done
@@ -115,9 +138,10 @@ done
 caja_artifacts=${SPACED_CAJA_ARTIFACT_DIR:-$ROOT/build/caja/artifacts}
 for source in "$caja_artifacts"/caja_*.dsc "$caja_artifacts"/caja_*.orig.tar.* "$caja_artifacts"/caja_*.debian.tar.*; do
     [[ -f "$source" ]] || { echo "Missing corresponding Caja source: $source" >&2; exit 1; }
-    destination="$source_dir/${source##*/}"
-    if [[ -e "$destination" ]] && ! cmp -s "$source" "$destination"; then
-        echo "Refusing to replace published source bytes: $destination" >&2; exit 1
+    destination="$source_stage/${source##*/}"
+    published="$source_dir/${source##*/}"
+    if [[ -e "$published" ]] && ! cmp -s "$source" "$published"; then
+        echo "Refusing to replace published source bytes: $published" >&2; exit 1
     fi
     cp "$source" "$destination"
 done
@@ -125,9 +149,10 @@ done
 elogind_artifacts=${SPACED_ELOGIND_ARTIFACT_DIR:-$ROOT/build/elogind/artifacts}
 for source in "$elogind_artifacts"/elogind_*.dsc "$elogind_artifacts"/elogind_*.orig.tar.* "$elogind_artifacts"/elogind_*.debian.tar.*; do
     [[ -f "$source" ]] || { echo "Missing corresponding elogind source: $source" >&2; exit 1; }
-    destination="$source_dir/${source##*/}"
-    if [[ -e "$destination" ]] && ! cmp -s "$source" "$destination"; then
-        echo "Refusing to replace published source bytes: $destination" >&2; exit 1
+    destination="$source_stage/${source##*/}"
+    published="$source_dir/${source##*/}"
+    if [[ -e "$published" ]] && ! cmp -s "$source" "$published"; then
+        echo "Refusing to replace published source bytes: $published" >&2; exit 1
     fi
     cp "$source" "$destination"
 done
@@ -135,9 +160,10 @@ done
 brisk_artifacts=${SPACED_BRISK_MENU_ARTIFACT_DIR:-$ROOT/build/brisk-menu/artifacts}
 for source in "$brisk_artifacts"/brisk-menu_*.dsc "$brisk_artifacts"/brisk-menu_*.orig.tar.* "$brisk_artifacts"/brisk-menu_*.debian.tar.*; do
     [[ -f "$source" ]] || { echo "Missing corresponding Brisk Menu source: $source" >&2; exit 1; }
-    destination="$source_dir/${source##*/}"
-    if [[ -e "$destination" ]] && ! cmp -s "$source" "$destination"; then
-        echo "Refusing to replace published source bytes: $destination" >&2; exit 1
+    destination="$source_stage/${source##*/}"
+    published="$source_dir/${source##*/}"
+    if [[ -e "$published" ]] && ! cmp -s "$source" "$published"; then
+        echo "Refusing to replace published source bytes: $published" >&2; exit 1
     fi
     cp "$source" "$destination"
 done
@@ -147,9 +173,10 @@ for source in "$mate_control_center_artifacts"/mate-control-center_*.dsc \
               "$mate_control_center_artifacts"/mate-control-center_*.orig.tar.* \
               "$mate_control_center_artifacts"/mate-control-center_*.debian.tar.*; do
     [[ -f "$source" ]] || { echo "Missing corresponding MATE Control Center source: $source" >&2; exit 1; }
-    destination="$source_dir/${source##*/}"
-    if [[ -e "$destination" ]] && ! cmp -s "$source" "$destination"; then
-        echo "Refusing to replace published source bytes: $destination" >&2; exit 1
+    destination="$source_stage/${source##*/}"
+    published="$source_dir/${source##*/}"
+    if [[ -e "$published" ]] && ! cmp -s "$source" "$published"; then
+        echo "Refusing to replace published source bytes: $published" >&2; exit 1
     fi
     cp "$source" "$destination"
 done
@@ -157,13 +184,24 @@ done
 xorg_artifacts=${SPACED_XORG_ARTIFACT_DIR:-$ROOT/build/xorg-server/artifacts}
 for source in "$xorg_artifacts"/xorg-server_*.dsc "$xorg_artifacts"/xorg-server_*.orig.tar.* "$xorg_artifacts"/xorg-server_*.diff.gz; do
     [[ -f "$source" ]] || { echo "Missing corresponding xorg-server source: $source" >&2; exit 1; }
-    destination="$source_dir/${source##*/}"
-    if [[ -e "$destination" ]] && ! cmp -s "$source" "$destination"; then
-        echo "Refusing to replace published source bytes: $destination" >&2; exit 1
+    destination="$source_stage/${source##*/}"
+    published="$source_dir/${source##*/}"
+    if [[ -e "$published" ]] && ! cmp -s "$source" "$published"; then
+        echo "Refusing to replace published source bytes: $published" >&2; exit 1
     fi
     cp "$source" "$destination"
 done
-(cd "$source_dir" && apt-ftparchive sources .) > "$metadata/$COMP/source/Sources"
+# Link the already published source archives into the staged tree so the
+# regenerated Sources index keeps describing them.
+for existing in "$source_dir"/*; do
+    [[ -e "$existing" ]] || continue
+    name=${existing##*/}
+    if [[ -e "$source_stage/$name" ]]; then
+        continue
+    fi
+    ln -s "$(realpath --relative-to="$source_stage" "$existing")" "$source_stage/$name"
+done
+(cd "$source_stage" && apt-ftparchive sources .) > "$metadata/$COMP/source/Sources"
 sed -i "s|^Directory: \.$|Directory: dists/$DIST/$COMP/source|" "$metadata/$COMP/source/Sources"
 gzip -n9c "$metadata/$COMP/source/Sources" > "$metadata/$COMP/source/Sources.gz"
 
@@ -184,8 +222,14 @@ gpg --batch --yes --local-user "$SIGNING_KEY" --digest-algo SHA256 \
 gpg --batch --homedir "$package_work/verify-key" --no-default-keyring \
     --keyring "$ROOT/overlays/usr/share/keyrings/spaced-archive-keyring.gpg" \
     --verify "$package_work/InRelease"
+# The final commit step: only now that every index is generated, signed and
+# verified does the repository change (a08-07). The staged tree holds relative
+# symlinks to the already published files; only the real staged copies move.
+mkdir -p "$binary_dir" "$source_dir"
+find "$binary_stage" -maxdepth 1 -type f -name '*.deb' -exec cp -t "$binary_dir" {} +
+find "$source_stage" -maxdepth 1 -type f -exec cp -t "$source_dir" {} +
 cp "$metadata/$COMP/binary-amd64/Packages" "$metadata/$COMP/binary-amd64/Packages.gz" \
-    "$OUT/dists/$DIST/$COMP/binary-amd64/"
+    "$binary_dir/"
 cp "$metadata/$COMP/source/Sources" "$metadata/$COMP/source/Sources.gz" "$source_dir/"
 cp "$package_work/Release" "$package_work/Release.gpg" "$package_work/InRelease" "$OUT/dists/$DIST/"
 
