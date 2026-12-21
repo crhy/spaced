@@ -116,13 +116,6 @@ resolve_desktop_user() {
     [ "$desktop_uid" -ge 1000 ] && [ "$desktop_uid" -lt 60000 ] || fatal 13 "Account '$DESKTOP_USER' is not a normal desktop user."
 }
 
-run_as_desktop_user() {
-    local home uid
-    home="$(getent passwd "$DESKTOP_USER" | cut -d: -f6)"
-    uid="$(id -u "$DESKTOP_USER")"
-    runuser -u "$DESKTOP_USER" -- env HOME="$home" USER="$DESKTOP_USER" LOGNAME="$DESKTOP_USER" XDG_RUNTIME_DIR="/run/user/$uid" "$@"
-}
-
 detect_nvidia_gpu() {
     lspci -nn 2>/dev/null | awk 'tolower($0) ~ /(vga compatible controller|3d controller|display controller)/ && tolower($0) ~ /(nvidia|\[10de:)/ {print; exit}'
 }
@@ -731,7 +724,6 @@ write_pending_marker() {
     cat > "$PENDING_FILE" <<EOF_MARKER
 run_dir=$RUN_DIR
 kernel=$KERNEL
-desktop_user=$DESKTOP_USER
 gpu=$gpu
 installed_at=$(date --iso-8601=seconds)
 boot_id=$(cat /proc/sys/kernel/random/boot_id)

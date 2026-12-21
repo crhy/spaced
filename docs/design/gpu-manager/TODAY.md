@@ -41,13 +41,14 @@ Logging/protocol: `status`, `warning`, `fatal` (emits `SPACED_ERROR:<code>:`, ru
 Argument/env: `parse_args` (mode, `--desktop-user`, `--reboot-after`,
 `--replace-working-driver`), `require_root`.
 
-Desktop user: `resolve_desktop_user` (PKEXEC_UID → passwd scan; UID 1000–59999; fatal 13),
-`run_as_desktop_user` (`runuser` with HOME/USER/LOGNAME/XDG_RUNTIME_DIR).
+Desktop user: `resolve_desktop_user` (PKEXEC_UID → passwd scan; UID 1000–59999; fatal 13).
 
 Detection: `detect_nvidia_gpu` (lspci vendor match), `working_nvidia_driver`
 (nvidia-smi -L **and** `nvidia` in /proc/modules), `apt_candidate`,
-`detect_debian_release` (Debian compatibility 11/12/13, CUDA keyring URL + pinned
-SHA-256, fatal 24 for unsupported), `detect_nvidia_gpu`'s vendor list,
+`detect_debian_release` (Debian compatibility 11/12/13; the CUDA keyring
+record — bundled package, URL and checksum — comes from
+`/usr/share/spaced-linux/nvidia-keyring.conf`, fatal 24 for unsupported),
+`detect_nvidia_gpu`'s vendor list,
 `installed_packages`, `installed_driver_versions` (the NVIDIA/CUDA package regex).
 
 Preconditions: `check_secure_boot` (mokutil; fatal 10), `require_candidate` (fatal 21),

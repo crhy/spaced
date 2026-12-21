@@ -220,6 +220,21 @@ echo DRY_RUN_FAILURE_HANDLED
         self.assertEqual(result.returncode, 47)
         self.assertNotIn("SHOULD_NOT_CONTINUE", result.stdout)
 
+    def test_pending_marker_has_no_unread_desktop_user_field(self):
+        # a05-10: desktop_user= was written into the pending marker but never
+        # read, and run_as_desktop_user was never called. Both stay out; the
+        # fields the readers do use must remain.
+        result, _ = self.run_helper(r'''
+write_pending_marker "NVIDIA test GPU"
+grep -q '^desktop_user=' "$PENDING_FILE" && { echo MARKER_HAS_DESKTOP_USER; exit 1; }
+declare -F run_as_desktop_user >/dev/null && { echo DEAD_FUNCTION_PRESENT; exit 1; }
+grep -q '^boot_id=' "$PENDING_FILE" || { echo MARKER_LOST_BOOT_ID; exit 1; }
+grep -q '^run_dir=' "$PENDING_FILE" || { echo MARKER_LOST_RUN_DIR; exit 1; }
+echo MARKER_CLEAN
+''')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("MARKER_CLEAN", result.stdout)
+
     def test_audit_bypasses_privileged_setup(self):
         result, _ = self.run_helper('require_root() { exit 99; }; audit_system() { echo READ_ONLY_REPORT; }; main --audit')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
