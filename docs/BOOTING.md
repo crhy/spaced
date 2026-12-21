@@ -145,12 +145,11 @@ boot configuration, run:
 make check
 ```
 
-and, after building, `make iso-smoke` (KVM plus VirtualBox BIOS and EFI) and a
+and, after building, `make iso-smoke` (KVM BIOS and EFI) and a
 real USB boot before release. The automated checks wait for live SSH and the
 complete MATE session (panel, Caja, and Compiz), so a passing result verifies
 that the kernel, initramfs, live medium, network, display manager, and desktop
-startup all completed. KVM and VirtualBox screenshots are written to
-`build/test-artifacts/`; VirtualBox rejects blank captures.
+startup all completed. Screenshots are written to `build/test-artifacts/`.
 
 ## The test-VM black screen on this project
 

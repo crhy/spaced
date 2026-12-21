@@ -27,18 +27,15 @@ website that links an absent or wrongly checksummed image. Replace
    Not before it: no website publish, no tag, no APT publication.
 
 4. **Smoke-test the built image.**
-   `make iso-smoke`, then `make vbox-smoke` and `make vbox-smoke-default`
+   `make iso-smoke`
    Passed: SSH and the complete MATE desktop (session, panel, Caja, Compiz) are
-   reached in KVM BIOS/EFI and VirtualBox BIOS/EFI; the live installer is
-    launched and closed without installing; screenshots land under
-    `build/test-artifacts/`. `vbox-smoke-default` exits 3 with a `NO WINDOW
-    MANAGER` diagnosis when Compiz cannot start on VirtualBox's own controller
-    (#218): record that, do not hide it. The `make release` run also gates the
-    built ISO for duplicate background processes: `idle-duplicates-gate` boots
-    it twice and fails when any singleton in `config/singleton-processes.txt`
-    runs more than once (#424 — 12.26.1 shipped a second wsdd and a second
-    session bus). `make idle-duplicates-gate` runs it standalone.
-    Not before it: no installed-system claim and no website publish.
+   reached in KVM BIOS/EFI; screenshots land under `build/test-artifacts/`.
+   The `make release` run also gates the
+   built ISO for duplicate background processes: `idle-duplicates-gate` boots
+   it twice and fails when any singleton in `config/singleton-processes.txt`
+   runs more than once (#424 — 12.26.1 shipped a second wsdd and a second
+   session bus). `make idle-duplicates-gate` runs it standalone.
+   Not before it: no installed-system claim and no website publish.
 
 5. **Install it in a disposable VM and run the installed gates.**
    `make vm-create`, `make vm-install`, `make vm-start`

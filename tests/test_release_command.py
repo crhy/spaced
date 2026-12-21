@@ -26,8 +26,6 @@ GATES = [
     "iso-smoke-kvm-efi",
     "live-checks",  # #496: home ownership + Flatpak as the desktop user
     "network-services-gate",
-    "vbox-smoke",
-    "vbox-smoke-default",
     "published-upgrade-network-gate",
     "install-encrypted",
     "install-reuse-home",

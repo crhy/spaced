@@ -7,6 +7,8 @@
 - A 60-minute release soak gate (`scripts/vm/soak-gate.sh`) soaks a real installed system and fails on runaway memory, missing services, duplicate singletons or kernel oops.
 - The remote `spaced-testing` APT suite is retired (#489); `scripts/spaced-upgrade-testing.sh` now requires an explicit `--repository` URL.
 - Battery and hibernation design doc plus the read-only `spaced-battery-status` tool (#447).
+- The optional VirtualBox try-out image (`VDI=1`) and the VirtualBox release
+  smoke gates are removed; the KVM BIOS and UEFI smokes stay the boot proof.
 
 ## 12.26.3-2 (unreleased)
 
