@@ -67,7 +67,7 @@ for path in ('usr/lib/spaced-linux/spaced-update.py', 'usr/lib/spaced-linux/spac
              'usr/share/caja-python/extensions/spaced-open-terminal.py',
              'usr/local/sbin/spaced-sync-time', 'usr/local/sbin/spaced-finalize-timezone'):
     assert (payload / path).read_bytes() == (root / 'overlays' / path).read_bytes(), f'Missing/stale overlay: {path}'
-for path in ('postinst', 'triggers'):
+for path in ('preinst', 'postinst', 'triggers'):
     assert (work / 'meta' / path).read_bytes() == (root / 'packages/spaced-meta/DEBIAN' / path).read_bytes(), f'Stale release maintainer script: {path}'
 for path in ('usr/share/backgrounds/spaced/spaced-orbit-4k.jpg',
              'usr/share/backgrounds/spaced/win7aero-dark.jpg',

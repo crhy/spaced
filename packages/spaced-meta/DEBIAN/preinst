@@ -1,0 +1,18 @@
+#!/bin/sh
+set -e
+
+# a08-03: /etc/issue and /etc/issue.net are conffiles of Devuan's base-files,
+# and the postinst rewrites both with the Spaced banner. Written in place, dpkg
+# still records the upstream copy, so every base-files upgrade prompted about a
+# locally modified conffile - and answering with the maintainer's version put
+# the Devuan banner back - while dpkg -V base-files reported the system as
+# tampered. Divert both to spaced-meta's own .distrib copies first, so dpkg
+# keeps the upstream file under that name and the Spaced banners stay at the
+# paths the getty and sshd read.
+# dpkg-divert --add is recorded once; repeating it for the same package
+# (upgrades) is a no-op, and --rename moves an already-installed Devuan file
+# aside before the postinst writes the Spaced banners.
+for banner in /etc/issue /etc/issue.net; do
+    dpkg-divert --package spaced-meta --divert "$banner.distrib" \
+        --rename --add "$banner"
+done
