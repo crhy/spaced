@@ -70,7 +70,18 @@ class TransportTests(unittest.TestCase):
         script = script.replace('/run/spaced-peers.pid', str(self.root / 'pid'))
         script = script.replace('/usr/lib/spaced-linux/spaced_peers.py', str(worker))
         script = script.replace('/usr/bin/python3', sys.executable)
-        script = 'install() { :; }\nstart-stop-daemon() { echo "$1"; }\n' + script
+        # The shipped /bin/sh is dash, which rejects function names with
+        # hyphens, so the service commands are stubbed as PATH executables in
+        # front of the init script's own PATH - the stub pattern the hermetic
+        # test runner documents in scripts/run-hermetic-tests.sh.
+        stubs = self.root / 'stubs'
+        stubs.mkdir()
+        (stubs / 'install').write_text('#!/bin/sh\nexit 0\n')
+        (stubs / 'install').chmod(0o755)
+        (stubs / 'start-stop-daemon').write_text('#!/bin/sh\necho "$1"\n')
+        (stubs / 'start-stop-daemon').chmod(0o755)
+        script = script.replace('PATH=/usr/sbin:/usr/bin:/sbin:/bin',
+                                f'PATH={stubs}:/usr/sbin:/usr/bin:/sbin:/bin')
         for setting, expected in [(None, ['--stop', '--start']), ('0', ['--stop']),
                                   ('8', ['--stop', '--start']), ('invalid', ['--stop'])]:
             if setting is None:
