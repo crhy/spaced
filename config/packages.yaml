@@ -3,7 +3,6 @@ desktop:
   - caja-admin
   - python3-caja
   - gvfs-backends
-  - usbmuxd
   - mate-control-center
   - mate-desktop
   - mate-menus
@@ -65,7 +64,6 @@ graphics:
   - mesa-utils
   - xserver-xorg-input-libinput
   - xserver-xorg-video-intel
-  - xserver-xorg-video-all
   - xserver-xorg-video-nouveau
   - xserver-xorg-video-fbdev
   - xserver-xorg-video-vesa
@@ -176,13 +174,11 @@ system:
   - rsync
   - curl
   - wget
-  - git
   - xdotool
   - x11-utils
   - x11-xserver-utils
   - x11-xkb-utils
   - wmctrl
-  - htop
   - btop
   - nvtop
   - zstd
@@ -203,11 +199,7 @@ system:
   - libelogind-compat
   - dconf-gsettings-backend
 compat:
-  - python3-packaging
-  - python3-psutil
-  - python3-xdg
   - xbase-clients
-  - xvfb
 installer:
   - calamares
   - squashfs-tools

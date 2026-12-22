@@ -60,7 +60,7 @@ class DefaultImageTests(unittest.TestCase):
         self.assertEqual(sorted(emitted), sorted(union))
         self.assertEqual(len(emitted), len(union), 'duplicate packages emitted')
 
-        # The graphics group (config/packages.yaml:58-71) is the Xorg stack.
+        # The graphics group (config/packages.yaml:59-71) is the Xorg stack.
         lines = PACKAGES.read_text(encoding='utf-8').splitlines()[57:71]
         graphics = [re.fullmatch(r'\s*-\s+(\S+)\s*', line).group(1)
                     for line in lines if re.fullmatch(r'\s*-\s+(\S+)\s*', line)]
@@ -68,9 +68,8 @@ class DefaultImageTests(unittest.TestCase):
         self.assertEqual(sorted(xorg), sorted((
             'xserver-xorg-video-amdgpu', 'xserver-xorg-video-ati',
             'xserver-xorg-video-radeon', 'xserver-xorg-input-libinput',
-            'xserver-xorg-video-intel', 'xserver-xorg-video-all',
-            'xserver-xorg-video-nouveau', 'xserver-xorg-video-fbdev',
-            'xserver-xorg-video-vesa')))
+            'xserver-xorg-video-intel', 'xserver-xorg-video-nouveau',
+            'xserver-xorg-video-fbdev', 'xserver-xorg-video-vesa')))
         for package in xorg:
             self.assertIn(package, emitted, f'default image lost {package}')
         self.assertNotIn('mesa-utils', xorg, 'mesa-utils is not an X server package')

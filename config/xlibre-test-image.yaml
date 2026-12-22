@@ -34,7 +34,7 @@ display_server:
     sha256: UNRELEASED
 
 # The Xorg server and driver entries this set replaces in the default image
-# (config/packages.yaml:60-69). Named here so the opt-in script can drop them
+# (config/packages.yaml:61-69). Named here so the opt-in script can drop them
 # without reading config/packages.yaml; mesa-utils, libgl1-mesa-dri and
 # mesa-vulkan-drivers stay, they are not X server packages.
 replaces:
@@ -43,7 +43,6 @@ replaces:
   - xserver-xorg-video-radeon
   - xserver-xorg-input-libinput
   - xserver-xorg-video-intel
-  - xserver-xorg-video-all
   - xserver-xorg-video-nouveau
   - xserver-xorg-video-fbdev
   - xserver-xorg-video-vesa
