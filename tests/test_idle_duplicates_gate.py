@@ -176,7 +176,7 @@ class GateWiringTest(unittest.TestCase):
                            "the duplicates gate must run after the reboot-loop gate")
         makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
         self.assertIn("idle-duplicates-gate:", makefile)
-        checklist = (ROOT / "docs" / "RELEASE-CHECKLIST.md").read_text(encoding="utf-8")
+        checklist = (ROOT / "docs" / "dev" / "RELEASE-CHECKLIST.md").read_text(encoding="utf-8")
         self.assertIn("idle-duplicates-gate", checklist)
 
 

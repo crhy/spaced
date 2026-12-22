@@ -9,7 +9,7 @@ import re
 import unittest
 
 REPO = Path(__file__).resolve().parents[1]
-FIXES = REPO / 'docs' / 'FIXES.md'
+FIXES = REPO / 'docs' / 'dev' / 'FIXES.md'
 COMMAND = 'flatpak run --env=QT_LOGGING_RULES=qt.accessibility.atspi=false org.freecad.FreeCAD'
 
 
