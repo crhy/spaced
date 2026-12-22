@@ -227,8 +227,8 @@ run_case() {
         >"$run_dir/xvfb.log" 2>&1 9>"$fd_file" &
     local xvfb_pid=$!
     XVFB_PIDS+=("$xvfb_pid")
-    local display_num="" i
-    for i in $(seq 1 100); do
+    local display_num=""
+    for _ in $(seq 1 100); do
         if [[ -s "$fd_file" ]]; then
             display_num=$(<"$fd_file")
             break
