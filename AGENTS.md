@@ -84,16 +84,22 @@ Two components sit below the line name:
 - Release work runs the one gate: `scripts/release-gate.sh` (check.sh x3,
   printing-gate, screen-fit-gate, the full soak-gate, a fresh install from the
   built ISO to the desktop login, an upgrade from the previous published
-  release in a VM, and the live-USB boot smoke). It writes
+  release in a VM, and the live-USB boot smoke). It refuses to start on a dirty
+  working tree, because its report names one commit and must describe exactly
+  that commit, and the previous release is the newest `v*` tag other than
+  `v$VERSION`, never the candidate itself. It writes
   `build/release-gate/<version>/report.md`, and publication (`make
   apt-repo-publish`, `scripts/publish-apt-package.sh`) refuses to publish
   unless that report exists for the exact version and commit and says PASS.
   Never publish straight after a short run.
 - Close issues only through `scripts/close-issues.sh <issue>...`: it closes an
-  issue only when a merged commit on `main` references it and the acceptance
-  check named in the issue's fix comment passes now; otherwise it comments
-  "shipped, awaiting confirmation" and leaves it open. Never `gh issue close`
-  directly.
+  issue only when a merged commit on `main` references it and its acceptance
+  check passes now, and the check comes only from `config/issue-acceptance.txt`
+  read from the merged tree (`<issue>|<command>` per line, `#` comments), never
+  from an issue comment or the uncommitted working copy. An issue with no entry
+  stays open; "shipped, awaiting confirmation" is commented only when a merged
+  commit exists and the newest comment does not already say it. Never `gh issue
+  close` directly.
 - Any background process started from a script that holds a `flock` must close
   the lock descriptor (`7>&-`), or it keeps the lock for its lifetime.
 - Recurring root causes and their resolutions are recorded in `docs/dev/FIXES.md`.
