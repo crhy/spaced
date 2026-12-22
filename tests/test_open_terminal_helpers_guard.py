@@ -34,6 +34,7 @@ def load_extension():
 
 try:
     EXT = load_extension()
+    EXT.UPSTREAM_PLUGIN = "/nonexistent/libcaja-open-terminal.so"
 except Exception:  # the extension imports gi; without its bindings everything below skips
     EXT = None
 

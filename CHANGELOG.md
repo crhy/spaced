@@ -2,6 +2,8 @@
 
 ## 12.26.4 - unreleased
 
+- "Open in Terminal" is back on the right-click menu of the desktop and of the empty space inside a folder (#500);
+  Spaced's own extension only offered it on a folder's icon. It steps aside when the upstream plugin is installed.
 - Spaced Update can undo the last update (#449): every upgrade takes a Timeshift restore point first, "Undo Last Update…" restores the newest one, and a machine that fails to boot after an update comes back up on the previous entry with a notice pointing at the Undo button.
 - `scripts/check.sh` runs the whole test suite hermetically (private user namespace, fake /run and /etc, service-command shims) and fails if the run leaks a process.
 - A 60-minute release soak gate (`scripts/vm/soak-gate.sh`) soaks a real installed system and fails on runaway memory, missing services, duplicate singletons or kernel oops.

@@ -87,17 +87,42 @@ def load_open_terminal():
     """Import the shipped extension with stub gi modules."""
     caja = types.SimpleNamespace(MenuProvider=MenuProvider, MenuItem=MenuItem)
     gobject = types.SimpleNamespace(GObject=GObjectBase)
+    glib = types.SimpleNamespace(
+        UserDirectory=types.SimpleNamespace(DIRECTORY_DESKTOP=0),
+        get_user_special_dir=lambda _directory: str(ROOT),
+        get_home_dir=lambda: str(ROOT))
     with patch.dict(sys.modules, {
         "gi": types.SimpleNamespace(),
-        "gi.repository": types.SimpleNamespace(Caja=caja, GObject=gobject),
+        "gi.repository": types.SimpleNamespace(Caja=caja, GLib=glib, GObject=gobject),
     }):
-        return load(OPEN_TERMINAL, "spaced_open_terminal_stub")
+        module = load(OPEN_TERMINAL, "spaced_open_terminal_stub")
+    # The machine running the tests may still have the upstream plugin.
+    module.UPSTREAM_PLUGIN = "/nonexistent/libcaja-open-terminal.so"
+    return module
 
 
 class OpenTerminalMenuTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.extension = load_open_terminal()
+
+    def test_empty_space_in_a_folder_and_on_the_desktop_offers_a_terminal(self):
+        """Issue #500: only a click on a folder icon used to offer one."""
+        provider = self.extension.SpacedOpenTerminal()
+        for uri in (Path(ROOT).as_uri(), "x-caja-desktop:///"):
+            with self.subTest(uri=uri), patch("shutil.which", return_value="/usr/bin/mate-terminal"):
+                (item,) = provider.get_background_items(None, folder(uri))
+                self.assertEqual(item.kwargs["label"], "Open in Terminal")
+                callback, args = item.signals["activate"]
+                with patch("subprocess.Popen") as popen:
+                    callback(item, *args)
+                self.assertEqual(popen.call_args.kwargs["cwd"], str(ROOT))
+        self.assertEqual(provider.get_background_items(None, folder("sftp://host/")), [])
+
+    def test_the_upstream_plugin_is_not_doubled(self):
+        provider = self.extension.SpacedOpenTerminal()
+        with patch.object(self.extension, "UPSTREAM_PLUGIN", str(OPEN_TERMINAL)):
+            self.assertEqual(provider.get_background_items(None, folder(Path(ROOT).as_uri())), [])
 
     def test_local_folder_offers_open_terminal(self):
         provider = self.extension.SpacedOpenTerminal()
@@ -193,6 +218,7 @@ class RealCajaExtensionTests(unittest.TestCase):
         gi.require_version("Caja", "2.0")
         from gi.repository import Caja
         module = load(OPEN_TERMINAL, "spaced_open_terminal_real")
+        module.UPSTREAM_PLUGIN = "/nonexistent/libcaja-open-terminal.so"
         self.assertTrue(issubclass(module.SpacedOpenTerminal, Caja.MenuProvider))
         provider = module.SpacedOpenTerminal()
         items = provider.get_file_items(None, [folder(Path(ROOT).as_uri())])

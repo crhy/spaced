@@ -1,18 +1,23 @@
-# Spaced Linux: "Open Terminal…" on a Caja folder's right-click menu (issue #302).
+# Spaced Linux: "Open in Terminal" on the right-click menu of a folder, of the empty space inside a
+# folder, and of the desktop (issues #302, #500).
 # First-party replacement for the upstream caja-open-terminal C plugin, which the
 # image no longer installs. The folder is handed to the terminal as its working
 # directory, never as part of a shell command line.
+import glob
 import os
 import shutil
 import subprocess
 from urllib.parse import unquote, urlparse
 
-from gi.repository import Caja, GObject
+from gi.repository import Caja, GLib, GObject
 
 # Resolved in the order Spaced desktop apps resolve their tools: the MATE
 # terminal, then the Debian terminal alternative, then the host's terminal
 # through flatpak-spawn when Caja itself runs inside a Flatpak sandbox.
 TERMINAL_NAMES = ("mate-terminal", "x-terminal-emulator")
+
+# Upgraded machines can still have the upstream plugin, which adds the same item.
+UPSTREAM_PLUGIN = "/usr/lib/*/caja/extensions-2.0/libcaja-open-terminal.so"
 
 
 class SpacedOpenTerminal(GObject.GObject, Caja.MenuProvider):
@@ -57,12 +62,22 @@ class SpacedOpenTerminal(GObject.GObject, Caja.MenuProvider):
         return self._terminal
 
     def get_file_items(self, window, files):
-        path = self._local_folder(files)
-        if path is None:
+        return self._items("SpacedOpenTerminal::open", self._local_folder(files))
+
+    def get_background_items(self, window, folder):
+        if folder.get_uri().rstrip("/") == "x-caja-desktop:":
+            desktop = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP)
+            path = desktop if desktop and os.path.isdir(desktop) else GLib.get_home_dir()
+        else:
+            path = self._local_folder([folder])
+        return self._items("SpacedOpenTerminal::open-here", path)
+
+    def _items(self, name, path):
+        if path is None or glob.glob(UPSTREAM_PLUGIN):
             return []
         item = Caja.MenuItem(
-            name="SpacedOpenTerminal::open",
-            label="Open Terminal…",
+            name=name,
+            label="Open in Terminal",
             tip="Open a terminal in this folder",
             icon="gnome-terminal",
         )
