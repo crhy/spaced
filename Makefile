@@ -14,6 +14,10 @@ EXTERNAL_CACHE_DIR := $(BUILD_DIR)/cache/external-artifacts
 LOCAL_PACKAGE_DIR := $(BUILD_DIR)/local-packages
 EXTERNAL_STAGE_DIR := $(BUILD_DIR)/external-artifacts
 
+# live-build honours SOURCE_DATE_EPOCH, so pinning the last commit's epoch
+# makes two builds of one commit comparable byte for byte (audit row a07-18).
+SOURCE_DATE_EPOCH ?= $(shell git log -1 --format=%ct 2>/dev/null)
+
 # Verified local overrides for independently released components. These are
 # passed explicitly because IDE builds may cross the Flatpak host boundary.
 SPACED_EXTERNAL_ARTIFACT_CONFIG ?=
@@ -170,7 +174,7 @@ prepare: marco ## Stage authored live-build configuration
 lb-config: prepare ## Generate the complete live-build tree
 
 lb-build: prepare ## Build the live ISO (requires sudo)
-	$(ROOT_RUN) sh -lc 'cd "$(abspath $(LB_DIR))" && exec env MKSQUASHFS_OPTIONS="$(MKSQUASHFS_OPTIONS)" lb build'
+	$(ROOT_RUN) sh -lc 'cd "$(abspath $(LB_DIR))" && exec env MKSQUASHFS_OPTIONS="$(MKSQUASHFS_OPTIONS)" SOURCE_DATE_EPOCH="$(SOURCE_DATE_EPOCH)" lb build'
 	iso=$$(find $(LB_DIR) -maxdepth 1 -type f -name '*.iso' -print -quit)
 	test -n "$$iso"
 	rm -f $(ISO_DIR)/$(ISO_NAME) $(ISO_DIR)/$(ISO_NAME).sha256
@@ -235,6 +239,7 @@ iso-test-safe: ## Boot ISO with safe 2D graphics at the selected resolution
 		-device usb-kbd,bus=xhci.0 \
 		-device usb-tablet,bus=xhci.0 \
 		-vga std \
+		-global VGA.xres=$(SAFE_XRES) -global VGA.yres=$(SAFE_YRES) \
 		-cdrom $(ISO_DIR)/$(ISO_NAME) \
 		-boot d \
 		-display gtk
