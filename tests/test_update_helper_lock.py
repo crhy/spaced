@@ -50,6 +50,11 @@ class HelperLockTests(unittest.TestCase):
         stat.chmod(0o755)
         self.env = {**os.environ, 'SPACED_UPDATE_TEST': '1',
                     'SPACED_UPDATE_TEST_LOCK': str(self.lock),
+                    # The helper validates the installed APT transaction guard
+                    # before anything else; point it at the repository copy so
+                    # the test stays hermetic on a host without it installed.
+                    'SPACED_UPDATE_TEST_GUARD':
+                        str(ROOT / 'overlays/usr/lib/spaced-linux/spaced-update-apt-guard'),
                     'SPACED_UPDATE_TEST_SESSION_PAYLOAD': str(payload),
                     'SPACED_UPDATE_TEST_SESSION_POLICY': str(self.dir / 'policy-rc.d'),
                     'PATH': f'{fakebin}:{os.environ["PATH"]}'}

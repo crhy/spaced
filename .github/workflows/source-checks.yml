@@ -19,10 +19,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Install validation dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-yaml python3-gi gir1.2-gtk-3.0 desktop-file-utils xvfb bubblewrap dpkg-dev
+          sudo apt-get install -y python3-yaml python3-gi gir1.2-gtk-3.0 desktop-file-utils xvfb bubblewrap dpkg-dev system-config-printer-common python3-cups system-config-printer librsvg2-common imagemagick python3-numpy python3-pil pulseaudio-utils qemu-utils qemu-system-x86 sshpass
       - name: Enable isolated user namespaces on this disposable runner
         run: |
           if sysctl kernel.apparmor_restrict_unprivileged_userns >/dev/null 2>&1; then
