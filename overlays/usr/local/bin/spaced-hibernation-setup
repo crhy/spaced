@@ -1,0 +1,314 @@
+#!/bin/bash
+# spaced-hibernation-setup: make hibernation work on this machine (issue #447).
+# sysvinit + elogind: swap at least as large as the hibernation image, resume=
+# on the GRUB kernel line, the initramfs resume hook, and loginctl hibernate at
+# runtime. --explain only reports (read-only); the default run does the work and
+# needs root (the Settings dialog launches it through pkexec). SPACED_ROOT
+# (default /) redirects every path so tests run against fake /sys, /proc and
+# /etc trees; SPACED_UNPRIVILEGED_SETUP=1 lifts the root check for those tests.
+set -u
+export LC_ALL=C
+
+ROOT=${SPACED_ROOT:-/}
+sys_power="$ROOT/sys/power"
+swaps="$ROOT/proc/swaps"
+cmdline="$ROOT/proc/cmdline"
+meminfo="$ROOT/proc/meminfo"
+grub_file="$ROOT/etc/default/grub"
+initramfs_resume="$ROOT/etc/initramfs-tools/conf.d/resume"
+fstab="$ROOT/etc/fstab"
+
+die() {
+    printf '%s\n' "$1" >&2
+    exit 1
+}
+
+read_first() {
+    local value
+    { value=$(<"$1"); } 2>/dev/null || return 1
+    printf '%s\n' "$value"
+}
+
+sysfs_number() {
+    local value
+    value=$(read_first "$1") || return 1
+    [[ $value =~ ^-?[0-9]+$ ]] || return 1
+    printf '%s\n' "$value"
+}
+
+gib() {
+    awk -v b="$1" 'BEGIN {
+        if (b >= 1073741824) printf "%.1f GiB", b / 1073741824
+        else if (b >= 1048576) printf "%.1f MiB", b / 1048576
+        else printf "%d B", b
+    }'
+}
+
+# "device type size_kb" per non-zram swap line of /proc/swaps.
+swap_entries() {
+    [ -r "$swaps" ] || return 0
+    awk '!/Filename/ && !/zram/ { print $1, $2, $3 }' "$swaps"
+}
+
+swap_total_kb() {
+    local total=0
+    while read -r _dev _type size; do
+        total=$((total + size))
+    done < <(swap_entries)
+    printf '%s\n' "$total"
+}
+
+resume_configured() {
+    local cmd resume_conf
+    if [ -r "$cmdline" ]; then
+        cmd=$(read_first "$cmdline") || cmd=''
+        case " $cmd " in *" resume="*) return 0 ;; esac
+    fi
+    if [ -r "$initramfs_resume" ]; then
+        resume_conf=$(sed -nE 's/^[[:space:]]*RESUME=([^[:space:]]*).*/\1/p' "$initramfs_resume" | tail -1)
+        if [ -n "$resume_conf" ] && [ "$resume_conf" != none ]; then
+            return 0
+        fi
+    fi
+    return 1
+}
+
+# Physical byte offset of a swap file: btrfs knows it natively; elsewhere
+# filefrag's first extent times the block size.
+swapfile_offset() {
+    local file=$1 fs=$2 info offset
+    if [ "$fs" = btrfs ]; then
+        info=$(btrfs inspect-internal map-swapfile -r "$file" 2>/dev/null | tail -1) || info=''
+        offset=$(printf '%s' "$info" | grep -oE '[0-9]+' | tail -1)
+        if [ -n "$offset" ]; then
+            printf '%s\n' "$offset"
+            return 0
+        fi
+        return 1
+    fi
+    info=$(filefrag -v "$file" 2>/dev/null) || return 1
+    local block extent
+    block=$(printf '%s\n' "$info" | sed -nE 's/.*blocks of ([0-9]+) bytes.*/\1/p' | tail -1)
+    extent=$(printf '%s\n' "$info" | awk '/^ *[0-9]+:/ { split($4, parts, /\.\./); print parts[1]; exit }')
+    if [ -n "$block" ] && [ -n "$extent" ]; then
+        printf '%s\n' "$((extent * block))"
+        return 0
+    fi
+    return 1
+}
+
+# Add kernel tokens to GRUB_CMDLINE_LINUX in /etc/default/grub, idempotently.
+add_grub_tokens() {
+    python3 - "$grub_file" "$@" <<'PY'
+import shlex
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+tokens = sys.argv[2:]
+lines = path.read_text(encoding='utf-8').splitlines() if path.exists() else []
+seen = False
+out = []
+for line in lines:
+    if line.startswith('GRUB_CMDLINE_LINUX='):
+        seen = True
+        value = line[len('GRUB_CMDLINE_LINUX='):].strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        try:
+            words = shlex.split(value)
+        except ValueError:
+            words = value.split()
+        for token in tokens:
+            if token not in words:
+                words.append(token)
+        out.append('GRUB_CMDLINE_LINUX=' + shlex.quote(' '.join(words)))
+    else:
+        out.append(line)
+if not seen:
+    out.append('GRUB_CMDLINE_LINUX=' + shlex.quote(' '.join(tokens)))
+path.write_text('\n'.join(out) + '\n', encoding='utf-8')
+PY
+}
+
+# --- facts, shared by --explain and the setup run ---------------------------
+kernel_ok=no
+if [ -r "$sys_power/state" ]; then
+    states=$(read_first "$sys_power/state") || states=''
+    case " $states " in *" disk "*) kernel_ok=yes ;; esac
+fi
+
+image_size=$(sysfs_number "$sys_power/image_size" 2>/dev/null) || image_size=''
+
+secure_boot=unknown
+if sb=$(mokutil --sb-state 2>/dev/null); then
+    case "$sb" in
+        *enabled*) secure_boot=on ;;
+        *) secure_boot=off ;;
+    esac
+fi
+
+swap_kb=$(swap_total_kb)
+ram_kb=$(awk '/^MemTotal:/ { print $2; exit }' "$meminfo" 2>/dev/null) || ram_kb=''
+ram_kb=${ram_kb:-0}
+if [ -n "$image_size" ]; then
+    needed_kb=$(( (image_size + 1023) / 1024 ))
+else
+    needed_kb=$ram_kb
+fi
+fit=unknown
+if [ -n "$image_size" ]; then
+    if [ "$swap_kb" -ge "$needed_kb" ]; then
+        fit=yes
+    else
+        fit=no
+    fi
+fi
+resume_ok=no
+resume_configured && resume_ok=yes
+
+encrypted=yes
+plain=no
+while read -r dev type _size; do
+    case "$dev" in
+        /dev/mapper/*) ;;
+        *)
+            if [ "$type" = file ]; then
+                src=$(findmnt -no SOURCE -T "$dev" 2>/dev/null) || src=''
+                case "$src" in
+                    /dev/mapper/*) ;;
+                    *) plain=yes ;;
+                esac
+            else
+                if ! cryptsetup isLuks "$dev" >/dev/null 2>&1; then
+                    plain=yes
+                fi
+            fi
+            ;;
+    esac
+done < <(swap_entries)
+if [ "$plain" = yes ]; then
+    encrypted=no
+fi
+[ -n "$(swap_entries)" ] || encrypted=none
+
+reason='Everything needed is present.'
+if [ "$kernel_ok" != yes ]; then
+    reason='The kernel offers no hibernation here: lockdown or nohibernate removed disk from /sys/power/state.'
+elif [ "$secure_boot" = on ]; then
+    reason='Secure Boot is on: hibernation does not work while Secure Boot is enabled.'
+elif [ "$resume_ok" = no ] && [ "$encrypted" = yes ]; then
+    reason='Encrypted swap has no resume configured: setup writes resume= for the mapper device.'
+elif [ "$resume_ok" = no ]; then
+    reason='No resume device is configured: setup writes resume= on the boot line and into the initramfs.'
+elif [ "$fit" = no ]; then
+    reason='Swap is smaller than the hibernation image: setup creates a RAM-sized swap file.'
+elif [ "$fit" = unknown ]; then
+    reason='Swap fit cannot be checked (image_size unreadable): setup creates a RAM-sized swap file.'
+fi
+
+if [ "${1:-}" = --explain ]; then
+    printf 'Hibernation kernel: %s\n' "$([ "$kernel_ok" = yes ] && echo supported || echo unsupported)"
+    printf 'Secure Boot: %s\n' "$secure_boot"
+    printf 'Swap: %s\n' "$(gib $((swap_kb * 1024)))"
+    printf 'Image size: %s\n' "$([ -n "$image_size" ] && gib "$image_size" || echo unknown)"
+    printf 'Swap fit: %s\n' "$fit"
+    printf 'Encrypted swap: %s\n' "$encrypted"
+    printf 'Resume: %s\n' "$([ "$resume_ok" = yes ] && echo configured || echo missing)"
+    printf 'Hibernation ready: %s\n' "$([ "$kernel_ok" = yes ] && [ "$secure_boot" != on ] && [ "$resume_ok" = yes ] && [ "$fit" = yes ] && echo yes || echo no)"
+    printf 'Reason: %s\n' "$reason"
+    exit 0
+fi
+
+[ $# -eq 0 ] || {
+    printf 'Usage: spaced-hibernation-setup [--explain]\n' >&2
+    exit 2
+}
+if [ "$(id -u)" -ne 0 ] && [ "${SPACED_UNPRIVILEGED_SETUP:-0}" != 1 ]; then
+    die 'Run as root (the Settings dialog does this through pkexec).'
+fi
+if [ "$kernel_ok" != yes ]; then
+    die "$reason"
+fi
+if [ "$secure_boot" = on ]; then
+    die "$reason"
+fi
+if [ "$resume_ok" = yes ] && [ "$fit" = yes ]; then
+    printf 'Hibernation: already configured (resume= is on the boot line and the swap fits)\n'
+    exit 0
+fi
+
+target="$ROOT/swapfile"
+if [ "$fit" != yes ]; then
+    rm -f "$target"
+    root_src=$(findmnt -no SOURCE -T "$ROOT" 2>/dev/null) || root_src=''
+    root_fs=$(findmnt -no FSTYPE -T "$ROOT" 2>/dev/null) || root_fs=''
+    case "$root_fs" in
+        btrfs)
+            btrfs filesystem mkswapfile --size "$((ram_kb / 1048576 + 1))g" "$target" || die 'btrfs mkswapfile failed.'
+            ;;
+        ext4|xfs)
+            fallocate -l "$((ram_kb * 1024))" "$target" || die 'fallocate failed.'
+            ;;
+        *)
+            dd if=/dev/zero of="$target" bs=1M count=$((ram_kb / 1048576 + 1)) || die 'dd failed.'
+            ;;
+    esac
+    chmod 600 "$target"
+    mkswap "$target" || die 'mkswap failed.'
+    root_uuid=$(blkid -s UUID -o value "$root_src" 2>/dev/null) || root_uuid=''
+    fstab_src=${root_uuid:+UUID=$root_uuid}
+    [ -n "$fstab_src" ] || fstab_src=$root_src
+    if [ -n "$fstab_src" ] && ! grep -Fq "$fstab_src" "$fstab" 2>/dev/null; then
+        mkdir -p "$(dirname "$fstab")"
+        printf '%s\tnone\tswap\tsw,pri=0\t0\t0\n' "$fstab_src" >>"$fstab"
+    fi
+fi
+
+resume_value=''
+resume_offset=''
+partition=$(awk '!/Filename/ && !/zram/ && $2 == "partition" { print $1; exit }' "$swaps" 2>/dev/null) || partition=''
+if [ -n "$partition" ]; then
+    case "$partition" in
+        /dev/mapper/*)
+            resume_value=$partition
+            ;;
+        *)
+            partition_uuid=$(blkid -s UUID -o value "$partition" 2>/dev/null) || partition_uuid=''
+            [ -n "$partition_uuid" ] && resume_value="UUID=$partition_uuid" || resume_value=$partition
+            ;;
+    esac
+else
+    file=$(awk '!/Filename/ && !/zram/ && $2 == "file" { print $1; exit }' "$swaps" 2>/dev/null) || file=''
+    [ -n "$file" ] || file=$target
+    root_src=$(findmnt -no SOURCE -T "$file" 2>/dev/null) || root_src=''
+    root_fs=$(findmnt -no FSTYPE -T "$file" 2>/dev/null) || root_fs=''
+    case "$root_src" in
+        /dev/mapper/*)
+            resume_value=$root_src
+            ;;
+        *)
+            root_uuid=$(blkid -s UUID -o value "$root_src" 2>/dev/null) || root_uuid=''
+            [ -n "$root_uuid" ] && resume_value="UUID=$root_uuid" || resume_value=$root_src
+            ;;
+    esac
+    resume_offset=$(swapfile_offset "$file" "$root_fs") || die 'Could not determine the swap file offset (filefrag / btrfs).'
+fi
+
+tokens=(resume="$resume_value")
+if [ -n "$resume_offset" ]; then
+    tokens+=("resume_offset=$resume_offset")
+fi
+mem_sleep=$(read_first "$sys_power/mem_sleep" 2>/dev/null) || mem_sleep=''
+case "$mem_sleep" in
+    *s2idle*) tokens+=('rtc_cmos.use_acpi_alarm=1') ;;
+esac
+add_grub_tokens "${tokens[@]}"
+update-grub >/dev/null 2>&1 || die 'update-grub failed.'
+mkdir -p "$(dirname "$initramfs_resume")"
+printf 'RESUME=%s\n' "$resume_value" >"$initramfs_resume"
+update-initramfs -u -k all >/dev/null 2>&1 || die 'update-initramfs failed.'
+
+printf 'Hibernation: configured\n'
+printf 'Resume: %s\n' "$resume_value"
+printf 'Reboot to apply: resume= takes effect at the next boot; the Battery settings dialog then offers Hibernate (loginctl hibernate).\n'

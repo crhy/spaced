@@ -1,0 +1,135 @@
+#!/bin/bash
+# spaced-battery-limit: charge-limit control for the machine's battery (issue
+# #447). sysfs charge_control_end_threshold is the ground truth; UPower's
+# EnableChargeThreshold is the fallback for firmware that exposes no sysfs file
+# (Spaced ships upower 1.91.5, whose `upower -i` prints hwdb defaults as an
+# active limit even when disabled, so sysfs stays the truth). SPACED_ROOT
+# (default /) redirects every path so tests run against fake /sys trees.
+set -u
+export LC_ALL=C
+
+ROOT=${SPACED_ROOT:-/}
+power_supply="$ROOT/sys/class/power_supply"
+
+read_first() {
+    local value
+    { value=$(<"$1"); } 2>/dev/null || return 1
+    printf '%s\n' "$value"
+}
+
+sysfs_number() {
+    local value
+    value=$(read_first "$1") || return 1
+    [[ $value =~ ^-?[0-9]+$ ]] || return 1
+    printf '%s\n' "$value"
+}
+
+# The first sysfs supply that is a system battery (same rule as
+# spaced-battery-status): type Battery with a readable capacity and status.
+battery_dir=''
+if [ -d "$power_supply" ]; then
+    for candidate in "$power_supply"/*; do
+        [ -d "$candidate" ] || continue
+        type=$(read_first "$candidate/type") || type=''
+        [ "$type" = Battery ] || continue
+        [ -r "$candidate/capacity" ] || continue
+        [ -r "$candidate/status" ] || continue
+        battery_dir=$candidate
+        break
+    done
+fi
+
+upower_device() {
+    upower -e 2>/dev/null | grep -m1 '/battery_' || true
+}
+
+report() {
+    local end=''
+    if [ -n "$battery_dir" ]; then
+        end=$(sysfs_number "$battery_dir/charge_control_end_threshold" 2>/dev/null) || end=''
+    fi
+    if [ -n "$end" ]; then
+        printf 'Charge thresholds: available\n'
+        printf 'Charge limit end: %s%%\n' "$end"
+    else
+        printf 'Charge thresholds: unavailable\n'
+        printf 'Charge limit end: none\n'
+    fi
+    local active=no
+    if [ -n "$end" ] && [ "$end" -gt 0 ] && [ "$end" -lt 100 ]; then
+        active=yes
+    fi
+    printf 'Charge limit active: %s\n' "$active"
+}
+
+usage() {
+    printf 'Usage: spaced-battery-limit status|on [percent]|off\n' >&2
+    exit 2
+}
+
+[ $# -ge 1 ] || usage
+command=$1
+shift
+
+case "$command" in
+    status)
+        report
+        ;;
+    on|off)
+        if [ -z "$battery_dir" ]; then
+            printf 'No battery on this machine.\n' >&2
+            exit 1
+        fi
+        percent=80
+        if [ "$command" = on ] && [ $# -ge 1 ]; then
+            percent=$1
+            if [[ ! $percent =~ ^[0-9]+$ ]] || [ "$percent" -lt 1 ] || [ "$percent" -gt 100 ]; then
+                printf 'Percent must be a whole number from 1 to 100.\n' >&2
+                exit 1
+            fi
+        fi
+        end_file="$battery_dir/charge_control_end_threshold"
+        if [ -e "$end_file" ] && [ -w "$end_file" ]; then
+            value=0
+            if [ "$command" = on ]; then
+                value=$percent
+            fi
+            if ! printf '%s' "$value" >"$end_file"; then
+                printf 'Could not write the firmware charge limit.\n' >&2
+                exit 1
+            fi
+            written=$(sysfs_number "$end_file" 2>/dev/null) || written=''
+            if [ "$written" != "$value" ]; then
+                printf 'Firmware did not accept the charge limit.\n' >&2
+                exit 1
+            fi
+            if [ "$command" = on ]; then
+                printf 'Charge limit: %s%%\n' "$percent"
+            else
+                printf 'Charge limit: off\n'
+            fi
+            exit 0
+        fi
+        device=$(upower_device) || device=''
+        if [ -z "$device" ]; then
+            printf 'This machine does not support a charge limit.\n' >&2
+            exit 1
+        fi
+        bool=true
+        if [ "$command" = off ]; then
+            bool=false
+        fi
+        if ! busctl call org.freedesktop.UPower "$device" org.freedesktop.UPower.Device EnableChargeThreshold b "$bool" >/dev/null 2>&1; then
+            printf 'UPower refused the charge limit change.\n' >&2
+            exit 1
+        fi
+        if [ "$command" = on ]; then
+            printf 'Charge limit: firmware default (usually 80%%)\n'
+        else
+            printf 'Charge limit: off\n'
+        fi
+        ;;
+    *)
+        usage
+        ;;
+esac
