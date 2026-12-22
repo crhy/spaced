@@ -1513,7 +1513,7 @@ class SoundManager:
         self.stack.show_all()
         self.stack.set_visible_child_name(self.current_page)
         self._set_active_tab(self.current_page)
-        return True
+        return False  # GLib.idle_add runs this once; True would repeat it forever (#508)
 
     # ----- meters / timers (all stop while hidden) -------------------------
     def _start_timers(self):

@@ -2,6 +2,8 @@
 
 ## 12.26.4 - unreleased
 
+- Spaced Update offers Flatpak updates to a new major version, such as 3.9 to 4.0 or 25.8 to 26.2, which it used to hide (#505).
+- Sound Manager no longer rebuilds itself without end, using a whole CPU core, after you choose another connector or card profile (#508).
 - The ISO can be built from a clean checkout again (#511): the temporary `xkb-data 2.47-1` pin is gone. The mirror deleted that file, and today's `keyboard-configuration` needs 2.48.
 - "The update did not boot" is shown only when the new kernel was really tried and failed (#503). On a PC with several systems, another system's start menu can keep starting the older Spaced kernel; Spaced now says that, says the update is fine, and no longer suggests undoing it. Thanks to Logansfury for the report.
 - Issue closure no longer runs text from an issue comment: `scripts/close-issues.sh` takes its acceptance check from
