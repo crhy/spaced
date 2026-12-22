@@ -2,7 +2,7 @@
 
 This covers **10.26.2 through 10.26.6**, including `10.26.3-2`, `10.26.5-2` and `10.26.5-3`. The entries below reproduce the published [project changelog](https://github.com/crhy/spaced/blob/v10.26.6/CHANGELOG.md), preserving the delivery channel and original dates. Spaced Welcome is a separate component; its 0.1.19 change is identified accordingly. Changes already delivered in 10.26.1 are outside this comparison.
 
-Historical entries describe the fixes delivered, rather than claiming all hardware and client combinations were tested. In particular, the Windows sharing changes are included, but an actual Windows client was not available for this release's end-to-end verification. Physical GPU validation and the remaining portions of #334 and #351 are still open. See the [release review](https://github.com/crhy/spaced/blob/v10.26.6/docs/10.26.6-RELEASE-REVIEW.md) for the exact scope.
+Historical entries describe the fixes delivered, rather than claiming all hardware and client combinations were tested. In particular, the Windows sharing changes are included, but an actual Windows client was not available for this release's end-to-end verification. Physical GPU validation and the remaining portions of #334 and #351 are still open. See the [release review](https://github.com/crhy/spaced/blob/v10.26.6/docs/releases/10.26.6/10.26.6-RELEASE-REVIEW.md) for the exact scope.
 
 ### A look at the changes
 
@@ -67,7 +67,7 @@ Samba network-ready fix first delivered as `10.26.5-3` (#344).
 - GDebi is preinstalled and opens downloaded `.deb` packages.
 - Smaller ISO: the live filesystem uses 1 MiB squashfs blocks and the x86 BCJ
   filter, measured at 131 MB (8.4%) smaller on the 10.26.5 tree
-  (`docs/10.26.6-IMAGE-SIZE.md`).
+  (`docs/releases/10.26.6/10.26.6-IMAGE-SIZE.md`).
 
 ## 10.26.5-3 - 2026-10-20
 

@@ -49,7 +49,7 @@ replaces:
 
 # Hardware and session matrix from the 11.26.1 review of issue #314. Every row
 # is pending: no row has been measured, and a default switch waits until the
-# whole matrix is green. See docs/XLIBRE-OPT-IN-TEST-IMAGE.md for how each row
+# whole matrix is green. See docs/dev/XLIBRE-OPT-IN-TEST-IMAGE.md for how each row
 # is measured.
 matrix:
   compiz-mate:

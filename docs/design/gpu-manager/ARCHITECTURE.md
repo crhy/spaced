@@ -158,7 +158,7 @@ New for 11.26.4, in order of the risk they cover:
 
 - Candidate branch merged to `main` (never a PR: spaced-no-prs rule), issue #426 closed
   only after merge (AGENTS.md).
-- `docs/GPU-MANAGER.md` rewritten to the approved wording (this design), including the
+- `docs/dev/GPU-MANAGER.md` rewritten to the approved wording (this design), including the
   plain-word table from DESIGN.md §3; `docs/notes/` note added for the 11.26.4 decision.
 - Release notes: "GPU roles ship in 11.26.4" (rhY 2026-11-21), not 11.26.3.
 - All of TODAY.md §1–7 still works; the UI test names the old commands as compatibility

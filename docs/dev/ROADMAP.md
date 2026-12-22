@@ -1,0 +1,48 @@
+# Roadmap: improvements for later releases
+
+This is the open half of the Spaced Linux 11.26.1 release audit of 2026-11-13: twelve audits produced 171 findings, 98 of them were fixed on the 11.26.1 branch, 3 are standing decisions by rhY, and the remaining 70 are collected here.
+Priority `High` is an audit BLOCKER, or a MAJOR that affects safety, data or security; `Medium` is any other MAJOR; `Low` is a MINOR.
+Rows are sorted High first inside each section, and every row names the file it is about.
+The id in the first column (for example `a07-01`) is the row in the 11.26.1 audit report; two ids on one row mean two audits found the same problem.
+An issue number is added to a row when the item is filed on GitHub, so the row and the issue stay linked.
+Two findings are deliberately not listed as problems: the live image keeps root login over SSH with a documented password, and Samba file sharing listens from first boot.
+
+## Installer and first boot
+
+| Priority | What | Why it matters | Where | Suggested change |
+|---|---|---|---|---|
+| Low | `A06-4` - a leftover `/etc/fstab.orig.calamares` is never restored after the launcher is killed by an untrappable signal. | The live session then runs the rest of its life with no `/etc/fstab`, and the next launch refuses to put it back. | `overlays/usr/local/bin/install-spaced-linux:46` | Restore any pre-existing `/etc/fstab.orig.calamares` at the top of the script, before the rename. |
+| Low | `A06-5` - the live installer launcher reports an early exit only on stderr. | The desktop launcher has no terminal, so a user who clicks Install and is refused sees nothing at all, which is the "click does nothing" report in issue #218. | `overlays/usr/local/bin/install-spaced-linux:6`, `overlays/etc/skel/Desktop/install-spaced-linux.desktop:9` | Show each early-exit message in a `zenity --error` dialog with an `xmessage` fallback, leaving the success path unchanged. |
+
+## Updates and packages
+
+| Priority | What | Why it matters | Where | Suggested change |
+|---|---|---|---|---|
+
+## Tests and release gate
+
+| Priority | What | Why it matters | Where | Suggested change |
+|---|---|---|---|---|
+| Medium | `#424` - the cross-OS benchmark matrix measures Spaced only. | [#424](https://github.com/crhy/spaced/issues/424) asks for KVM benchmarks against the 5-10 most popular OSes; the probe, runner and comparator now exist (`scripts/vm/bench/guest-probe.sh`, `run-bench.sh`, `compare.py`), but no other operating system's ISO is on the build machine and its network cannot fetch one, so every metric still has data for exactly one OS and `compare.py` refuses to rank any of them. | `scripts/vm/bench/matrix.conf`, `scripts/vm/bench/run-bench.sh`, `docs/dev/VM-BENCHMARKS.md` | Fetch and verify each distro ISO by hand, add one `<label> <iso-path>` line per distro to `matrix.conf`, run `run-bench.sh` in the background and `compare.py` over the rows that land, then start the "adjust until 1st place" loop. See [docs/dev/VM-BENCHMARKS.md](VM-BENCHMARKS.md). |
+
+## Documentation
+
+| Priority | What | Why it matters | Where | Suggested change |
+|---|---|---|---|---|
+| Low | `a11 row 28` - user documentation, developer guides and per-release records sit in one flat `docs/` folder. | Twenty-four dated files sit beside the current guides, so the current release's status is hard to find and newcomers cannot tell what is still authoritative. | `docs/` (24 dated files) | Propose `docs/user/`, `docs/dev/` and `docs/releases/<line>/`, extending the existing `docs/releases/10.26.6/`, and move nothing before a release. |
+| Low | `a11 row 29` - no Spaced package ships a copyright file. | An installed system has no copy of the licence the README states covers this code, so the licence exists only in the source repository. | `packages/spaced-meta/DEBIAN/control` | Add `packages/*/DEBIAN/copyright` with the rhY License 1.0 and the GPL-3.0-or-later fallback, leaving upstream artwork unchanged. |
+
+## Website
+
+| Priority | What | Why it matters | Where | Suggested change |
+|---|---|---|---|---|
+| Low | `W07` - no Content-Security-Policy is set for any path. | An injected or third-party script in a published page would run with the site's full origin rights, and the site currently has no inline script, no `style=` attribute and no third-party host, so a strict policy costs nothing. | `website/_headers:1-5` | Add a `Content-Security-Policy` line under `/*` with `default-src 'self'`, `img-src 'self' data:`, `style-src 'self'`, `script-src 'self'`, `frame-ancestors 'none'`, `base-uri 'self'` and `form-action 'self'`. |
+
+## How to use this list
+
+File a GitHub issue for one item before working on it, and put the issue number in the row so the
+row and the issue stay linked. Fixes go on a branch, are proven by `make check` and a test that
+fails without the change, and ship in the next release rather than as separate pull requests: see
+[docs/notes/spaced-no-prs-batch-into-release.md](../notes/spaced-no-prs-batch-into-release.md).
+Findings already fixed for 11.26.1 are not repeated here; the release notes and `docs/dev/FIXES.md`
+record them.

@@ -44,7 +44,7 @@ TEXT_METRICS = ('pkg_manager',)
 
 NOT_MEASURED = 'not measured'
 REFUSED = 'REFUSED'
-# Chart colours come from the Spaced Linux Dark metatheme (docs/THEME-COLORS.md
+# Chart colours come from the Spaced Linux Dark metatheme (docs/dev/THEME-COLORS.md
 # and overlays/usr/share/spaced-themes/themes.json); the chart is monochrome like
 # the theme, and the best bar is the lighter one.
 BACKGROUND = '#1a1a1a'

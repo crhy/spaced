@@ -21,7 +21,7 @@ painted nothing while Ctrl+Alt+Shift+left-drag worked. The grab is now released
 for the duration of a press on any button that is not a configured wheel button,
 and is taken again when that button comes back up while the chord is still held
 and no other plug-in holds a grab. Wheel suppression is unchanged; see
-[the Compiz notes](../../docs/COMPIZ.md).
+[the Compiz notes](../../docs/dev/COMPIZ.md).
 
 Build with `make marco`; stage with `scripts/iso/stage-compiz-plugins-main.sh`.
 See [the manual regression probe](../../tests/manual/ezoom/README.md).

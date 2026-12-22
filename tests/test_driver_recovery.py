@@ -831,7 +831,7 @@ class MaintainerInstallerTests(unittest.TestCase):
 
     def test_maintainer_installer_includes_the_keyring_record_and_packages(self):
         # The helper reads the keyring record from /usr/share/spaced-linux and
-        # installs the bundled package from there (docs/ROADMAP.md a05-4).
+        # installs the bundled package from there (docs/dev/ROADMAP.md a05-4).
         self.assert_installed_with_mode("usr/share/spaced-linux/nvidia-keyring.conf", "0644")
         self.assert_installed_with_mode("usr/share/spaced-linux/nvidia/debian12/cuda-keyring_1.1-1_all.deb", "0644")
         self.assert_installed_with_mode("usr/share/spaced-linux/nvidia/debian13/cuda-keyring_1.1-1_all.deb", "0644")

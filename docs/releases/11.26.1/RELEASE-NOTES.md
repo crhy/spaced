@@ -25,7 +25,7 @@ the login service (elogind). Once the update finishes, apps can lose network
 access and sound until you restart. If **Restart** in the menu asks for your
 password or does nothing, open a terminal and run `sudo reboot`.
 
-<!-- CHANGELOG.md:10-15 (11.26.1-2 "Known issue") and docs/releases/11.26.1/RELEASE-NOTES.md:12-16. Found on the one physical PC the update was applied to: docs/11.26.1-RELEASE-REVIEW.md "Not tested". -->
+<!-- CHANGELOG.md:10-15 (11.26.1-2 "Known issue") and docs/releases/11.26.1/RELEASE-NOTES.md:12-16. Found on the one physical PC the update was applied to: docs/releases/11.26.1/11.26.1-RELEASE-REVIEW.md "Not tested". -->
 
 ## New and improved apps
 
@@ -44,7 +44,7 @@ password or does nothing, open a terminal and run `sudo reboot`.
   reboot-helper crash and the XML entity lookup failure are backported into
   `257.13-1+spaced11.26.1`. In a test VM the 11.26 image segfaulted in every
   reboot round; the 11.26.1 image rebooted five rounds and powered off with no
-  segfault. <!-- CHANGELOG.md:107-111 (#409); docs/11.26.1-RELEASE-REVIEW.md test table: `.strata/out/v01-old.txt` `RESULT: FAIL elogind=257.13-1 rounds=5` vs `.strata/out/v01-new.txt` / `v05-reboot.txt` `RESULT: PASS elogind=257.13-1+spaced11.26.1 rounds=5`, `segfault=no`; tests/test_elogind_backport.py -->
+  segfault. <!-- CHANGELOG.md:107-111 (#409); docs/releases/11.26.1/11.26.1-RELEASE-REVIEW.md test table: `.strata/out/v01-old.txt` `RESULT: FAIL elogind=257.13-1 rounds=5` vs `.strata/out/v01-new.txt` / `v05-reboot.txt` `RESULT: PASS elogind=257.13-1+spaced11.26.1 rounds=5`, `segfault=no`; tests/test_elogind_backport.py -->
 - **An unhealthy APT transaction is stopped before it unpacks anything.** Failed
   solver output is preserved and displayed, dependency and dpkg state are
   checked before and after an update, and an APT transaction guard covers
@@ -202,16 +202,16 @@ release version are unchanged.
   <!-- Source: dpkg --audit timed twice on an installed 11.26.1 PC, dpkg 1.23.12: 586 ms, 202 ms. --> <!-- docs/releases/11.26.1/MEASUREMENTS.md, "`dpkg --audit` deep dive" -->
 - **Nearly all testing ran in QEMU or VirtualBox.** The update has been applied
   on one physical PC, which is how the restart requirement above was found; no
-  real GPU matrix, multi-monitor setup or physical USB boot was tested. <!-- docs/11.26.1-RELEASE-REVIEW.md "Not tested"; docs/releases/11.26.1/RELEASE-NOTES.md -->
-- **The interrupted NVIDIA driver rollback is covered by automated tests only.** <!-- docs/11.26.1-RELEASE-REVIEW.md; tests/test_driver_recovery.py -->
+  real GPU matrix, multi-monitor setup or physical USB boot was tested. <!-- docs/releases/11.26.1/11.26.1-RELEASE-REVIEW.md "Not tested"; docs/releases/11.26.1/RELEASE-NOTES.md -->
+- **The interrupted NVIDIA driver rollback is covered by automated tests only.** <!-- docs/releases/11.26.1/11.26.1-RELEASE-REVIEW.md; tests/test_driver_recovery.py -->
 - **The 11.26 → 11.26.1 upgrade ran in a live session**, where `update-grub`
   cannot finish; every package step completed, but the upgraded system was never
-  booted. <!-- docs/11.26.1-RELEASE-REVIEW.md test table: `RESULT: FAIL passed=12 failed=1`, the single failure being `grub-probe: error: failed to get canonical path of 'overlay'`; `.strata/out/v04-upgrade.txt` -->
-- **Still open and important** (`docs/ROADMAP.md` High): the live image shares
+  booted. <!-- docs/releases/11.26.1/11.26.1-RELEASE-REVIEW.md test table: `RESULT: FAIL passed=12 failed=1`, the single failure being `grub-probe: error: failed to get canonical path of 'overlay'`; `.strata/out/v04-upgrade.txt` -->
+- **Still open and important** (`docs/dev/ROADMAP.md` High): the live image shares
   one set of SSH host keys; Spaced Update can wait with no Cancel button and can
   leave a root helper running after a timeout; a maintainer script can open a
   private home during an unattended update; NVIDIA's package repository stays
-  enabled after a driver install. <!-- docs/ROADMAP.md (commit 41b9f83), as listed in docs/releases/11.26.1/RELEASE-NOTES.md -->
+  enabled after a driver install. <!-- docs/dev/ROADMAP.md (commit 41b9f83), as listed in docs/releases/11.26.1/RELEASE-NOTES.md -->
 
 ## Proof behind this release
 
@@ -220,11 +220,11 @@ repository candidate passed payload, 157 runtime dependency, trust/tamper and
 historical full-upgrade checks; the ISO passed four live boot smoke tests, 35
 live-image checks and a five-round reboot loop.
 
-<!-- CHANGELOG.md:32-37 (11.26.1 section) and docs/11.26.1-RELEASE-REVIEW.md "Test results" table (`.strata/out/v04-upgrade-test-runner-gate.txt` `Ran 429 tests … OK`, `Ran 3 tests … OK`; `build/11.26.1-apt-candidate.log`; `.strata/out/v05-kvm-bios.txt`, `v05-kvm-efi.txt`, `v05-vbox-bios.txt`, `v05-vbox-efi.txt`; `.strata/out/v05-live.txt` `RESULT: PASS passed=35 failed=0`; `.strata/out/v05-reboot.txt`). -->
+<!-- CHANGELOG.md:32-37 (11.26.1 section) and docs/releases/11.26.1/11.26.1-RELEASE-REVIEW.md "Test results" table (`.strata/out/v04-upgrade-test-runner-gate.txt` `Ran 429 tests … OK`, `Ran 3 tests … OK`; `build/11.26.1-apt-candidate.log`; `.strata/out/v05-kvm-bios.txt`, `v05-kvm-efi.txt`, `v05-vbox-bios.txt`, `v05-vbox-efi.txt`; `.strata/out/v05-live.txt` `RESULT: PASS passed=35 failed=0`; `.strata/out/v05-reboot.txt`). -->
 
 Full change list: [CHANGELOG.md](https://github.com/crhy/spaced/blob/release/11.26.1/CHANGELOG.md).
 Test evidence, including what was not tested:
-[the release review](https://github.com/crhy/spaced/blob/release/11.26.1/docs/11.26.1-RELEASE-REVIEW.md).
-Planned next: [docs/ROADMAP.md](https://github.com/crhy/spaced/blob/release/11.26.1/docs/ROADMAP.md).
+[the release review](https://github.com/crhy/spaced/blob/release/11.26.1/docs/releases/11.26.1/11.26.1-RELEASE-REVIEW.md).
+Planned next: [docs/dev/ROADMAP.md](https://github.com/crhy/spaced/blob/release/11.26.1/docs/dev/ROADMAP.md).
 Screenshots and how they were taken:
 [docs/releases/11.26.1/images/README.md](https://github.com/crhy/spaced/blob/release/11.26.1/docs/releases/11.26.1/images/README.md).

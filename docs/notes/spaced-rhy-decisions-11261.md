@@ -14,4 +14,4 @@ Decisions rhY made on 2026-11-13 while releasing Spaced Linux 11.26.1:
 - The signed APT `Release` expires after 180 days (`SPACED_APT_VALID_DAYS`); republish at least that often.
 - Strata does the heavy lifting to save Claude tokens; every task given to it is saved in `~/SpacedStrataCommands/`.
 
-**Why:** rhY stated each of these directly. **How to apply:** do not re-open them; the audit roadmap (`docs/ROADMAP.md`) already treats live root SSH and Samba as intentional. Related: [[spaced-11261-release-state]].
+**Why:** rhY stated each of these directly. **How to apply:** do not re-open them; the audit roadmap (`docs/dev/ROADMAP.md`) already treats live root SSH and Samba as intentional. Related: [[spaced-11261-release-state]].

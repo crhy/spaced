@@ -1,4 +1,4 @@
-"""a05-6 (docs/ROADMAP.md): the Secure Boot check must run before the bulk
+"""a05-6 (docs/dev/ROADMAP.md): the Secure Boot check must run before the bulk
 prerequisite packages are installed, and mokutil must be installed alone when
 it is missing, so a Secure Boot machine is told to disable firmware Secure
 Boot before build-essential, dkms and kernel headers land on disk.

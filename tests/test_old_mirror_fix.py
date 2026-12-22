@@ -1,6 +1,6 @@
 """The one command the 12.26 release notes give 11.26.x users (issue #451).
 
-docs/old-mirror-fix.txt is shown to users and run by the upgrade gates, so it
+docs/dev/old-mirror-fix.txt is shown to users and run by the upgrade gates, so it
 must rewrite only the retired mirror and be safe to run twice.
 """
 import subprocess
@@ -43,7 +43,7 @@ class OldMirrorFixTests(unittest.TestCase):
     def test_both_upgrade_gates_apply_the_documented_command(self):
         for gate in ("upgrade-test.sh", "network-services-gate.sh"):
             text = (ROOT / "scripts" / "vm" / "qemu" / gate).read_text(encoding="utf-8")
-            self.assertIn("docs/old-mirror-fix.txt", text, gate)
+            self.assertIn("docs/dev/old-mirror-fix.txt", text, gate)
 
 
 if __name__ == "__main__":

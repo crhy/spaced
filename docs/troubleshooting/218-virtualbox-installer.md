@@ -10,7 +10,7 @@ locked up, nothing was clickable or selectable". The same reporter saw a
 "Network Servers" icon on the VirtualBox live desktop that does not appear on
 their physical install. The published 9.26.2 evidence lists only BIOS, UEFI
 and 4K QEMU smoke tests
-(`docs/9.26.2-ISSUE-STATUS.md:111-114`).
+(`docs/releases/9.26.2/9.26.2-ISSUE-STATUS.md:111-114`).
 
 ## 1. Coverage: what the VirtualBox smoke test checks, and whether it could be skipped
 
@@ -55,7 +55,7 @@ Where it sits in the gates:
 So the VirtualBox smoke test is **manual-only** (`make iso-smoke-virtualbox`
 / `make iso-smoke-virtualbox-efi`). The 9.26.2 release evidence cites exactly
 the CI set — "clean build and BIOS, UEFI, and 4K live-desktop smoke tests"
-(`docs/9.26.2-ISSUE-STATUS.md:111-114`, run 34687879157), all QEMU. **Yes: the
+(`docs/releases/9.26.2/9.26.2-ISSUE-STATUS.md:111-114`, run 34687879157), all QEMU. **Yes: the
 VirtualBox run could have been skipped for 9.26.2 without failing anything —
 no CI job, no `make release` dependency, and no release-preflight check would
 have noticed.**
@@ -153,7 +153,7 @@ fails — see `tests/test_reboot_after_install.py`.)
 manager (`overlays/usr/share/glib-2.0/schemas/90_spaced-linux.gschema.override:25-26`).
 Policy is explicit: **no fallback** — "if Compiz cannot start the desktop
 session fails loudly rather than silently replacing it"
-(`spaced-window-manager:1-5`; `docs/FIXES.md:25`).
+(`spaced-window-manager:1-5`; `docs/dev/FIXES.md:25`).
 
 `can_compiz` (lines 7-17) requires `$DISPLAY`, `glxinfo`, `direct rendering:
 Yes`, and an `OpenGL renderer string` (with a 15 s timeout). Otherwise the
@@ -199,7 +199,7 @@ Facts:
   found before hicolor, so the 9.26.2 live desktop still shows a purple icon.
   9.26.3 adds gray `network-workgroup`/`network-server` icons to
   `Spaced-Menu-On-Dark` and `Spaced-Menu-On-Light` (see
-  `docs/9.26.2-ISSUE-STATUS.md`).
+  `docs/releases/9.26.2/9.26.2-ISSUE-STATUS.md`).
 - Both live and installed images ship `gvfs-backends` and `gigolo`
   (`config/packages.yaml:4,28`), and the live image compiles the schemas at
   build time (`scripts/iso/configure.d/10-identity-desktop.sh`).
@@ -225,7 +225,7 @@ Why the two systems differ — most likely first:
 
 Cross-reference: issue #184 established that Gigolo shares are ordinary gvfs
 mounts gated by `volumes-visible` plus stale per-monitor positions
-(`docs/9.26.2-ISSUE-STATUS.md:72`,
+(`docs/releases/9.26.2/9.26.2-ISSUE-STATUS.md:72`,
 `docs/troubleshooting/desktop-app-integrations.md:30-50`). The Network Servers
 browse icon is the sibling gate under `network-icon-visible`. Neither is
 evidence of a regression by itself.

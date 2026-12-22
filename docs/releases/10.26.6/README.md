@@ -11,4 +11,4 @@ All PNGs are unretouched 1280×800 captures from the final ISO:
 - The theme chooser was allowed to finish generating its thumbnails before capture.
 - The GPU image shows virtual hardware. The sharing-password image does not establish Windows-client compatibility. The updater image shows its initial Updates tab without a running transaction.
 
-These images illustrate desktop features. Runtime checks, package hashes and hardware/client limitations are documented in [the release review](../../10.26.6-RELEASE-REVIEW.md).
+These images illustrate desktop features. Runtime checks, package hashes and hardware/client limitations are documented in [the release review](10.26.6-RELEASE-REVIEW.md).

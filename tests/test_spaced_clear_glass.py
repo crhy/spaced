@@ -1,6 +1,6 @@
 """The default Spaced theme's window frame (#466, #499): one even pane of clear
 glass with the application, big crisp buttons, the same on a 4K screen. See
-docs/THEME-POLISH.md; scripts/render-desktop-live.sh photographs the result."""
+docs/dev/THEME-POLISH.md; scripts/render-desktop-live.sh photographs the result."""
 
 import importlib.machinery
 import importlib.util

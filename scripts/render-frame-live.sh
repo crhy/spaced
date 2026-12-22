@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Photograph a theme's window frame as users see it: real Compiz and gtk-window-decorator on a virtual screen, over the
-# theme's own wallpaper, at 1x or HiDPI 2x. Never touches the real desktop. See docs/THEME-POLISH.md.
+# theme's own wallpaper, at 1x or HiDPI 2x. Never touches the real desktop. See docs/dev/THEME-POLISH.md.
 # Usage: scripts/render-frame-live.sh THEME OUT.png [1|2]
 #   ACTIVE=0.64 INACTIVE=0.40   frame opacity instead of the theme's own
 #   HOVER="X Y"                 put the pointer there first, for the hover state of a button

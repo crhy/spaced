@@ -7,7 +7,7 @@ up on a HiDPI screen. FRAMES below says what makes each theme itself: colours,
 corners and the style of its buttons. The buttons are drawn as vectors at 1x and
 2x; spaced-window-frame-scale picks the 2x set on a HiDPI desktop.
 
-See docs/THEME-POLISH.md, and look at the result with render-desktop-live.sh.
+See docs/dev/THEME-POLISH.md, and look at the result with render-desktop-live.sh.
 
 Usage: scripts/render-window-frames.py [THEME...]      (default: all)
 """

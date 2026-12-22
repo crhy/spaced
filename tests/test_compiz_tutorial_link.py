@@ -13,7 +13,7 @@ VIDEO_TITLE = "Compiz on Spaced Linux: a 5-minute tour"
 
 # Where a user goes looking for help with the Compiz desktop.
 HTML_SURFACES = ("website/help.html", "website/index.html")
-MARKDOWN_SURFACES = ("docs/COMPIZ.md", "docs/HELP.md", "README.md")
+MARKDOWN_SURFACES = ("docs/dev/COMPIZ.md", "docs/user/HELP.md", "README.md")
 
 # Embedded-player forms that must never replace the plain link.
 EMBEDDING = ("<iframe", "youtube.com/embed", "player.youtube.com", "youtube-nocookie.com")
@@ -32,7 +32,7 @@ class CompizTutorialLinkTests(unittest.TestCase):
         self.assertEqual(missing, [], "help surfaces missing the Compiz tutorial link")
 
     def test_help_page_and_compiz_guide_name_the_video(self):
-        for relative in ("website/help.html", "docs/COMPIZ.md"):
+        for relative in ("website/help.html", "docs/dev/COMPIZ.md"):
             self.assertIn(
                 VIDEO_TITLE,
                 self.text(relative),
@@ -60,7 +60,7 @@ class CompizTutorialLinkTests(unittest.TestCase):
                 self.assertNotIn(form, text, f"{relative} embeds a YouTube player ({form})")
 
     def test_the_only_youtu_be_link_is_the_tutorial(self):
-        for relative in ("website/help.html", "docs/COMPIZ.md"):
+        for relative in ("website/help.html", "docs/dev/COMPIZ.md"):
             self.assertEqual(
                 re.findall(r"https://youtu\.be/([A-Za-z0-9_-]+)", self.text(relative)),
                 ["csKKNzKwrMg"],

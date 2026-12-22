@@ -1,6 +1,6 @@
 """Every Spaced theme's window frame and chrome (#499, #502): generated from one
 template, easy to hit, the same quality at 1x and 2x, consistent inside. The
-rules are in docs/THEME-POLISH.md."""
+rules are in docs/dev/THEME-POLISH.md."""
 import importlib.util
 import json
 import re

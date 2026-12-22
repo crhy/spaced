@@ -232,7 +232,7 @@ if f"{version} PREVIEW" not in website_home.upper():
     assert website_home.count("SHA-256 <code>") == 1 and len(website_checksums) == 1, \
         "the released website must show exactly one 64-digit SHA-256 checksum"
     website_checksum = website_checksums[0]
-    for review in sorted(Path("docs").glob("*-RELEASE-REVIEW.md")):
+    for review in sorted(Path("docs/releases").glob("*/*-RELEASE-REVIEW.md")):
         if review.name.startswith(f"{version}-"):
             continue
         assert website_checksum not in review.read_text(encoding="utf-8"), \
@@ -363,14 +363,14 @@ assert '-name "${pkg}_*_${arch}.deb"' in local_package_builder and "-delete" in 
 
 live_build_config = Path("live-build/auto/config").read_text(encoding="utf-8")
 assert "--firmware-chroot false" in live_build_config, "broad live-build firmware injection is enabled"
-assert "docs/BOOTING.md" in Path("README.md").read_text(encoding="utf-8"), \
+assert "docs/user/BOOTING.md" in Path("README.md").read_text(encoding="utf-8"), \
     "boot documentation reference regressed in README.md"
 # The 11.26.1 review requires a staged contract for the Spaced Welcome Voxa greeter
 # (issue #283) before any implementation, and the contract is only useful if the
 # maintainer-facing index and its absolute rules survive later edits.
-assert Path("docs/VOXA-GREETER-CONTRACT.md").is_file(), \
+assert Path("docs/dev/VOXA-GREETER-CONTRACT.md").is_file(), \
     "the staged Voxa greeter contract the 11.26.1 review requires (issue #283) is missing"
-greeter_contract = Path("docs/VOXA-GREETER-CONTRACT.md").read_text(encoding="utf-8")
+greeter_contract = Path("docs/dev/VOXA-GREETER-CONTRACT.md").read_text(encoding="utf-8")
 assert "VOXA-GREETER-CONTRACT.md" in Path("docs/README.md").read_text(encoding="utf-8"), \
     "the staged Voxa greeter contract is no longer indexed in docs/README.md"
 for contract_requirement in ("no-audio", "consent", "spacedwelcome", "Never", "qwen2.5:0.5b"):
@@ -1489,7 +1489,7 @@ for layout_path in panel_layouts:
 
 # Every theme shares the same single-panel applet composition. A theme may
 # change only panel geometry (orientation and size). The single documented
-# exception is Hyprland (#473, docs/matepanel.md): it centres its clock, so the
+# exception is Hyprland (#473, docs/dev/matepanel.md): it centres its clock, so the
 # clock stays centred at any panel width, and show desktop moves into the end
 # slot the centred clock leaves (#472) so the end group stays flush. Both are
 # placements of those two applets, not changes to the applet set or order.

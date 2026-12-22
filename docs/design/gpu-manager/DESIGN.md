@@ -3,7 +3,7 @@
 Design only. No shipped code changes. The look and flow here must be approved before
 the backend work continues on `gpu-manager/11.26.4`.
 
-Base: the working candidate on branch `gpu-manager/11.26.4` (docs/GPU-MANAGER.md,
+Base: the working candidate on branch `gpu-manager/11.26.4` (docs/dev/GPU-MANAGER.md,
 `spaced_gpu.py`, `spaced-gpu-manager.py`, `spaced-gpu-helper`,
 `etc/init.d/spaced-gpu-guard`, polkit action, 41 passing tests). Its safety backend is
 kept unchanged (journaled Xorg edits, boot guard, confirmation deadline, rollback,

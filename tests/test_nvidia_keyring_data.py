@@ -1,4 +1,4 @@
-"""a05-4 (docs/ROADMAP.md): NVIDIA's keyring must be installable from the
+"""a05-4 (docs/dev/ROADMAP.md): NVIDIA's keyring must be installable from the
 copy bundled with Spaced Linux, and its URL/checksum record must live in a
 data file Spaced Update refreshes, so NVIDIA re-releasing or removing the
 download no longer fails every install with code 22.

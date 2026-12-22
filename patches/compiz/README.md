@@ -1,6 +1,6 @@
 # Compiz decorator fixes
 
-See [Compiz architecture and upstream strategy](../../docs/COMPIZ.md) for
+See [Compiz architecture and upstream strategy](../../docs/dev/COMPIZ.md) for
 the rendering/lifetime model, internal Marco fallback, diagnostic commands,
 verification matrix and recommendation to submit these as independent
 upstream fixes after rebasing and validation. All five patches remain downstream;

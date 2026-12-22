@@ -273,7 +273,7 @@ mode = os.environ["PANEL_MODE"]
 def dconf(*args):
     subprocess.run(["dconf"] + list(args), check=True)
 
-# Same layout key the installed system gets (docs/matepanel.md).
+# Same layout key the installed system gets (docs/dev/matepanel.md).
 dconf("write", "/org/mate/panel/general/default-layout", "'spaced-linux'")
 time.sleep(0.5)
 base = "/org/mate/panel/toplevels/bottom/background"

@@ -20,8 +20,8 @@ at the left. Default arrangement:
 ```
 [Brisk Menu] [Window List] ........ [Notification Area] [Volume] [Clock] [Show Desktop]
 ```
-The panel applet set is identical for every theme (see `docs/matepanel.md`).
-A new or changed theme follows the checklist in `docs/THEME-POLISH.md`.
+The panel applet set is identical for every theme (see `docs/dev/matepanel.md`).
+A new or changed theme follows the checklist in `docs/dev/THEME-POLISH.md`.
 
 ## Release versioning
 
@@ -63,7 +63,7 @@ Two components sit below the line name:
   Welcome release, or Bazaar Flatpak).
 - `crhy/spacedwelcome` and `crhy/spacedbazaar` are separate repositories, and
   this repository holds no copy of their source. Commit, PR and release there;
-  see `docs/FIXES.md`.
+  see `docs/dev/FIXES.md`.
 - Publishing a patch release or package revision includes `make
   apt-repo-publish` to `crhy/spaced-apt`. Spaced Update offers any newer GitHub
   release tag, so a tag without APT packages makes every system loop on the
@@ -83,7 +83,7 @@ Two components sit below the line name:
   component repositories), not when a branch is pushed.
 - Any background process started from a script that holds a `flock` must close
   the lock descriptor (`7>&-`), or it keeps the lock for its lifetime.
-- Recurring root causes and their resolutions are recorded in `docs/FIXES.md`.
+- Recurring root causes and their resolutions are recorded in `docs/dev/FIXES.md`.
 - Unit tests run with `python3 -m unittest discover -s tests` (pytest is not
   installed).
 

@@ -1,0 +1,7 @@
+scripts/check.sh: line 2518: warning: command substitution: ignored null byte in input
+overlays/usr/share/applications/spaced-wine-run.desktop: warning: value "Application;" for key "Categories" in group "Desktop Entry" contains a deprecated value "Application"
+overlays/usr/share/applications/spaced-wine-run.desktop: hint: value "Application;" for key "Categories" in group "Desktop Entry" does not contain a registered main category; application might only show up in a "catch-all" section of the application menu
+overlays/usr/local/share/applications/steam.desktop: hint: value "Network;FileTransfer;Game;" for key "Categories" in group "Desktop Entry" contains more than one main category; application might appear more than once in the application menu
+overlays/usr/local/share/applications/steam.desktop: warning: key "X-KDE-RunOnDiscreteGpu" in group "Desktop Entry" is deprecated
+overlays/usr/local/share/applications/mate-volume-control.desktop: hint: value "GTK;Settings;HardwareSettings;AudioVideo;Audio;" for key "Categories" in group "Desktop Entry" contains more than one main category; application might appear more than once in the application menu
+overlays/usr/local/share/applications/mate-volume-control.desktop: hint: value "GTK;Settings;HardwareSettings;AudioVideo;Audio;" for key "Categories" in group "Desktop Entry" contains more than one main category; application might appear more than once in the application menu

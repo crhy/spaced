@@ -391,9 +391,9 @@ echo "INFO: packages_installed_before=$(awk -F'\t' '$2=="installed"' "$OUT/packa
 
 # b2. Releases up to 11.26.4 point APT at a retired Devuan mirror
 # (issue #451), so their Spaced Update cannot refresh at all. Apply the one
-# command their release notes give (docs/old-mirror-fix.txt), exactly as users
+# command their release notes give (docs/dev/old-mirror-fix.txt), exactly as users
 # run it. It changes nothing on a system that never had that mirror.
-OLD_MIRROR_FIX=$(cat "$SCRIPT_DIR/../../../docs/old-mirror-fix.txt")
+OLD_MIRROR_FIX=$(cat "$SCRIPT_DIR/../../../docs/dev/old-mirror-fix.txt")
 guest_ssh "$OLD_MIRROR_FIX" > "$OUT/old-mirror-fix.txt" 2>&1 \
     || { cat "$OUT/old-mirror-fix.txt"; echo "The documented old-mirror fix failed" >&2; exit 2; }
 

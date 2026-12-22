@@ -66,7 +66,7 @@ same tokens to prove it.
 
 Vendor identity never comes from vendor colours. NVIDIA green, AMD red and Intel blue
 are not used; vendor is a word in the card and a shape in the icon. This keeps the app
-monochrome-by-default like `docs/DESIGN.md` asks, and readable in every theme.
+monochrome-by-default like `docs/dev/DESIGN.md` asks, and readable in every theme.
 
 ## 4. Icons
 

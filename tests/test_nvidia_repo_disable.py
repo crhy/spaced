@@ -1,4 +1,4 @@
-"""a05-3 (docs/ROADMAP.md): once a driver install is verified, NVIDIA's
+"""a05-3 (docs/dev/ROADMAP.md): once a driver install is verified, NVIDIA's
 repository must be disabled again, so a later apt full-upgrade cannot replace
 the working driver with a newer unchecked branch. A failed install must leave
 the repository exactly as it was.
@@ -96,7 +96,7 @@ PENDING_FILE="$TEST_ROOT/pending"
 RECOVERED_FILE="$TEST_ROOT/recovered"
 CURRENT_RUN_FILE="$TEST_ROOT/current"
 # This harness drives the download fallback with its fake curl: no bundled
-# keyring directory exists here (docs/ROADMAP.md a05-4).
+# keyring directory exists here (docs/dev/ROADMAP.md a05-4).
 CUDA_KEYRING_VERSION=1.1-1
 CUDA_KEYRING_LOCAL_DIR="$TEST_ROOT/absent-keyring-dir"
 REBOOT_AFTER=1

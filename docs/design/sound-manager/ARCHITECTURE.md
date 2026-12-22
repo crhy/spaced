@@ -222,7 +222,7 @@ VM / hardware:
   closed only after merge to `main` (AGENTS.md).
 - `mate-volume-control.desktop` removed from menus, `mate-volume-control` becomes the
   compatibility wrapper, `mate-volume-control-classic` kept; panel applet and layouts
-  unchanged; `docs/matepanel.md` note for the applet menu item.
+  unchanged; `docs/dev/matepanel.md` note for the applet menu item.
 - `docs/notes/spaced-sound-manager-11264.md` records the decision (new app, not a
   restyle) and the #427 fix flow; DESIGN.md's string table is the source for the docs.
 - Release notes: "Spaced Sound Manager ships in 11.26.4" (rhY 2026-11-21), not 11.26.3.

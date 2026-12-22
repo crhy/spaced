@@ -17,7 +17,7 @@ def freeze_row() -> str:
     for line in FIXES.read_text(encoding='utf-8').splitlines():
         if line.startswith('| FreeCAD 1.1.4 flatpak'):
             return line
-    raise AssertionError('docs/FIXES.md has no FreeCAD flatpak freeze row')
+    raise AssertionError('docs/dev/FIXES.md has no FreeCAD flatpak freeze row')
 
 
 class FreecadFlatpakFreezeRecordTests(unittest.TestCase):

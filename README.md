@@ -21,8 +21,8 @@
   <a href="https://github.com/crhy/spaced/releases"><strong>Download releases</strong></a> ·
   <a href="https://distrowatch.com/table.php?distribution=spaced"><strong>DistroWatch</strong></a> ·
   <a href="https://github.com/crhy/spaced/issues"><strong>Issues</strong></a> ·
-  <a href="docs/DESIGN.md"><strong>Design</strong></a> ·
-  <a href="docs/MATE-theming.md"><strong>Themes</strong></a> ·
+  <a href="docs/dev/DESIGN.md"><strong>Design</strong></a> ·
+  <a href="docs/dev/MATE-theming.md"><strong>Themes</strong></a> ·
   <a href="#support-spaced-linux"><strong>Support</strong></a>
 </p>
 
@@ -192,7 +192,7 @@ Back up your own files before you install. When you are ready, open
 **Install Spaced Linux** on the live desktop; it starts the Calamares installer,
 which asks where Spaced Linux should go. If the stick will not boot, the live
 menu entries and how to read a failed boot are in
-[docs/BOOTING.md](docs/BOOTING.md). The same steps are on the
+[docs/user/BOOTING.md](docs/user/BOOTING.md). The same steps are on the
 [help page](https://spacedlinux.com/help.html). The live session signs in as
 **user** with password **1**, the root account uses **spaced**, and `sudo` needs
 no password there; those passwords exist only on the stick, and an installed
@@ -249,7 +249,7 @@ make release
 
 ISO preparation intentionally stops when a standalone component or signing
 key is still marked `UNRELEASED`. See the
-[application delivery guide](docs/APPLICATION-DELIVERY.md#release-pins-and-local-development)
+[application delivery guide](docs/dev/APPLICATION-DELIVERY.md#release-pins-and-local-development)
 for release pins and verified local overrides.
 
 The completed ISO is written beneath:
@@ -320,7 +320,7 @@ Thank you for helping keep an independent, polished, systemd-free desktop availa
 
 The current release is **12.26.3** on the **12.26** line. Spaced Linux is an independent community project under active development.
 
-The [11.26.1 release audit roadmap](docs/ROADMAP.md) lists what is still open and planned for later releases.
+The [11.26.1 release audit roadmap](docs/dev/ROADMAP.md) lists what is still open and planned for later releases.
 
 ## Contributing
 
@@ -332,7 +332,7 @@ Report a bug in an [issue](https://github.com/crhy/spaced/issues): give the Spac
 
 Send a pull request with a short description of what changed and how it was tested.
 
-The [application delivery architecture](docs/APPLICATION-DELIVERY.md) documents
+The [application delivery architecture](docs/dev/APPLICATION-DELIVERY.md) documents
 the standalone Welcome package, post-install SpacedBazaar, signed first-party
 Flatpak catalog, release pins, and end-to-end tests.
 
@@ -340,31 +340,31 @@ Flatpak catalog, release pins, and end-to-end tests.
 
 The theme documentation is split by purpose:
 
-- [MATE theme architecture](docs/MATE-theming.md) — component ownership, runtime switching, source-to-installed workflow, testing, and troubleshooting.
-- [Theme and interface colors](docs/THEME-COLORS.md) — GTK2/GTK3 palettes, controls, panels, decorations, icons, wallpapers, terminal, Compiz, Flatpak, and toolkit limits.
-- [MATE panel layout](docs/matepanel.md) — applets, layouts, orientation, panel backgrounds, and Cairo Dock.
-- [Visual design](docs/DESIGN.md) — current design principles for the Spaced identity and OS-inspired themes.
-- [Resolution record](docs/FIXES.md) — current resolutions for recurring historical problems.
+- [MATE theme architecture](docs/dev/MATE-theming.md) — component ownership, runtime switching, source-to-installed workflow, testing, and troubleshooting.
+- [Theme and interface colors](docs/dev/THEME-COLORS.md) — GTK2/GTK3 palettes, controls, panels, decorations, icons, wallpapers, terminal, Compiz, Flatpak, and toolkit limits.
+- [MATE panel layout](docs/dev/matepanel.md) — applets, layouts, orientation, panel backgrounds, and Cairo Dock.
+- [Visual design](docs/dev/DESIGN.md) — current design principles for the Spaced identity and OS-inspired themes.
+- [Resolution record](docs/dev/FIXES.md) — current resolutions for recurring historical problems.
 
 Run `make check` before committing theme or documentation changes.
 
 For maintenance across the distribution, see [CONTRIBUTING.md](CONTRIBUTING.md),
-the [documentation index](docs/README.md), the [user upgrade guide](docs/UPGRADE.md),
-the [subsystem map](docs/SUBSYSTEMS.md),
-[Compiz architecture and upstream strategy](docs/COMPIZ.md), and
-[10.26.6 post-release issue audit](docs/10.26.6-POST-RELEASE-AUDIT.md).
+the [documentation index](docs/README.md), the [user upgrade guide](docs/user/UPGRADE.md),
+the [subsystem map](docs/dev/SUBSYSTEMS.md),
+[Compiz architecture and upstream strategy](docs/dev/COMPIZ.md), and
+[10.26.6 post-release issue audit](docs/releases/10.26.6/10.26.6-POST-RELEASE-AUDIT.md).
 
 ### NVIDIA recovery guide
 
 Spaced Linux includes a verified, transactional NVIDIA driver installer with automatic rollback, pre-reboot verification, and post-reboot desktop checks. For installation steps, SSH recovery procedures, DKMS troubleshooting, Secure Boot limitations, and the full error-code reference, see:
 
-- [docs/NVIDIA-RECOVERY.md](docs/NVIDIA-RECOVERY.md)
+- [docs/user/NVIDIA-RECOVERY.md](docs/user/NVIDIA-RECOVERY.md)
 
 ### Boot and installation troubleshooting
 
 The live boot chain, its difference from a stock Devuan live system, historical boot failures, and how to diagnose a live USB that will not boot are documented in:
 
-- [docs/BOOTING.md](docs/BOOTING.md)
+- [docs/user/BOOTING.md](docs/user/BOOTING.md)
 
 ## Acknowledgements
 

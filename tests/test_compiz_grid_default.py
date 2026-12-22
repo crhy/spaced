@@ -13,7 +13,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
 SEED = ROOT / "overlays/etc/skel/.config/compiz/compizconfig/Default.ini"
-DOCS = ROOT / "docs/COMPIZ.md"
+DOCS = ROOT / "docs/dev/COMPIZ.md"
 
 spec = importlib.util.spec_from_file_location(
     "migration", ROOT / "overlays/usr/lib/spaced-linux/migrate-desktop.py")

@@ -51,6 +51,6 @@ The published ISO download matches that checksum. Public APT signatures and all 
 
 Separate candidate tests covered a full Calamares installation, the cross-filesystem Caja regression, and restart after actual ISO ejection. SMB checksum transfers and desktop file operations passed against another Spaced Linux machine. Actual Windows-client discovery/authentication and affected physical NVIDIA/AMD hardware remain unverified; the related hardware and partial-fix issues remain open.
 
-[Detailed release review](https://github.com/crhy/spaced/blob/v10.26.6/docs/10.26.6-RELEASE-REVIEW.md) · [Validation archive](https://github.com/crhy/spaced/releases/download/v10.26.6/spaced-linux-10.26.6-validation.tar.gz) · [Report an issue](https://github.com/crhy/spaced/issues)
+[Detailed release review](https://github.com/crhy/spaced/blob/v10.26.6/docs/releases/10.26.6/10.26.6-RELEASE-REVIEW.md) · [Validation archive](https://github.com/crhy/spaced/releases/download/v10.26.6/spaced-linux-10.26.6-validation.tar.gz) · [Report an issue](https://github.com/crhy/spaced/issues)
 
 Screenshots above and in the comment are unretouched captures of the final 10.26.6 ISO. Theme-validation captures deliberately include ordinary controls, Caja and a terminal so the colors and contrast can be inspected.

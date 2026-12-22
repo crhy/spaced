@@ -28,10 +28,10 @@ class IsoConfigTests(unittest.TestCase):
         self.assertEqual(set(data), {'iso_name', 'version'})
 
     def test_docs_point_at_the_real_build_mirror_configuration(self):
-        mirrors = (ROOT / 'docs/MIRRORS.md').read_text(encoding='utf-8')
+        mirrors = (ROOT / 'docs/user/MIRRORS.md').read_text(encoding='utf-8')
         self.assertNotIn('config/iso.yaml', mirrors)
         self.assertIn('live-build/auto/config', mirrors)
-        xlibre = (ROOT / 'docs/XLIBRE-OPT-IN-TEST-IMAGE.md').read_text(encoding='utf-8')
+        xlibre = (ROOT / 'docs/dev/XLIBRE-OPT-IN-TEST-IMAGE.md').read_text(encoding='utf-8')
         self.assertNotIn('Keep `config/iso.yaml`', xlibre)
 
 

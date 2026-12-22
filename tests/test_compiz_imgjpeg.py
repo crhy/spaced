@@ -77,7 +77,7 @@ class SeedProfileTests(unittest.TestCase):
         self.assertRegex(line, r"^as_active_plugins = .*imgjpeg")
 
     def test_docs_plugin_list_names_imgjpeg(self):
-        docs = (ROOT / "docs/COMPIZ.md").read_text(encoding="utf-8")
+        docs = (ROOT / "docs/dev/COMPIZ.md").read_text(encoding="utf-8")
         after = docs.split("The active plugin list is:", 1)[1]
         block = after.split("```text", 1)[1].split("```", 1)[0]
         self.assertIn("imgjpeg", block.split())

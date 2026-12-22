@@ -528,7 +528,7 @@ def desktop_viewport():
 
 def pan_to_origin():
     # This Compiz is one EWMH desktop panned across four horizontal viewports
-    # (s0_hsize = 4, docs/COMPIZ.md); Ctrl+Alt+Left/Right pan one slice and
+    # (s0_hsize = 4, docs/dev/COMPIZ.md); Ctrl+Alt+Left/Right pan one slice and
     # wrap, so at most three presses return to the first slice.
     for _ in range(4):
         if desktop_viewport() == [0, 0]:
@@ -657,7 +657,7 @@ def round_b():
            'the Show Desktop shortcut did not minimize/restore both windows')
 
     # Across workspaces: this Compiz is one EWMH desktop panned across four
-    # horizontal viewports (s0_hsize = 4, docs/COMPIZ.md), so wmctrl -s/-t are
+    # horizontal viewports (s0_hsize = 4, docs/dev/COMPIZ.md), so wmctrl -s/-t are
     # no-ops and "another workspace" is a pan away and back; a minimized window
     # must stay managed and restorable through the panel the whole time.
     expect(pan_to_origin(), 'the test returns to the first viewport slice',

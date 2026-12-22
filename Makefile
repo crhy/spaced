@@ -43,7 +43,7 @@ VM_SSH_PORT ?= 2222
 ISO_SMOKE_TIMEOUT ?= 240
 SPACED_VM_THEME_TESTS ?= 0
 # live-build always adds -comp xz. 1 MiB blocks and the x86 BCJ filter make
-# the 10.26.5 root filesystem 131 MB (8.4%) smaller; see docs/10.26.6-IMAGE-SIZE.md.
+# the 10.26.5 root filesystem 131 MB (8.4%) smaller; see docs/releases/10.26.6/10.26.6-IMAGE-SIZE.md.
 MKSQUASHFS_OPTIONS ?= -b 1M -Xbcj x86 -Xdict-size 100%
 VM_XRES ?= 1440
 VM_YRES ?= 900

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Walk every website page for dead links, dead anchors and missing assets
-# (docs/ROADMAP.md a10-09). tests/test_website_assets.py budgets the built
+# (docs/dev/ROADMAP.md a10-09). tests/test_website_assets.py budgets the built
 # dist/ tree for three published pages; this checks the source pages directly,
 # including the two draft pages, in-page anchors and cross-page anchors.
 set -euo pipefail
