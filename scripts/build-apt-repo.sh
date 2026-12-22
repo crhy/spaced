@@ -67,6 +67,24 @@ for package in "$package_work/packages"/*.deb; do
     cp "$package" "$destination"
 done
 
+# The X server's development, source and headless binaries stay out of the
+# desktop image (audit rows a07-03 and a07-10); publish them to the archive
+# so an installed system can install the version-matched set.
+xorg_artifacts=${SPACED_XORG_ARTIFACT_DIR:-$ROOT/build/xorg-server/artifacts}
+for source in "$xorg_artifacts"/xserver-xorg-dev_*.deb \
+              "$xorg_artifacts"/xnest_*.deb \
+              "$xorg_artifacts"/xserver-xephyr_*.deb \
+              "$xorg_artifacts"/xorg-server-source_*.deb \
+              "$xorg_artifacts"/xvfb_*.deb; do
+    [[ -f "$source" ]] || { echo "Missing corresponding xorg-server binary: $source" >&2; exit 1; }
+    destination="$OUT/dists/$DIST/$COMP/binary-amd64/${source##*/}"
+    if [[ -e "$destination" ]] && ! cmp -s "$source" "$destination"; then
+        echo "Refusing to replace published package bytes: $destination. Bump its version." >&2
+        exit 1
+    fi
+    cp "$source" "$destination"
+done
+
 cd "$OUT/dists/$DIST/$COMP/binary-amd64"
 
 echo "Generating Packages index…"
@@ -153,8 +171,8 @@ for source in "$mate_control_center_artifacts"/mate-control-center_*.dsc \
     fi
     cp "$source" "$destination"
 done
-# The rebuilt X server (amdgpu ABI fix, issue #298) is a format 1.0 source.
-xorg_artifacts=${SPACED_XORG_ARTIFACT_DIR:-$ROOT/build/xorg-server/artifacts}
+# The rebuilt X server (amdgpu ABI fix, issue #298) is a format 1.0 source;
+# xorg_artifacts is defined above, where its binaries are published.
 for source in "$xorg_artifacts"/xorg-server_*.dsc "$xorg_artifacts"/xorg-server_*.orig.tar.* "$xorg_artifacts"/xorg-server_*.diff.gz; do
     [[ -f "$source" ]] || { echo "Missing corresponding xorg-server source: $source" >&2; exit 1; }
     destination="$source_dir/${source##*/}"

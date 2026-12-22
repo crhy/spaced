@@ -10,6 +10,9 @@ FILE_VERSION=${VERSION#*:}
 files=()
 # Every binary of the source ships together, so no system mixes the broken
 # and the fixed server (xserver-common and the servers pin each other).
+# Only the runtime binaries reach the desktop image; the development, source
+# and headless set is published to the APT archive by scripts/build-apt-repo.sh
+# (audit rows a07-03 and a07-10).
 for package in xserver-common xserver-xorg-core xserver-xorg-dev xserver-xorg-legacy \
                xvfb xnest xserver-xephyr xorg-server-source; do
     arch=amd64
@@ -23,4 +26,10 @@ for package in xserver-common xserver-xorg-core xserver-xorg-dev xserver-xorg-le
 done
 [[ "${1:-}" != --check ]] || exit 0
 mkdir -p "$OUTPUT"
-cp "${files[@]}" "$OUTPUT/"
+for file in "${files[@]}"; do
+    case "$(dpkg-deb -f "$file" Package)" in
+        xserver-common|xserver-xorg-core|xserver-xorg-legacy)
+            cp "$file" "$OUTPUT/"
+            ;;
+    esac
+done
