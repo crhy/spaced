@@ -193,7 +193,6 @@ fi
 resume_ok=no
 resume_configured && resume_ok=yes
 
-root_src=$(findmnt -no SOURCE -T "$ROOT" 2>/dev/null) || root_src=''
 root_fs=$(findmnt -no FSTYPE -T "$ROOT" 2>/dev/null) || root_fs=''
 
 encrypted=yes
@@ -325,7 +324,7 @@ done < <(swap_entries)
 if [ "$created" = yes ] && [ "$ram_kb" -gt "$best_size" ]; then
     best_dev=$target
     best_size=$ram_kb
-    best_type=file
+    best_type='file'
 fi
 [ -n "$best_dev" ] || die 'No swap device to resume from.'
 
