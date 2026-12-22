@@ -2,6 +2,8 @@
 
 ## 12.26.4 - unreleased
 
+- The window frame of the default Spaced theme is one colour that fades from light to dark (#499). It drew a solid light
+  band over the top third of the titlebar, with a hard edge and two stray diagonal lines.
 - "Open in Terminal" is back on the right-click menu of the desktop and of the empty space inside a folder (#500);
   Spaced's own extension only offered it on a folder's icon. It steps aside when the upstream plugin is installed.
 - Spaced Update can undo the last update (#449): every upgrade takes a Timeshift restore point first, "Undo Last Update…" restores the newest one, and a machine that fails to boot after an update comes back up on the previous entry with a notice pointing at the Undo button.

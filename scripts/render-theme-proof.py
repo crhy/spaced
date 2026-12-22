@@ -39,8 +39,8 @@ PANEL_RGB = (0x16, 0x16, 0x16)          # themes.json panel_color
 WM_BG = (0x2a, 0x2a, 0x2a)              # gtk.css wm_bg (frame/titlebar fill)
 TITLE_FG = (0xde, 0xde, 0xde)           # gtk.css wm_title_focused
 HIGHLIGHT = (0xc0, 0xc0, 0xc0)          # the metacity bright top edge line
-BAND = (0x6a, 0x6a, 0x6a)               # metacity glass band: wm_bg + 30% white
-STREAK = (0x7c, 0x7c, 0x7c)             # the diagonal reflection streak
+GLASS = ((106, 106, 106), (66, 66, 66), (44, 44, 44))  # titlebar fade, top to bottom
+TOP_EDGE = (140, 140, 140)
 INNER = (0x54, 0x54, 0x54)              # the light 1 px inner border edge
 BORDER = (0x1d, 0x1d, 0x1d)             # shade of wm_bg, the outer dark edge
 
@@ -117,25 +117,21 @@ def frame_overlay(width, height, variant):
     overlay[y0:y0 + frame_h, x0:x0 + frame_w, :3] = WM_BG
     overlay[y0:y0 + frame_h, x0:x0 + frame_w, 3] = opacity * 255
 
-    # The metacity glass highlight band (titlebar_glass_highlight) over the
-    # top third of the titlebar, at the frame opacity.  Painted into the
-    # overlay array so it replaces the base fill instead of stacking alpha.
+    # The metacity glass highlight (titlebar_glass_highlight): one fade over the
+    # whole titlebar, painted into the overlay so it replaces the base fill.
     if variant["frame_highlight"]:
-        overlay[y0:y0 + title_h // 3, x0:x0 + frame_w, :3] = BAND
+        rows = np.linspace(0, 2, title_h)
+        for channel in range(3):
+            fade = np.interp(rows, [0, 1, 2], [stop[channel] for stop in GLASS])
+            overlay[y0:y0 + title_h, x0:x0 + frame_w, channel] = fade[:, None]
 
     img = Image.fromarray(np.clip(overlay, 0, 255).astype(np.uint8), "RGBA")
     draw = ImageDraw.Draw(img)
 
-    # Titlebar gloss: the reflection streak across the band, then the bright
-    # 1 px top edge (the metacity top line, drawn opaque as before).
+    # The bright 1 px top edge (the metacity top line, drawn opaque as before).
     if variant["frame_highlight"]:
-        band_h = title_h // 3
-        for frac in (0.2, 1 / 3):
-            sx = x0 + int(frame_w * frac)
-            draw.line([(sx, y0), (sx + band_h, y0 + band_h - 1)],
-                      fill=STREAK + (int(opacity * 255),), width=max(1, scale))
         draw.line([(x0 + 5 * scale, y0), (x0 + frame_w - 6 * scale, y0)],
-                  fill=HIGHLIGHT + (255,), width=max(1, scale))
+                  fill=TOP_EDGE + (255,), width=max(1, scale))
 
     # Outer dark edge (the frame border).
     draw.rectangle([x0, y0, x0 + frame_w - 1, y0 + frame_h - 1],

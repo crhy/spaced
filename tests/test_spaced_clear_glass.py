@@ -42,7 +42,7 @@ def load_proof(variant):
 
 class GlassProofTests(unittest.TestCase):
     def test_titlebar_top_band_reads_brighter_than_the_bottom(self):
-        # Win7 Aero glass: the titlebar's top third is a highlight band, so
+        # Win7 Aero glass: light from above fades out over the titlebar, so
         # the top rows read clearly brighter than the bottom rows (task
         # r1262t, rhY: the frame must "look like Windows 7 glass").
         after = load_proof("after")
@@ -50,6 +50,12 @@ class GlassProofTests(unittest.TestCase):
         top = after[Y0:Y0 + 7, X0:X0 + FRAME_W].mean()
         bottom = after[Y0 + TITLE_H - 6:Y0 + TITLE_H, X0:X0 + FRAME_W].mean()
         self.assertGreaterEqual(top - bottom, 18)
+
+    def test_the_titlebar_has_no_seam(self):
+        # Issue #499: a hard edge a third of the way down made the frame look
+        # like two frames. Below the top edge no row may jump from the last.
+        column = load_proof("after")[Y0 + 3:Y0 + TITLE_H, X0 + 200:X0 + 340].mean(axis=(1, 2))
+        self.assertLessEqual(np.abs(np.diff(column)).max(), 5)
 
     def test_the_frame_gloss_changed_the_titlebar(self):
         # The before/after proofs must differ visibly on the titlebar: the
@@ -63,8 +69,7 @@ class GlassProofTests(unittest.TestCase):
 
     def test_the_metacity_theme_carries_the_same_gloss(self):
         # The proof draws the metacity titlebar_glass_highlight vocabulary;
-        # the theme must ship it (a band over the top third of the titlebar,
-        # a reflection streak, the bright top edge) on the focused,
+        # the theme must ship it (the fade and the bright top edge) on the focused,
         # unfocused and attached titlebars.
         text = METACITY.read_text(encoding="utf-8")
         highlight = re.search(
@@ -72,11 +77,11 @@ class GlassProofTests(unittest.TestCase):
             text, re.S)
         self.assertIsNotNone(highlight, "titlebar_glass_highlight draw_ops")
         ops = highlight.group(1)
-        self.assertIn('<rectangle color="#6a6a6a"', ops)
-        self.assertIn('height="height/3"', ops)
-        self.assertIn('<line color="#7c7c7c"', ops)
-        self.assertIn('<line color="#c0c0c0" x1="0" y1="0" x2="width" y2="0"',
-                      ops)
+        self.assertRegex(ops, r'<gradient type="vertical" x="0" y="0" width="width" height="height">')
+        # One continuous fade (#499): no block or streak that ends inside the titlebar.
+        self.assertNotIn("<rectangle", ops)
+        self.assertEqual(ops.count("<line"), 1)
+        self.assertIn('x1="0" y1="0" x2="width" y2="0"', ops)
         for fill in ("titlebar_fill_focused", "titlebar_fill_unfocused",
                      "titlebar_fill_attached_focused"):
             body = re.search(

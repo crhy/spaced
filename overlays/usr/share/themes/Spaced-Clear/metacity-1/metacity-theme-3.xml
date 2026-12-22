@@ -134,14 +134,15 @@
 </draw_ops>
 
 <draw_ops name="titlebar_glass_highlight">
-	<!-- Aero glass highlight (issue 466): the top third of the titlebar
-	 * lifted toward white (wm_bg plus 30% white), a diagonal reflection
-	 * streak sweeping across it, and the bright 1 px top edge, all clipped
-	 * by the rounded top corners. -->
-	<rectangle color="#6a6a6a" x="0" y="0" width="width" height="height/3" filled="true" />
-	<line color="#7c7c7c" x1="width/5" y1="0" x2="width/5 + height/3" y2="height/3" />
-	<line color="#7c7c7c" x1="width/3" y1="0" x2="width/3 + height/3" y2="height/3" />
-	<line color="#c0c0c0" x1="0" y1="0" x2="width" y2="0" />
+	<!-- Glass highlight (issues 466, 499): light from above that fades out over
+	 * the whole titlebar, under a bright 1 px top edge. One continuous fade: the
+	 * former band over the top third read as a frame in two colours. -->
+	<gradient type="vertical" x="0" y="0" width="width" height="height">
+		<color value="#6a6a6a"/>
+		<color value="#424242"/>
+		<color value="#2c2c2c"/>
+	</gradient>
+	<line color="#8c8c8c" x1="0" y1="0" x2="width" y2="0" />
 </draw_ops>
 
 <draw_ops name="titlebar_fill_focused">
