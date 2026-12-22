@@ -249,7 +249,7 @@ POSTINST
 install_fake_kernel() {
     local version=$1 truncate=$2
     local deb="$OUT/spaced-gate-kernel_${version}_amd64.deb"
-    guest_ssh "install -d -m 0755 /root/spaced-gate-kernel && cp '$deb' /root/spaced-gate-kernel/"
+    guest_ssh "install -d -m 0755 /root/spaced-gate-kernel && cat > /root/spaced-gate-kernel/${deb##*/}" < "$deb"
     if ! guest_ssh "SPACED_GATE_TRUNCATE_INITRD=$truncate dpkg -i --force-confold /root/spaced-gate-kernel/spaced-gate-kernel_${version}_amd64.deb" \
             > "$OUT/kernel-$version-install.log" 2>&1; then
         echo "FAIL: the fake kernel entry $version could not be installed" >&2
