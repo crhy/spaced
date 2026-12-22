@@ -105,14 +105,11 @@ case "$1" in
 esac
 ''')
         flatpak.chmod(0o755)
-        # The helper names the flatpak binary absolutely; point it at the fake.
-        helper = self.state / 'helper'
-        helper.write_text(self.HELPER.read_text(encoding='utf-8').replace(
-            'real_flatpak=/usr/bin/flatpak', f'real_flatpak={flatpak}'))
-        helper.chmod(0o755)
-        self.helper = helper
+        # The helper honours SPACED_FLATPAK_REAL (a10-04); point it at the fake.
+        self.helper = self.HELPER
         self.env = dict(os.environ, HOME=str(self.state),
-                        TEST_STATE=str(self.state), PATH=str(self.bindir))
+                        TEST_STATE=str(self.state), PATH=str(self.bindir),
+                        SPACED_FLATPAK_REAL=str(flatpak))
 
     def stub(self, name, body):
         path = self.bindir / name

@@ -187,6 +187,12 @@
 - The image ships no SSH host keys (audit a07-01): the cleanup hook removes the build-time ones and a new `spaced-ssh-hostkeys` boot service generates the missing keys on every boot before ssh starts, so every live session and every install presents keys of its own.
 - The APT repository generators accept any key the shipped keyring holds, not just its first fingerprint, so a key rotation no longer breaks the build (audit a08-12).
 - `XDG_RUNTIME_DIR` no longer falls back to a predictable per-uid path under `/tmp` (audit a02-8): it uses the elogind `/run/user/<uid>` path, creates a missing directory privately with `install -d -m 700`, and the graphical session loads the same logic through Xsession.d.
+- The release gate now runs shellcheck over every shipped shell file (a10-08), with the current diagnostics fixed at the root and the few accepted ones disabled individually with a reason, so quoting, unset-variable and unused-variable bugs no longer ship silently.
+- The website part of the gate walks every published page and checks each link, in-page anchor and asset actually resolves (a10-09), instead of three string matches; a dead image or anchor is caught before release.
+- The root and login-time scripts gained fake-environment tests (a10-04): the Flatpak remote registration honours a test `flatpak` stub and the LightDM greeter and session setup are exercised against stubbed `xset`, `pkill` and `pgrep`, so a regression is caught without booting an ISO.
+- The GTK reboot prompt tests wait for the real window instead of a fixed two-second sleep (a10-13), so they no longer lose the key or click when the prompt maps late on a loaded machine.
+- The GPU driver manager entry point is covered (a10-16): the menu shim is checked to be executable, its `exec` target to exist, and the `.desktop` `Exec=` to name an executable in the overlay, so a typo or a lost executable bit no longer ships a silently failing menu item.
+- Four substring-only tests now exercise real behaviour (a10-17): the GParted polkit rule is evaluated in a stub harness that confirms a non-live user is denied, the display watcher is run against a fake `gsettings monitor`, the xkill cursor is rebuilt and its output compared, and the Calamares sequence is parsed as YAML to confirm the fstab guard runs right after `fstab`.
 
 ## 12.26.3-2 (unreleased)
 

@@ -77,7 +77,8 @@ sync_screensaver_idle() (
     [[ "$prev" =~ ^[0-9]+$ ]] || return 0
     [[ "$new" =~ ^[0-9]+$ ]] || return 0
     gsettings list-schemas 2>/dev/null | grep -qx org.mate.screensaver || return 0
-    mkdir -p -m 700 "$state_dir" || return 0
+    mkdir -p "$state_dir" || return 0
+    chmod 700 "$state_dir" || return 0
     exec 9>"$state.lock" || return 0
     flock -x 9 || return 0
     current=$(gsettings get org.mate.screensaver idle-activation-enabled 2>/dev/null) || return 0
@@ -183,6 +184,7 @@ policy_watchers=()
 # leaders left up to four monitors holding a session-bus connection after
 # logout. Kill the children first (pkill -P), then the leaders, exactly as
 # spaced-theme-monitor does; never pkill -f, which can match this script.
+# shellcheck disable=SC2329  # invoked by the trap 'cleanup_watchers' EXIT below
 cleanup_watchers() {
     local wpid pids=()
     for wpid in "${policy_watchers[@]}"; do

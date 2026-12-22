@@ -1,4 +1,8 @@
 #!/bin/bash
+# The theme variables (name, gtk_theme, wallpaper, panel_*, cairo_dock) are
+# assigned by eval "$assignments" from themes.json, which shellcheck cannot
+# see through; SC2154 is disabled file-wide for that reason.
+# shellcheck disable=SC2154
 # Apply only the desktop details MATE metathemes cannot encode.
 set -u
 
@@ -131,7 +135,7 @@ gsettings set org.mate.panel default-layout "$panel_layout" 2>/dev/null || true
 main_toplevel=$(gsettings get org.mate.panel toplevel-id-list 2>/dev/null |
     tr -d "[]'" | tr ',' ' ' | awk '{print $1}')
 [ -n "$main_toplevel" ] || main_toplevel=bottom
-for id in "$main_toplevel"; do
+for id in $main_toplevel; do
     schema="org.mate.panel.toplevel:/org/mate/panel/toplevels/$id/"
     gsettings list-keys "$schema" >/dev/null 2>&1 || continue
     gsettings set "$schema" orientation "$panel_position" 2>/dev/null || true

@@ -43,25 +43,6 @@
 # BENCH_OUT_DIR.
 set -euo pipefail
 
-usage() {
-    cat >&2 <<'USAGE'
-Usage: run-bench.sh [MATRIX] [RUN-LABEL] [ONLY-LABELS]
-
-Boot each ISO in the matrix file in a fresh KVM VM, measure it with
-guest-probe.sh and a short Phoronix Test Suite set, write one TSV row per OS
-to build/bench/<label>-<run>.tsv, and destroy the VM and its disk afterwards.
-Missing ISOs print "SKIP: <label> no iso at <path>" and do not stop the run.
-
-Environment: BENCH_VM_DIR (/media/rhy/data/bench-vms), BENCH_FREE_MIN_GB (15),
-BENCH_QEMU_RAM (8192), BENCH_QEMU_CPUS (4), BENCH_DISK_SIZE (40G),
-BENCH_OS_CAP_SECONDS (1200), BENCH_PROBE_IDLE_SECONDS (60),
-BENCH_IDLE_START_UPTIME (300), BENCH_HTTP_PORT
-(8099), BENCH_VM_SSH_PORT (2240), BENCH_VNC_DISPLAY (90),
-BENCH_ISO_BOOT_TIMEOUT (300), BENCH_SSH_POLL_SECONDS (2), BENCH_BOOT_MENU_TAPS
-(3), BENCH_PTS_TESTS, BENCH_OUT_DIR.
-USAGE
-}
-
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 PROJECT_ROOT=$(cd "$SCRIPT_DIR/../../.." && pwd)
 # shellcheck source=../qemu/common.sh
@@ -291,17 +272,6 @@ ssh_is_ready() {
     exec 3<&-
     exec 3>&-
     [[ "$banner" == SSH-* ]]
-}
-
-strata_running() {
-    # The fair-comparison note: Strata's own inference runs on this machine and
-    # would skew numbers, so every row records whether it was up. pgrep matches
-    # the engine by its own command name only, never by a pattern.
-    if pgrep -x strata >/dev/null 2>&1; then
-        echo yes
-    else
-        echo no
-    fi
 }
 
 # Types one terminal recipe into the live desktop: "ctrl-alt-t" presses a

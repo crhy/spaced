@@ -198,7 +198,7 @@ install_pts() {
 # identifier/description/save-name prompts ON, which hangs every run right
 # after the system-info block. Every option is now named explicitly.
 configure_pts() {
-    export PTS_RESULT_DIRECTORY=$PTSDIR/results
+    export PTS_RESULT_DIRECTORY="$PTSDIR/results"
     mkdir -p "$HOME/.phoronix-test-suite" "$PTSDIR/results" 2>/dev/null
     # The graph options below are not enough: PTS loads load_dynamic_result_viewer
     # at start-up, which forks `php -S localhost:PORT` and waits for a browser to

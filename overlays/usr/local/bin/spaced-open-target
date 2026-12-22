@@ -7,6 +7,7 @@ set -u
 
 target="${1:-}"
 # MATE runs shortcut commands without a shell, so expand a leading ~ here.
+# shellcheck disable=SC2088  # the quoted ~ matches a literal tilde prefix, not a home path
 case "$target" in
     "~") target="$HOME" ;;
     "~/"*) target="$HOME/${target#\~/}" ;;

@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # Create the XDG user directories on first login, following the user's own config.
 if [ -n "${HOME:-}" ]; then
   if command -v xdg-user-dirs-update >/dev/null 2>&1; then
@@ -12,9 +13,18 @@ if [ -n "${HOME:-}" ]; then
         esac
         dir="${line#*=}"
         dir="${dir%\"}"; dir="${dir#\"}"
-        dir="${dir//\$HOME/$HOME}"
-        dir="${dir//\$\{HOME\}/$HOME}"
-        dir="${dir//\\040/ }"
+        # Expand the home forms user-dirs.dirs writes ($HOME, \${HOME}, and
+        # \040 for spaces). POSIX sh has no ${var//...} and /bin/sh is dash,
+        # so replace each form with a prefix-stripping loop.
+        while :; do
+            case "$dir" in *"\$HOME"*) dir="${dir%%"\$HOME"*}$HOME${dir#*"\$HOME"*}" ;; *) break ;; esac
+        done
+        while :; do
+            case "$dir" in *"\\\${HOME}"*) dir="${dir%%"\\\${HOME}"*}$HOME${dir#*"\\\${HOME}"*}" ;; *) break ;; esac
+        done
+        while :; do
+            case "$dir" in *"\\040"*) dir="${dir%%"\\040"*} ${dir#*"\\040"*}" ;; *) break ;; esac
+        done
         [ -n "$dir" ] && [ -d "$dir" ] || mkdir -p "$dir"
       done < "$config"
     fi

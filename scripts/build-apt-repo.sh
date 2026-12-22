@@ -43,10 +43,9 @@ trap cleanup EXIT HUP INT TERM
 key_fingerprints=$(gpg --batch --show-keys --with-colons \
     "$ROOT/overlays/usr/share/keyrings/spaced-archive-keyring.gpg" \
     | awk -F: '$1 == "fpr" {print $10}')
-[[ -n $key_fingerprints ]] &&
-    grep -qxF -- "$SIGNING_KEY" <<<"$key_fingerprints" || {
+if [[ -z $key_fingerprints ]] || ! grep -qxF -- "$SIGNING_KEY" <<<"$key_fingerprints"; then
     echo "Signing key does not match the shipped archive key" >&2; exit 1;
-}
+fi
 gpg --batch --list-secret-keys "$SIGNING_KEY" >/dev/null
 metadata=$package_work/metadata
 mkdir -p "$metadata/$COMP/binary-amd64" "$metadata/$COMP/source" "$package_work/verify-key"

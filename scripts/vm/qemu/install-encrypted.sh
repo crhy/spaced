@@ -165,29 +165,6 @@ page_capture() {
     echo "--- end of $name ---"
 }
 
-# Report what changed between two screenshots (used to confirm that the check
-# box click changed the check box and nothing else).
-screen_diff() {
-    local before=$1 after=$2
-    python3 -c '
-import sys
-from PIL import Image, ImageChops
-
-before = Image.open(sys.argv[1]).convert("L")
-after = Image.open(sys.argv[2]).convert("L")
-diff = ImageChops.difference(before, after).point(lambda value: 255 if value > 40 else 0)
-box = diff.getbbox()
-if box is None:
-    print("changed=0")
-else:
-    # Count on a 1/8 copy: the scale is only used for a rough pixel count.
-    small = diff.resize((diff.width // 8, diff.height // 8))
-    changed = sum(1 for pixel in small.getdata() if pixel)
-    print("changed~{}x64 bbox_screen={},{}..{},{}".format(
-        changed, box[0] // 2, box[1] // 2, box[2] // 2, box[3] // 2))
-' "$before" "$after" 2>/dev/null || echo "changed=unknown"
-}
-
 click_next() {
     if gui_click "Next" 2>/dev/null; then
         return 0
@@ -213,51 +190,6 @@ start_installer() {
 
 # ---------------------------------------------------------------------------
 # b. the previous installation the installer is asked to take over
-# ---------------------------------------------------------------------------
-prepare_old_system() {
-    local marker=$1
-    guest_ssh 'bash -s' <<PREPARE
-set -e
-for part in /dev/vda1 /dev/vda2 /dev/vda; do
-    umount --recursive "\$part" 2>/dev/null || true
-done
-wipefs -a /dev/vda >/dev/null 2>&1 || true
-parted -s /dev/vda mklabel msdos
-parted -s /dev/vda mkpart primary ext4 1MiB 12GiB
-parted -s /dev/vda mkpart primary ext4 12GiB 100%
-partprobe /dev/vda >/dev/null 2>&1 || true
-udevadm settle >/dev/null 2>&1 || true
-mkfs.ext4 -F -L oldroot /dev/vda1 >/dev/null
-mkfs.ext4 -F -L oldhome /dev/vda2 >/dev/null
-mkdir -p /mnt/v02home
-mount /dev/vda2 /mnt/v02home
-mkdir -p /mnt/v02home/olduser /mnt/v02home/user
-printf 'KEEP-OLDUSER-$marker\n' > /mnt/v02home/olduser/keep.txt
-printf 'KEEP-USER-$marker\n' > /mnt/v02home/user/keep.txt
-chown -R 1000:1000 /mnt/v02home/olduser /mnt/v02home/user
-sync
-umount /mnt/v02home
-ROOT_UUID=\$(blkid -s UUID -o value /dev/vda1)
-HOME_UUID=\$(blkid -s UUID -o value /dev/vda2)
-mkdir -p /mnt/v02root
-mount /dev/vda1 /mnt/v02root
-mkdir -p /mnt/v02root/etc /mnt/v02root/lib64 /mnt/v02root/boot
-mkdir -p /mnt/v02root/home /mnt/v02root/usr /mnt/v02root/var
-cp /etc/os-release /mnt/v02root/etc/os-release
-sed -i 's/^NAME=.*/NAME="Old Linux"/; s/^PRETTY_NAME=.*/PRETTY_NAME="Old Linux"/' \\
-    /mnt/v02root/etc/os-release
-cp /lib64/ld-linux-x86-64.so.2 /mnt/v02root/lib64/
-printf 'UUID=%s / ext4 defaults 0 1\n' "\$ROOT_UUID" > /mnt/v02root/etc/fstab
-printf 'UUID=%s /home ext4 defaults 0 2\n' "\$HOME_UUID" >> /mnt/v02root/etc/fstab
-sync
-umount /mnt/v02root
-echo "HOME_UUID=\$HOME_UUID"
-lsblk -o NAME,SIZE,LABEL,TYPE /dev/vda
-PREPARE
-}
-
-# ---------------------------------------------------------------------------
-# c/d. walk the installer pages up to (and including) the summary page
 # ---------------------------------------------------------------------------
 walk_to_summary() {
     if ! gui_wait "Welcome" 180; then
@@ -446,7 +378,6 @@ fi
 gui_x xset s off -dpms >/dev/null 2>&1 || true
 echo "Screen geometry: $(gui_x xdotool getdisplaygeometry 2>/dev/null || echo unknown)"
 
-HOME_UUID=none
 walked=no
 for attempt in $(seq 1 "$WALK_TRIES"); do
     echo "Installer walk attempt $attempt of $WALK_TRIES"
