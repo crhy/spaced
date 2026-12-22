@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Battery and Hibernation
+Comment=Charge limit and hibernation for this machine
+Exec=spaced-battery-settings
+Icon=battery
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=battery;charge;limit;hibernate;suspend;power;

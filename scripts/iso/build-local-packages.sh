@@ -111,6 +111,7 @@ SETTINGS_PATHS=(
     usr/local/share/applications/spaced-help.desktop
     usr/local/share/applications/steam.desktop
     usr/share/applications/mimeapps.list
+    usr/share/applications/spaced-battery-settings.desktop
     usr/share/applications/spaced-gpu-driver-manager.desktop
     usr/share/applications/spaced-sound-manager.desktop
     usr/local/share/applications/mate-volume-control.desktop
@@ -134,6 +135,7 @@ SETTINGS_PATHS=(
     # Issue #480: the Sound Manager test sound, played by paplay on a click.
     usr/share/sounds/spaced
     usr/share/spaced-xsessions
+    usr/share/polkit-1/actions/com.spacedlinux.battery.policy
     usr/share/polkit-1/actions/com.spacedlinux.nvidia.policy
     usr/share/polkit-1/actions/com.spacedlinux.gpu.policy
     usr/share/polkit-1/actions/com.spacedlinux.sharing.policy
