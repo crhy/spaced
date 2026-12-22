@@ -10,8 +10,9 @@ import sys
 
 import gi
 gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import GdkPixbuf, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango  # noqa: E402
 
 MENU_LIKE = ("start-here", "distributor-logo", "logo", "view-app-grid", "view-grid", "applications-",
              "menu", "debian", "devuan", "linux", "tux", "mate", "spaced", "windows", "apple", "ubuntu",
@@ -950,7 +951,19 @@ class WorkspacePage(Gtk.Box):
 class SettingsWindow(Gtk.Window):
     def __init__(self):
         super().__init__(title="Spaced Workspaces")
-        self.set_default_size(860, 720)
+        # Issue rel3 screen-fit: cap the window to the monitor workarea so the
+        # bottom Apply/Start bar stays inside the window at 1366x768 (the
+        # pages scroll inside the cap, like Spaced Update's #494 fix).
+        limit = self._workarea_size()
+        width, height = 860, 720
+        if limit is not None:
+            width = min(width, limit[0])
+            height = min(height, limit[1])
+            geo = Gdk.Geometry()
+            geo.max_width = limit[0]
+            geo.max_height = limit[1]
+            self.set_geometry_hints(None, geo, Gdk.WindowHints.MAX_SIZE)
+        self.set_default_size(width, height)
         self.set_icon_name("preferences-desktop-wallpaper")
 
         if not os.path.exists(CONFIG_FILE):
@@ -969,8 +982,17 @@ class SettingsWindow(Gtk.Window):
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.add(root)
+        # Issue rel3 screen-fit: the body and the bottom bar scroll together
+        # inside a scroller, so at 1366x768 the window uses the capped
+        # workarea height and the Apply/Start bar sits below the fold (it is
+        # reachable by scrolling, like Spaced Update's #494 fix).
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         body = Gtk.Box()
-        root.pack_start(body, True, True, 0)
+        content.pack_start(body, True, True, 0)
+        body_sw = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                     min_content_height=200)
+        body_sw.add(content)
+        root.pack_start(body_sw, True, True, 0)
 
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
         side = Gtk.StackSidebar(stack=self.stack)
@@ -996,10 +1018,10 @@ class SettingsWindow(Gtk.Window):
         self.stack.add_titled(self._scroll(p), "default", "Fallback")
         self.pages.append(p)
 
-        # Bottom bar
-        root.pack_start(Gtk.Separator(), False, False, 0)
+        # Bottom bar (scrolls with the body at small workareas)
+        content.pack_start(Gtk.Separator(), False, False, 0)
         bar = Gtk.Box(spacing=10, border_width=10)
-        root.pack_start(bar, False, False, 0)
+        content.pack_start(bar, False, False, 0)
         self.autostart = Gtk.Switch(active=os.path.exists(AUTOSTART), valign=Gtk.Align.CENTER)
         self.autostart.connect("notify::active", self._on_autostart)
         bar.pack_start(Gtk.Label(label="Start at login"), False, False, 0)
@@ -1022,8 +1044,26 @@ class SettingsWindow(Gtk.Window):
         GLib.timeout_add(1500, self._refresh)
 
     @staticmethod
+    def _workarea_size():
+        """Monitor workarea in logical pixels, or None if unavailable."""
+        display = Gdk.Display.get_default()
+        if display is None:
+            return None
+        monitor = display.get_monitor(0)
+        if monitor is None:
+            return None
+        rect = monitor.get_workarea()
+        if rect.width <= 0 or rect.height <= 0:
+            return None
+        return rect.width, rect.height
+
+    @staticmethod
     def _scroll(page):
-        sw = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        # Issue rel3 screen-fit: a small min_content_height lets the window
+        # shrink to the workarea at 1366x768 instead of forcing its natural
+        # height, so the bottom Apply/Start bar stays inside the window.
+        sw = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                min_content_height=200)
         sw.add(page)
         return sw
 

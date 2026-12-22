@@ -407,7 +407,15 @@ class SoundManager:
         self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
         for name in PAGES:
             self.stack.add_titled(self._page(name), name, TAB_LABEL[name])
-        body.pack_start(self.stack, True, True, 0)
+        # Issue rel3 screen-fit: the pages scroll like Spaced Update's (#494),
+        # so a 1366x768 workarea shrinks the window instead of overflowing it.
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_overlay_scrolling(False)
+        scroller.set_hexpand(True)
+        scroller.set_vexpand(True)
+        scroller.add(self.stack)
+        body.pack_start(scroller, True, True, 0)
         outer.pack_start(self._footer(), False, False, 0)
         if self.preview:
             self._insensitive(outer)

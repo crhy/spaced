@@ -1363,15 +1363,6 @@ class App(Gtk.Window):
         switcher.set_margin_bottom(4)
         root.pack_start(switcher, False, False, 0)
         root.pack_start(self.tabs, True, True, 0)
-        community = Gtk.Box(spacing=8)
-        community.set_halign(Gtk.Align.CENTER)
-        for label, uri in (
-            ("Online Help", "https://spacedlinux.com/#help"),
-            ("Discord", "https://discord.gg/BMW9Y6NB3y"),
-            ("Telegram", "https://t.me/+pjmFzHo-i9A2ZWY5"),
-        ):
-            community.pack_start(Gtk.LinkButton.new_with_label(uri, label), False, False, 0)
-        root.pack_end(community, False, False, 4)
 
         self.tabs.add_titled(self._build_updates_page(), "updates", "Updates")
         self.os_tab = OsUpdateTab(self)
@@ -1380,6 +1371,20 @@ class App(Gtk.Window):
 
         self.connect("destroy", self._on_destroy)
         self.connect("delete-event", self._on_close)
+
+    def _community_row(self):
+        # Issue rel3 screen-fit: each page carries its own community row inside
+        # the scrollable body, so a small workarea scrolls it into view instead
+        # of clipping it under the window.
+        community = Gtk.Box(spacing=8)
+        community.set_halign(Gtk.Align.CENTER)
+        for label, uri in (
+            ("Online Help", "https://spacedlinux.com/#help"),
+            ("Discord", "https://discord.gg/BMW9Y6NB3y"),
+            ("Telegram", "https://t.me/+pjmFzHo-i9A2ZWY5"),
+        ):
+            community.pack_start(Gtk.LinkButton.new_with_label(uri, label), False, False, 0)
+        return community
 
     def _build_updates_page(self):
         page = add_style(
@@ -1468,6 +1473,10 @@ class App(Gtk.Window):
         self.manual_details.add(self.manual_list)
         self.manual_list.show()
         body.pack_start(self.manual_details, False, False, 0)
+        # Issue rel3 screen-fit: the community links scroll with the page body
+        # instead of being pinned under the stack, where a 1366x768 workarea
+        # clipped them below the window.
+        body.pack_start(self._community_row(), False, False, 0)
         page.pack_start(make_scroller(body), True, True, 0)
 
         actions = Gtk.Box(spacing=8)
@@ -2921,6 +2930,7 @@ class OsUpdateTab(Gtk.Box):
 
         self.details = LogPanel()
         body.pack_start(self.details, True, True, 0)
+        body.pack_start(self.app._community_row(), False, False, 0)
         self.pack_start(make_scroller(body), True, True, 0)
 
         actions = Gtk.Box(spacing=8)
