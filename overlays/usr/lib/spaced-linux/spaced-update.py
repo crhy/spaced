@@ -669,24 +669,29 @@ def enumerate_flatpak(warnings=None, stats=None):
             continue
         try:
             remote_rows = run_capture(
-                ["flatpak", "remotes", flatpak_scope(scope), "--columns=name,options"]
+                ["flatpak", "remotes", flatpak_scope(scope),
+                 "--columns=name,options,url"]
             )
         except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
             errors.append(f"{scope}: {error}")
             continue
         remotes = []
         for line in remote_rows.splitlines():
-            parts = line.split("\t", 1)
+            parts = line.split("\t", 2)
             if not parts or not parts[0].strip():
                 continue
-            options = parts[1].split(",") if len(parts) == 2 else []
+            options = parts[1].split(",") if len(parts) > 1 else []
+            url = parts[2].strip() if len(parts) > 2 else ""
             # no-enumerate hides new apps from search; installed refs still
             # receive updates from these remotes.
             if "disabled" not in options:
-                remotes.append(parts[0].strip())
+                # A local remote is one whose summary lives on this machine or
+                # is not enumerated at all (issue #458).
+                remotes.append((parts[0].strip(),
+                                url.startswith("file://") or "no-enumerate" in options))
 
         scope_newest = {}
-        for remote in remotes:
+        for remote, local in remotes:
             if stats is not None:
                 stats["remotes_total"] += 1
             # Installed systems otherwise keep the appstream data from when
@@ -710,6 +715,11 @@ def enumerate_flatpak(warnings=None, stats=None):
             try:
                 versions = remote_versions(scope, remote)
             except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+                # #458: a local remote without a summary file is a stale local
+                # bundle, not an unreachable repository, so it does not fail
+                # the check; an online remote still does.
+                if local:
+                    continue
                 errors.append(f"{scope}/{remote}: {error}")
                 if stats is not None:
                     stats["remotes_failed"] += 1

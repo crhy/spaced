@@ -1,5 +1,9 @@
 # Changelog
 
+## 12.26.1 - not yet released
+
+- `#458`: Spaced Update no longer counts a local Flatpak remote — a `file://` URL or one flagged `no-enumerate` — whose summary file is missing as a failed check, so a stale local bundle no longer turns a healthy update check into “check incomplete”; a failing online remote still is.
+
 ## 12.26 - 2026-12-10
 
 - Ship Spaced Monitor 0.1.11 (#453, #438): a new icon, Intel GPU stats and
