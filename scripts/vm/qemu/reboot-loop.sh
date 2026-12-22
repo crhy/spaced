@@ -94,7 +94,7 @@ DMESG_PID=''
 ELOGIND_VERSION='unknown'
 FAILURES=0
 
-# shellcheck disable=SC2329  # invoked by the EXIT trap
+# shellcheck disable=SC2317,SC2329  # invoked by the EXIT trap
 cleanup() {
     local status=$?
     if [ -n "$DMESG_PID" ] && kill -0 "$DMESG_PID" 2>/dev/null; then

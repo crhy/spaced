@@ -5,10 +5,10 @@ set -euo pipefail
 
 REPO_DIR=${1:-}
 EVIDENCE=${2:-}
-[ -n "$REPO_DIR" ] && [ -n "$EVIDENCE" ] || {
+if [ -z "$REPO_DIR" ] || [ -z "$EVIDENCE" ]; then
     echo "Usage: verify-published-upgrade-evidence.sh REPO_DIR PASS.env" >&2
     exit 2
-}
+fi
 [ -d "$REPO_DIR" ] || { echo "APT repository not found: $REPO_DIR" >&2; exit 2; }
 [ -s "$EVIDENCE" ] || {
     echo "Refusing publication: missing published-upgrade evidence: $EVIDENCE" >&2

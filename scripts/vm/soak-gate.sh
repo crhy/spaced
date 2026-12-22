@@ -152,11 +152,13 @@ echo "RIG: iso=$ISO sha256=$ISO_SHA256 minutes=$SOAK_MINUTES work=$WORK_DIR"
 # --- the live guest and the host printer are torn down on every exit ----------
 QEMU_PID=
 PRINTER_PID=
-# shellcheck disable=SC2329  # run by the trap EXIT below
+# shellcheck disable=SC2317,SC2329  # run by the trap EXIT below
 cleanup() {
     local pid
     for pid in "$QEMU_PID" "$PRINTER_PID"; do
-        [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
+        if [ -n "$pid" ]; then
+            kill "$pid" 2>/dev/null || true
+        fi
     done
     if [ -n "$QEMU_PID" ] && [ "$KEEP_DISK" != 1 ]; then
         rm -f "$RUN_DIR/overlay.qcow2" "$RUN_DIR/vars-run.fd"
@@ -236,7 +238,9 @@ INSTALL_CMD='sudo bash -c '"'"'for d in /dev/sr0 /dev/sr1 /dev/sr2; do mkdir -p 
 
     deadline=$((SECONDS + INSTALL_TIMEOUT))
     while (( SECONDS < deadline )) && kill -0 "$QEMU_PID" 2>/dev/null; do sleep 10; done
-    kill -0 "$QEMU_PID" 2>/dev/null && kill "$QEMU_PID" 2>/dev/null || true
+    if kill -0 "$QEMU_PID" 2>/dev/null; then
+        kill "$QEMU_PID" 2>/dev/null || true
+    fi
     QEMU_PID=
     status=$(status_of)
     { dd if="$CACHE_DIR.tmp/results.raw" bs=64K skip=1 status=none 2>/dev/null \
@@ -349,5 +353,5 @@ if [ ! -s "$OUT_DIR/summary.txt" ]; then
         [ ! -d "$OUT_DIR/guest" ] && echo "  - the guest returned no records"
     } > "$OUT_DIR/summary.txt"
 fi
-echo "== soak gate verdict: $([ "$verdict" -eq 0 ] && echo PASS || echo FAIL); records in $OUT_DIR"
+echo "== soak gate verdict: $(if [ "$verdict" -eq 0 ]; then echo PASS; else echo FAIL; fi); records in $OUT_DIR"
 exit "$verdict"

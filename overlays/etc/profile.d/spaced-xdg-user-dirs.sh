@@ -26,7 +26,7 @@ if [ -n "${HOME:-}" ]; then
         while :; do
             case "$dir" in *"\\040"*) dir="${dir%%"\\040"*} ${dir#*"\\040"*}" ;; *) break ;; esac
         done
-        [ -n "$dir" ] && [ -d "$dir" ] || mkdir -p "$dir"
+        if [ -z "$dir" ] || [ ! -d "$dir" ]; then mkdir -p "$dir"; fi
       done < "$config"
     fi
   fi

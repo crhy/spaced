@@ -125,7 +125,7 @@ stop_vm() {
     VM_PID_FILE=''
 }
 
-# shellcheck disable=SC2329  # run by the trap EXIT below
+# shellcheck disable=SC2317,SC2329  # run by the trap EXIT below
 cleanup() {
     stop_vm
     if [ -n "$CURRENT_VM_DIR" ]; then

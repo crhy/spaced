@@ -98,7 +98,7 @@ SSH_CTRL=''
 PASSED=0
 FAILED=0
 
-# shellcheck disable=SC2329  # invoked by the EXIT trap
+# shellcheck disable=SC2317,SC2329  # invoked by the EXIT trap
 cleanup() {
     if [ -n "$SSH_CTRL" ]; then
         SSHPASS="$ROOT_PASSWORD" sshpass -e ssh -p "$SSH_PORT" -o ControlPath="$SSH_CTRL" \

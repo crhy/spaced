@@ -2502,12 +2502,20 @@ if ! command -v shellcheck >/dev/null 2>&1; then
     echo "shellcheck is missing; install it (make deps / apt install shellcheck)." >&2
     exit 1
 fi
+# Print the version once so a difference between machines is visible, and check
+# every file before failing so one run shows every finding.
+shellcheck --version
+shellcheck_rc=0
 while IFS= read -r -d '' path; do
     case "$path:$(head -n 1 "$path" 2>/dev/null || true)" in
-        *.sh:*|*#!*sh*) shellcheck --severity=info "$path" ;;
+        *.sh:*|*#!*sh*) shellcheck --severity=info "$path" || shellcheck_rc=1 ;;
     esac
 done < <(find scripts overlays packages live-build/auto -type f \
     \( -name '*.sh' -o -perm /111 -o -path '*/Xsession.d/*' \) -print0)
+if [ "$shellcheck_rc" -ne 0 ]; then
+    echo "shellcheck reported problems in the files above." >&2
+    exit 1
+fi
 
 find overlays -type f -name '*.py' -print0 | \
     xargs -0 -r env PYTHONPYCACHEPREFIX="$CHECK_TMP/pycache" python3 -m py_compile

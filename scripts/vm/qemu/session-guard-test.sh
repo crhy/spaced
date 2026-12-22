@@ -104,7 +104,7 @@ RESTART_FILE=$RUN_DIR/guest-restart.sh
 IMAGE_STATE_FILE=$RUN_DIR/guest-image-state.sh
 INSTALL_GUARD_FILE=$RUN_DIR/guest-install-guard.sh
 
-# shellcheck disable=SC2329  # invoked by the EXIT trap
+# shellcheck disable=SC2317,SC2329  # invoked by the EXIT trap
 cleanup() {
     # QEMU is our own direct child and is stopped by the PID recorded for it,
     # never by name matching.
@@ -211,7 +211,7 @@ session_count=$(loginctl list-sessions --no-legend 2>/dev/null | wc -l)
 daemon_pid=$(pgrep -x elogind | head -n 1)
 echo "sessions=$session_count"
 echo "elogind_pid=${daemon_pid:-0}"
-echo "runtime_dir=$([ -d "$runtime" ] && echo present || echo missing)"
+echo "runtime_dir=$(if [ -d "$runtime" ]; then echo present; else echo missing; fi)"
 echo "runtime_entries=$(ls -A "$runtime" 2>/dev/null | wc -l)"
 echo "runtime_inode=$(stat -c '%d:%i' "$runtime" 2>/dev/null || true)"
 echo "pulse_socket_inode=$(stat -c '%d:%i' "$runtime/pulse/native" 2>/dev/null || true)"
@@ -449,5 +449,5 @@ else
 fi
 
 cleanup
-echo "RESULT: $([ "$FAILED" -eq 0 ] && echo PASS || echo FAIL) passed=$PASSED failed=$FAILED"
+echo "RESULT: $(if [ "$FAILED" -eq 0 ]; then echo PASS; else echo FAIL; fi) passed=$PASSED failed=$FAILED"
 [ "$FAILED" -eq 0 ]

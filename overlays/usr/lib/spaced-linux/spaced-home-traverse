@@ -9,10 +9,10 @@ HOME_ROOT=${SPACED_HOME_ROOT:-/home}
 # contains a colon must not shift home and shell (finding a04-5).
 getent passwd | awk -F: '{printf "%s:%s:%s:%s\n", $1, $3, $(NF-1), $NF}' |
 while IFS=: read -r name uid home shell; do
-    [ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] || continue
+    if [ "$uid" -lt 1000 ] || [ "$uid" -ge 60000 ]; then continue; fi
     case $shell in */nologin|*/false) continue ;; esac
     case $home in "$HOME_ROOT"/*) ;; *) continue ;; esac
-    [ -d "$home" ] && [ ! -L "$home" ] || continue
+    if [ ! -d "$home" ] || [ -L "$home" ]; then continue; fi
     if [ "$(stat -c %a "$home")" = 700 ]; then
         chmod 0711 "$home"
         printf 'Spaced: %s home %s is now 0711 for shared folders\n' "$name" "$home"

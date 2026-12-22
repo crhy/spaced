@@ -103,7 +103,7 @@ export SPACED_GUI_SCALE="$GUI_SCALE"
 
 QEMU_PID=''
 
-# shellcheck disable=SC2329  # invoked by the EXIT trap
+# shellcheck disable=SC2317,SC2329  # invoked by the EXIT trap
 cleanup() {
     # QEMU is our own direct child; it is killed by that recorded PID only.
     if [ -n "$QEMU_PID" ] && kill -0 "$QEMU_PID" 2>/dev/null; then
@@ -305,14 +305,25 @@ for part in $(lsblk -lnpo NAME,FSTYPE /dev/vda | awk '$2=="ext4"||$2=="vfat"{pri
     mkdir -p /mnt/b; mount -o ro "$part" /mnt/b 2>/dev/null && { ls /mnt/b | grep -q '^initrd.img' && echo "SEPARATE_BOOT=$part"; umount /mnt/b; }
 done
 echo "CRYPTTAB:"; cat /mnt/t/etc/crypttab 2>/dev/null || echo MISSING
-grep -q "$luks_uuid" /mnt/t/etc/crypttab 2>/dev/null && echo CRYPTTAB_UUID=ok || echo CRYPTTAB_UUID=missing
+if grep -q "$luks_uuid" /mnt/t/etc/crypttab 2>/dev/null; then
+    echo CRYPTTAB_UUID=ok
+else
+    echo CRYPTTAB_UUID=missing
+fi
 echo "FSTAB_ROOT: $(awk '$2=="/"{print $1}' /mnt/t/etc/fstab)"
-dpkg-query --admindir=/mnt/t/var/lib/dpkg -W -f='${Status}' cryptsetup-initramfs 2>/dev/null | grep -q 'install ok installed' \
-    && echo CRYPTSETUP_INITRAMFS=installed || echo CRYPTSETUP_INITRAMFS=missing
+if dpkg-query --admindir=/mnt/t/var/lib/dpkg -W -f='${Status}' cryptsetup-initramfs 2>/dev/null | grep -q 'install ok installed'; then
+    echo CRYPTSETUP_INITRAMFS=installed
+else
+    echo CRYPTSETUP_INITRAMFS=missing
+fi
 initrd=$(ls /mnt/t/boot/initrd.img-* 2>/dev/null | head -1)
 echo "INITRD=${initrd:-none-in-root}"
 if [ -n "$initrd" ]; then
-    lsinitramfs "$initrd" 2>/dev/null | grep -qE 'cryptroot|sbin/cryptsetup' && echo INITRD_CRYPT=ok || echo INITRD_CRYPT=missing
+    if lsinitramfs "$initrd" 2>/dev/null | grep -qE 'cryptroot|sbin/cryptsetup'; then
+        echo INITRD_CRYPT=ok
+    else
+        echo INITRD_CRYPT=missing
+    fi
 fi
 grep -E '^(NAME|VERSION)=' /mnt/t/etc/os-release
 umount /mnt/t; [ "$dev" != /dev/mapper/spacedtestroot ] || cryptsetup close spacedtestroot
