@@ -29,6 +29,7 @@ while read -r digest filename; do
 done < "$PATCHES/sources.sha256"
 
 build_dir=$(mktemp -d "$OUTPUT/source.XXXXXXXX")
+trap '[ "$MODE" = --build ] && rm -rf "$build_dir"' EXIT
 cp "$OUTPUT/downloads/compiz_0.8.18.orig.tar.xz" "$build_dir/"
 # The descriptor and every archive were verified against the tracked hashes.
 dpkg-source --no-check -x "$OUTPUT/downloads/compiz_0.8.18-9.dsc" "$build_dir/compiz-0.8.18"

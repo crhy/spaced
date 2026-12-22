@@ -30,6 +30,7 @@ while read -r digest filename; do
 done < "$PATCHES/sources.sha256"
 
 build_dir=$(mktemp -d "$OUTPUT/source.XXXXXXXX")
+trap '[ "$MODE" = --build ] && rm -rf "$build_dir"' EXIT
 cp "$OUTPUT/downloads/brisk-menu_0.6.2.orig.tar.xz" "$build_dir/"
 dpkg-source --no-check -x "$OUTPUT/downloads/brisk-menu_0.6.2-2.dsc" "$build_dir/brisk-menu-0.6.2"
 source_dir="$build_dir/brisk-menu-0.6.2"

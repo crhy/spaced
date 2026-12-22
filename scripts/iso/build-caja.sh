@@ -29,6 +29,7 @@ while read -r digest filename; do
 done < "$PATCHES/sources.sha256"
 
 build_dir=$(mktemp -d "$OUTPUT/source.XXXXXXXX")
+trap '[ "$MODE" = --build ] && rm -rf "$build_dir"' EXIT
 cp "$OUTPUT/downloads/caja_1.26.4.orig.tar.xz" "$build_dir/"
 # The descriptor and every archive were verified against the tracked hashes.
 dpkg-source --no-check -x "$OUTPUT/downloads/caja_1.26.4-3.dsc" "$build_dir/caja-1.26.4"

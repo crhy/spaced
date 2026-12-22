@@ -37,6 +37,7 @@ while read -r digest filename; do
 done < "$PATCHES/sources.sha256"
 
 build_dir=$(mktemp -d "$OUTPUT/source.XXXXXXXX")
+trap '[ "$MODE" = --build ] && rm -rf "$build_dir"' EXIT
 cp "$OUTPUT/downloads/elogind_257.13.orig.tar.gz" "$build_dir/"
 dpkg-source --no-check -x "$OUTPUT/downloads/elogind_257.13-1.dsc" "$build_dir/elogind-257.13"
 source_dir="$build_dir/elogind-257.13"

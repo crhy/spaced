@@ -31,6 +31,7 @@ while read -r digest filename; do
 done < "$PATCHES/sources.sha256"
 
 build_dir=$(mktemp -d "$OUTPUT/source.XXXXXXXX")
+trap '[ "$MODE" = --build ] && rm -rf "$build_dir" "${check_dir:-}"' EXIT
 cp "$OUTPUT/downloads/xorg-server_21.1.26.orig.tar.gz" "$build_dir/"
 # The descriptor and every archive were verified against the tracked hashes.
 dpkg-source --no-check -x "$OUTPUT/downloads/xorg-server_21.1.26-1devuan1.dsc" "$build_dir/xorg-server-21.1.26"

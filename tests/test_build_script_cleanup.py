@@ -1,0 +1,182 @@
+"""Row a07-14: every rebuild script removes its mktemp source tree on exit.
+
+Each scripts/iso/build-*.sh unpacks a pinned source under
+"$OUTPUT/source.XXXXXXXX". Before this row every rebuild left the full
+extracted tree (and for xorg-server a second check tree) under build/, which
+slowed later builds and confused disk accounting. The artifacts are copied to
+"$OUTPUT/artifacts" first, so a --build run may delete the tree when it ends;
+--prepare-only keeps it because its documented job is to leave the prepared
+source behind for inspection (patches/*/README.md).
+
+The harness runs each real script against a throwaway repo copy with stubbed
+curl, sha256sum, dpkg-source, dpkg-buildpackage, dpkg-checkbuilddeps, patch
+and meson tools; no network, no real package build.
+"""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ('marco', 'caja', 'compiz', 'compiz-plugins-main', 'elogind',
+           'mate-control-center', 'brisk-menu', 'xorg-server')
+
+STUBS = {
+    'curl': """#!/bin/sh
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -o) shift; touch "$1" ;;
+    esac
+    shift
+done
+""",
+    'sha256sum': """#!/bin/sh
+exit 0
+""",
+    'dpkg-checkbuilddeps': """#!/bin/sh
+exit 0
+""",
+    'patch': """#!/bin/sh
+exit 0
+""",
+    'meson': """#!/bin/sh
+exit 0
+""",
+    'dpkg-source': """#!/bin/sh
+case "$1" in
+    --no-check)
+        dest="$4"
+        mkdir -p "$dest/debian/patches"
+        printf 'stub source\\n' > "$dest/debian/changelog"
+        case "$dest" in
+            *mate-control-center*)
+                printf 'usr/share/mate-time-admin/\\n' > "$dest/debian/mate-control-center-common.install"
+                ;;
+        esac
+        case "$dest" in
+            *xorg-server*)
+                printf 'spaced-dummy.patch\\n' > "$dest/debian/patches/series"
+                printf 'stub patch\\n' > "$dest/debian/patches/spaced-dummy.patch"
+                mkdir -p "$dest/miext/damage"
+                if [ "${SPACED_TEST_DAMAGED:-0}" = 1 ]; then
+                    printf 'struct DamageRec { int pListHead; };\\n' > "$dest/miext/damage/damagestr.h"
+                else
+                    printf 'struct DamageRec { int tail; };\\n' > "$dest/miext/damage/damagestr.h"
+                fi
+                ;;
+        esac
+        ;;
+    --before-build)
+        exit 0
+        ;;
+    -b)
+        exit 0
+        ;;
+esac
+exit 0
+""",
+    'dpkg-buildpackage': """#!/bin/sh
+if [ "${SPACED_TEST_FAIL_BUILD:-0}" = 1 ]; then
+    exit 1
+fi
+case "$PWD" in
+    *elogind*)
+        mkdir -p build/meson-info
+        python3 - "$PWD/build/meson-info/intro-tests.json" <<'PYEOF'
+import json, sys
+tests = [{"name": "test-login"}] + [{"name": f"test-{i}"} for i in range(271)]
+with open(sys.argv[1], "w") as fh:
+    json.dump(tests, fh)
+PYEOF
+        ;;
+esac
+cd ..
+touch dummy.deb dummy.dsc dummy.changes dummy.buildinfo dummy.tar.xz
+""",
+}
+
+
+def make_repo(temp, name):
+    root = Path(temp) / f'repo-{name}'
+    (root / 'scripts/iso').mkdir(parents=True)
+    shutil.copy(ROOT / f'scripts/iso/build-{name}.sh', root / 'scripts/iso')
+    shutil.copy(ROOT / 'VERSION', root / 'VERSION')
+    shutil.copytree(ROOT / 'patches' / name, root / 'patches' / name)
+    return root
+
+
+def run_build(root, name, mode, output, **env_extra):
+    bin_dir = Path(root) / 'bin'
+    bin_dir.mkdir(exist_ok=True)
+    for tool, body in STUBS.items():
+        path = bin_dir / tool
+        path.write_text(body)
+        path.chmod(0o755)
+    env = dict(PATH=f'{bin_dir}:/usr/bin:/bin', HOME=str(root),
+               PYTHONDONTWRITEBYTECODE='1')
+    env.update(env_extra)
+    return subprocess.run(
+        ['bash', str(root / 'scripts/iso' / f'build-{name}.sh'), mode, str(output)],
+        env=env, capture_output=True, text=True, timeout=300)
+
+
+def source_trees(output):
+    return sorted(p.name for p in Path(output).glob('source.*'))
+
+
+class BuildScriptCleanupTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+
+    def test_a_completed_build_removes_its_source_tree(self):
+        for name in SCRIPTS:
+            with self.subTest(script=name):
+                root = make_repo(self._tmp.name, name)
+                output = Path(self._tmp.name) / f'out-{name}'
+                result = run_build(root, name, '--build', output)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue((output / 'artifacts/dummy.deb').exists())
+                self.assertEqual(source_trees(output), [],
+                                 f'{name} left its source tree behind')
+                self.assertFalse(list(Path(output).glob('check.*')),
+                                 f'{name} left a check tree behind')
+
+    def test_prepare_only_keeps_the_tree_for_inspection(self):
+        for name in SCRIPTS:
+            with self.subTest(script=name):
+                root = make_repo(self._tmp.name, name)
+                output = Path(self._tmp.name) / f'prep-{name}'
+                result = run_build(root, name, '--prepare-only', output)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(len(source_trees(output)), 1,
+                                 f'{name} --prepare-only must keep its tree')
+
+    def test_a_failed_build_removes_its_source_tree(self):
+        for name in SCRIPTS:
+            with self.subTest(script=name):
+                root = make_repo(self._tmp.name, name)
+                output = Path(self._tmp.name) / f'fail-{name}'
+                result = run_build(root, name, '--build', output,
+                                   SPACED_TEST_FAIL_BUILD='1')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(source_trees(output), [],
+                                 f'{name} leaked its tree after a failed build')
+
+    def test_the_xorg_check_tree_dies_with_a_failed_patch_check(self):
+        root = make_repo(self._tmp.name, 'xorg-server')
+        output = Path(self._tmp.name) / 'out-xorg-damaged'
+        result = run_build(root, 'xorg-server', '--build', output,
+                           SPACED_TEST_DAMAGED='1')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('pListHead', result.stderr)
+        self.assertEqual(source_trees(output), [])
+        self.assertFalse(list(Path(output).glob('check.*')))
+
+
+if __name__ == '__main__':
+    unittest.main()
