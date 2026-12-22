@@ -243,6 +243,9 @@ run_case() {
     export HOME="$home" XDG_RUNTIME_DIR="$home/.run"
     export XDG_DATA_DIRS="$ROOT/overlays/usr/share:/usr/local/share:/usr/share"
     export GSETTINGS_BACKEND=dconf LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11 NO_AT_BRIDGE=1
+    # The probe imports the app sources in-process; keep their bytecode out of
+    # the image tree (check.sh asserts no __pycache__ under overlays/).
+    export PYTHONDONTWRITEBYTECODE=1
     export XDG_CURRENT_DESKTOP=MATE DESKTOP_SESSION=mate
     export PULSE_CLIENTCONFIG="$home/pulse-client.conf"
     echo 'autospawn = no' >"$PULSE_CLIENTCONFIG"
