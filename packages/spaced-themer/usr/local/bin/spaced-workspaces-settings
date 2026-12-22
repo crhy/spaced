@@ -951,18 +951,15 @@ class WorkspacePage(Gtk.Box):
 class SettingsWindow(Gtk.Window):
     def __init__(self):
         super().__init__(title="Spaced Workspaces")
-        # Issue rel3 screen-fit: cap the window to the monitor workarea so the
-        # bottom Apply/Start bar stays inside the window at 1366x768 (the
-        # pages scroll inside the cap, like Spaced Update's #494 fix).
+        # Issue rel3 screen-fit: cap the default size to the monitor workarea
+        # so the pinned Apply/Start bar stays inside the window at 1366x768.
+        # No MAX_SIZE geometry hint: it binds to monitor 0, so the window
+        # could not be maximised on a larger second monitor.
         limit = self._workarea_size()
         width, height = 860, 720
         if limit is not None:
             width = min(width, limit[0])
             height = min(height, limit[1])
-            geo = Gdk.Geometry()
-            geo.max_width = limit[0]
-            geo.max_height = limit[1]
-            self.set_geometry_hints(None, geo, Gdk.WindowHints.MAX_SIZE)
         self.set_default_size(width, height)
         self.set_icon_name("preferences-desktop-wallpaper")
 
@@ -982,16 +979,12 @@ class SettingsWindow(Gtk.Window):
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.add(root)
-        # Issue rel3 screen-fit: the body and the bottom bar scroll together
-        # inside a scroller, so at 1366x768 the window uses the capped
-        # workarea height and the Apply/Start bar sits below the fold (it is
-        # reachable by scrolling, like Spaced Update's #494 fix).
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        # Issue rel3 screen-fit: only the pages scroll (like Spaced Update's
+        # #494 fix); the bottom bar is pinned below them.
         body = Gtk.Box()
-        content.pack_start(body, True, True, 0)
         body_sw = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
                                      min_content_height=200)
-        body_sw.add(content)
+        body_sw.add(body)
         root.pack_start(body_sw, True, True, 0)
 
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
@@ -1018,10 +1011,10 @@ class SettingsWindow(Gtk.Window):
         self.stack.add_titled(self._scroll(p), "default", "Fallback")
         self.pages.append(p)
 
-        # Bottom bar (scrolls with the body at small workareas)
-        content.pack_start(Gtk.Separator(), False, False, 0)
+        # Bottom bar, pinned below the scrolling pages.
+        root.pack_start(Gtk.Separator(), False, False, 0)
         bar = Gtk.Box(spacing=10, border_width=10)
-        content.pack_start(bar, False, False, 0)
+        root.pack_start(bar, False, False, 0)
         self.autostart = Gtk.Switch(active=os.path.exists(AUTOSTART), valign=Gtk.Align.CENTER)
         self.autostart.connect("notify::active", self._on_autostart)
         bar.pack_start(Gtk.Label(label="Start at login"), False, False, 0)
