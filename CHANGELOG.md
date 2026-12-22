@@ -34,6 +34,11 @@
 - A 60-minute release soak gate (`scripts/vm/soak-gate.sh`) soaks a real installed system and fails on runaway memory, missing services, duplicate singletons or kernel oops.
 - The remote `spaced-testing` APT suite is retired (#489); `scripts/spaced-upgrade-testing.sh` now requires an explicit `--repository` URL.
 - Battery and hibernation design doc plus the read-only `spaced-battery-status` tool (#447).
+- Battery and hibernation controls (#447): a Battery settings dialog (Settings menu) with a charge-limit toggle
+  (sysfs first, the firmware's UPower threshold as fallback) and hibernation offered only where it can work —
+  `spaced-hibernation-setup` creates a RAM-sized swap file, writes `resume=` onto the boot line and into the
+  initramfs, and explains Secure Boot, kernel lockdown and encrypted-swap-without-resume cases; Hibernate runs
+  through elogind (`loginctl hibernate`), never a second power daemon.
 - Graphics recovery is offered at login after an interrupted NVIDIA install
   (docs/ROADMAP.md, accepted in 11.26.1): a transaction killed before its
   completion record left the machine on a black screen with only the console
