@@ -1,0 +1,10 @@
+# config/issue-acceptance.txt - the acceptance check scripts/close-issues.sh runs
+
+One `<issue>|<command>` per line. `#` starts a comment line. The commands run
+from the repository root with `bash -c`, and every one of an issue's entries
+must exit 0 before `scripts/close-issues.sh` closes the issue. The file is read
+from the merged tree (`git show origin/main:config/issue-acceptance.txt`), never
+from an issue comment and never from the uncommitted working copy. An issue with
+no entry stays open.
+
+# 42|scripts/check.sh
