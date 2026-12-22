@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / "overlays/usr/lib/spaced-linux/spaced-migration-check"
@@ -25,6 +26,9 @@ OS_RELEASES = {
               'NAME="Ubuntu"\nVERSION_ID="24.04"\nID=ubuntu\nID_LIKE=debian\n',
     "mint": 'PRETTY_NAME="Linux Mint 22.1"\n'
             'NAME="Linux Mint"\nVERSION_ID="22.1"\nID=linuxmint\nID_LIKE="ubuntu debian"\n',
+    # MX Linux says ID=debian; only the name and its own repository give it away.
+    "mx": 'PRETTY_NAME="MX 25 Infinity"\n'
+          'NAME="MX"\nVERSION_ID="25"\nID=debian\n',
     "spaced": 'PRETTY_NAME="Spaced Linux 11.26.3"\n'
               'NAME="Spaced Linux"\nVERSION_ID="11.26.3"\nID=spaced\nID_LIKE=debian\n',
     "gentoo": 'NAME="Gentoo"\nID=gentoo\nVERSION_ID="2.17"\n',
@@ -39,9 +43,28 @@ SOURCES = {
     "mint": [("sources.list", "deb http://archive.ubuntu.com/ubuntu noble main\n",),
              ("sources.list.d/official-package-repositories.list",
               "deb http://packages.linuxmint.com uma main upstream import\n")],
+    "mx": [("sources.list.d/debian.list",
+            "deb http://deb.debian.org/debian trixie main contrib non-free\n"
+            "deb http://security.debian.org/debian-security trixie-security main\n"),
+           ("sources.list.d/mx.list",
+            "deb http://mxrepo.com/mx/repo/ trixie main non-free\n"
+            "#deb http://mxrepo.com/mx/testrepo/ trixie test\n"),
+           ("sources.list.d/brave-browser-release.list",
+            "deb [arch=amd64] https://brave-browser-apt-release.s3.brave.com/ stable main\n")],
     "spaced": [("sources.list.d/spaced-apt.list",
                 "deb [signed-by=/usr/share/keyrings/spaced-archive-keyring.gpg] "
                 "https://crhy.github.io/spaced-apt spaced main\n")],
+}
+
+# Origins as the real repositories declare them (read 2026-12-22).
+ORIGINS = {
+    "mxrepo.com_mx_repo_dists_trixie": "MX repository",
+    "brave-browser-apt-release.s3.brave.com_dists_stable": "Brave Software",
+    "ppa.launchpad.net_ubuntu-motion_ubuntu_dists_noble": "LP-PPA-ubuntu-motion",
+    "download.docker.com_linux_debian_dists_trixie": "Docker",
+    "developer.download.nvidia.com_cuda_x86%5f64_dists_stable": "NVIDIA",
+    "mirror.example.org_pub_debian_dists_trixie": "Debian",
+    "mirror.example.org_linuxmint_packages_dists_zena": "linuxmint",
 }
 
 DPKG_STATUS = {
@@ -73,6 +96,11 @@ def make_fixture(case, distro, with_apt=True, with_init=True, init="sysvinit"):
         (root / "usr/bin").mkdir(parents=True)
         for name in ("apt", "apt-get", "dpkg", "mate-session"):
             (root / "usr/bin" / name).write_text("", encoding="utf-8")
+    lists = root / "var/lib/apt/lists"
+    lists.mkdir(parents=True)
+    for name, origin in ORIGINS.items():
+        (lists / f"{name}_InRelease").write_text(
+            f"-----BEGIN PGP SIGNED MESSAGE-----\nOrigin: {origin}\nLabel: x\n", encoding="utf-8")
     for rel, text in SOURCES.get(distro, ()):
         path = root / "etc/apt" / rel
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -149,6 +177,49 @@ class MigrationReadinessTests(unittest.TestCase):
         ubuntu = self.run_check("ubuntu")
         self.assertIn("/etc/apt/sources.list.d/motion.list: http://ppa.launchpad.net/ubuntu-motion/ubuntu",
                       ubuntu)
+
+    def test_distro_repositories_are_marked_as_replaced_and_others_as_kept(self):
+        # loonylion on #417: mx.list was listed like any third-party file.
+        report = self.run_check("mx")
+        for uri, name in (("http://deb.debian.org/debian", "Debian"),
+                          ("http://security.debian.org/debian-security", "Debian"),
+                          ("http://mxrepo.com/mx/repo", "MX Linux")):
+            self.assertIn(f"    WILL BE DISABLED: {uri} ({name} distro repository)\n", report)
+        self.assertIn("    kept: https://brave-browser-apt-release.s3.brave.com (third party: Brave Software)\n", report)
+        self.assertNotIn("testrepo", report)
+
+    def test_a_ppa_is_third_party_although_its_path_ends_in_ubuntu(self):
+        report = self.run_check("ubuntu")
+        self.assertIn("WILL BE DISABLED: http://archive.ubuntu.com/ubuntu (Ubuntu", report)
+        self.assertIn("kept: http://ppa.launchpad.net/ubuntu-motion/ubuntu (third party: LP-PPA-ubuntu-motion)", report)
+
+    def test_mirrors_are_recognised(self):
+        lines = ("deb https://mirror.example.org/pub/debian trixie main\n"
+                 "deb http://ftp.uk.debian.org/debian/ trixie main\n"
+                 "deb http://mirror.example.org/linuxmint/packages zena main\n"
+                 "deb http://de.archive.ubuntu.com/ubuntu noble main\n"
+                 "deb http://developer.download.nvidia.com/cuda/x86_64 stable main\n"
+                 "deb http://repo.example.org/debian-tools stable main\n"
+                 "deb http://download.docker.com/linux/debian trixie stable\n")
+        with unittest.mock.patch.dict(SOURCES, mx=[("sources.list", lines)]):
+            report = self.run_check("mx")
+        self.assertEqual(report.count("WILL BE DISABLED: "), 4, report)
+        self.assertIn("kept: http://repo.example.org/debian-tools (third party? apt has no Release file", report)
+        self.assertIn("kept: http://developer.download.nvidia.com/cuda/x86_64 (third party: NVIDIA)", report)
+        self.assertIn("kept: http://download.docker.com/linux/debian (third party: Docker)", report)
+
+    def test_a_spaced_system_is_told_nothing_will_be_disabled(self):
+        self.assertNotIn("DISABLED", self.run_check("spaced"))
+
+    def test_deb822_sources_are_reported(self):
+        # The default format of Ubuntu 24.04 and Debian 13: no line starts with "deb".
+        stanzas = ("Types: deb\nURIs: http://archive.ubuntu.com/ubuntu/ https://mirror.example/ubuntu\n"
+                   "Suites: noble\nComponents: main\n\n"
+                   "Enabled: no\nTypes: deb\nURIs: http://disabled.example/ubuntu\nSuites: noble\n")
+        with unittest.mock.patch.dict(SOURCES, ubuntu=[("sources.list.d/ubuntu.sources", stanzas)]):
+            report = self.run_check("ubuntu")
+        self.assertIn("/etc/apt/sources.list.d/ubuntu.sources: "
+                      "http://archive.ubuntu.com/ubuntu, https://mirror.example/ubuntu\n", report)
 
     def test_systemd_removals_and_kept_exceptions(self):
         report = self.run_check("ubuntu")

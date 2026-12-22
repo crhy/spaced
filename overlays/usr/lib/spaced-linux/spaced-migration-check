@@ -22,6 +22,20 @@ MIGRATABLE_IDS = ("devuan", "debian", "ubuntu")
 SPACED_IDS = ("spaced", "spaced-linux")
 OTHER_PACKAGE_MANAGERS = ("pacman", "dnf", "rpm", "apk", "zypper")
 
+# What each distribution's own repositories declare as Origin in their Release
+# file, and the hosts to fall back on when apt has not downloaded one yet.
+DISTRO_ORIGINS = {
+    "Debian": "Debian", "Debian Backports": "Debian", "Devuan": "Devuan",
+    "Ubuntu": "Ubuntu", "UbuntuESM": "Ubuntu", "UbuntuESMApps": "Ubuntu",
+    "linuxmint": "Linux Mint", "MX repository": "MX Linux",
+    "antixlinux.com": "antiX", "pop-os-release": "Pop!_OS",
+}
+DISTRO_HOSTS = {
+    "debian.org": "Debian", "devuan.org": "Devuan", "ubuntu.com": "Ubuntu",
+    "linuxmint.com": "Linux Mint", "mxrepo.com": "MX Linux",
+    "antixlinux.com": "antiX", "pop-os.org": "Pop!_OS",
+}
+
 SPACED_APT_REPO = ("deb [signed-by=/usr/share/keyrings/spaced-archive-keyring.gpg] "
                    "https://crhy.github.io/spaced-apt spaced main")
 KEPT_SYSTEMD_PACKAGES = ("systemd-standalone-sysusers", "systemd-standalone-tmpfiles")
@@ -108,6 +122,19 @@ def source_uris(text):
     return uris
 
 
+def deb822_uris(text):
+    uris = []
+    for stanza in text.split("\n\n"):
+        fields = {}
+        for line in stanza.splitlines():
+            key, colon, value = line.partition(":")
+            if colon and not line.startswith(("#", " ", "\t")):
+                fields[key.strip().lower()] = value
+        if fields.get("enabled", "yes").strip().lower() not in ("no", "false", "0"):
+            uris += [uri.rstrip("/") for uri in fields.get("uris", "").split()]
+    return uris
+
+
 def read_sources(root):
     found = []
     sources_list = root / "etc/apt/sources.list"
@@ -119,6 +146,45 @@ def read_sources(root):
             if path.suffix in (".list", ".sources"):
                 found.append(path)
     return found
+
+
+def repository_origin(root, uri):
+    """The Origin in the Release file apt keeps for this repository, or ""."""
+    # apt names the file after the URI: "/" becomes "_", and "_" itself "%5f".
+    prefix = uri.split("://", 1)[-1].replace("_", "%5f").replace("/", "_") + "_dists_"
+    lists = root / "var/lib/apt/lists"
+    try:
+        names = sorted(name for name in os.listdir(lists)
+                       if name.startswith(prefix) and name.endswith("Release"))
+    except OSError:
+        return ""
+    for name in names:
+        try:
+            text = (lists / name).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for line in text.splitlines():
+            if line.startswith("Origin:"):
+                return line.split(":", 1)[1].strip()
+    return ""
+
+
+def repository_fate(root, uri):
+    """What the migration does with one enabled repository."""
+    if uri.startswith("https://crhy.github.io/spaced-apt"):
+        return f"kept: {uri} (Spaced repository)"
+    origin = repository_origin(root, uri)
+    host = uri.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0].lower()
+    distro = DISTRO_ORIGINS.get(origin)
+    if not origin:
+        distro = next((name for domain, name in DISTRO_HOSTS.items()
+                       if host == domain or host.endswith("." + domain)), None)
+    if distro:
+        return f"WILL BE DISABLED: {uri} ({distro} distro repository)"
+    if origin:
+        return f"kept: {uri} (third party: {origin})"
+    return (f"kept: {uri} (third party? apt has no Release file for it; "
+            "run apt update and check again)")
 
 
 def installed_packages(root):
@@ -142,7 +208,7 @@ def installed_packages(root):
     return installed
 
 
-def build_sources_section(root):
+def build_sources_section(root, spaced):
     found = read_sources(root)
     lines = ["sources:"]
     if not found:
@@ -150,13 +216,19 @@ def build_sources_section(root):
     for path in found:
         rel = "/etc/apt/" + str(path.relative_to(root / "etc/apt"))
         try:
-            uris = source_uris(path.read_text(encoding="utf-8", errors="replace"))
+            text = path.read_text(encoding="utf-8", errors="replace")
+            uris = deb822_uris(text) if path.suffix == ".sources" else source_uris(text)
         except OSError:
             uris = []
-        detail = ", ".join(uris) if uris else "no usable deb line"
+        detail = ", ".join(uris) if uris else "no usable source"
         lines.append(f"  {rel}: {detail}")
-    lines.append("  what migration changes: the distro archive lines are replaced with")
-    lines.append("  Devuan Ceres (sysvinit) mirrors, and the Spaced repository is added:")
+        if not spaced:
+            lines += [f"    {repository_fate(root, uri)}" for uri in dict.fromkeys(uris)]
+    if spaced:
+        return lines
+    lines.append("  what migration changes: the distro repositories marked above are disabled in")
+    lines.append("  their files and replaced with Devuan Ceres (sysvinit) mirrors. Third-party")
+    lines.append("  repositories stay enabled. The Spaced repository is added:")
     lines.append(f"  {SPACED_APT_REPO}")
     return lines
 
@@ -209,7 +281,7 @@ def build_report(root, os_release, env):
         lines.append(f"packages: {package_manager} (Spaced does not migrate from this)")
     lines.append(f"desktop: {detect_desktop(env, root)}")
     lines.append("")
-    lines.extend(build_sources_section(root))
+    lines.extend(build_sources_section(root, distro_id in SPACED_IDS))
     lines.append("")
     lines.extend(build_packages_section(root))
 

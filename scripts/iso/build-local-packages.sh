@@ -52,6 +52,7 @@ SETTINGS_PATHS=(
     etc/init.d/spaced-peers
     etc/cron.daily/spaced-prune-crashes
     etc/default/spaced-first-boot-snapshot
+    etc/dpkg/dpkg.cfg.d/spaced-firmware
     etc/fastfetch
     etc/init.d/spaced-boot-good
     etc/init.d/spaced-first-boot-snapshot
