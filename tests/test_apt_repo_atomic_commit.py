@@ -291,9 +291,24 @@ class PublishAtomicCommitTests(unittest.TestCase):
         return repo, binary
 
     def run_publish(self, deb, repo):
+        # Task rel4: publish-apt-package.sh refuses without a release gate
+        # report for the exact version and commit that says PASS. This test
+        # drives the publish path itself, so it stages the report the gate
+        # would have written in a throwaway directory.
+        version = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()
+        commit = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"],
+            capture_output=True, text=True, check=True).stdout.strip()
+        gate_dir = os.path.join(self.workspace.name, "release-gate", version)
+        os.makedirs(gate_dir, exist_ok=True)
+        with open(os.path.join(gate_dir, "report.md"), "w", encoding="utf-8") as fh:
+            fh.write(f"version: {version}\ncommit: {commit}\nverdict: PASS\n")
+        env = dict(os.environ, SPACED_RELEASE_GATE_REPORT_DIR=os.path.join(
+            self.workspace.name, "release-gate"))
         return subprocess.run(
             ["bash", str(PUBLISH_SCRIPT), deb, repo],
-            cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=300)
+            cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=300,
+            env=env)
 
     def test_failed_publish_leaves_the_repository_untouched(self):
         # A filename starting with an uppercase letter can only have been
