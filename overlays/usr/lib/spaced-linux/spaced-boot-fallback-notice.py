@@ -6,6 +6,9 @@ file when the machine came up on the previous entry while a one-shot kernel
 boot was still pending. Shown at login; the button opens Spaced Update,
 whose "Undo Last Update…" restores the restore point from before the
 update (issue #449 item 2, shipped in the same package revision).
+
+The init script writes "untried" instead when GRUB never started the new
+kernel (crhy/spaced#503): nothing failed, so nothing must be undone.
 """
 import os
 import subprocess
@@ -16,6 +19,11 @@ STATE = Path(os.environ.get('SPACED_BOOT_FALLBACK_DIR', '/var/lib/spaced/boot-fa
 NOTICE = STATE / 'notice'
 HEADLINE = 'Spaced started the previous system because the update did not boot.'
 ACTION = 'Open Spaced Update to undo it.'
+UNTRIED_HEADLINE = 'Your update is fine, but this PC started an older Linux kernel.'
+UNTRIED_ACTION = (
+    'The start menu of this PC probably belongs to another system, such as Linux Mint, '
+    'and does not list the new Spaced kernel yet. Start that system, run '
+    '"sudo update-grub" in a terminal there, then start Spaced again.')
 
 
 def load_gtk():
@@ -25,6 +33,17 @@ def load_gtk():
     gi.require_version('Gtk', '3.0')
     from gi.repository import Gtk
     return Gtk
+
+
+def show_untried(Gtk):
+    dialog = Gtk.MessageDialog(
+        message_type=Gtk.MessageType.INFO,
+        buttons=Gtk.ButtonsType.CLOSE,
+        text=UNTRIED_HEADLINE,
+    )
+    dialog.format_secondary_text(UNTRIED_ACTION)
+    dialog.run()
+    dialog.destroy()
 
 
 def show_notice(Gtk):
@@ -64,8 +83,9 @@ def main():
     if not notice_pending():
         return 0
     Gtk = load_gtk()
+    show = show_untried if NOTICE.read_text().strip() == 'untried' else show_notice
     try:
-        show_notice(Gtk)
+        show(Gtk)
     finally:
         consume_notice()
     return 0
