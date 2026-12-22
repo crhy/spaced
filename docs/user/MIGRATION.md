@@ -17,9 +17,12 @@ It reads `/etc/os-release`, the init system, the apt sources under
 `/etc/apt/`, and `/var/lib/dpkg/status`, and reports:
 
 - the distro, its version, the init system, the package manager and the desktop;
-- the apt source files found and their repository lines, and what the migration
-  replaces them with: the distro archive lines become Devuan Ceres (sysvinit)
-  mirrors, and the signed Spaced repository is added;
+- the apt source files found, and for each repository what happens to it. The old
+  distribution's own repositories (Debian, Ubuntu, Mint, MX Linux and so on) are
+  marked `WILL BE DISABLED`: the migration disables them in their files and uses
+  Devuan Ceres (sysvinit) mirrors instead. Third-party repositories are marked
+  `kept`. The signed Spaced repository is added. Run `apt update` first, so the
+  check can read who publishes each repository;
 - the installed packages Spaced would act on: what it adds (`spaced-meta` and
   the MATE/lightdm/compiz/flatpak stack), what it removes (`systemd*` is pinned
   to -1 and removed; `systemd-standalone-sysusers` and

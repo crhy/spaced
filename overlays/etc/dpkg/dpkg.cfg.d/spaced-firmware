@@ -1,0 +1,21 @@
+# Firmware no x86 PC can load (issue #488): these chips are part of ARM phones,
+# routers and Chromebooks. The drivers they share with PC cards accept no PCI or
+# USB ID for them (checked with modinfo on 7.3.8). dpkg skips these paths when a firmware package is updated,
+# and scripts/iso/99-cleanup.chroot removes them from the image.
+# Wi-Fi cards for PCs in the same families (QCA6390, WCN6855, WCN7850, QCN9074,
+# MT7915, MT7921, MT7925, MT7996 ...) are not listed and stay.
+path-exclude=/usr/lib/firmware/ath10k/QCA4019/*
+path-exclude=/usr/lib/firmware/ath10k/WCN3990/*
+path-exclude=/usr/lib/firmware/ath11k/IPQ*
+path-exclude=/usr/lib/firmware/ath11k/WCN6750/*
+path-exclude=/usr/lib/firmware/ath12k/IPQ*
+path-exclude=/usr/lib/firmware/mediatek/mt7981*
+path-exclude=/usr/lib/firmware/mediatek/mt7986*
+path-exclude=/usr/lib/firmware/mediatek/mt7988*
+path-exclude=/usr/lib/firmware/mediatek/mt8*
+path-exclude=/usr/lib/firmware/mediatek/sof*
+path-exclude=/usr/lib/firmware/nvidia/tegra*
+path-exclude=/usr/lib/firmware/arm/mali/*
+path-exclude=/usr/lib/firmware/amphion/*
+path-exclude=/usr/lib/firmware/cnm/*
+path-exclude=/usr/lib/firmware/powervr/*

@@ -7,6 +7,8 @@
   `config/issue-acceptance.txt` in the merged tree, and comments "shipped, awaiting confirmation" only when a merged
   commit references the issue. The release gate refuses a dirty working tree and never treats the candidate's own tag as
   the previous release.
+- The migration check (#417) now says what happens to every apt repository: the old distribution's own ones, such as MX Linux's `mx.list`, are marked as WILL BE DISABLED, and third-party ones as kept. It reads the origin each repository declares, so mirrors are recognised and Docker's `/debian` address is not mistaken for one. `.sources` files, the default on Ubuntu 24.04 and Debian 13, are read too. Thanks to loonylion for the report.
+- Firmware that only ARM phones, routers and Chromebooks can use is no longer on the ISO or installed (#488): about 90 MB less on disk and about 20 MB less to download. Firmware for every PC Wi-Fi card, GPU and sound chip stays.
 - Sound Manager's "Set level for me" says so when your speech was clipping during the measurement, and asks for a second
   run (#498): a clipped sample hides how loud it really was, so one correction may not be enough.
 - The default Spaced theme is one clear pane of glass (#499): window frame and application are see-through together, in

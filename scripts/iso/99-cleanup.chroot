@@ -20,6 +20,15 @@ find "$image_root/usr/share/doc" \( -type f -o -type l \) \
 rm -f "$image_root/var/cache/apt/pkgcache.bin" \
     "$image_root/var/cache/apt/srcpkgcache.bin"
 
+# Issue #488: firmware no x86 PC can load. dpkg applies the same list to later
+# updates; packages unpacked before the list was in place are trimmed here.
+while IFS='=' read -r key pattern; do
+    [[ $key == path-exclude && $pattern == /usr/lib/firmware/?* ]] || continue
+    for path in "$image_root"${pattern%/\*}; do
+        rm -rf -- "$path"
+    done
+done < "$image_root/etc/dpkg/dpkg.cfg.d/spaced-firmware"
+
 # The build host's install order and timestamps must not ship in the image.
 rm -f "$image_root/var/log/dpkg.log" \
     "$image_root/var/log/alternatives.log" \

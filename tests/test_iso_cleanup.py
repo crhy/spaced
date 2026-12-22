@@ -22,6 +22,7 @@ class ImageCleanupTests(unittest.TestCase):
                 'usr/lib/firmware/nvidia/test.bin', 'usr/lib/modules/test.ko',
                 'var/cache/fontconfig/test.cache', 'var/cache/debconf/config.dat',
                 'etc/ssh/sshd_config', 'etc/ssh/moduli',
+                'etc/dpkg/dpkg.cfg.d/spaced-firmware',
             ]
             discard = [
                 'usr/share/doc/example/changelog.gz',
