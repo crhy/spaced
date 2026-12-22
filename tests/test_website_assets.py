@@ -123,6 +123,19 @@ class WebsiteAssetBudgetTests(unittest.TestCase):
         total = sum(p.stat().st_size for p in DIST.rglob("*") if p.is_file())
         self.assertLess(total, MAX_DIST_BYTES, f"dist/ is {total} bytes")
 
+    def test_built_headers_carry_the_content_security_policy(self):
+        # W07: the strict policy lives in website/_headers and build-site.sh
+        # copies it into dist/ unchanged; the deployed site must ship it.
+        headers = (DIST / "_headers").read_text(encoding="utf-8")
+        self.assertIn("Content-Security-Policy:", headers,
+                      "the built site ships no Content-Security-Policy")
+        for directive in ("default-src 'self'", "script-src 'self'",
+                          "style-src 'self'", "img-src 'self' data:",
+                          "frame-ancestors 'none'", "base-uri 'self'",
+                          "form-action 'self'"):
+            self.assertIn(directive, headers,
+                          f"the built CSP is missing {directive}")
+
 
 if __name__ == "__main__":
     unittest.main()
