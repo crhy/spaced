@@ -67,6 +67,14 @@ class CalibrationTests(unittest.TestCase):
             self.assertIn('RMS', summary)
         self.assertIn('Good', sound.microphone_reading(10 ** (-7 / 20))[1])
 
+    def test_a_clipped_sample_asks_for_a_second_run(self):
+        for peak, again in ((32767 / 32768, True), (1.0, True), (0.9, False)):
+            cal = sound.MicCalibration('mic', (65536,))
+            cal.add(cal.remaining, peak, cal.remaining * 0.3**2)
+            levels, summary = cal.result()
+            self.assertLess(levels[0], 65536)
+            self.assertEqual('once more' in summary, again, peak)
+
     def test_does_not_apply_software_boost(self):
         cal = sound.MicCalibration('mic', (60000,))
         cal.add(cal.remaining, 0.01, cal.remaining * 0.005**2)

@@ -2,6 +2,8 @@
 
 ## 12.26.4 - unreleased
 
+- Sound Manager's "Set level for me" says so when your speech was clipping during the measurement, and asks for a second
+  run (#498): a clipped sample hides how loud it really was, so one correction may not be enough.
 - The window frame of the default Spaced theme is one colour that fades from light to dark (#499). It drew a solid light
   band over the top third of the titlebar, with a hard edge and two stray diagonal lines.
 - "Open in Terminal" is back on the right-click menu of the desktop and of the empty space inside a folder (#500);

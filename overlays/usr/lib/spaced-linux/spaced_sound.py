@@ -148,7 +148,12 @@ class MicCalibration:
         ratio = min(10 ** ((TARGET_DBFS - peak_db) / 60),
                     NORMAL_VOLUME / max(self.original))
         levels = tuple(round(v * ratio) for v in self.original)
-        return levels, f"Peak {peak_db:.1f} dBFS · RMS {rms_db:.1f} dBFS"
+        summary = f"Peak {peak_db:.1f} dBFS · RMS {rms_db:.1f} dBFS"
+        if self.peak >= 0.999:
+            # A clipped sample hides how loud the speech really was, so one
+            # correction may not be enough.
+            summary += " · It was clipping, so press Set level for me once more"
+        return levels, summary
 
 
 class Backend:
