@@ -116,6 +116,10 @@ class FakeEnvironment:
                      'if [ -n "$FAKE_SAVED_ENTRY" ]; then\n'
                      '    printf "saved_entry=%s\\n" "$FAKE_SAVED_ENTRY"\n'
                      'fi\n'
+                     'if [ -n "$FAKE_NEXT_ENTRY" ] && [ "$*" = list ]; then\n'
+                     '    printf "next_entry=%s\\n" "$FAKE_NEXT_ENTRY"\n'
+                     'fi\n'
+                     '[ "$*" = list ] || printf "grub-editenv %s\\n" "$*" >> "$TEST_LOG"\n'
                      'exit 0')
         self.command('grub-reboot', 'printf "grub-reboot %s\\n" "$*" >> "$TEST_LOG"')
         self.command('grub-set-default', 'printf "grub-set-default %s\\n" "$*" >> "$TEST_LOG"')
@@ -325,6 +329,45 @@ class BootGoodInitScriptTests(unittest.TestCase):
         self.assertFalse((self.fake.state / 'pending').exists())
         self.assertEqual(self.fake.commands(), [])
 
+    def untried_env(self, kernel=OLD_KERNEL):
+        """GRUB clears next_entry when it starts the one-shot entry. Still set:
+        Spaced's own menu never ran, for example because Linux Mint's did."""
+        return self.fake.env(FAKE_UNAME_R=kernel, FAKE_NEXT_ENTRY=entry_id(NEW_KERNEL))
+
+    def test_a_kernel_grub_never_tried_is_not_reported_as_failed(self):
+        # crhy/spaced#503: a Mint, Windows and Spaced PC started from Mint's menu.
+        self.pending()
+        result = self.fake.run(INIT, ('start',), self.untried_env())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.fake.state / 'notice').read_text(), 'untried\n')
+        self.assertEqual((self.fake.state / 'notice').stat().st_mode & 0o777, 0o666)
+        # Still unconfirmed: the boot that does start it must mark it good.
+        self.assertEqual((self.fake.state / 'pending').read_text(), NEW_KERNEL + '\n')
+
+    def test_an_untried_kernel_is_announced_once(self):
+        self.pending()
+        self.fake.run(INIT, ('start',), self.untried_env())
+        (self.fake.state / 'notice').write_text('')
+        self.fake.run(INIT, ('start',), self.untried_env())
+        self.assertEqual((self.fake.state / 'notice').read_text(), '')
+        self.pending('6.13.0-spaced')
+        self.fake.run(INIT, ('start',), self.untried_env())
+        self.assertEqual((self.fake.state / 'notice').read_text(), 'untried\n')
+
+    def test_the_new_kernel_started_from_another_menu_is_marked_good(self):
+        self.pending()
+        self.fake.run(INIT, ('start',), self.untried_env())
+        cfg = self.fake.bin.parent / 'grub.cfg'
+        cfg.write_text(grub_cfg(NEW_KERNEL, OLD_KERNEL))
+        self.fake.command('spaced-grub-entry-id-test', f'exec sh "{ENTRY_ID_HELPER}" "$1" "{cfg}"')
+        env = self.untried_env(NEW_KERNEL)
+        env['SPACED_GRUB_ENTRY_ID'] = str(self.fake.bin / 'spaced-grub-entry-id-test')
+        result = self.fake.run(INIT, ('start',), env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.fake.commands(), [f'grub-set-default {entry_id(NEW_KERNEL)}',
+                                                'grub-editenv - unset next_entry'])
+        self.assertEqual([p.name for p in self.fake.state.iterdir()], [])
+
     def test_no_pending_means_nothing_happens(self):
         env = self.fake.env(FAKE_UNAME_R=NEW_KERNEL)
         result = self.fake.run(INIT, ('start',), env)
@@ -388,6 +431,19 @@ class NoticeHelperTests(unittest.TestCase):
         self.assertIn(self.helper.ACTION, dialog)
         self.assertIn('Open Spaced Update', dialog)
         self.assertTrue(self.fake.wait_for_command('spaced-update'))
+
+    def test_an_untried_kernel_never_suggests_undoing_the_update(self):
+        self.fake.state.mkdir(parents=True)
+        (self.fake.state / 'notice').write_text('untried\n')
+        result = self.run_helper(FAKE_GTK_RESPONSE='-5')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        dialog = self.fake.gtk_log.read_text()
+        self.assertIn(self.helper.UNTRIED_HEADLINE, dialog)
+        self.assertIn('sudo update-grub', dialog)
+        self.assertNotIn('did not boot', dialog)
+        self.assertNotIn('undo', dialog.lower())
+        self.assertFalse((self.fake.state / 'notice').exists())
+        self.assertFalse(self.fake.wait_for_command('spaced-update'))
 
     def test_closing_the_dialog_removes_the_notice_without_opening_the_updater(self):
         self.fake.state.mkdir(parents=True)

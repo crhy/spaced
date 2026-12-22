@@ -2,6 +2,7 @@
 
 ## 12.26.4 - unreleased
 
+- "The update did not boot" is shown only when the new kernel was really tried and failed (#503). On a PC with several systems, another system's start menu can keep starting the older Spaced kernel; Spaced now says that, says the update is fine, and no longer suggests undoing it. Thanks to Logansfury for the report.
 - Sound Manager's "Set level for me" says so when your speech was clipping during the measurement, and asks for a second
   run (#498): a clipped sample hides how loud it really was, so one correction may not be enough.
 - The default Spaced theme is one clear pane of glass (#499): window frame and application are see-through together, in

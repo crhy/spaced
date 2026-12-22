@@ -111,6 +111,10 @@ QMP_SOCKET="$OUT/qmp.sock"
 rm -rf "$DISK" "$QMP_SOCKET" "$OUT/qemu-live.log" "$OUT/qemu-disk.log" \
        "$OUT/session-failed.log" "$OUT/grub-"*.txt "$OUT/serial-"*.log
 mkdir -p "$PAGES" "$OUT/screens"
+if ! qemu-img create -f qcow2 "$DISK" 20G > "$OUT/qemu-img.log" 2>&1; then
+    echo "Could not create the guest disk; see $OUT/qemu-img.log" >&2
+    exit 2
+fi
 
 export SPACED_VM_SSH_PORT="$SSH_PORT"
 export SPACED_VM_QMP_SOCKET="$QMP_SOCKET"
@@ -245,7 +249,7 @@ POSTINST
 install_fake_kernel() {
     local version=$1 truncate=$2
     local deb="$OUT/spaced-gate-kernel_${version}_amd64.deb"
-    guest_ssh "install -d -m 0755 /root/spaced-gate-kernel && cp '$deb' /root/spaced-gate-kernel/"
+    guest_ssh "install -d -m 0755 /root/spaced-gate-kernel && cat > /root/spaced-gate-kernel/${deb##*/}" < "$deb"
     if ! guest_ssh "SPACED_GATE_TRUNCATE_INITRD=$truncate dpkg -i --force-confold /root/spaced-gate-kernel/spaced-gate-kernel_${version}_amd64.deb" \
             > "$OUT/kernel-$version-install.log" 2>&1; then
         echo "FAIL: the fake kernel entry $version could not be installed" >&2

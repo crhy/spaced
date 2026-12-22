@@ -17,6 +17,22 @@
 # manager has started. It runs as root, so it can write the GRUB environment.
 STATE="${SPACED_BOOT_FALLBACK_DIR:-/var/lib/spaced/boot-fallback}"
 
+# GRUB clears next_entry the moment it starts the one-shot entry. Still set, it
+# proves that Spaced's own menu did not run: on a PC with several systems the
+# menu usually belongs to another one, which may not know the new kernel.
+one_shot_untried() {
+    grub-editenv list 2>/dev/null | grep -q '^next_entry=.'
+}
+
+# Mode 0666: the notice helper runs as the session user inside this root-owned
+# directory, so it cannot unlink the file (unlink needs a directory write it
+# lacks); it empties the file instead, which a 0666 file allows. The shown text
+# is fixed, never read from here.
+write_notice() {
+    printf '%s\n' "$1" > "$STATE/notice"
+    chmod 0666 "$STATE/notice"
+}
+
 case "${1:-}" in
     start)
         [ -e "$STATE/pending" ] || exit 0
@@ -28,15 +44,21 @@ case "${1:-}" in
             entry=$("${SPACED_GRUB_ENTRY_ID:-/usr/lib/spaced-linux/spaced-grub-entry-id}" \
                 "$new_kernel" 2>/dev/null) || entry=0
             grub-set-default "${entry:-0}"
+            if one_shot_untried; then
+                grub-editenv - unset next_entry
+            fi
+            rm -f "$STATE/untried" "$STATE/notice"
+        elif one_shot_untried; then
+            # Not a failure (crhy/spaced#503). Say so once per kernel and keep
+            # pending: the boot that starts the new kernel still confirms it.
+            [ "$(cat "$STATE/untried" 2>/dev/null)" != "$new_kernel" ] || exit 0
+            printf '%s\n' "$new_kernel" > "$STATE/untried"
+            write_notice untried
+            exit 0
         else
             # The one-shot boot never reached this script; GRUB fell back to
             # the saved (previous) entry. Announce it once on the desktop.
-            # Mode 0666: the notice helper runs as the session user inside this
-            # root-owned directory, so it cannot unlink the file (unlink needs a
-            # directory write it lacks); it empties the file instead, which a
-            # 0666 file allows. The shown text is fixed, never read from here.
-            printf '%s\n' "$new_kernel" > "$STATE/notice"
-            chmod 0666 "$STATE/notice"
+            write_notice "$new_kernel"
         fi
         rm -f "$STATE/pending"
         ;;
