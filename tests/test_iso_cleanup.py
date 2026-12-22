@@ -25,6 +25,8 @@ class ImageCleanupTests(unittest.TestCase):
                 'usr/share/doc/example/changelog.Debian.gz',
                 'usr/share/doc/example/ChangeLog',
                 'var/cache/apt/pkgcache.bin', 'var/cache/apt/srcpkgcache.bin',
+                'var/log/dpkg.log', 'var/log/alternatives.log',
+                'var/log/apt/history.log', 'var/log/apt/term.log',
             ]
             for name in keep + discard:
                 path = root / name

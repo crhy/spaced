@@ -19,3 +19,9 @@ find "$image_root/usr/share/doc" \( -type f -o -type l \) \
 # indexes live-build recreates after this hook during the binary stage.
 rm -f "$image_root/var/cache/apt/pkgcache.bin" \
     "$image_root/var/cache/apt/srcpkgcache.bin"
+
+# The build host's install order and timestamps must not ship in the image.
+rm -f "$image_root/var/log/dpkg.log" \
+    "$image_root/var/log/alternatives.log" \
+    "$image_root/var/log/apt/history.log" \
+    "$image_root/var/log/apt/term.log"
