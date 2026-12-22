@@ -180,7 +180,7 @@ next_entry_armed() {
 # sshd is already up: poll until it has acted. It removes pending on every
 # path, so a cleared pending means the script ran.
 wait_for_boot_good() {
-    local timeout=${1:-$BOOT_GOOD_TIMEOUT} started=$SECONDS
+    local timeout=$BOOT_GOOD_TIMEOUT started=$SECONDS
     while (( SECONDS - started < timeout )); do
         if guest_ssh "test ! -e $STATE/pending" 2>/dev/null; then
             return 0
@@ -192,7 +192,7 @@ wait_for_boot_good() {
 
 # The notice is written by the same late script on the fallback path.
 wait_for_notice() {
-    local timeout=${1:-$BOOT_GOOD_TIMEOUT} started=$SECONDS
+    local timeout=$BOOT_GOOD_TIMEOUT started=$SECONDS
     while (( SECONDS - started < timeout )); do
         if guest_ssh "test -e $STATE/notice" 2>/dev/null; then
             return 0

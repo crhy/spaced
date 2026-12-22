@@ -22,9 +22,9 @@ case "${1:-}" in
         if [ -x /usr/lib/spaced-linux/spaced-gpu-env ]; then
             (
                 for spaced_home in /home/*; do
-                    [ -d "$spaced_home" ] && [ ! -L "$spaced_home" ] || continue
+                    if [ ! -d "$spaced_home" ] || [ -L "$spaced_home" ]; then continue; fi
                     spaced_uid=$(stat -c %u "$spaced_home" 2>/dev/null) || continue
-                    [ "$spaced_uid" -ge 1000 ] && [ "$spaced_uid" -lt 60000 ] || continue
+                    if [ "$spaced_uid" -lt 1000 ] || [ "$spaced_uid" -ge 60000 ]; then continue; fi
                     spaced_user=$(id -nu "$spaced_uid" 2>/dev/null) || continue
                     spaced_gid=$(id -g "$spaced_uid" 2>/dev/null) || continue
                     # Heal 12.26.2 fresh installs: give a root-owned ~/.cache

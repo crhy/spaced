@@ -30,7 +30,9 @@ while [ "$#" -gt 0 ]; do
             shift
             ;;
         *)
-            [ "$cmd" = "set" ] && [ -z "$url" ] || usage
+            if [ "$cmd" != set ] || [ -n "$url" ]; then
+                usage
+            fi
             url=$1
             shift
             ;;

@@ -59,7 +59,7 @@ marker=/var/lib/spaced-linux/sambashare-v1
 if [ "$1" = configure ] && [ ! -e "$marker" ] && getent group sambashare >/dev/null; then
     for member in $(getent group sudo | cut -d: -f4 | tr ',' ' '); do
         uid=$(id -u "$member" 2>/dev/null) || continue
-        [ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] || continue
+        if [ "$uid" -lt 1000 ] || [ "$uid" -ge 60000 ]; then continue; fi
         usermod -a -G sambashare "$member" || true
     done
     install -d -m 0755 /var/lib/spaced-linux

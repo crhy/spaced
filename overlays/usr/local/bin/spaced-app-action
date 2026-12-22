@@ -120,8 +120,9 @@ Launcher: $desktop_file" 2>/dev/null
         chmod 0644 "$temporary"
         mv -- "$temporary" "$override"
         trap - EXIT
-        command -v update-desktop-database >/dev/null 2>&1 && \
+        if command -v update-desktop-database >/dev/null 2>&1; then
             update-desktop-database "$applications" >/dev/null 2>&1 || true
+        fi
         zenity --info --title="Icon changed" --no-markup \
             --text="$name now uses the selected icon. The menu may take a moment to refresh." 2>/dev/null
         ;;
