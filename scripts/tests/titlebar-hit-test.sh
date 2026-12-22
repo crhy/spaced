@@ -6,7 +6,7 @@
 set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 themes_dir="$repo_root/overlays/usr/share/themes"
-if [ "$#" -eq 0 ]; then mapfile -t themes < <(cd "$themes_dir" && find . -mindepth 2 -maxdepth 2 -type d -name metacity-1 | cut -c 3-); else themes=("$@"); fi
+if [ "$#" -eq 0 ]; then mapfile -t themes < <(cd "$themes_dir" && ls -d */metacity-1 | cut -d/ -f1); else themes=("$@"); fi
 for theme in "${themes[@]}"; do
     work="$(mktemp -d /tmp/spaced-hit-test.XXXXXX)"
     mkdir -p "$work/home/.themes" "$work/config/glib-2.0/settings"

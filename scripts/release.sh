@@ -21,6 +21,7 @@ DRY=0
 LOG=''
 ISO=''
 PREV=''
+STATUS_FILES=''
 fails=0
 
 usage() {
@@ -50,7 +51,6 @@ finish() {
 setup_askpass() {
     [ -n "${SPACED_SUDO_PW:-}" ] || { echo 'set SPACED_SUDO_PW for this run' >&2; return 1; }
     ASKPASS_FILE=$(mktemp)
-    # shellcheck disable=SC2016  # the generated askpass script expands $SPACED_SUDO_PW itself
     printf '#!/bin/sh\nprintf "%%s\\n" "$SPACED_SUDO_PW"\n' > "$ASKPASS_FILE"
     chmod 700 "$ASKPASS_FILE"
     export SUDO_ASKPASS="$ASKPASS_FILE" SPACED_SUDO_PW
@@ -127,6 +127,9 @@ main() {
     prev_tag=$(git tag --list 'v*' --sort=-v:refname 2>/dev/null | head -1)
     [ -n "$prev_tag" ] || die "no v* git tag found; cannot derive the previous release"
     PREV=${prev_tag#v}
+
+    STATUS_FILES=$(ls build/upgrade-status/*.status 2>/dev/null | tr '\n' ' ')
+    STATUS_FILES=${STATUS_FILES% }
 
     if [ "$DRY" = 1 ]; then
         LOG=''

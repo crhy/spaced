@@ -38,7 +38,6 @@ RUNTIME="$ARTIFACT_DIR/qemu-runtime.json"
 RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/spaced-qemu-smoke.XXXXXX")
 QMP_SOCKET="$RUN_DIR/qmp.sock"
 QEMU_PID=''
-# shellcheck disable=SC2329  # run by the trap EXIT below
 cleanup() {
     # QEMU is our direct child, never a PID obtained from a shared file/port.
     if [ -n "$QEMU_PID" ] && kill -0 "$QEMU_PID" 2>/dev/null; then

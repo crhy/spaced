@@ -3,8 +3,8 @@
 
 gtk-window-decorator forces GDK's window scale to 1, so Marco draws the
 title-bar glyphs at their PNG size and takes the frame geometry from the
-metacity XML alone. On a 2x desktop the title text and the corner radii
-already double, but the 19x19 glyphs and the 27px buttons stay tiny. Marco
+metacity XML alone. On a 2x desktop only the title text already doubles: the
+corners, the glyphs and the buttons stay tiny. Marco
 searches ~/.themes before the system theme directories, so a same-name
 variant there overrides the installed theme without putting --marco-theme on
 the decorator's command line (that argument freezes Marco's live theme
@@ -21,6 +21,7 @@ the installed unscaled frames when the desktop scale drops back to 1.
 A scale change applies at the next decorator start, like the dock preset.
 """
 import argparse
+import math
 import os
 import re
 import shutil
@@ -38,6 +39,7 @@ BORDER_RE = re.compile(r'<border\b[^>]*>')
 BORDER_ATTR_RE = re.compile(r'\b(left|right|top|bottom)="(\d+)"')
 # Pixel constants of a theme's own drawing, such as its corner radius (#499).
 PIXEL_RE = re.compile(r'(<constant\b[^>]*\bname="Px\w+"[^>]*\bvalue=")(\d+)(")')
+ROUNDED_RE = re.compile(r'(\brounded_(?:top|bottom)_(?:left|right)=")(\d+)(")')
 IMAGE_Y_RE = re.compile(r'(<image\b[^>]*?\sy=")(\d+)(")')
 CENTERED_GLYPH = "(height - object_height) / 2"
 
@@ -64,15 +66,25 @@ def detect_scale():
     return 1
 
 
+def scaled_corner(radius, scale):
+    """The rounded_* value whose corner is `scale` times as large. Marco cuts a
+    corner of value r along a circle of radius r + sqrt(r)."""
+    target = scale * (radius + math.sqrt(radius))
+    return min(range(scale * radius, 2 * scale * radius + 2),
+               key=lambda value: abs(value + math.sqrt(value) - target))
+
+
 def scale_xml(text, scale):
-    """Double the frame geometry and centre the glyphs. The corner radii are
-    already multiplied by the scale inside gtk-window-decorator, and every
-    other draw op positions itself from width/height expressions."""
+    """Double the frame geometry, corners included, and centre the glyphs.
+    Every other draw op positions itself from width/height expressions or from
+    Px constants."""
     def doubled(match):
         return match.group(1) + str(int(match.group(2)) * scale) + match.group(3)
 
     text = DISTANCE_RE.sub(doubled, text)
     text = PIXEL_RE.sub(doubled, text)
+    text = ROUNDED_RE.sub(
+        lambda m: m.group(1) + str(scaled_corner(int(m.group(2)), scale)) + m.group(3), text)
     text = BORDER_RE.sub(
         lambda element: BORDER_ATTR_RE.sub(
             lambda attr: f'{attr.group(1)}="{int(attr.group(2)) * scale}"',

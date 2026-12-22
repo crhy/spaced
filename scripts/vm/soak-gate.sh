@@ -152,7 +152,6 @@ echo "RIG: iso=$ISO sha256=$ISO_SHA256 minutes=$SOAK_MINUTES work=$WORK_DIR"
 # --- the live guest and the host printer are torn down on every exit ----------
 QEMU_PID=
 PRINTER_PID=
-# shellcheck disable=SC2329  # run by the trap EXIT below
 cleanup() {
     local pid
     for pid in "$QEMU_PID" "$PRINTER_PID"; do
@@ -200,8 +199,7 @@ if [ "$REUSE_DISK" != 1 ] || [ ! -f "$BASE_QCOV2" ]; then
     }
     # The footprint rig's terminal recipe, verbatim: open a terminal on the live
     # desktop and type the installer command, falling back to a second terminal.
-    # shellcheck disable=SC2016  # the guest-side $d must stay unexpanded on the host
-INSTALL_CMD='sudo bash -c '"'"'for d in /dev/sr0 /dev/sr1 /dev/sr2; do mkdir -p /mnt/t && mount -o ro "$d" /mnt/t 2>/dev/null && [ -f /mnt/t/install.sh ] && break; done; bash /mnt/t/install.sh'"'"''
+    INSTALL_CMD='sudo bash -c '"'"'for d in /dev/sr0 /dev/sr1 /dev/sr2; do mkdir -p /mnt/t && mount -o ro "$d" /mnt/t 2>/dev/null && [ -f /mnt/t/install.sh ] && break; done; bash /mnt/t/install.sh'"'"''
     sleep 100
     started=$SECONDS
     installed=no

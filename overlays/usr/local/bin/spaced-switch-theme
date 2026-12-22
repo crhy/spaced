@@ -1,8 +1,4 @@
 #!/bin/bash
-# The theme variables (name, gtk_theme, wallpaper, panel_*, cairo_dock) are
-# assigned by eval "$assignments" from themes.json, which shellcheck cannot
-# see through; SC2154 is disabled file-wide for that reason.
-# shellcheck disable=SC2154
 # Apply only the desktop details MATE metathemes cannot encode.
 set -u
 
@@ -35,7 +31,7 @@ try:
         themes = json.load(source)["themes"]
     for theme in themes:
         if theme["id"] == sys.argv[2]:
-            for key in ("name", "gtk_theme", "wallpaper", "panel_layout", "panel_position", "panel_size", "panel_color", "panel_opacity", "panel_dark", "cairo_dock", "dark", "hot_corner"):
+            for key in ("name", "gtk_theme", "wallpaper", "panel_layout", "panel_position", "panel_size", "panel_color", "panel_opacity", "panel_dark", "cairo_dock", "dark", "hot_corner", "button_layout"):
                 print(f"{key}={shlex.quote(str(theme.get(key, '')))}")
             break
     else:
@@ -135,7 +131,7 @@ gsettings set org.mate.panel default-layout "$panel_layout" 2>/dev/null || true
 main_toplevel=$(gsettings get org.mate.panel toplevel-id-list 2>/dev/null |
     tr -d "[]'" | tr ',' ' ' | awk '{print $1}')
 [ -n "$main_toplevel" ] || main_toplevel=bottom
-for id in $main_toplevel; do
+for id in "$main_toplevel"; do
     schema="org.mate.panel.toplevel:/org/mate/panel/toplevels/$id/"
     gsettings list-keys "$schema" >/dev/null 2>&1 || continue
     gsettings set "$schema" orientation "$panel_position" 2>/dev/null || true
@@ -179,6 +175,20 @@ done
 # Hyprland centres the clock on its own small panel and hands the window list
 # to the dock; every other theme puts the saved applets back (issue #445).
 /usr/local/bin/spaced-panel-arrange "$THEME_ID" "$panel_size" "$panel_color" "${panel_opacity:-}" 2>/dev/null || true
+
+# A theme can put the window buttons on the left (macOS). Only the shipped
+# layout and the ones Spaced itself sets are ever replaced: a layout the user
+# chose survives every switch.
+current_layout=$(gsettings get org.mate.Marco.general button-layout 2>/dev/null | tr -d "'")
+case "$current_layout" in
+    menu:minimize,maximize,close|close,minimize,maximize:)
+        if [ -z "${button_layout:-}" ]; then
+            gsettings reset org.mate.Marco.general button-layout 2>/dev/null || true
+        elif [ "$current_layout" != "$button_layout" ]; then
+            gsettings set org.mate.Marco.general button-layout "$button_layout" 2>/dev/null || true
+        fi
+        ;;
+esac
 
 # GTK 4 / libadwaita ignores these metathemes and only follows color-scheme, so
 # publish the same palette as CSS the Flatpak apps can load themselves. It must

@@ -17,7 +17,7 @@ fi
 pages=/usr/share/spaced-linux/print-test
 size=
 if [ -s "$root/etc/papersize" ]; then
-    size=$(sed -n 's/^[[:space:]]*\([A-Za-z0-9]*\).*/\1/p' "$root/etc/papersize" | head -n 1 | tr '[:upper:]' '[:lower:]')
+    size=$(sed -n 's/^[[:space:]]*\([A-Za-z0-9]*\).*/\1/p' "$root/etc/papersize" | head -n 1 | tr 'A-Z' 'a-z')
 fi
 if [ -z "$size" ]; then
     paper_locale=

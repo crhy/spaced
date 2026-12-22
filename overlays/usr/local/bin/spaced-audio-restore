@@ -10,7 +10,8 @@ profile_state_file=$state_dir/audio-card-profiles
 unavailable_default=''
 
 wait_for_pulse() {
-    for _ in {1..30}; do
+    local attempt
+    for attempt in {1..30}; do
         pactl info >/dev/null 2>&1 && return 0
         sleep 1
     done
@@ -128,7 +129,7 @@ if { read -r saved_volume saved_mute saved_sink < "$state_file"; } 2>/dev/null \
 else
     # Start a new profile at 50%. Later logins restore the saved choice,
     # including intentional mute and zero volume.
-    if read -r current_volume current_mute _ < <(read_current); then
+    if read -r current_volume current_mute current_sink < <(read_current); then
         if [ "$current_volume" -ne 50 ]; then
             pactl set-sink-volume @DEFAULT_SINK@ 50% >/dev/null 2>&1 || true
         fi

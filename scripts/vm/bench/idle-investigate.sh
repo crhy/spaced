@@ -339,7 +339,6 @@ ssh_is_ready() {
     [[ "$banner" == SSH-* ]]
 }
 
-# shellcheck disable=SC2329  # cleanup calls it; the trap EXIT runs cleanup
 stop_vm() {
     if [ -n "$VM_PID_FILE" ] && [ -f "$VM_PID_FILE" ]; then
         local pid
@@ -357,7 +356,6 @@ stop_vm() {
     VM_PID_FILE=''
 }
 
-# shellcheck disable=SC2329  # run by the trap EXIT below
 cleanup() {
     stop_vm
     if [ -n "$HTTP_PID" ] && kill -0 "$HTTP_PID" 2>/dev/null; then

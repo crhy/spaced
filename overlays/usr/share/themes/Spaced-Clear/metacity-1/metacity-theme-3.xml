@@ -1,17 +1,18 @@
 <?xml version="1.0"?>
+<!-- Generated from scripts/window-frame.xml.in by scripts/render-window-frames.py. -->
 <metacity_theme>
 <info>
 	<name>Spaced-Clear</name>
 	<author>Satyajit Sahoo</author>
 	<copyright>GPL</copyright>
 	<date>July, 2012</date>
-	<description>Spaced dark translucent Aero-inspired window frame</description>
+	<description>Spaced clear glass window frame</description>
 </info>
 
 <!-- ::: CONSTANTS ::: -->
 <!-- Fixed colours, not gtk:custom(): the decorator can start before it knows the
  * GTK theme, and then painted white borders and an unreadable title (issue 499).
- * The titlebar is menubar_bg_color of gtk-3.0/gtk.css. -->
+ * A flat titlebar is the colour of the menu bar below it. -->
 <constant name="C_border_focused" value="#0b0b0b" />
 <constant name="C_border_unfocused" value="#141414" />
 <constant name="C_edge_focused" value="#6e6e6e" />
@@ -21,10 +22,11 @@
 <constant name="C_title_unfocused" value="#d0d0d0" />
 <constant name="C_title_unfocused_shadow" value="#000000" />
 <!-- Px constants are pixels: spaced-window-frame-scale multiplies them on a
- * HiDPI desktop. PxCorner must equal rounded_top_left/right below, which the
- * decorator scales by itself. -->
-<constant name="PxCorner" value="8" />
+ * HiDPI desktop. PxCorner is the circle Marco cuts for rounded_top_* below. -->
+<constant name="PxCorner" value="11" />
 <constant name="PxHair" value="1" />
+<constant name="PxTitle" value="4" />
+<constant name="PxIcon" value="16" />
 
 <!-- ::: GEOMETRY ::: -->
 <frame_geometry name="normal" title_scale="medium" rounded_top_left="8" rounded_top_right="8">
@@ -144,14 +146,13 @@
 </draw_ops>
 
 <draw_ops name="entire_background_unfocused">
-	<include name="entire_background_focused" />
+	<rectangle color="#232323" x="0" y="0" width="width" height="height" filled="true" />
 </draw_ops>
 
-<!-- Glass (issues 466, 499): one even sheet in the colour of the menu bar, so frame
- * and application read as a single pane, with a bright line along the top edge
- * that is strongest in the middle, like light on the rim of a lens. No fade:
- * spaced-theme-opacity also turns the decorator's own fade off. -->
-<draw_ops name="glass_glint_focused">
+<!-- No fade added by the decorator itself: spaced-theme-opacity turns it off, so a
+ * glass frame is one even pane (issue 499). -->
+<draw_ops name="titlebar_fill_focused">
+	<rectangle color="#232323" x="0" y="0" width="width" height="height" filled="true" />
 	<gradient type="horizontal" x="0" y="PxHair" width="width" height="PxHair">
 		<color value="#6e6e6e"/>
 		<color value="#e8e8e8"/>
@@ -159,27 +160,22 @@
 	</gradient>
 </draw_ops>
 
-<draw_ops name="glass_glint_unfocused">
+<draw_ops name="titlebar_fill_attached_focused">
+	<rectangle color="#232323" x="0" y="0" width="width" height="height" filled="true" />
+	<gradient type="horizontal" x="0" y="PxHair" width="width" height="PxHair">
+		<color value="#6e6e6e"/>
+		<color value="#e8e8e8"/>
+		<color value="#6e6e6e"/>
+	</gradient>
+</draw_ops>
+
+<draw_ops name="titlebar_fill_unfocused">
+	<rectangle color="#232323" x="0" y="0" width="width" height="height" filled="true" />
 	<gradient type="horizontal" x="0" y="PxHair" width="width" height="PxHair">
 		<color value="#454545"/>
 		<color value="#6a6a6a"/>
 		<color value="#454545"/>
 	</gradient>
-</draw_ops>
-
-<draw_ops name="titlebar_fill_focused">
-	<rectangle color="#232323" x="0" y="0" width="width" height="height" filled="true" />
-	<include name="glass_glint_focused" />
-</draw_ops>
-
-<draw_ops name="titlebar_fill_attached_focused">
-	<rectangle color="#232323" x="0" y="0" width="width" height="height" filled="true" />
-	<include name="glass_glint_focused" />
-</draw_ops>
-
-<draw_ops name="titlebar_fill_unfocused">
-	<rectangle color="#232323" x="0" y="0" width="width" height="height" filled="true" />
-	<include name="glass_glint_unfocused" />
 </draw_ops>
 
 <draw_ops name="titlebar_focused">

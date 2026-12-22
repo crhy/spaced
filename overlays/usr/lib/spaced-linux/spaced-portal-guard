@@ -37,7 +37,7 @@ log_line() {
 }
 
 mount_line() {
-    while read -r _ mp fstype _; do
+    while read -r dev mp fstype opts; do
         if [ "$fstype" = "fuse.portal" ] && [ "$mp" = "$doc_mount" ]; then
             return 0
         fi
@@ -53,12 +53,12 @@ start_portal() {
     # The portal registers on the session bus: keep the environment the
     # session gave us and default to the runtime bus when started detached.
     if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "$runtime_dir/bus" ]; then
-        DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime_dir/bus"
+        DBUS_SESSION_BUS_ADDRESS=unix:path=$runtime_dir/bus
         export DBUS_SESSION_BUS_ADDRESS
     fi
     # Detached, and closed over the lock descriptor so a later exit of the
     # guard never hangs on the portal's lifetime (flock rule from AGENTS.md).
-    setsid env XDG_RUNTIME_DIR="$runtime_dir" "$portal_binary" \
+    setsid env XDG_RUNTIME_DIR=$runtime_dir "$portal_binary" \
         >/dev/null 2>&1 </dev/null 9>&- &
 }
 

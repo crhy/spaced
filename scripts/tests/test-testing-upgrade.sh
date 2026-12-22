@@ -11,10 +11,10 @@ for url in '' https://crhy.github.io/spaced-apt/; do
     if [[ -n "$url" ]]; then args+=(--repository "$url"); fi
     status=0
     bash "$ROOT/scripts/spaced-upgrade-testing.sh" "${args[@]}" > "$WORK/error" 2>&1 || status=$?
-    if [[ $status != 2 ]] || ! grep -q 'retired' "$WORK/error"; then
+    [[ $status == 2 ]] && grep -q 'retired' "$WORK/error" || {
         cat "$WORK/error" >&2
         exit 1
-    fi
+    }
 done
 
 mkdir -p "$WORK/bin"
@@ -93,10 +93,7 @@ MOCK
             grep -qx 'deb \[trusted=yes\] http://legacy.invalid spaced main' "$fixture/etc/apt/sources.list.d/spaced-apt.list"
             grep -qx 'original key' "$fixture/usr/share/keyrings/spaced-archive-keyring.gpg"
             [[ ! -e "$fixture/etc/apt/sources.list.d/spaced-testing.list" ]]
-            if [[ -f "$fixture/commands.log" ]] && grep -q 'helper all' "$fixture/commands.log"; then
-                echo "FAIL: the bootstrap invoked the helper" >&2
-                exit 1
-            fi
+            if [[ -f "$fixture/commands.log" ]]; then ! grep -q 'helper all' "$fixture/commands.log"; fi
             ;;
     esac
     echo "PASS: testing bootstrap $scenario"

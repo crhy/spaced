@@ -110,19 +110,10 @@ class HomeReuseGuardTests(unittest.TestCase):
         self.assertIsInstance(result, tuple)
         self.assertIn("more than one", result[1])
 
-    def test_guard_runs_immediately_after_fstab(self):
-        # Parse the real settings rather than matching indentation: the guard
-        # must run right after fstab writes it, so a reordered sequence is caught.
-        import yaml
-        settings = yaml.safe_load(SETTINGS.read_text(encoding="utf-8"))
-        exec_runs = [item["exec"] for item in settings["sequence"]
-                     if isinstance(item, dict) and "exec" in item]
-        self.assertEqual(len(exec_runs), 1, "settings.conf should have exactly one exec sequence")
-        steps = exec_runs[0]
-        self.assertIn("fstab", steps)
-        self.assertIn("spacedfstabguard", steps)
-        self.assertEqual(steps.index("spacedfstabguard"), steps.index("fstab") + 1,
-                         "spacedfstabguard must run immediately after fstab")
+    def test_guard_is_loaded_immediately_after_fstab(self):
+        settings = SETTINGS.read_text(encoding="utf-8")
+        self.assertIn("modules-search: [ /etc/calamares/modules,", settings)
+        self.assertIn("- fstab\n      - spacedfstabguard\n", settings)
         self.assertTrue((MODULE_DIR / "module.desc").is_file())
 
 

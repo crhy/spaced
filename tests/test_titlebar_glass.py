@@ -77,9 +77,7 @@ class Win7TranslucentParityTests(unittest.TestCase):
             with self.subTest(theme=theme_id):
                 self.assertIn(theme_id, self.opacity.TRANSLUCENT_THEME_IDS)
                 self.assertNotIn(theme_id, self.opacity.FROSTED_THEME_IDS)
-        # A plain translucent theme keeps Win7's clearer 0.64/0.54 either way.
-        self.assertEqual((0.64, 0.54),
-                         self.opacity.frame_opacity(True, False, False))
+        self.assertEqual((0.78, 0.60), self.opacity.frame_opacity(True, False))
 
     def test_win7_light_legacy_titlebar_is_aero_glass_blue(self):
         text = (THEME_ROOT / "Spaced-Win7/metacity-1/metacity-theme-1.xml").read_text(

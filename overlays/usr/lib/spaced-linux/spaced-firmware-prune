@@ -63,7 +63,7 @@ remove_dirs() {
     for dir in "$@"; do
         if [ -d "$firmware/$dir" ]; then
             size=$(du -sm "$firmware/$dir" 2>/dev/null | cut -f1)
-            rm -rf "${firmware:?}/$dir"
+            rm -rf "$firmware/$dir"
             note "removed $dir (${size:-?} MiB): $reason"
         fi
     done

@@ -121,8 +121,7 @@ mkfs.fat -F32 -n EFI "$EFI_PART" >/dev/null
 # virtio disks report as non-rotational, and Calamares then adds discard to the
 # ext4 mount options (fstab.conf: ssdExtraMountOptions). Mirror that decision.
 ROOT_MOUNT_OPTIONS=defaults,noatime
-rotational_file="/sys/block/$(basename "$DISK")/queue/rotational"
-if [ "$(cat "$rotational_file" 2>/dev/null || echo 0)" = 0 ]; then
+if [ "$(cat /sys/block/$(basename "$DISK")/queue/rotational 2>/dev/null || echo 0)" = 0 ]; then
     ROOT_MOUNT_OPTIONS=$ROOT_MOUNT_OPTIONS,discard
 fi
 mkfs.ext4 -F -L rootfs "$ROOT_PART" >/dev/null
@@ -177,7 +176,6 @@ EOF
 # has no network adapter for networkcfg to configure.
 
 # --- remove-live-user hook, then the users module ----------------------------
-# shellcheck disable=SC2016  # the script runs in the chroot, where $(stat) is the target's
 chroot_target 'if id user >/dev/null 2>&1; then
     if [ "$(stat -c %d /)" = "$(stat -c %d /home)" ]; then userdel -r user; else userdel user; fi
 fi

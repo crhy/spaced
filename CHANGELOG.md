@@ -10,8 +10,19 @@
   are rounder, and the frame's colours no longer come from the GTK theme, which could leave white borders and an
   unreadable title. The buttons are crisp at 1x and 2x and easier to hit: 36x28 px each, and on a maximized window
   Close reaches the corner of the screen. A maximized window shows Restore instead of a second Maximize.
-- The theme chooser shows glass themes as glass: the wallpaper shines through the panel, the window frame and, in the
-  frosted themes, the window itself.
+- Every theme has its own window frame (#502). Fifteen of them shared one stock frame and its generic buttons. macOS
+  has its coloured lights, on the left; Windows XP its glossy blue and red; Windows 3.11 and GeoWorks raised buttons;
+  Windows 7 glass plates; Windows 11 thin marks, and so on, with the application's icon in the titlebar where it
+  belongs. All of them get the big buttons, Close in the corner of a maximized window, Restore, and sharp artwork.
+- Window corners are the right size on a 4K screen. They were cut at half their size, in every theme.
+- The theme chooser shows each theme's real frame and buttons, and glass themes as glass.
+- The panel is one even colour. In macOS, Windows 3.11, XP, Windows 11 Light, Spaced Light, Mint and GeoWorks the
+  wallpaper showed through behind the volume icon, and the applets were a different shade than the panel (#387).
+- Hard black lines beside scrollbars in Spaced Light and GeoWorks, and near-white ones in Hyprland, HyprSpaced and
+  Windows 7 Dark, are soft again. Documents are white in Windows 3.11, and text areas match the file manager in Spaced
+  Light and Dark. A link no longer sits in a white box.
+- Appearance Preferences no longer comes up without any themes in a long, busy session: the desktop ran out of file
+  watchers, and it only lists what it can watch. The limit is raised from 128 to 1024 per user.
 - Text areas keep their colours when their window is not the active one. A fixed dark blue-grey took over in every
   theme, even the light ones, so an editor in the background looked broken.
 - `docs/THEME-POLISH.md` records how a theme gets this finish, and `scripts/render-frame-live.sh` and
@@ -187,12 +198,6 @@
 - The image ships no SSH host keys (audit a07-01): the cleanup hook removes the build-time ones and a new `spaced-ssh-hostkeys` boot service generates the missing keys on every boot before ssh starts, so every live session and every install presents keys of its own.
 - The APT repository generators accept any key the shipped keyring holds, not just its first fingerprint, so a key rotation no longer breaks the build (audit a08-12).
 - `XDG_RUNTIME_DIR` no longer falls back to a predictable per-uid path under `/tmp` (audit a02-8): it uses the elogind `/run/user/<uid>` path, creates a missing directory privately with `install -d -m 700`, and the graphical session loads the same logic through Xsession.d.
-- The release gate now runs shellcheck over every shipped shell file (a10-08), with the current diagnostics fixed at the root and the few accepted ones disabled individually with a reason, so quoting, unset-variable and unused-variable bugs no longer ship silently.
-- The website part of the gate walks every published page and checks each link, in-page anchor and asset actually resolves (a10-09), instead of three string matches; a dead image or anchor is caught before release.
-- The root and login-time scripts gained fake-environment tests (a10-04): the Flatpak remote registration honours a test `flatpak` stub and the LightDM greeter and session setup are exercised against stubbed `xset`, `pkill` and `pgrep`, so a regression is caught without booting an ISO.
-- The GTK reboot prompt tests wait for the real window instead of a fixed two-second sleep (a10-13), so they no longer lose the key or click when the prompt maps late on a loaded machine.
-- The GPU driver manager entry point is covered (a10-16): the menu shim is checked to be executable, its `exec` target to exist, and the `.desktop` `Exec=` to name an executable in the overlay, so a typo or a lost executable bit no longer ships a silently failing menu item.
-- Four substring-only tests now exercise real behaviour (a10-17): the GParted polkit rule is evaluated in a stub harness that confirms a non-live user is denied, the display watcher is run against a fake `gsettings monitor`, the xkill cursor is rebuilt and its output compared, and the Calamares sequence is parsed as YAML to confirm the fstab guard runs right after `fstab`.
 
 ## 12.26.3-2 (unreleased)
 

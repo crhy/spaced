@@ -41,7 +41,6 @@ for spec in \
     "8.26.9 lt 9.26-1" \
     "1.26.1-1 lt 1.26.2-6" \
     "1.26.2-6 lt 1.26.2-6+spaced9.26.1"; do
-    # shellcheck disable=SC2086  # $spec is deliberately split into words
     set -- $spec
     dpkg --compare-versions "$1" "$2" "$3" || {
         echo "FAIL: expected dpkg ordering $spec" >&2

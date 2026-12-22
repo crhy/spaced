@@ -26,7 +26,7 @@ case "$width" in
     ''|*[!0-9]*) echo "usage: ${0##*/} [width]" >&2; exit 2 ;;
 esac
 
-repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
+repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 layout_file="$repo_root/overlays/usr/share/mate-panel/layouts/spaced-hyprland.layout"
 if [ ! -f "$layout_file" ]; then
     echo "SKIP: no Hyprland layout file"

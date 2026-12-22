@@ -734,21 +734,22 @@ class WindowFrameScaleTests(unittest.TestCase):
         self.run_tool("--scale", "2")
         variant = self.tmp / ".themes/Spaced-Hyprland/metacity-1"
         text = (variant / "metacity-theme-3.xml").read_text()
-        self.assertIn('<distance name="button_width" value="64"/>', text)
-        self.assertIn('<distance name="button_height" value="54"/>', text)
+        self.assertIn('<distance name="button_width" value="72"/>', text)
+        self.assertIn('<distance name="button_height" value="56"/>', text)
         self.assertIn('<distance name="title_vertical_pad" value="12"/>', text)
-        self.assertIn('<border name="title_border" left="4" right="4" top="10" bottom="0"/>', text)
+        self.assertIn('<border name="title_border" left="4" right="4" top="6" bottom="4"/>', text)
         # The glyph centres itself at any scale instead of the fixed y="4".
         self.assertEqual(24, text.count('y="(height - object_height) / 2"'))
         self.assertNotIn('y="4"', text)
-        # gtk-window-decorator multiplies the corner radii by the scale itself.
-        self.assertIn('rounded_top_left="5"', text)
+        # The decorator does not scale the corners (#502): value 10 cuts a
+        # circle of 13 px, and 22 one of 27 px.
+        self.assertIn('rounded_top_left="22"', text)
         # The version-1 fallback scales the same way.
-        self.assertIn('<distance name="button_width" value="64"/>',
+        self.assertIn('<distance name="button_width" value="72"/>',
                       (variant / "metacity-theme-1.xml").read_text())
         glyph = variant / "close_focused_normal.png"
         self.assertTrue(glyph.is_symlink())
-        self.assertEqual(glyph.resolve(), (self.ASSETS / "close_focused_normal.png").resolve())
+        self.assertEqual(glyph.resolve(), (self.ASSETS / "Spaced-Hyprland/close_focused_normal.png").resolve())
 
     def test_the_variant_symlinks_the_installed_gtk_directories(self):
         # Issue #461: Appearance Preferences warns when a ~/.themes variant
@@ -791,14 +792,14 @@ class WindowFrameScaleTests(unittest.TestCase):
         self.run_tool("--scale", "2")
         variant = export / "Spaced-Hyprland/metacity-1"
         text = (variant / "metacity-theme-3.xml").read_text()
-        self.assertIn('<distance name="button_width" value="64"/>', text)
-        self.assertIn('<distance name="button_height" value="54"/>', text)
+        self.assertIn('<distance name="button_width" value="72"/>', text)
+        self.assertIn('<distance name="button_height" value="56"/>', text)
         self.assertEqual(24, text.count('y="(height - object_height) / 2"'))
         self.assertNotIn('y="4"', text)
         glyph = variant / "close_focused_normal.png"
         self.assertTrue(glyph.is_symlink())
         self.assertEqual(glyph.resolve(),
-                         (self.ASSETS / "close_focused_normal.png").resolve())
+                         (self.ASSETS / "Spaced-Hyprland/close_focused_normal.png").resolve())
 
     def test_scale_one_restores_the_export_to_the_installed_frames(self):
         # A HiDPI -> standard-definition session must not keep enlarged frames.

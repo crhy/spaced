@@ -328,7 +328,7 @@ class BrightSkiesTests(unittest.TestCase):
         title = re.search(r'name="C_title_focused" value="(#\w+)"', frame_xml).group(1)
         pane = re.search(r'name="titlebar_fill_focused">\s*<rectangle color="(#\w+)"', frame_xml).group(1)
         for blur in (False, True):
-            alpha = (module.frame_opacity(True, True, blur, "spaced-clear")[0]
+            alpha = (module.frame_opacity(True, True)[0]
                      * module.CLEAR_GLASS[blur] / 100)
             title_seen, pane_seen = (
                 "#" + "".join(f"{round(alpha * channel + (1 - alpha) * wall):02x}"

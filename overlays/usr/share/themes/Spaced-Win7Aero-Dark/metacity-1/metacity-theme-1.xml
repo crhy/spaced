@@ -16,8 +16,8 @@
 	<distance name="left_titlebar_edge" value="6"/>
 	<distance name="right_titlebar_edge" value="6"/>
 	<distance name="title_vertical_pad" value="6"/>
-	<distance name="button_width" value="32"/>
-	<distance name="button_height" value="27"/>
+	<distance name="button_width" value="36"/>
+	<distance name="button_height" value="28"/>
 	<border name="title_border" left="2" right="2" top="5" bottom="0"/>
 	<border name="button_border" left="0" right="0" top="0" bottom="0"/>
 </frame_geometry>

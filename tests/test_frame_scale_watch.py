@@ -240,14 +240,14 @@ exit 0
         self.assertTrue(self.wait_for_restart(), self.log_text())
         variant = self.home / ".themes/Spaced-Hyprland/metacity-1"
         text = (variant / "metacity-theme-3.xml").read_text(encoding="utf-8")
-        self.assertIn('<distance name="button_width" value="64"/>', text)
+        self.assertIn('<distance name="button_width" value="72"/>', text)
         self.assertTrue((variant / ".spaced-frame-scale").is_file())
         glyph = variant / "close_focused_normal.png"
         self.assertTrue(glyph.is_symlink())
         self.assertEqual(glyph.resolve(),
-                         (ASSETS / "close_focused_normal.png").resolve())
+                         (ASSETS / "Spaced-Hyprland/close_focused_normal.png").resolve())
         export = self.home / ".local/share/themes/Spaced-Hyprland/metacity-1"
-        self.assertIn('<distance name="button_width" value="64"/>',
+        self.assertIn('<distance name="button_width" value="72"/>',
                       (export / "metacity-theme-3.xml").read_text(encoding="utf-8"))
         # The default Spaced Clear must be visible at the same scale from
         # both of Marco's theme lookup locations.

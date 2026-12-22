@@ -42,9 +42,9 @@ VALID_DAYS=${SPACED_APT_VALID_DAYS:-180}
 key_fingerprints=$(gpg --batch --show-keys --with-colons \
     "$ROOT/overlays/usr/share/keyrings/spaced-archive-keyring.gpg" \
     | awk -F: '$1 == "fpr" {print $10}')
-if [[ -z $key_fingerprints ]] || ! grep -qxF -- "$SIGNING_KEY" <<<"$key_fingerprints"; then
+[[ -n $key_fingerprints ]] &&
+    grep -qxF -- "$SIGNING_KEY" <<<"$key_fingerprints" ||
     die "signing key does not match the shipped archive key"
-fi
 gpg --batch --list-secret-keys "$SIGNING_KEY" >/dev/null
 
 package=$(dpkg-deb -f "$DEB" Package)

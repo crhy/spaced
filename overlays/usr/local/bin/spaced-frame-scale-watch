@@ -23,8 +23,7 @@ set -u
 [ -n "${DISPLAY:-}" ] || exit 0
 
 if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
-    XDG_RUNTIME_DIR="/tmp/runtime-$(id -u)"
-    export XDG_RUNTIME_DIR
+    export XDG_RUNTIME_DIR="/tmp/runtime-$(id -u)"
     mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true
     chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
 fi
@@ -90,7 +89,6 @@ xprop_watch=$!
 # children (pkill -P) first, then the watchers, exactly as spaced-theme-monitor
 # does; never pkill -f, which can match this script's own command line.
 watch_pids=("$scale_watch" "$xprop_watch")
-# shellcheck disable=SC2329  # invoked by the trap 'cleanup_watchers' EXIT below
 cleanup_watchers() {
     local wpid pids=()
     for wpid in "${watch_pids[@]}"; do

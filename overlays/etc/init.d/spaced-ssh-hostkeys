@@ -25,17 +25,17 @@ case "${1:-}" in
         mkdir -p "$HOSTKEY_DIR"
         # The four key types openssh-server's postinst generates (OpenSSH
         # 10.6p2): <ssh-keygen -t type> and the default sshd file name.
-        for spec in 'rsa:ssh_host_rsa_key' \
-            'ecdsa:ssh_host_ecdsa_key' \
-            'ed25519:ssh_host_ed25519_key' \
-            'mldsa44-ed25519:ssh_host_mldsa44_ed25519_key'; do
-            type=${spec%%:*}
-            file="$HOSTKEY_DIR/${spec#*:}"
+        for spec in 'rsa ssh_host_rsa_key' \
+            'ecdsa ssh_host_ecdsa_key' \
+            'ed25519 ssh_host_ed25519_key' \
+            'mldsa44-ed25519 ssh_host_mldsa44_ed25519_key'; do
+            set -- $spec
+            file="$HOSTKEY_DIR/$2"
             [ -f "$file" ] && continue
             # A generation failure is logged but never blocks boot; sshd then
             # reports the missing key itself.
-            ssh-keygen -q -t "$type" -f "$file" -N '' ||
-                echo "spaced-ssh-hostkeys: ssh-keygen -t $type failed for $file" >&2
+            ssh-keygen -q -t "$1" -f "$file" -N '' ||
+                echo "spaced-ssh-hostkeys: ssh-keygen -t $1 failed for $file" >&2
         done
         ;;
     stop) : ;;

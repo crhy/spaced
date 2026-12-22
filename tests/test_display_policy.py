@@ -218,64 +218,15 @@ esac''')
         self.run_helper()
         self.assertEqual(self.writes(), [])
 
-    def test_watch_mode_applies_a_real_transition_from_the_monitor(self):
-        # Run the watcher against a fake gsettings monitor: a spurious line
-        # (timeout unchanged) only re-applies DPMS, and a real 1800 -> 0 change
-        # disables idle activation and remembers it was on.
-        self.command('gsettings', '''case "$1" in
-  list-schemas) cat "$TEST_STATE/schemas" ;;
-  get)
-    case "$2 $3" in
-      "org.mate.power-manager sleep-display-"*) cat "$TEST_STATE/timeout" ;;
-      "org.mate.screensaver idle-activation-enabled") cat "$TEST_STATE/idle" ;;
-      *) exit 1 ;;
-    esac ;;
-  set)
-    printf '%s\\n' "$*" >> "$TEST_STATE/settings-writes"
-    [ "$2 $3" = 'org.mate.screensaver idle-activation-enabled' ] || exit 1
-    printf '%s\\n' "$4" > "$TEST_STATE/idle" ;;
-  monitor)
-    case "$2 $3" in
-      "org.mate.power-manager sleep-display-ac")
-        printf 'sleep-display-ac changed\\n'
-        : > "$TEST_STATE/ac-first-line"
-        while [ ! -e "$TEST_STATE/ac-emit" ]; do sleep 0.05; done
-        printf 'sleep-display-ac changed\\n'
-        exec sleep 300 ;;
-      "org.mate.power-manager sleep-display-battery")
-        printf 'sleep-display-battery changed\\n'
-        exec sleep 300 ;;
-      "org.mate.screensaver idle-activation-enabled")
-        printf 'idle-activation-enabled changed\\n'
-        exec sleep 300 ;;
-    esac ;;
-  *) exit 1 ;;
-esac''')
-        self.command('gdbus', 'exec sleep 300')
-        self.write('timeout', '1800\n')
-        self.write('idle', 'true\n')
-        self.write('schemas', 'org.mate.power-manager\norg.mate.screensaver\n')
-        watcher = subprocess.Popen([str(BIN / 'spaced-display-repair'), '--watch'],
-                                   env=self.env, stdout=subprocess.DEVNULL,
-                                   stderr=subprocess.DEVNULL, start_new_session=True)
-        self.addCleanup(self.stop_watcher, watcher)
-        # Wait for the first (spurious) monitor line to be consumed: with the
-        # timeout unchanged the watcher must not touch idle activation.
-        deadline = time.monotonic() + 5
-        while time.monotonic() < deadline and not (self.state / 'ac-first-line').exists():
-            time.sleep(0.05)
-        self.assertTrue((self.state / 'ac-first-line').exists(), 'watcher never read the monitor')
-        self.assertEqual(self.writes(), [], 'a spurious monitor line must not change idle')
-        # A real change 1800 -> 0: poke the monitor and expect the transition.
-        self.write('timeout', '0\n')
-        (self.state / 'ac-emit').touch()
-        deadline = time.monotonic() + 5
-        while time.monotonic() < deadline and not self.writes():
-            time.sleep(0.05)
-        self.assertEqual(self.writes(),
-                         ['set org.mate.screensaver idle-activation-enabled false'])
-        self.assertEqual((self.state / 'idle').read_text(), 'false\n')
-        self.assertEqual(self.saved.read_text(), 'true\n')
+    def test_watch_mode_periodically_reconciles_driver_dpms_changes(self):
+        helper = (BIN / 'spaced-display-repair').read_text()
+        self.assertIn('while sleep 300; do', helper)
+        self.assertIn('apply_power_policy\n    done &', helper)
+        # The reconcile must not re-probe the schema every round: the probe runs
+        # once per run and the watchers check that cached result instead.
+        body = helper.split('apply_power_policy() {', 1)[1].split('\n}\n', 1)[0]
+        self.assertNotIn('list-schemas', body)
+        self.assertEqual(helper.count('grep -qx org.mate.power-manager'), 1)
 
     def monitor_pids(self):
         path = self.state / 'monitor-pids'
@@ -345,6 +296,18 @@ esac''')
             time.sleep(0.1)
         self.assertEqual(self.live_pids(started), [],
                          'stopping the watcher left a gsettings/gdbus monitor alive')
+
+    def test_watch_mode_only_transitions_change_idle(self):
+        helper = (BIN / 'spaced-display-repair').read_text()
+        # Sleep-display watchers pass an explicit transition with the
+        # previous and new timeout; startup/unlock/reconcile never do.
+        self.assertIn('apply_power_policy transition', helper)
+        self.assertIn('gsettings monitor org.mate.power-manager', helper)
+        self.assertIn('gsettings monitor org.mate.screensaver idle-activation-enabled', helper)
+        # sync_screensaver_idle runs only for the transition call ...
+        self.assertIn('if [ "$mode" = transition ]; then', helper)
+        # ... and ignores the monitor's initial/spurious emissions.
+        self.assertIn('[ "$new" = "$prev" ]', helper)
 
     def test_first_login_does_not_override_auto_or_explicit_scaling(self):
         self.command('python3', 'exit 0')

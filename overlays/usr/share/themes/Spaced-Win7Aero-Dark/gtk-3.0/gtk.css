@@ -7,8 +7,8 @@
 @define-color theme_selected_fg_color #101820;
 @define-color theme_tooltip_bg_color #101820;
 @define-color theme_tooltip_fg_color #ffffff;
-@define-color light_shadow #ffffff;
-@define-color dark_shadow #a6bacb;
+@define-color light_shadow #35506a;
+@define-color dark_shadow #0a121a;
 @define-color info_fg_color #000000;
 @define-color info_bg_color #fcf6ca;
 @define-color warning_fg_color #000000;

@@ -8,6 +8,7 @@ panel picture stops at the applet edge and the sections read as grey slabs.
 """
 
 import json
+import os
 import re
 import unittest
 from pathlib import Path
@@ -178,6 +179,33 @@ class PanelAppletSurfaceTests(unittest.TestCase):
                 self.assertNotIn("transparent", fills,
                                  "the panel surface itself became transparent")
 
+    def test_no_theme_paints_the_panel_toplevel_child_containers(self):
+        # mate-panel paints the user's picture/colour on the panel window and
+        # tags only the toplevel with mate-custom-panel-background, so the
+        # toplevel's child containers (its grid) must stay unpainted: an opaque
+        # child covers the user's background in image and colour panel modes.
+        # Spaced-Geoworks shipped exactly that bug and only the full real-panel
+        # gate caught it; this keeps the fast suite guarding it too.
+        child_container = re.compile(
+            r"^\.(mate-panel-menu-bar|gnome-panel-menu-bar)\s*>\s*(grid|box)$")
+        shipped = sorted(path.name for path in THEME_ROOT.iterdir()
+                         if path.is_dir() and path.name.startswith("Spaced-"))
+        for gtk_theme in shipped:
+            offenders = []
+            for selectors, declarations in css_rules(self.css_for(gtk_theme)):
+                if not any(child_container.match(token)
+                           for token in rule_tokens(selectors)):
+                    continue
+                background = re.search(r"background-color:\s*([^;]+)",
+                                       declarations)
+                if background and "transparent" not in background.group(1):
+                    offenders.append(selectors)
+            with self.subTest(theme=gtk_theme):
+                self.assertEqual(
+                    offenders, [],
+                    "the panel's child containers are painted opaquely, so "
+                    "they cover the user's panel background")
+
     def host_rule_tokens(self, css):
         return {token for rule in host_rules(css) for token in rule[0]}
 
@@ -239,6 +267,40 @@ class PanelAppletSurfaceTests(unittest.TestCase):
     def test_registry_covers_sixteen_themes(self):
         self.assertEqual(16, len(self.themes))
         self.assertEqual(16, len({theme["gtk_theme"] for theme in self.themes}))
+
+    def test_every_shipped_theme_loads_the_shared_overrides(self):
+        # The registry lists the sixteen selectable themes; Spaced-Dark is the
+        # base theme that carries the shared rules and is not selectable. The
+        # live panel gate (scripts/panel-background-gate.sh) tests every
+        # theme *directory*, so a directory that never loads the shared
+        # overrides would be tested but never fixed by them. All seventeen
+        # must import Spaced-Dark's spaced-overrides.css.
+        shipped = sorted(path.name for path in THEME_ROOT.iterdir()
+                         if path.is_dir() and path.name.startswith("Spaced-"))
+        self.assertIn("Spaced-Dark", shipped)
+        for gtk_theme in shipped:
+            css = self.css_for(gtk_theme)
+            with self.subTest(theme=gtk_theme):
+                self.assertRegex(
+                    css, r"@import\s+url\([^)]*spaced-overrides\.css",
+                    "the shared applet rules never load for this theme")
+
+    def test_panel_background_gate_exists_and_is_wired(self):
+        # Issue #387 was verified by unit tests alone for one release and the
+        # reporter still saw grey slabs, so the real-panel gate must stay
+        # wired into scripts/check.sh; deleting or unwiring it fails here.
+        gate = ROOT / "scripts" / "panel-background-gate.sh"
+        check = ROOT / "scripts" / "check.sh"
+        self.assertTrue(gate.is_file(), "scripts/panel-background-gate.sh is gone")
+        self.assertTrue(os.access(gate, os.X_OK), "the panel gate is not executable")
+        gate_text = gate.read_text(encoding="utf-8")
+        self.assertIn("PANEL_GATE_FULL", gate_text,
+                      "the gate lost its full-matrix mode for releases")
+        self.assertIn("Spaced-Dark", gate_text,
+                      "the gate no longer covers the theme from the report")
+        check_text = check.read_text(encoding="utf-8")
+        self.assertIn("panel-background-gate.sh", check_text,
+                      "scripts/check.sh no longer runs the panel background gate")
 
 
 if __name__ == "__main__":

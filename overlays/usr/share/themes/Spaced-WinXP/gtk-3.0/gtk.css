@@ -187,6 +187,17 @@ PanelApplet, MatePanelApplet, NaTrayApplet,
     box-shadow: none;
 }
 
+/* The applets continue the taskbar's own gradient. */
+#PanelPlug:not(.mate-custom-panel-background) {
+    background-image: linear-gradient(to bottom, #3b80f7, #245edb 48%, #1941a5);
+    background-color: #245edb;
+}
+
+#PanelPlug:not(.mate-custom-panel-background) #PanelApplet button:not(.brisk-button) {
+    background-color: transparent;
+    background-image: none;
+}
+
 /* Brisk cannot reproduce Luna's exact two-column Start menu topology, but its
  * category and application panes map naturally to the pale-blue system-links
  * column and white programs column. Blue framing and classic selection states

@@ -82,6 +82,7 @@ SETTINGS_PATHS=(
     etc/skel
     etc/sysctl.d/60-spaced-coredump.conf
     etc/sysctl.d/70-spaced-memory.conf
+    etc/sysctl.d/70-spaced-watchers.conf
     etc/brave/policies/managed/spaced-extensions.json
     etc/xdg/autostart/spaced-audio-restore.desktop
     etc/xdg/autostart/spaced-boot-fallback-notice.desktop

@@ -115,11 +115,9 @@ check_local() {
     else
         fail "user shares are disabled (usershare max shares is 0 or unset, issue #253)"
     fi
-    if printf '%s\n' "$params" | grep -Eiq 'usershare allow guests = (yes|true)'; then
-        pass "usershare allow guests = yes"
-    else
-        fail "guest user shares are not allowed, so Caja's Guest access option fails"
-    fi
+    printf '%s\n' "$params" | grep -Eiq 'usershare allow guests = (yes|true)' \
+        && pass "usershare allow guests = yes" \
+        || fail "guest user shares are not allowed, so Caja's Guest access option fails"
     info "testparm: $(printf '%s\n' "$params" | grep -Ei 'map to guest|server min protocol|server signing|interfaces|bind interfaces only' | sed 's/^[[:space:]]*//' | paste -sd ';' -)"
 
     if id -nG | tr ' ' '\n' | grep -qx sambashare; then
@@ -193,11 +191,8 @@ check_local() {
 serve() {
     header "serve"
     if [ "${1:-}" = --stop ]; then
-    if net usershare delete "$SERVE_NAME" >/dev/null 2>&1; then
-        pass "removed share $SERVE_NAME"
-    else
-        info "share $SERVE_NAME was not present"
-    fi
+        net usershare delete "$SERVE_NAME" >/dev/null 2>&1 && pass "removed share $SERVE_NAME" \
+            || info "share $SERVE_NAME was not present"
         info "test folder $SERVE_DIR kept; delete it by hand when done"
         return
     fi
@@ -240,11 +235,8 @@ check_peer() {
     fi
     case $host in
         *.*|[0-9]*) ;;
-        *) if getent hosts "$host.local" >/dev/null; then
-               pass "$host.local resolves over mDNS"
-           else
-               warn "$host.local does not resolve over mDNS"
-           fi ;;
+        *) getent hosts "$host.local" >/dev/null && pass "$host.local resolves over mDNS" \
+               || warn "$host.local does not resolve over mDNS" ;;
     esac
     have nmblookup && info "NetBIOS: $(nmblookup -A "$address" 2>/dev/null | grep -m1 '<00>' | awk '{print $1}' || true)"
 
@@ -276,11 +268,8 @@ check_peer() {
         fi
         round_trip "user $user (signed, as Windows 11 requires)" "//$address/$share" -U "$user%$password" \
             --client-protection=sign
-        if smbclient "//$address/$share" -U "$user%$password" -c 'quit' -m SMB3 >/dev/null 2>&1; then
-            pass "SMB3 negotiated with $address"
-        else
-            warn "SMB3 not negotiated with $address"
-        fi
+        smbclient "//$address/$share" -U "$user%$password" -c 'quit' -m SMB3 >/dev/null 2>&1 \
+            && pass "SMB3 negotiated with $address" || warn "SMB3 not negotiated with $address"
     fi
 
     # The path Caja and Gigolo use (GVfs), not smbclient.

@@ -46,7 +46,7 @@ prepare() {
     fi
     nic=$(nmcli -t -f DEVICE,TYPE,STATE device 2>/dev/null | awk -F: '$2=="ethernet"{print $1; exit}')
     if [ -z "$nic" ]; then
-        nic=$(find /sys/class/net -mindepth 1 -maxdepth 1 ! -name lo -printf '%f\n' 2>/dev/null | head -1)
+        nic=$(ls /sys/class/net 2>/dev/null | grep -v '^lo$' | head -1)
     fi
     log "soak prepare: network device ${nic:-<none>}"
     if [ -n "$nic" ]; then
@@ -83,7 +83,6 @@ prepare() {
     # shows under a real print load. One job every five minutes, detached like
     # the sampler, with every attempt's exit code recorded.
     printf 'Spaced Linux soak print job %s\n' "$(date -u +%FT%TZ)" > /var/tmp/soak-page.txt
-    # shellcheck disable=SC2016  # the guest script's own $(date) and $end stay unexpanded here
     setsid nohup /bin/bash -c '
         end=$(( $(date +%s) + '"$minutes"' * 60 ))
         while [ "$(date +%s)" -lt "$end" ]; do
@@ -115,7 +114,9 @@ finish() {
     dmesg > "$DIR/dmesg.txt" 2>&1
     ps -eo pid=,ppid=,user=,comm=,args= > "$DIR/final.ps" 2>&1
     ls -l /etc/rc5.d/ /etc/init.d/ > "$DIR/services-enabled.tsv" 2>&1
-    { free -m; df -m; cat /proc/meminfo; } >> "$DIR/meminfo.txt" 2>&1
+    free -m >> "$DIR/meminfo.txt" 2>&1
+    df -m >> "$DIR/meminfo.txt" 2>&1
+    cat /proc/meminfo >> "$DIR/meminfo.txt" 2>&1
     echo SOAK-FIN-OK
 }
 

@@ -156,7 +156,6 @@ is_protected() {
             pat_ver=""
         fi
         # Unquoted right-hand side: the pattern is a glob.
-        # shellcheck disable=SC2053  # the right-hand side is an intentional glob pattern
         [[ "$pkg" == $pat_pkg ]] || continue
         if [[ -z "$pat_ver" ]] || version_eq "$ver" "$pat_ver"; then
             return 0

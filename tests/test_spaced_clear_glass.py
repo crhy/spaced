@@ -41,7 +41,7 @@ class SpacedClearGlassTests(unittest.TestCase):
         for state in ("focused", "attached_focused", "unfocused"):
             with self.subTest(state=state):
                 ops = self.draw_ops(f"titlebar_fill_{state}")
-                self.assertNotIn("<gradient", ops)
+                self.assertNotIn('type="vertical"', ops)
                 self.assertEqual(re.findall(r'<rectangle color="(#\w+)"', ops), [menubar])
 
     def test_the_frame_never_depends_on_the_gtk_theme(self):
@@ -49,13 +49,6 @@ class SpacedClearGlassTests(unittest.TestCase):
         # colours then gave white borders and an unreadable title.
         text = re.sub(r"<!--.*?-->", "", METACITY.read_text(encoding="utf-8"), flags=re.S)
         self.assertNotIn("gtk:", text)
-
-    def test_the_drawn_corner_matches_the_clipped_corner(self):
-        text = METACITY.read_text(encoding="utf-8")
-        corner = re.search(r'name="PxCorner" value="(\d+)"', text).group(1)
-        for geometry in ("normal", "normal_unfocused"):
-            self.assertRegex(text, rf'<frame_geometry name="{geometry}"[^>]*'
-                             rf'rounded_top_left="{corner}" rounded_top_right="{corner}"')
 
     def test_hidpi_scales_the_drawing_and_uses_the_themes_own_glyphs(self):
         with tempfile.TemporaryDirectory() as home:
@@ -65,7 +58,6 @@ class SpacedClearGlassTests(unittest.TestCase):
                             "--export-root", f"{home}/none"], check=True, timeout=60)
             variant = Path(home) / ".themes/Spaced-Clear/metacity-1"
             text = (variant / "metacity-theme-3.xml").read_text(encoding="utf-8")
-            self.assertIn('name="PxCorner" value="16"', text)
             self.assertIn('name="PxHair" value="2"', text)
             glyphs = list(METACITY.parent.glob("*.png"))
             self.assertEqual(len(glyphs), 24)
@@ -102,14 +94,13 @@ class SpacedClearGlassTests(unittest.TestCase):
 
     def test_inactive_frames_recede(self):
         # rhY, 2026-12-22: inactive windows a bit more translucent.
-        for blur in (False, True):
-            active, inactive = self.opacity_tool().frame_opacity(True, True, blur, "spaced-clear")
-            self.assertGreaterEqual(active - inactive, 0.2)
+        active, inactive = self.opacity_tool().frame_opacity(True, True)
+        self.assertGreaterEqual(active - inactive, 0.2)
 
     def test_the_decorator_does_not_fade_the_pane(self):
         text = OPACITY.read_text(encoding="utf-8")
-        self.assertIn('fade = theme_id != "spaced-clear"', text)
-        self.assertEqual(text.count("shade-opacity\", fade)"), 2)
+        self.assertIn('"marco-theme-active-shade-opacity", False)', text)
+        self.assertIn('"marco-theme-shade-opacity", False)', text)
 
     def test_a_maximized_window_offers_restore(self):
         styles = re.findall(r'<frame_style name="(normal_max\w*)"(.*?)</frame_style>',

@@ -8,7 +8,6 @@ VERSION=2:0.8.18-8+spaced12.26
 FILE_VERSION=${VERSION#*:}
 files=()
 # Ship the rebuilt runtime package; debug symbols stay in the build artifacts.
-# shellcheck disable=SC2043  # the loop is the per-package pattern; one package ships today
 for package in compiz-plugins-main; do
     arch=amd64
     file="$ARTIFACTS/${package}_${FILE_VERSION}_${arch}.deb"

@@ -50,9 +50,11 @@ class SwitcherHarness(unittest.TestCase):
              '        cat "$TEST_STATE/toplevels" 2>/dev/null ;;\n'
              '      "org.mate.background picture-options")\n'
              '        cat "$TEST_STATE/picture-options" 2>/dev/null ;;\n'
+             '      "org.mate.Marco.general button-layout")\n'
+             '        cat "$TEST_STATE/button-layout" 2>/dev/null ;;\n'
              '    esac\n'
              '    ;;\n'
-             '  set) printf "%s\\n" "$*" >> "$TEST_STATE/settings-writes" ;;\n'
+             '  set|reset) printf "%s\\n" "$*" >> "$TEST_STATE/settings-writes" ;;\n'
              'esac\n'),
             ("logger",
              '#!/bin/bash\nprintf "%s\\n" "$*" >> "$TEST_STATE/logger-calls"\n'),
@@ -129,6 +131,32 @@ class SwitcherToplevelTests(SwitcherHarness):
         writes = self.writes()
         self.assertTrue(any("toplevels/bottom/" in line for line in writes),
                         f"the fallback toplevel was never themed: {writes}")
+
+
+class SwitcherButtonLayoutTests(SwitcherHarness):
+    """macOS puts its window buttons on the left (#502); every other theme puts
+    them back, and a layout of the user's own is never touched."""
+
+    DEFAULT = "'menu:minimize,maximize,close'"
+    MACOS = "'close,minimize,maximize:'"
+
+    def layout_writes(self, current, theme):
+        (self.state / "button-layout").write_text(current + "\n", encoding="utf-8")
+        result = self.switch(theme)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return [line for line in self.writes() if "button-layout" in line]
+
+    def test_macos_moves_the_buttons_to_the_left(self):
+        self.assertEqual(self.layout_writes(self.DEFAULT, "macos"),
+                         ["set org.mate.Marco.general button-layout close,minimize,maximize:"])
+
+    def test_leaving_macos_puts_them_back(self):
+        self.assertEqual(self.layout_writes(self.MACOS, "spaced-clear"),
+                         ["reset org.mate.Marco.general button-layout"])
+
+    def test_the_users_own_layout_survives(self):
+        for theme in ("macos", "spaced-clear"):
+            self.assertEqual(self.layout_writes("'menu:close'", theme), [])
 
 
 class SwitcherRegistryTests(SwitcherHarness):

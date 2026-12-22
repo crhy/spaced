@@ -448,27 +448,21 @@ def notify_blur_off():
         pass
 
 
-def frame_opacity(translucent, frosted, blur, theme_id=""):
-    """The (active, inactive) GWD decoration opacity for these facts.
+def frame_opacity(translucent, frosted):
+    """The (active, inactive) GWD decoration opacity of a theme.
 
-    A frosted theme keeps the deep frost (0.45/0.35) only while Compiz blur is
-    actually on - blur is what turns the faint frames into glass.  With blur off
-    (#445 weak graphics at 4K) the frost would read as flat grey, so the frosted
-    theme wears Win7's clearer translucency (0.64/0.54) and its frame art carries
-    the Aero glass instead (#466).  A plain translucent theme (Windows 7) keeps
-    0.64/0.54 either way; anything else is fully opaque.  The default Spaced
-    theme lets its inactive frames recede further, so the active window stands
-    out (#499)."""
-    if theme_id == "spaced-clear":
+    A glass frame is one even pane (#499), so it is solid enough for the title
+    and the buttons to read over any wallpaper, and an inactive one recedes.
+    On a frosted theme the opacity of the application multiplies with this, so
+    its frame is clearer still than the number says.  Other themes are opaque."""
+    if frosted:
         return (0.80, 0.55)
-    if frosted and blur:
-        return (0.45, 0.35)
     if translucent:
-        return (0.64, 0.54)
+        return (0.78, 0.60)
     return (1.0, 1.0)
 
 
-def set_decorator_opacity(translucent, frosted=False, blur=False, theme_id=""):
+def set_decorator_opacity(translucent, frosted=False):
     """Use GWD's decoration-only opacity; application contents stay opaque."""
     try:
         from gi.repository import Gio
@@ -477,14 +471,13 @@ def set_decorator_opacity(translucent, frosted=False, blur=False, theme_id=""):
     except Exception:
         return
 
-    active, inactive = frame_opacity(translucent, frosted, blur, theme_id)
+    active, inactive = frame_opacity(translucent, frosted)
     settings.set_double("marco-theme-active-opacity", active)
     settings.set_double("marco-theme-opacity", inactive)
     # The decorator's own fade runs from solid beside the window to clear at the
-    # rim. The Spaced theme is an even pane instead.
-    fade = theme_id != "spaced-clear"
-    settings.set_boolean("marco-theme-active-shade-opacity", fade)
-    settings.set_boolean("marco-theme-shade-opacity", fade)
+    # rim, which reads as a strip stuck on the window. Glass is one even pane.
+    settings.set_boolean("marco-theme-active-shade-opacity", False)
+    settings.set_boolean("marco-theme-shade-opacity", False)
     Gio.Settings.sync()
 
 
@@ -494,11 +487,8 @@ def main():
     translucent = theme_id in TRANSLUCENT_THEME_IDS
     frosted = theme_id in FROSTED_THEME_IDS
 
-    # Decide blur before the frame opacity (#466): a frosted theme's frame
-    # only reads as glass while Compiz blur is actually on.  On weak built-in
-    # graphics at a wide screen blur stays off (#445), and the frames then wear
-    # Win7's clearer translucency so the Aero art carries the glass instead of
-    # going flat grey.
+    # On weak built-in graphics at a wide screen blur stays off (#445); the
+    # Spaced theme's applications are then a bit denser (CLEAR_GLASS).
     gpus = discover_gpus()
     blur = frosted
     if frosted and not force_blur() and blur_on_weak_gpu(gpus, screen_width()):
@@ -509,9 +499,7 @@ def main():
             notify_blur_off()
         blur = False
 
-    # Blur on keeps the deep frost (0.45/0.35); blur off falls back to Win7's
-    # clearer 0.64/0.54 so the frame art still reads as Aero glass.
-    set_decorator_opacity(translucent, frosted, blur, theme_id)
+    set_decorator_opacity(translucent, frosted)
 
     try:
         import compizconfig

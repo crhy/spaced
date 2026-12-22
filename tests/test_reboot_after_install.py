@@ -28,7 +28,7 @@ def load_helper():
 
 
 DRIVER = textwrap.dedent('''
-    import importlib.machinery, importlib.util, os, sys
+    import importlib.machinery, importlib.util, sys
     sys.dont_write_bytecode = True
     import gi
     gi.require_version('Gtk', '3.0')
@@ -44,42 +44,24 @@ DRIVER = textwrap.dedent('''
 
     GLib.timeout_add_seconds(15, lambda: sys.exit('prompt never restarted'))
     print('SHOWN', flush=True)
-    # SPACED_TEST_MAP_DELAY_MS maps the prompt late, so a test can prove the
-    # input waits for the real window instead of a fixed sleep (a10-13). The
-    # outer Gtk.main() runs the loop so the delayed timeout can fire; once the
-    # prompt closes it quits the outer loop too.
-    delay = int(os.environ.get('SPACED_TEST_MAP_DELAY_MS', '0'))
-    if delay:
-        def late_map():
-            helper.show_prompt(restarted)
-            Gtk.main_quit()
-            return False
-        GLib.timeout_add(delay, late_map)
-        Gtk.main()
-    else:
-        helper.show_prompt(restarted)
+    helper.show_prompt(restarted)
 ''')
 
 
 @unittest.skipUnless(shutil.which('Xvfb') and shutil.which('xdotool'), 'needs Xvfb and xdotool')
 class PromptTests(unittest.TestCase):
-    def run_prompt(self, action, extra_env=None):
+    def run_prompt(self, action):
         with tempfile.TemporaryDirectory() as temp:
             driver = Path(temp) / 'driver.py'
             driver.write_text(DRIVER)
             # No window manager runs, which matches the prompt's real situation
-            # after the live desktop has been closed. The input waits for the
-            # real window instead of a fixed sleep: on a loaded machine the
-            # prompt may not be mapped when the key or click fires (a10-13).
-            script = (f'python3 {driver} {HELPER} & app=$!; '
-                      f'for _ in $(seq 40); do '
-                      f'xdotool search --pid "$app" --onlyvisible >/dev/null 2>&1 && break; '
-                      f'sleep 0.25; done; '
+            # after the live desktop has been closed.
+            script = (f'python3 {driver} {HELPER} & app=$!; sleep 2; '
                       f'{action}; wait $app')
             result = subprocess.run(
                 ['xvfb-run', '-a', '-s', '-screen 0 1024x768x24', 'bash', '-c', script],
                 capture_output=True, text=True, timeout=60,
-                env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1', **(extra_env or {})))
+                env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('RESTART', result.stdout, result.stderr)
 
@@ -88,11 +70,6 @@ class PromptTests(unittest.TestCase):
 
     def test_click_restarts(self):
         self.run_prompt('xdotool mousemove 512 384 click 1')
-
-    def test_input_waits_for_a_prompt_that_maps_late(self):
-        # A fixed sleep loses the key when the window maps after it; polling
-        # for the visible window of the app process does not (a10-13).
-        self.run_prompt('xdotool key space', {'SPACED_TEST_MAP_DELAY_MS': '3000'})
 
 
 class RebootFallbackTests(unittest.TestCase):

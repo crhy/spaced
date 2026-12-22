@@ -59,6 +59,7 @@
       "id": "macos",
       "name": "Mac OS X",
       "gtk_theme": "Spaced-MacOS",
+      "button_layout": "close,minimize,maximize:",
       "wallpaper": "/usr/share/backgrounds/spaced/macos.jpg",
       "panel_layout": "spaced-macos",
       "panel_position": "top",

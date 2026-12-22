@@ -253,6 +253,34 @@ notebook > header tab:checked > label:backdrop {
     color: @panel_fg_color;
 }
 
+/* A link is text, not a button face. */
+button.link,
+button.link:hover,
+button.link:active {
+    background-color: transparent;
+    background-image: none;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+/* Outrank the general window colour, unless the user set a picture or colour. */
+.background.mate-panel-menu-bar:not(.mate-custom-panel-background),
+.background.gnome-panel-menu-bar:not(.mate-custom-panel-background) {
+    background-color: @panel_bg_color;
+    color: @panel_fg_color;
+}
+
+/* The panel window itself carries the panel's colour, or the user's picture. Its
+ * containers must stay clear: the general box and grid rules paint them in the
+ * window colour, a shade off from the applets, and over the picture (#387). */
+.mate-panel-menu-bar > box,
+.mate-panel-menu-bar > grid,
+.gnome-panel-menu-bar > box,
+.gnome-panel-menu-bar > grid {
+    background-color: transparent;
+    background-image: none;
+}
+
 .mate-panel-menu-bar #PanelApplet label,
 .mate-panel-menu-bar #PanelApplet image,
 .gnome-panel-menu-bar #PanelApplet label,
@@ -310,6 +338,13 @@ NaTrayApplet,
     color: @panel_fg_color;
     border-color: transparent;
     box-shadow: none;
+}
+
+/* With the panel's own colour (no picture, no colour set by the user) the plug
+ * has to paint it. A transparent plug is a hole under Compiz: the wallpaper
+ * showed through the panel behind the volume icon and around the clock. */
+#PanelPlug:not(.mate-custom-panel-background) {
+    background-color: @panel_bg_color;
 }
 
 /* #428: keep the selected calendar date on the semantic selection pair.

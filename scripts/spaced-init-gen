@@ -81,7 +81,7 @@ section_value() {
 section_tokens() {
     section "$1" \
         | sed -n "s/^[[:space:]]*$2[[:space:]]*=[[:space:]]*\(.*\)$/\1/p" \
-        | tr '[:space:]' '\n' \
+        | tr ' \t' '\n\n' \
         | sed 's/\r$//;s/[[:space:]]*$//' \
         | sed '/^$/d'
 }
@@ -116,9 +116,9 @@ for key in After Wants; do
     while IFS= read -r tok; do
         [ -n "$tok" ] || continue
         case "$tok" in
-            *network*) add_required "\$network" ;;
-            *remote-fs*|*remote_fs*) add_required "\$remote_fs" ;;
-            *syslog*) add_required "\$syslog" ;;
+            *network*) add_required '$network' ;;
+            *remote-fs*|*remote_fs*) add_required '$remote_fs' ;;
+            *syslog*) add_required '$syslog' ;;
         esac
     done < <(section_tokens Unit "$key")
 done

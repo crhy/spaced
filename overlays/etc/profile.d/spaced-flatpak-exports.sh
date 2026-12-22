@@ -1,4 +1,3 @@
-# shellcheck shell=sh
 # Keep terminal-launched desktop processes consistent with the graphical MATE
 # session. The paths are included even before the first Flatpak is installed.
 XDG_DATA_DIRS=${XDG_DATA_DIRS:-/usr/local/share:/usr/share}

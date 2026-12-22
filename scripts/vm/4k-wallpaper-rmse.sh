@@ -46,7 +46,7 @@ for file in caja_1.26.4.orig.tar.xz caja_1.26.4-3.dsc; do
         echo "Missing $CAJA_DOWNLOADS/$file. Run scripts/iso/build-caja.sh --prepare-only first." >&2
         exit 1; }
 done
-mapfile -t PATCH_FILES < <(find "$CAJA_PATCH_DIR" -maxdepth 1 -name '0*.patch' | sort)
+mapfile -t PATCH_FILES < <(ls "$CAJA_PATCH_DIR"/0*.patch | sort)
 [ "${#PATCH_FILES[@]}" -ge 4 ] || {
     echo "Expected at least four Caja patches in $CAJA_PATCH_DIR" >&2; exit 1; }
 
@@ -206,12 +206,10 @@ sleep 15
 echo "Desktop ready after $((SECONDS - started))s"
 
 echo "Phase 3/6: shipping the test wallpaper and the Caja $CAJA_VERSION source into the guest"
-{
-    guest "mkdir -p $GUEST_DIR/src $GUEST_DIR/patches"
-    guest_file "$WALLPAPER" "$GUEST_DIR/test-wallpaper.png"
-    guest_file "$CAJA_DOWNLOADS/caja_1.26.4.orig.tar.xz" "$GUEST_DIR/src/"
-    guest_file "$CAJA_DOWNLOADS/caja_1.26.4-3.debian.tar.xz" "$GUEST_DIR/src/"
-} >> "$ARTIFACT_DIR/guest.log" 2>&1
+guest "mkdir -p $GUEST_DIR/src $GUEST_DIR/patches" >> "$ARTIFACT_DIR/guest.log" 2>&1
+guest_file "$WALLPAPER" "$GUEST_DIR/test-wallpaper.png" >> "$ARTIFACT_DIR/guest.log" 2>&1
+guest_file "$CAJA_DOWNLOADS/caja_1.26.4.orig.tar.xz" "$GUEST_DIR/src/" >> "$ARTIFACT_DIR/guest.log" 2>&1
+guest_file "$CAJA_DOWNLOADS/caja_1.26.4-3.debian.tar.xz" "$GUEST_DIR/src/" >> "$ARTIFACT_DIR/guest.log" 2>&1
 guest_file "$CAJA_DOWNLOADS/caja_1.26.4-3.dsc" "$GUEST_DIR/src/" >> "$ARTIFACT_DIR/guest.log" 2>&1
 for patch_file in "${PATCH_FILES[@]}"; do
     guest_file "$patch_file" "$GUEST_DIR/patches/" >> "$ARTIFACT_DIR/guest.log" 2>&1

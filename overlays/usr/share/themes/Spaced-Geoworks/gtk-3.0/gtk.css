@@ -7,8 +7,8 @@
 @define-color theme_selected_fg_color #ffffff;
 @define-color theme_tooltip_bg_color #ffffcc;
 @define-color theme_tooltip_fg_color #000000;
-@define-color light_shadow #555;
-@define-color dark_shadow #111;
+@define-color light_shadow #f4f4e8;
+@define-color dark_shadow #8a8a7a;
 @define-color info_fg_color rgb(0,0,0);
 @define-color info_bg_color rgb(252,246,202);
 @define-color warning_fg_color rgb(0,0,0);
@@ -52,12 +52,13 @@
 @import url("../../Spaced-Dark/gtk-3.0/apps/lightdm-gtk-greeter.css");
 @import url("../../Spaced-Dark/gtk-3.0/spaced-overrides.css");
 
+/* Issue #387: fill the panel toplevel and its applet surfaces with the
+ * theme's panel colour, but never the toplevel's child containers (its
+ * grid): mate-panel paints the user's picture or colour on the panel window
+ * and tags only the toplevel, so an opaque child surface would cover it.
+ * In solid mode the toplevel fill below covers the panel. */
 .mate-panel-menu-bar,
 .gnome-panel-menu-bar,
-.mate-panel-menu-bar > box,
-.gnome-panel-menu-bar > box,
-.mate-panel-menu-bar > grid,
-.gnome-panel-menu-bar > grid,
 .mate-panel-menu-bar menubar,
 .gnome-panel-menu-bar menubar,
 .mate-panel-menu-bar menuitem,

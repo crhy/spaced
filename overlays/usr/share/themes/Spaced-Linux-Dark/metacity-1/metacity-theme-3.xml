@@ -1,41 +1,57 @@
 <?xml version="1.0"?>
+<!-- Generated from scripts/window-frame.xml.in by scripts/render-window-frames.py. -->
 <metacity_theme>
 <info>
-	<name>Greybird</name>
+	<name>Spaced-Linux-Dark</name>
 	<author>Satyajit Sahoo</author>
 	<copyright>GPL</copyright>
 	<date>July, 2012</date>
-	<description>Greybird mutter theme</description>
+	<description>Spaced dark window frame</description>
 </info>
 
 <!-- ::: CONSTANTS ::: -->
-<constant name="C_border_focused" value="gtk:custom(wm_border_focused,shade/gtk:custom(wm_bg,gtk:bg[NORMAL])/0.7)" />
-<constant name="C_border_unfocused" value="gtk:custom(wm_border_unfocused,shade/gtk:custom(wm_bg,gtk:bg[NORMAL])/0.8)" />
-<constant name="C_title_focused" value="gtk:custom(wm_title_focused,shade/gtk:fg[NORMAL]/1.2)" />
-<constant name="C_title_focused_shadow" value="shade/gtk:bg[NORMAL]/1.4" />
-<constant name="C_title_unfocused" value="gtk:custom(wm_title_unfocused,shade/gtk:fg[NORMAL]/2.0)" />
-<constant name="C_title_unfocused_shadow" value="shade/gtk:bg[NORMAL]/1.2" />
+<!-- Fixed colours, not gtk:custom(): the decorator can start before it knows the
+ * GTK theme, and then painted white borders and an unreadable title (issue 499).
+ * A flat titlebar is the colour of the menu bar below it. -->
+<constant name="C_border_focused" value="#0f0f0f" />
+<constant name="C_border_unfocused" value="#181818" />
+<constant name="C_edge_focused" value="#2f2f2f" />
+<constant name="C_edge_unfocused" value="#2f2f2f" />
+<constant name="C_title_focused" value="#f0f0f0" />
+<constant name="C_title_focused_shadow" value="#161616" />
+<constant name="C_title_unfocused" value="#8f8f8f" />
+<constant name="C_title_unfocused_shadow" value="#222222" />
+<!-- Px constants are pixels: spaced-window-frame-scale multiplies them on a
+ * HiDPI desktop. PxCorner is the circle Marco cuts for rounded_top_* below. -->
+<constant name="PxCorner" value="11" />
+<constant name="PxHair" value="1" />
+<constant name="PxTitle" value="4" />
+<constant name="PxIcon" value="16" />
 
 <!-- ::: GEOMETRY ::: -->
-<frame_geometry name="normal" title_scale="medium" rounded_top_left="5" rounded_top_right="5">
+<frame_geometry name="normal" title_scale="medium" rounded_top_left="8" rounded_top_right="8">
 	<distance name="left_width" value="1"/>
 	<distance name="right_width" value="1"/>
 	<distance name="bottom_height" value="1"/>
 	<distance name="left_titlebar_edge" value="6"/>
 	<distance name="right_titlebar_edge" value="6"/>
 	<distance name="title_vertical_pad" value="6"/>
-	<distance name="button_width" value="32"/>
-	<distance name="button_height" value="27"/>
-	<border name="title_border" left="2" right="2" top="5" bottom="0"/>
+	<distance name="button_width" value="36"/>
+	<distance name="button_height" value="28"/>
+	<border name="title_border" left="2" right="2" top="3" bottom="2"/>
 	<border name="button_border" left="0" right="0" top="0" bottom="0"/>
 </frame_geometry>
 
-<frame_geometry name="normal_unfocused" title_scale="medium" rounded_top_left="5" rounded_top_right="5" parent="normal" />
+<frame_geometry name="normal_unfocused" title_scale="medium" rounded_top_left="8" rounded_top_right="8" parent="normal" />
 
 <frame_geometry name="max" title_scale="medium" parent="normal" rounded_top_left="false" rounded_top_right="false">
 	<distance name="left_width" value="0" />
 	<distance name="right_width" value="0" />
 	<distance name="bottom_height" value="0" />
+	<!-- A maximized window's Close reaches the corner of the screen: throw the
+	 * pointer there and click. -->
+	<distance name="left_titlebar_edge" value="0" />
+	<distance name="right_titlebar_edge" value="0" />
 </frame_geometry>
 
 <frame_geometry name="tiled_left" title_scale="medium" rounded_top_left="false" rounded_top_right="false" parent="max">
@@ -126,31 +142,39 @@
 
 <!-- ::: WINDOW DECORATIONS ::: -->
 <draw_ops name="entire_background_focused">
-	<rectangle color="gtk:custom(wm_bg,gtk:custom(wm_bg,gtk:bg[NORMAL]))" x="0" y="0" width="width" height="height" filled="true" />
+	<rectangle color="#2f2f2f" x="0" y="0" width="width" height="height" filled="true" />
 </draw_ops>
 
 <draw_ops name="entire_background_unfocused">
-	<include name="entire_background_focused" />
+	<rectangle color="#2f2f2f" x="0" y="0" width="width" height="height" filled="true" />
 </draw_ops>
 
+<!-- No fade added by the decorator itself: spaced-theme-opacity turns it off, so a
+ * glass frame is one even pane (issue 499). -->
 <draw_ops name="titlebar_fill_focused">
-	<gradient type="vertical" x="0" y="0" width="width" height="height">
-		<color value="shade/gtk:custom(wm_bg,gtk:bg[NORMAL])/1.07"/>
-		<color value="shade/gtk:custom(wm_bg,gtk:bg[NORMAL])/1.0"/>
+	<rectangle color="#2f2f2f" x="0" y="0" width="width" height="height" filled="true" />
+	<gradient type="horizontal" x="0" y="PxHair" width="width" height="PxHair">
+		<color value="#454545"/>
+		<color value="#8a8a8a"/>
+		<color value="#454545"/>
 	</gradient>
 </draw_ops>
 
 <draw_ops name="titlebar_fill_attached_focused">
-	<gradient type="vertical" x="0" y="0" width="width" height="height">
-		<color value="shade/gtk:custom(wm_bg,gtk:bg[NORMAL])/1.07"/>
-		<color value="shade/gtk:custom(wm_bg,gtk:bg[NORMAL])/1.0"/>
+	<rectangle color="#2f2f2f" x="0" y="0" width="width" height="height" filled="true" />
+	<gradient type="horizontal" x="0" y="PxHair" width="width" height="PxHair">
+		<color value="#454545"/>
+		<color value="#8a8a8a"/>
+		<color value="#454545"/>
 	</gradient>
 </draw_ops>
 
 <draw_ops name="titlebar_fill_unfocused">
-	<gradient type="vertical" x="0" y="0" width="width" height="height">
-		<color value="shade/gtk:custom(wm_bg,gtk:bg[NORMAL])/1.07"/>
-		<color value="shade/gtk:custom(wm_bg,gtk:bg[NORMAL])/1.0"/>
+	<rectangle color="#2f2f2f" x="0" y="0" width="width" height="height" filled="true" />
+	<gradient type="horizontal" x="0" y="PxHair" width="width" height="PxHair">
+		<color value="#3c3c3c"/>
+		<color value="#4c4c4c"/>
+		<color value="#3c3c3c"/>
 	</gradient>
 </draw_ops>
 
@@ -167,39 +191,70 @@
 </draw_ops>
 
 <draw_ops name="border_focused">
-	<rectangle color="C_border_focused" x="0" y="0" width="width-1" height="height-1" filled="false" />
+	<rectangle color="C_edge_focused" x="PxHair" y="PxHair" width="PxHair" height="height-2*(PxHair)" filled="true" />
+	<rectangle color="C_edge_focused" x="width-PxHair-(PxHair)" y="PxHair" width="PxHair" height="height-2*(PxHair)" filled="true" />
+	<rectangle color="C_edge_focused" x="PxHair" y="height-PxHair-(PxHair)" width="width-2*(PxHair)" height="PxHair" filled="true" />
+	<rectangle color="C_border_focused" x="0" y="0" width="width-2*(0)" height="PxHair" filled="true" />
+	<rectangle color="C_border_focused" x="0" y="0" width="PxHair" height="height-2*(0)" filled="true" />
+	<rectangle color="C_border_focused" x="width-PxHair-(0)" y="0" width="PxHair" height="height-2*(0)" filled="true" />
+	<rectangle color="C_border_focused" x="0" y="height-PxHair-(0)" width="width-2*(0)" height="PxHair" filled="true" />
 </draw_ops>
 
 <draw_ops name="border_unfocused">
-	<rectangle color="C_border_unfocused" x="0" y="0" width="width-1" height="height-1" filled="false" />
+	<rectangle color="C_edge_unfocused" x="PxHair" y="PxHair" width="PxHair" height="height-2*(PxHair)" filled="true" />
+	<rectangle color="C_edge_unfocused" x="width-PxHair-(PxHair)" y="PxHair" width="PxHair" height="height-2*(PxHair)" filled="true" />
+	<rectangle color="C_edge_unfocused" x="PxHair" y="height-PxHair-(PxHair)" width="width-2*(PxHair)" height="PxHair" filled="true" />
+	<rectangle color="C_border_unfocused" x="0" y="0" width="width-2*(0)" height="PxHair" filled="true" />
+	<rectangle color="C_border_unfocused" x="0" y="0" width="PxHair" height="height-2*(0)" filled="true" />
+	<rectangle color="C_border_unfocused" x="width-PxHair-(0)" y="0" width="PxHair" height="height-2*(0)" filled="true" />
+	<rectangle color="C_border_unfocused" x="0" y="height-PxHair-(0)" width="width-2*(0)" height="PxHair" filled="true" />
 </draw_ops>
 
 <draw_ops name="border_attached_focused">
-	<rectangle color="C_border_focused" x="0" y="0" width="width-1" height="height-1" filled="false" />
+	<rectangle color="C_border_focused" x="0" y="0" width="width-2*(0)" height="PxHair" filled="true" />
+	<rectangle color="C_border_focused" x="0" y="0" width="PxHair" height="height-2*(0)" filled="true" />
+	<rectangle color="C_border_focused" x="width-PxHair-(0)" y="0" width="PxHair" height="height-2*(0)" filled="true" />
+	<rectangle color="C_border_focused" x="0" y="height-PxHair-(0)" width="width-2*(0)" height="PxHair" filled="true" />
 </draw_ops>
 
 <draw_ops name="rounded_border_focused">
-	<line color="C_border_focused" x1="5" y1="0" x2="width-6" y2="0" />
-	<line color="C_border_focused" x1="0" y1="height-1" x2="width-1" y2="height-1" />
-	<line color="C_border_focused" x1="0" y1="5" x2="0" y2="height-2" />
-	<line color="C_border_focused" x1="width-1" y1="5" x2="width-1" y2="height-2" />
-	<arc color="C_border_focused" x="0" y="0" width="11" height="11"  start_angle="270" extent_angle="90" />
-	<arc color="C_border_focused" x="width-12" y="0" width="11" height="11"  start_angle="0" extent_angle="90" />
-	<!-- double arcs for darker borders -->
-	<arc color="C_border_focused" x="0" y="0" width="11" height="11"  start_angle="270" extent_angle="90" />
-	<arc color="C_border_focused" x="width-12" y="0" width="11" height="11"  start_angle="0" extent_angle="90" />
+	<!-- The light inner edge, then the dark outer line. Marco draws an arc one
+	 * pixel wide, so each has a twin that thickens it on a HiDPI desktop. -->
+	<rectangle color="C_edge_focused" x="PxHair" y="PxCorner" width="PxHair" height="height-PxCorner-(PxHair)" filled="true" />
+	<rectangle color="C_edge_focused" x="width-PxHair-(PxHair)" y="PxCorner" width="PxHair" height="height-PxCorner-(PxHair)" filled="true" />
+	<rectangle color="C_edge_focused" x="PxHair" y="height-PxHair-(PxHair)" width="width-2*(PxHair)" height="PxHair" filled="true" />
+	<arc color="C_edge_focused" x="PxHair" y="PxHair" width="2*(PxCorner-(PxHair))-1" height="2*(PxCorner-(PxHair))-1" start_angle="270" extent_angle="90" />
+	<arc color="C_edge_focused" x="PxHair+PxHair-1" y="PxHair+PxHair-1" width="2*(PxCorner-(PxHair)-PxHair+1)-1" height="2*(PxCorner-(PxHair)-PxHair+1)-1" start_angle="270" extent_angle="90" />
+	<arc color="C_edge_focused" x="width-2*PxCorner+(PxHair)" y="PxHair" width="2*(PxCorner-(PxHair))-1" height="2*(PxCorner-(PxHair))-1" start_angle="0" extent_angle="90" />
+	<arc color="C_edge_focused" x="width-2*PxCorner+(PxHair)+PxHair-1" y="PxHair+PxHair-1" width="2*(PxCorner-(PxHair)-PxHair+1)-1" height="2*(PxCorner-(PxHair)-PxHair+1)-1" start_angle="0" extent_angle="90" />
+	<rectangle color="C_border_focused" x="PxCorner" y="0" width="width-2*PxCorner" height="PxHair" filled="true" />
+	<rectangle color="C_border_focused" x="0" y="PxCorner" width="PxHair" height="height-PxCorner-(0)" filled="true" />
+	<rectangle color="C_border_focused" x="width-PxHair-(0)" y="PxCorner" width="PxHair" height="height-PxCorner-(0)" filled="true" />
+	<rectangle color="C_border_focused" x="0" y="height-PxHair-(0)" width="width-2*(0)" height="PxHair" filled="true" />
+	<arc color="C_border_focused" x="0" y="0" width="2*(PxCorner-(0))-1" height="2*(PxCorner-(0))-1" start_angle="270" extent_angle="90" />
+	<arc color="C_border_focused" x="0+PxHair-1" y="0+PxHair-1" width="2*(PxCorner-(0)-PxHair+1)-1" height="2*(PxCorner-(0)-PxHair+1)-1" start_angle="270" extent_angle="90" />
+	<arc color="C_border_focused" x="width-2*PxCorner+(0)" y="0" width="2*(PxCorner-(0))-1" height="2*(PxCorner-(0))-1" start_angle="0" extent_angle="90" />
+	<arc color="C_border_focused" x="width-2*PxCorner+(0)+PxHair-1" y="0+PxHair-1" width="2*(PxCorner-(0)-PxHair+1)-1" height="2*(PxCorner-(0)-PxHair+1)-1" start_angle="0" extent_angle="90" />
 </draw_ops>
 
 <draw_ops name="rounded_border_unfocused">
-	<line color="C_border_unfocused" x1="5" y1="0" x2="width-6" y2="0" />
-	<line color="C_border_unfocused" x1="0" y1="height-1" x2="width-1" y2="height-1" />
-	<line color="C_border_unfocused" x1="0" y1="5" x2="0" y2="height-2" />
-	<line color="C_border_unfocused" x1="width-1" y1="5" x2="width-1" y2="height-2" />
-	<arc color="C_border_unfocused" x="0" y="0" width="11" height="11"  start_angle="270" extent_angle="90" />
-	<arc color="C_border_unfocused" x="width-12" y="0" width="11" height="11"  start_angle="0" extent_angle="90" />
-	<!-- double arcs for darker borders -->
-	<arc color="C_border_unfocused" x="0" y="0" width="11" height="11"  start_angle="270" extent_angle="90" />
-	<arc color="C_border_unfocused" x="width-12" y="0" width="11" height="11"  start_angle="0" extent_angle="90" />
+	<!-- The light inner edge, then the dark outer line. Marco draws an arc one
+	 * pixel wide, so each has a twin that thickens it on a HiDPI desktop. -->
+	<rectangle color="C_edge_unfocused" x="PxHair" y="PxCorner" width="PxHair" height="height-PxCorner-(PxHair)" filled="true" />
+	<rectangle color="C_edge_unfocused" x="width-PxHair-(PxHair)" y="PxCorner" width="PxHair" height="height-PxCorner-(PxHair)" filled="true" />
+	<rectangle color="C_edge_unfocused" x="PxHair" y="height-PxHair-(PxHair)" width="width-2*(PxHair)" height="PxHair" filled="true" />
+	<arc color="C_edge_unfocused" x="PxHair" y="PxHair" width="2*(PxCorner-(PxHair))-1" height="2*(PxCorner-(PxHair))-1" start_angle="270" extent_angle="90" />
+	<arc color="C_edge_unfocused" x="PxHair+PxHair-1" y="PxHair+PxHair-1" width="2*(PxCorner-(PxHair)-PxHair+1)-1" height="2*(PxCorner-(PxHair)-PxHair+1)-1" start_angle="270" extent_angle="90" />
+	<arc color="C_edge_unfocused" x="width-2*PxCorner+(PxHair)" y="PxHair" width="2*(PxCorner-(PxHair))-1" height="2*(PxCorner-(PxHair))-1" start_angle="0" extent_angle="90" />
+	<arc color="C_edge_unfocused" x="width-2*PxCorner+(PxHair)+PxHair-1" y="PxHair+PxHair-1" width="2*(PxCorner-(PxHair)-PxHair+1)-1" height="2*(PxCorner-(PxHair)-PxHair+1)-1" start_angle="0" extent_angle="90" />
+	<rectangle color="C_border_unfocused" x="PxCorner" y="0" width="width-2*PxCorner" height="PxHair" filled="true" />
+	<rectangle color="C_border_unfocused" x="0" y="PxCorner" width="PxHair" height="height-PxCorner-(0)" filled="true" />
+	<rectangle color="C_border_unfocused" x="width-PxHair-(0)" y="PxCorner" width="PxHair" height="height-PxCorner-(0)" filled="true" />
+	<rectangle color="C_border_unfocused" x="0" y="height-PxHair-(0)" width="width-2*(0)" height="PxHair" filled="true" />
+	<arc color="C_border_unfocused" x="0" y="0" width="2*(PxCorner-(0))-1" height="2*(PxCorner-(0))-1" start_angle="270" extent_angle="90" />
+	<arc color="C_border_unfocused" x="0+PxHair-1" y="0+PxHair-1" width="2*(PxCorner-(0)-PxHair+1)-1" height="2*(PxCorner-(0)-PxHair+1)-1" start_angle="270" extent_angle="90" />
+	<arc color="C_border_unfocused" x="width-2*PxCorner+(0)" y="0" width="2*(PxCorner-(0))-1" height="2*(PxCorner-(0))-1" start_angle="0" extent_angle="90" />
+	<arc color="C_border_unfocused" x="width-2*PxCorner+(0)+PxHair-1" y="0+PxHair-1" width="2*(PxCorner-(0)-PxHair+1)-1" height="2*(PxCorner-(0)-PxHair+1)-1" start_angle="0" extent_angle="90" />
 </draw_ops>
 
 <draw_ops name="border_right_focused">
@@ -230,19 +285,19 @@
 <!-- note: negative values in x or y causes gnome-shell to crash -->
 <!-- close icon -->
 <draw_ops name="close_focused">
-	<image filename="close_focused_normal.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="close_focused_normal.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="close_focused_prelight">
-	<image filename="close_focused_prelight.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="close_focused_prelight.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="close_focused_pressed">
-	<image filename="close_focused_pressed.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="close_focused_pressed.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="close_unfocused">
-	<image filename="close_unfocused.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="close_unfocused.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="close_unfocused_prelight">
@@ -255,19 +310,19 @@
 
 <!-- maximize icon -->
 <draw_ops name="maximize_focused">
-	<image filename="maximize_focused_normal.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="maximize_focused_normal.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="maximize_focused_prelight">
-	<image filename="maximize_focused_prelight.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="maximize_focused_prelight.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="maximize_focused_pressed">
-	<image filename="maximize_focused_pressed.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="maximize_focused_pressed.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="maximize_unfocused">
-	<image filename="maximize_unfocused.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="maximize_unfocused.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="maximize_unfocused_prelight">
@@ -280,19 +335,19 @@
 
 <!-- unmaximize icon -->
 <draw_ops name="unmaximize_focused">
-	<image filename="unmaximize_focused_normal.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="unmaximize_focused_normal.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="unmaximize_focused_prelight">
-	<image filename="unmaximize_focused_prelight.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="unmaximize_focused_prelight.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="unmaximize_focused_pressed">
-	<image filename="unmaximize_focused_pressed.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="unmaximize_focused_pressed.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="unmaximize_unfocused">
-	<image filename="unmaximize_unfocused.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="unmaximize_unfocused.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="unmaximize_unfocused_prelight">
@@ -305,19 +360,19 @@
 
 <!-- minimize icon -->
 <draw_ops name="minimize_focused">
-	<image filename="minimize_focused_normal.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="minimize_focused_normal.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="minimize_focused_prelight">
-	<image filename="minimize_focused_prelight.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="minimize_focused_prelight.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="minimize_focused_pressed">
-	<image filename="minimize_focused_pressed.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="minimize_focused_pressed.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="minimize_unfocused">
-	<image filename="minimize_unfocused.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="minimize_unfocused.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="minimize_unfocused_prelight">
@@ -343,19 +398,19 @@
 
 <!-- shade icon -->
 <draw_ops name="shade_focused">
-	<image filename="shade_focused_normal.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="shade_focused_normal.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="shade_focused_prelight">
-	<image filename="shade_focused_prelight.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="shade_focused_prelight.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="shade_focused_pressed">
-	<image filename="shade_focused_pressed.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="shade_focused_pressed.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="shade_unfocused">
-	<image filename="shade_unfocused.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="shade_unfocused.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="shade_unfocused_prelight">
@@ -368,19 +423,19 @@
 
 <!-- unshade icon -->
 <draw_ops name="unshade_focused">
-	<image filename="unshade_focused_normal.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="unshade_focused_normal.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="unshade_focused_prelight">
-	<image filename="unshade_focused_prelight.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="unshade_focused_prelight.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="unshade_focused_pressed">
-	<image filename="unshade_focused_pressed.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="unshade_focused_pressed.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="unshade_unfocused">
-	<image filename="unshade_unfocused.png" x="(width - object_width) / 2" y="4" width="object_width" height="object_height"/>
+	<image filename="unshade_unfocused.png" x="(width - object_width) / 2" y="(height - object_height) / 2" width="object_width" height="object_height"/>
 </draw_ops>
 
 <draw_ops name="unshade_unfocused_prelight">
@@ -466,9 +521,9 @@
 	<button function="close" state="normal" draw_ops="close_focused" />
 	<button function="close" state="prelight" draw_ops="close_focused_prelight" />
 	<button function="close" state="pressed" draw_ops="close_focused_pressed" />
-	<button function="maximize" state="normal" draw_ops="maximize_focused" />
-	<button function="maximize" state="prelight" draw_ops="maximize_focused_prelight" />
-	<button function="maximize" state="pressed" draw_ops="maximize_focused_pressed" />
+	<button function="maximize" state="normal" draw_ops="unmaximize_focused" />
+	<button function="maximize" state="prelight" draw_ops="unmaximize_focused_prelight" />
+	<button function="maximize" state="pressed" draw_ops="unmaximize_focused_pressed" />
 	<button function="minimize" state="normal" draw_ops="minimize_focused" />
 	<button function="minimize" state="prelight" draw_ops="minimize_focused_prelight" />
 	<button function="minimize" state="pressed" draw_ops="minimize_focused_pressed" />
@@ -499,9 +554,9 @@
 	<button function="close" state="normal" draw_ops="close_unfocused"/>
 	<button function="close" state="prelight" draw_ops="close_unfocused_prelight"/>
 	<button function="close" state="pressed" draw_ops="close_unfocused_pressed"/>
-	<button function="maximize" state="normal" draw_ops="maximize_unfocused"/>
-	<button function="maximize" state="prelight" draw_ops="maximize_unfocused_prelight"/>
-	<button function="maximize" state="pressed" draw_ops="maximize_unfocused_pressed"/>
+	<button function="maximize" state="normal" draw_ops="unmaximize_unfocused"/>
+	<button function="maximize" state="prelight" draw_ops="unmaximize_unfocused_prelight"/>
+	<button function="maximize" state="pressed" draw_ops="unmaximize_unfocused_pressed"/>
 	<button function="minimize" state="normal" draw_ops="minimize_unfocused"/>
 	<button function="minimize" state="prelight" draw_ops="minimize_unfocused_prelight"/>
 	<button function="minimize" state="pressed" draw_ops="minimize_unfocused_pressed"/>
@@ -532,9 +587,9 @@
 	<button function="close" state="normal" draw_ops="close_focused" />
 	<button function="close" state="prelight" draw_ops="close_focused_prelight" />
 	<button function="close" state="pressed" draw_ops="close_focused_pressed" />
-	<button function="maximize" state="normal" draw_ops="maximize_focused" />
-	<button function="maximize" state="prelight" draw_ops="maximize_focused_prelight" />
-	<button function="maximize" state="pressed" draw_ops="maximize_focused_pressed" />
+	<button function="maximize" state="normal" draw_ops="unmaximize_focused" />
+	<button function="maximize" state="prelight" draw_ops="unmaximize_focused_prelight" />
+	<button function="maximize" state="pressed" draw_ops="unmaximize_focused_pressed" />
 	<button function="minimize" state="normal" draw_ops="minimize_focused" />
 	<button function="minimize" state="prelight" draw_ops="minimize_focused_prelight" />
 	<button function="minimize" state="pressed" draw_ops="minimize_focused_pressed" />
@@ -566,9 +621,9 @@
 	<button function="close" state="normal" draw_ops="close_unfocused"/>
 	<button function="close" state="prelight" draw_ops="close_unfocused_prelight"/>
 	<button function="close" state="pressed" draw_ops="close_unfocused_pressed"/>
-	<button function="maximize" state="normal" draw_ops="maximize_unfocused"/>
-	<button function="maximize" state="prelight" draw_ops="maximize_unfocused_prelight"/>
-	<button function="maximize" state="pressed" draw_ops="maximize_unfocused_pressed"/>
+	<button function="maximize" state="normal" draw_ops="unmaximize_unfocused"/>
+	<button function="maximize" state="prelight" draw_ops="unmaximize_unfocused_prelight"/>
+	<button function="maximize" state="pressed" draw_ops="unmaximize_unfocused_pressed"/>
 	<button function="minimize" state="normal" draw_ops="minimize_unfocused"/>
 	<button function="minimize" state="prelight" draw_ops="minimize_unfocused_prelight"/>
 	<button function="minimize" state="pressed" draw_ops="minimize_unfocused_pressed"/>
