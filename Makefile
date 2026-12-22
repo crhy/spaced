@@ -308,6 +308,7 @@ published-upgrade-network-gate: apt-repo ## Upgrade the public ISO and run two u
 		"$(abspath $(APT_REPO_DIR))"
 
 apt-repo-publish: ## Rebuild and publish the update repository to crhy/spaced-apt
+	@scripts/release-gate-check-report.sh "$(VERSION)"
 	@if [ -z "$(strip $(UPGRADE_STATUS_FILES))" ]; then \
 		echo 'Refusing publication without an installed-system dpkg status fixture.'; \
 		echo 'Run scripts/tests/collect-upgrade-status.sh on the prior ISO or set UPGRADE_STATUS_FILES.'; \

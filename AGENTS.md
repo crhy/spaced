@@ -81,6 +81,19 @@ Two components sit below the line name:
   the distribution installs; work done only there does not ship (issue #277).
 - Close an issue only after its fix is merged to `main` (and released, for
   component repositories), not when a branch is pushed.
+- Release work runs the one gate: `scripts/release-gate.sh` (check.sh x3,
+  printing-gate, screen-fit-gate, the full soak-gate, a fresh install from the
+  built ISO to the desktop login, an upgrade from the previous published
+  release in a VM, and the live-USB boot smoke). It writes
+  `build/release-gate/<version>/report.md`, and publication (`make
+  apt-repo-publish`, `scripts/publish-apt-package.sh`) refuses to publish
+  unless that report exists for the exact version and commit and says PASS.
+  Never publish straight after a short run.
+- Close issues only through `scripts/close-issues.sh <issue>...`: it closes an
+  issue only when a merged commit on `main` references it and the acceptance
+  check named in the issue's fix comment passes now; otherwise it comments
+  "shipped, awaiting confirmation" and leaves it open. Never `gh issue close`
+  directly.
 - Any background process started from a script that holds a `flock` must close
   the lock descriptor (`7>&-`), or it keeps the lock for its lifetime.
 - Recurring root causes and their resolutions are recorded in `docs/dev/FIXES.md`.
