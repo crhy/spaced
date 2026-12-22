@@ -285,10 +285,7 @@ PUBLISHED_UPGRADE_EVIDENCE ?= build/test-artifacts/published-upgrade-network/PAS
 UPGRADE_BASE_VERSION ?= $(VERSION)
 
 apt-repo: marco ## Rebuild the update repository into ./spaced-apt (from crhy/spaced-apt)
-	@if [ ! -d "$(APT_REPO_DIR)/.git" ]; then \
-		rm -rf "$(APT_REPO_DIR)"; \
-		gh repo clone crhy/spaced-apt "$(APT_REPO_DIR)"; \
-	fi
+	scripts/clone-apt-repo.sh "$(abspath $(APT_REPO_DIR))"
 	$(HOST_RUN) scripts/prune-apt-repo.sh --keep $(SPACED_APT_KEEP) --apply "$(abspath $(APT_REPO_DIR))"
 	$(HOST_RUN) scripts/build-apt-repo.sh "$(abspath $(APT_REPO_DIR))"
 	$(HOST_RUN) scripts/tests/test-release-package-payload.sh "$(abspath $(APT_REPO_DIR))"
