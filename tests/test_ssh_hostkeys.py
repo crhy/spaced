@@ -47,8 +47,8 @@ exit 0
 '''
 
 
-def run_init(hostkey_dir, *args):
-    env = dict(os.environ, SPACED_SSH_HOSTKEY_DIR=str(hostkey_dir))
+def run_init(hostkey_dir, *args, **extra_env):
+    env = dict(os.environ, SPACED_SSH_HOSTKEY_DIR=str(hostkey_dir), **extra_env)
     return subprocess.run(['sh', str(INIT), *args], env=env,
                           text=True, capture_output=True, timeout=120)
 
@@ -60,15 +60,61 @@ def fingerprint(path):
     return result.stdout.split()[1]
 
 
+def supported_host_keys():
+    """HOST_KEYS this host's ssh-keygen can make (older OpenSSH has no ML-DSA)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        return tuple(
+            (kind, name) for kind, name in HOST_KEYS
+            if subprocess.run(['ssh-keygen', '-q', '-t', kind, '-f',
+                               str(Path(tmp) / name), '-N', ''],
+                              capture_output=True, timeout=60).returncode == 0)
+
+
+class SshHostkeyRequestTests(unittest.TestCase):
+    """Runs everywhere: a recording ssh-keygen, whatever the host's OpenSSH."""
+
+    def start(self, tmp, body):
+        tool = Path(tmp) / 'bin' / 'ssh-keygen'
+        tool.parent.mkdir()
+        tool.write_text('#!/bin/sh\n' + body, encoding='utf-8')
+        tool.chmod(0o755)
+        hostkeys = Path(tmp) / 'etc-ssh'
+        result = run_init(hostkeys, 'start',
+                          PATH=f"{tool.parent}:{os.environ['PATH']}")
+        return hostkeys, result
+
+    def test_every_key_type_is_requested(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / 'log'
+            hostkeys, result = self.start(tmp, f'echo "$3 $5" >> "{log}"\n')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(log.read_text(encoding='utf-8').splitlines(),
+                             [f'{kind} {hostkeys / name}' for kind, name in HOST_KEYS])
+
+    def test_a_failed_key_type_is_logged_and_does_not_stop_boot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _hostkeys, result = self.start(tmp, 'exit 1\n')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for kind, _name in HOST_KEYS:
+                self.assertIn(f'ssh-keygen -t {kind} failed', result.stderr)
+
+
 @unittest.skipUnless(shutil.which('ssh-keygen'), 'ssh-keygen is not installed')
 class SshHostkeyInitScriptTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.keys = supported_host_keys()
+
+    def test_the_host_supports_the_long_standing_key_types(self):
+        self.assertLessEqual(set(HOST_KEYS[:3]), set(self.keys))
+
     def test_start_generates_the_missing_host_keys(self):
         with tempfile.TemporaryDirectory() as tmp:
             hostkeys = Path(tmp) / 'etc-ssh'
             hostkeys.mkdir()
             result = run_init(hostkeys, 'start')
             self.assertEqual(result.returncode, 0, result.stderr)
-            for _type, name in HOST_KEYS:
+            for _type, name in self.keys:
                 private = hostkeys / name
                 self.assertTrue(private.is_file(), f'{name} was not generated')
                 self.assertTrue((hostkeys / f'{name}.pub').is_file(),
@@ -82,7 +128,7 @@ class SshHostkeyInitScriptTests(unittest.TestCase):
             hostkeys.mkdir()
             self.assertEqual(run_init(hostkeys, 'start').returncode, 0)
             before = {name: fingerprint(hostkeys / f'{name}.pub')
-                      for _type, name in HOST_KEYS}
+                      for _type, name in self.keys}
             # A second boot must present the same keys, never replace them.
             self.assertEqual(run_init(hostkeys, 'start').returncode, 0)
             for name, digest in before.items():
