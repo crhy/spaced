@@ -13,6 +13,8 @@ import sys
 import time
 import unittest
 
+sys.dont_write_bytecode = True
+
 import gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk
