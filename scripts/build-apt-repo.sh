@@ -37,10 +37,14 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 
 # Refuse a substituted signing identity before touching repository metadata.
-key_fingerprint=$(gpg --batch --show-keys --with-colons \
+# During a key rotation the shipped keyring legitimately holds more than one
+# key (a08-12): the signing key must be one the clients carry, i.e. any
+# fingerprint in the shipped keyring, not only the first record.
+key_fingerprints=$(gpg --batch --show-keys --with-colons \
     "$ROOT/overlays/usr/share/keyrings/spaced-archive-keyring.gpg" \
-    | awk -F: '$1 == "fpr" {print $10; exit}')
-[[ "$SIGNING_KEY" == "$key_fingerprint" ]] || {
+    | awk -F: '$1 == "fpr" {print $10}')
+[[ -n $key_fingerprints ]] &&
+    grep -qxF -- "$SIGNING_KEY" <<<"$key_fingerprints" || {
     echo "Signing key does not match the shipped archive key" >&2; exit 1;
 }
 gpg --batch --list-secret-keys "$SIGNING_KEY" >/dev/null

@@ -7,14 +7,6 @@ The id in the first column (for example `a07-01`) is the row in the 11.26.1 audi
 An issue number is added to a row when the item is filed on GitHub, so the row and the issue stay linked.
 Two findings are deliberately not listed as problems: the live image keeps root login over SSH with a documented password, and Samba file sharing listens from first boot.
 
-## Security
-
-| Priority | What | Why it matters | Where | Suggested change |
-|---|---|---|---|---|
-| High | `a07-01` - the live image and every ISO carry one set of SSH host keys. | openssh-server's keys are generated in the build chroot and never removed, so all live sessions of this ISO present the same keys and can be spoofed; installed systems already delete the inherited keys in 11.26.1, so only the live image is left. | `scripts/iso/99-cleanup.chroot:15`, `config/packages.yaml:178` | Delete `/etc/ssh/ssh_host_*` in the image cleanup hook and regenerate keys on the installed target with `ssh-keygen -A`, keeping the live smoke test working. |
-| Low | `a08-12` - the repository signing key is taken from the first fingerprint in the shipped keyring. | During a key rotation the published index can be signed with a different key than the one clients hold, and the failure only appears on the client. | `scripts/build-apt-repo.sh:29`, `scripts/publish-apt-package.sh:26-28` | Require exactly one fingerprint record, or check the signing key against every published key before signing. |
-| Low | `a02-8` - the `XDG_RUNTIME_DIR` fallback uses the predictable path `/tmp/runtime-<uid>` and never checks who owns it. | Another local user can pre-create or symlink that directory and then receive the session's PulseAudio, dconf and D-Bus files. | `overlays/etc/profile.d/spaced-xdg-runtime.sh:5` | Drop the fallback because libpam-elogind already provides `/run/user/<uid>`, or check ownership and create it with `install -d -m 700`, and cover the graphical session through `overlays/etc/X11/Xsession.d/`. |
-
 ## Installer and first boot
 
 | Priority | What | Why it matters | Where | Suggested change |

@@ -1,0 +1,6 @@
+# /etc/X11/Xsession never reads /etc/profile.d, so the XDG_RUNTIME_DIR
+# fallback would be absent from the running graphical session (a02-8). Load
+# the profile script so the session gets the same private runtime directory.
+if [ -r /etc/profile.d/spaced-xdg-runtime.sh ]; then
+    . /etc/profile.d/spaced-xdg-runtime.sh
+fi

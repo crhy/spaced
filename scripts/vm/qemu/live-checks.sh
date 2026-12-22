@@ -450,6 +450,9 @@ test -z \"\$found\" || { printf '%s\\n' \"\$found\" >&2; exit 1; }
 # i. numbers a human records (never pass/fail)
 echo "INFO: memory_used_mib=$(guest_ssh 'free -m' 2>/dev/null | awk '/^Mem:/{print $3}')"
 echo "INFO: process_count=$(guest_ssh 'ps -e --no-headers | wc -l' 2>/dev/null | tr -d '[:space:]')"
+# a07-01: the image ships no host keys; this boot's key must be generated, so
+# record its fingerprint as the evidence that the live session owns its own.
+echo "INFO: ssh_host_ed25519_fingerprint=$(guest_ssh 'ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub' 2>/dev/null | awk '{print $2}')"
 guest_ssh 'ps -eo rss=,pid=,comm= --sort=-rss | head -n 8' 2>/dev/null |
     awk '{ rss = $1; pid = $2; $1 = ""; $2 = ""; sub(/^[ \t]+/, "");
            printf "INFO: biggest_rss: rss_kB=%s pid=%s comm=%s\n", rss, pid, $0 }'

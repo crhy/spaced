@@ -17,6 +17,9 @@ update-rc.d smartmontools disable 2>/dev/null || true
     update-rc.d spaced-first-boot-snapshot defaults 98
 [ ! -e /etc/init.d/spaced-boot-good ] || update-rc.d spaced-boot-good defaults
 [ ! -e /etc/init.d/spaced-testpage-live ] || update-rc.d spaced-testpage-live defaults
+# a07-01: the image ships no SSH host keys; this service generates them at
+# every boot, ordered before ssh.
+[ ! -e /etc/init.d/spaced-ssh-hostkeys ] || update-rc.d spaced-ssh-hostkeys defaults
 
 if [ -f /etc/default/grub ]; then
     sed -i 's/^#\?GRUB_DISABLE_OS_PROBER=.*/GRUB_DISABLE_OS_PROBER=false/' /etc/default/grub
