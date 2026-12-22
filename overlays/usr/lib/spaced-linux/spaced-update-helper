@@ -91,7 +91,7 @@ spaced_era_grub_path() {
 }
 
 repair_grub_theme() {
-  local prefix= config tmp line value broken=0 changed=0 any_changed=0
+  local prefix='' config tmp line value broken=0 changed=0 any_changed=0
   if [[ ${SPACED_UPDATE_TEST:-} == 1 ]]; then
     # Test hook only: repair a temporary root. pkexec strips test variables,
     # so this cannot redirect the production path. Without the hook a test
@@ -306,7 +306,7 @@ SPACED_APT_COMPONENT=main
 # so the production path is never redirected).
 spaced_source_status() {
   local sources_dir keyring_default file line field value stanza types suites
-  local enabled signed_by type first second third uri suite active_flag cand_keyring
+  local enabled signed_by type first second third suite active_flag cand_keyring
   local state=missing seen_file=0 active_count=0 keyring_present=0 index
   local -a candidates=() blocks=()
   sources_dir=${SPACED_UPDATE_TEST_SOURCES_DIR:-$SPACED_APT_SOURCE_DIR}
@@ -353,9 +353,9 @@ spaced_source_status() {
         if [[ $first == "["* ]]; then
           if [[ $first =~ signed-by=([^]]+) ]]; then signed_by=${BASH_REMATCH[1]}; fi
           signed_by=${signed_by%%,*}
-          uri=$second; suite=$third
+          suite=$third
         else
-          uri=$first; suite=$second
+          suite=$second
         fi
         [[ $suite == spaced ]] || continue
         candidates+=("1 ${signed_by:-$keyring_default}")
@@ -769,7 +769,7 @@ restore_point_filter() {
     # step percent.
     if [[ $line =~ ^[[:space:]]*([0-9]+)\.[0-9]+% ]]; then
       ipct=${BASH_REMATCH[1]}
-      if [[ $ipct != $last ]]; then
+      if [[ $ipct != "$last" ]]; then
         last=$ipct
         step 17 "Taking a restore point… ${ipct}%"
       fi

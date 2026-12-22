@@ -76,7 +76,6 @@ FIRST_BOOT_SNAPSHOT_TIMEOUT=${SPACED_FIRST_BOOT_SNAPSHOT_TIMEOUT:-1200}
 BOOT_GOOD_TIMEOUT=${SPACED_BOOT_GOOD_TIMEOUT:-300}
 POLL=${SPACED_VM_POLL:-5}
 GUI_SCALE=${SPACED_GUI_SCALE:-2}
-DISK_SIZE=${SPACED_BOOT_DISK_SIZE:-20G}
 WALK_TRIES=${SPACED_BOOT_WALK_TRIES:-3}
 # The versions must sort above the running kernel, or 10_linux would keep the
 # real kernel as the top-level entry and the fake ones would stay in the
@@ -259,10 +258,6 @@ install_fake_kernel() {
 
 top_version() {
     sed -n 's/^TOP [^ ]* //p' "$1" | head -1
-}
-
-top_id() {
-    sed -n 's/^TOP \([^ ]*\) .*/\1/p' "$1" | head -1
 }
 
 submenu_id() {

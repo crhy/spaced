@@ -54,7 +54,8 @@ show_no_compiz_notice() {
     mkdir -p "$marker_dir" 2>/dev/null || true
     local boot_id=''
     IFS= read -r boot_id < /proc/sys/kernel/random/boot_id || boot_id=''
-    local sentinel="$marker_dir/spaced-window-manager-no-compiz-$(id -u)${boot_id:+-$boot_id}"
+    local sentinel
+    sentinel="$marker_dir/spaced-window-manager-no-compiz-$(id -u)${boot_id:+-$boot_id}"
     # Atomic take: only the first instance per session shows the dialog, even
     # if the session manager starts several in parallel.
     if ! (set -o noclobber; : > "$sentinel") 2>/dev/null; then
@@ -126,7 +127,8 @@ fi
 # file exists). At most once per session, like the notice above.
 force_first_repaint() {
     [ -f /etc/X11/xorg.conf.d/90-spaced-gpu-manager.conf ] || return 0
-    local sentinel="${XDG_RUNTIME_DIR:-/tmp}/spaced-window-manager-repaint-$(id -u)-$PPID"
+    local sentinel
+    sentinel="${XDG_RUNTIME_DIR:-/tmp}/spaced-window-manager-repaint-$(id -u)-$PPID"
     if ! (set -o noclobber; : > "$sentinel") 2>/dev/null; then
         return 0
     fi

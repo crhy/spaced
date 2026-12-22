@@ -1,4 +1,5 @@
 #!/bin/bash
+# shellcheck disable=SC2034  # these defaults are read by the scripts that source this file
 
 PROJECT_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 SPACED_VERSION=$(<"$PROJECT_ROOT/VERSION")
@@ -7,8 +8,6 @@ VM_DISK_SIZE=${SPACED_VM_DISK_SIZE:-25G}
 VM_ISO=${SPACED_VM_ISO:-$PROJECT_ROOT/build/iso/spaced-linux-$SPACED_VERSION-amd64.iso}
 VM_SSH_PORT=${SPACED_VM_SSH_PORT:-2222}
 VM_PID_FILE=${SPACED_VM_PID_FILE:-/tmp/spaced-linux-vm.pid}
-VM_XRES=${SPACED_VM_XRES:-1440}
-VM_YRES=${SPACED_VM_YRES:-900}
 
 require_file() {
     local path=$1 label=$2
@@ -32,9 +31,9 @@ build_common_args() {
     QEMU_COMMON=(
         -enable-kvm -cpu host -m "${SPACED_QEMU_RAM:-4096}" \
         -smp "${SPACED_QEMU_CPUS:-4}"
-        -device qemu-xhci,id=xhci
-        -device usb-kbd,bus=xhci.0
-        -device usb-tablet,bus=xhci.0
+        -device "qemu-xhci,id=xhci"
+        -device "usb-kbd,bus=xhci.0"
+        -device "usb-tablet,bus=xhci.0"
         -nic "user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:$VM_SSH_PORT-:22"
         # Linux expects the hardware clock in UTC. Using local time leaves the
         # guest several hours behind and breaks signed repository metadata.

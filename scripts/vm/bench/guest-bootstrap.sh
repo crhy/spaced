@@ -102,8 +102,8 @@ fi
 # 3. Phoronix Test Suite: the third-party numbers #424 asked for, run with the
 #    distro's own package manager and capped, so nobody can call them fudged.
 if fetch guest-pts.sh "$WORK/guest-pts.sh"; then
+    # shellcheck disable=SC2097,SC2098  # the assignments are the child script's environment
     LABEL="$LABEL" DISTRO="$DISTRO" SUDO="$SUDO" CAP_SECONDS="$CAP_SECONDS" \
-    PTS_TESTS="$PTS_TESTS" HOST="$HOST" PORT="$PORT" WORK="$WORK" \
         "$SHELL_BIN" "$WORK/guest-pts.sh" >> "$WORK/pts-status.txt" 2>&1
     post "$LABEL/pts-status.txt" "$WORK/pts-status.txt" || true
     post "$LABEL/pts-status" "$WORK/pts-status.txt" || true

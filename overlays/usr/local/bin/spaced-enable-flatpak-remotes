@@ -2,7 +2,7 @@
 # Register signed application sources for the current user.
 set -u
 
-real_flatpak=/usr/bin/flatpak
+real_flatpak=${SPACED_FLATPAK_REAL:-/usr/bin/flatpak}
 remote_dir=/usr/share/flatpak/remotes.d
 
 [[ -x $real_flatpak ]] || exit 0

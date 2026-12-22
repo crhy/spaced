@@ -31,6 +31,7 @@ for _ in {1..120}; do
     while IFS= read -r -d '' entry; do
         case "$entry" in
             DBUS_SESSION_BUS_ADDRESS=*|DISPLAY=*|XAUTHORITY=*|LANG=*|LC_ALL=*|LC_MESSAGES=*)
+                # shellcheck disable=SC2163  # $entry is NAME=VALUE; export "$entry" exports NAME
                 export "$entry" ;;
         esac
     done < "/proc/$SESSION_PID/environ"

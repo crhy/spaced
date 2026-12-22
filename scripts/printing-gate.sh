@@ -85,14 +85,7 @@ skip_out() {
     exit 0
 }
 
-need() {
-    local tool="$1" pkg="$2"
-    command -v "$tool" >/dev/null 2>&1 && return 0
-    [ -x "$tool" ] && return 0
-    skip_out "required dependency '$tool' is missing" "$pkg"
-}
-
-need_cupsd()      { for p in /usr/sbin/cupsd /usr/sbin/cupsd; do :; done; command -v cupsd >/dev/null 2>&1 || [ -x /usr/sbin/cupsd ] || skip_out "cupsd is missing" "apt install cups-daemon"; }
+need_cupsd()      { command -v cupsd >/dev/null 2>&1 || [ -x /usr/sbin/cupsd ] || skip_out "cupsd is missing" "apt install cups-daemon"; }
 need_ippeve()     { command -v ippeveprinter >/dev/null 2>&1 || [ -x /usr/sbin/ippeveprinter ] || skip_out "ippeveprinter is missing" "apt install cups-ipp-utils"; }
 need_lp()         { command -v lp >/dev/null 2>&1 || [ -x /usr/bin/lp ] || skip_out "lp is missing" "apt install cups-client"; }
 need_lpadmin()    { command -v lpadmin >/dev/null 2>&1 || [ -x /usr/sbin/lpadmin ] || skip_out "lpadmin is missing" "apt install cups-client"; }
@@ -137,6 +130,7 @@ s.close()
 PY
 }
 
+# shellcheck disable=SC2329  # run by the trap EXIT below
 cleanup() {
     local pid
     for pid in "${PIDS[@]:-}"; do
@@ -230,8 +224,7 @@ start_cupsd() {
     "$CUPSD" -F -c "$WORK/cupsd.conf" -s "$WORK/cups-files.conf" \
         >"$WORK/log/cupsd-stdout.log" 2>&1 &
     PIDS+=("$!")
-    local i
-    for i in $(seq 40); do
+    for _ in $(seq 40); do
         [ -S "$WORK/run/cups.sock" ] && return 0
         sleep 0.25
     done
@@ -250,8 +243,7 @@ start_printer() {
         >"$WORK/log/ippeve-$name.log" 2>&1 &
     PRINTER_PID=$!
     PIDS+=("$PRINTER_PID")
-    local i
-    for i in $(seq 20); do
+    for _ in $(seq 20); do
         python3 -c "import socket,sys; s=socket.socket(); s.settimeout(0.5); rc=s.connect_ex(('127.0.0.1',$port)); s.close(); sys.exit(0 if rc==0 else 1)" >/dev/null 2>&1 && return 0
         sleep 0.25
     done
@@ -283,9 +275,9 @@ PY
 # wait_terminal QUEUE SECONDS prints the newest job's state once it leaves the
 # pending/processing band, else keeps the last state.
 wait_terminal() {
-    local queue="$1" limit="$2" i state
+    local queue="$1" limit="$2" state
     state=-1
-    for i in $(seq "$limit"); do
+    for _ in $(seq "$limit"); do
         state=$(job_state "$queue")
         case "$state" in
             # 3/4/5 pending/held/processing, -1 not visible yet: keep waiting.
@@ -319,7 +311,8 @@ rendered_is_template_only() {
 }
 
 case_a() {
-    local printer_port=$(free_port)
+    local printer_port
+    printer_port=$(free_port)
     local spool="$WORK/spool-case-a"
     mkdir -p "$spool"
     start_printer gate-letter "$printer_port" "$spool" || { record "a driverless ipp" SKIP "ippeveprinter did not start"; return; }
@@ -334,7 +327,7 @@ case_a() {
     fi
     lpcups -d gate-letter -o media=Letter "$WORK/mirror/data/testprint" >/dev/null 2>&1
     local st; st=$(wait_terminal gate-letter 30)
-    local out; out=$(ls -t "$spool"/*.pdf 2>/dev/null | head -1)
+    local out; out=$(find "$spool" -maxdepth 1 -name '*.pdf' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)
     if [ "$st" != 9 ] || [ -z "$out" ]; then
         record "a driverless ipp" FAIL "Letter test page did not complete (state $st, spool '${out:-none}')"
         return
@@ -356,7 +349,7 @@ case_a() {
     rm -f "$spool"/*.pdf
     lpcups -d gate-a4 -o media=A4 "$WORK/mirror/data/testprint" >/dev/null 2>&1
     st=$(wait_terminal gate-a4 30)
-    out=$(ls -t "$spool"/*.pdf 2>/dev/null | head -1)
+    out=$(find "$spool" -maxdepth 1 -name '*.pdf' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)
     if [ "$st" != 9 ] || [ -z "$out" ]; then
         record "a driverless A4" FAIL "A4 test page did not complete (state $st, spool '${out:-none}')"
         return
@@ -385,7 +378,7 @@ case_a() {
     use_template "$LETTER_PAGE"
     lpcups -d gate-dnssd "$WORK/mirror/data/testprint" >/dev/null 2>&1
     st=$(wait_terminal gate-dnssd 40)
-    out=$(ls -t "$spool"/*.pdf 2>/dev/null | head -1)
+    out=$(find "$spool" -maxdepth 1 -name '*.pdf' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)
     if [ "$st" != 9 ] || [ -z "$out" ]; then
         record "a driverless dnssd" FAIL "dnssd test page did not complete (state $st, spool '${out:-none}')"
         return
@@ -437,7 +430,7 @@ run_watcher() {
 # the name Cannot resolve and the job stalls in the queue.
 add_stalled_dnssd_queue() {
     local queue="$1" instance="$2"
-    local tmp_port tmp_spool encoded tmp_pid i
+    local tmp_port tmp_spool encoded tmp_pid
     tmp_port=$(free_port)
     tmp_spool="$WORK/spool-tmp-$queue"
     mkdir -p "$tmp_spool"
@@ -445,7 +438,7 @@ add_stalled_dnssd_queue() {
     "$IPPEVE" -k -d "$tmp_spool" -p "$tmp_port" -f application/pdf "$instance" \
         >"$WORK/log/ippeve-$queue-tmp.log" 2>&1 &
     tmp_pid=$!
-    for i in $(seq 20); do
+    for _ in $(seq 20); do
         python3 -c "import socket,sys; s=socket.socket(); s.settimeout(0.5); rc=s.connect_ex(('127.0.0.1',$tmp_port)); s.close(); sys.exit(0 if rc==0 else 1)" >/dev/null 2>&1 && break
         sleep 0.25
     done
@@ -457,7 +450,8 @@ add_stalled_dnssd_queue() {
 }
 
 case_b() {
-    local printer_port=$(free_port)
+    local printer_port
+    printer_port=$(free_port)
     local spool="$WORK/spool-case-b"
     mkdir -p "$spool"
     make_shim "$WORK/shim"
@@ -543,7 +537,8 @@ EOF
 # is added, so the device is unreachable when the job is submitted.
 # ---------------------------------------------------------------------------
 case_c() {
-    local printer_port=$(free_port)
+    local printer_port
+    printer_port=$(free_port)
     local spool="$WORK/spool-case-c"
     mkdir -p "$spool"
     start_printer gate-unreach "$printer_port" "$spool" || { record "c unreachable printer" SKIP "ippeveprinter did not start"; return; }
@@ -556,7 +551,7 @@ case_c() {
     # pending" is what s1228i promises - the user is told, and once told the
     # job is answered (canceled), not left to rot in the queue.
     kill "$PRINTER_PID" >/dev/null 2>&1
-    local i; for i in $(seq 8); do kill -0 "$PRINTER_PID" >/dev/null 2>&1 || break; sleep 0.25; done
+    for _ in $(seq 8); do kill -0 "$PRINTER_PID" >/dev/null 2>&1 || break; sleep 0.25; done
 
     make_shim "$WORK/shim"
     GATE_LOG="$WORK/log/dialogs-unreach.log"; : > "$GATE_LOG"
@@ -653,7 +648,8 @@ case_d() {
 # queue - the everyday print paths keep working.
 # ---------------------------------------------------------------------------
 case_e() {
-    local printer_port=$(free_port)
+    local printer_port
+    printer_port=$(free_port)
     local spool="$WORK/spool-case-e"
     mkdir -p "$spool"
     start_printer gate-common "$printer_port" "$spool" || { record "e plain paths" SKIP "ippeveprinter did not start"; return; }
@@ -829,8 +825,7 @@ PY
     fi
     lpcups -d gate-socket "$WORK/mirror/data/testprint" >/dev/null 2>&1
     local st; st=$(wait_terminal gate-socket 30)
-    local i
-    for i in $(seq 20); do
+    for _ in $(seq 20); do
         [ -s "$WORK/socket-job.bin" ] && break
         sleep 0.5
     done
@@ -895,8 +890,8 @@ EOF
 
     # Sample VmRSS every 5 s for three minutes.
     local -a samples=()
-    local i v
-    for i in $(seq 36); do
+    local v
+    for _ in $(seq 36); do
         sleep 5
         v=$(awk '/^VmRSS:/{print $2}' "/proc/$browsed_pid/status" 2>/dev/null)
         [ -n "$v" ] && samples+=("$v")

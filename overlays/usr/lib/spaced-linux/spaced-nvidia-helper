@@ -23,7 +23,6 @@ CUDA_KEYRING_LOCAL_FILE=""
 CUDA_SOURCE_FILE=""
 CUDA_DISABLED_SOURCE=""
 DRIVER_PACKAGE=""
-DISTRO_NVIDIA_VERSION=""
 LEGACY_VERSION=""
 MODE=""
 DESKTOP_USER=""
@@ -344,7 +343,7 @@ remove_recorded_nvidia_packages() {
         [ -n "$package" ] || continue
         allowed=0
         for recorded in "$@"; do
-            if [ "${package%:$ARCH}" = "${recorded%:$ARCH}" ]; then allowed=1; break; fi
+            if [ "${package%:"$ARCH"}" = "${recorded%:"$ARCH"}" ]; then allowed=1; break; fi
         done
         if [ "$allowed" -eq 0 ]; then
             warning "Removing these driver packages would also remove $package, which was not installed by this transaction. Preserve it and review the recovery plan."
@@ -766,7 +765,6 @@ install_system() {
     check_disk_space
     status "Refreshing Devuan package information"
     apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=3 update || fatal 16 "Package information could not be downloaded."
-    DISTRO_NVIDIA_VERSION="$(apt_candidate nvidia-driver)"
     ensure_mokutil
     check_secure_boot
     install_prerequisites

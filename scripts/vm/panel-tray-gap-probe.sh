@@ -37,7 +37,7 @@ if [ -z "$layout_name" ]; then
     exit 2
 fi
 
-repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 
 layout_file="$repo_root/overlays/usr/share/mate-panel/layouts/$layout_name.layout"
 if [ ! -f "$layout_file" ]; then
