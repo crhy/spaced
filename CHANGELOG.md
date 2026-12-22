@@ -138,6 +138,21 @@
   "must be superuser" error. They now get one line pointing at the logout
   menu or `sudo reboot` and exit 1; root's `exec` is unchanged. See
   `tests/test_reboot_wrapper.py`.
+- The "Image build and size" roadmap section is closed (docs/ROADMAP.md
+  a07-03, a07-05..a07-14, a07-17..a07-23): the desktop image drops about
+  67 MiB of post-install package weight (git and git-man, htop, xvfb,
+  python3-packaging/psutil/xdg, usbmuxd, the xserver-xorg-video-all
+  metapackage, and the xorg development and source binaries that stay in
+  the APT archive), `config/iso.yaml` keeps only the keys that are read,
+  GRUB waits 5 seconds as advertised, the dead `config/desktop.yaml` and
+  `config/vm-spec.yaml` are gone, every `scripts/iso/build-*.sh` cleans up
+  its build tree on exit, the build-host package logs no longer ship in the
+  image, `lb build` is reproducible via `SOURCE_DATE_EPOCH`, the safe
+  resolution test boots at that resolution, the dead xorg-server patch is
+  replaced by a patch-set README, the monthly ISO workflow pins its actions
+  to commit SHAs, `make apt-clone` clones with a verified branch and
+  commit, and the transition staging script is wired into `make prepare`
+  so the pinned `xkb-data 2.47-1` is staged.
 
 ## 12.26.3-2 (unreleased)
 
