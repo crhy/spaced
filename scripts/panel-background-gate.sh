@@ -43,6 +43,13 @@ if [[ ! -d overlays/usr/share/themes/Spaced-Dark/gtk-3.0 ]]; then
     echo "overlays/usr/share/themes is missing; run from the repository root." >&2
     exit 1
 fi
+# A build host without MATE (the CI runner) has no panel to test. The release
+# gate runs the full matrix, and there a missing panel is a failure.
+if ! command -v mate-panel >/dev/null 2>&1; then
+    echo "SKIP: panel-background-gate needs mate-panel." >&2
+    [[ "${PANEL_GATE_FULL:-0}" != "1" ]]
+    exit
+fi
 for tool in Xvfb xdpyinfo dbus-run-session xwininfo python3; do
     command -v "$tool" >/dev/null 2>&1 || { echo "$tool is missing (apt install xvfb dbus-x11 x11-utils)." >&2; exit 1; }
 done
