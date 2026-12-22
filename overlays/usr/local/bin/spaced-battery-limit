@@ -89,13 +89,16 @@ case "$command" in
             fi
         fi
         end_file="$battery_dir/charge_control_end_threshold"
-        if [ -e "$end_file" ] && [ -w "$end_file" ]; then
-            value=0
+        if [ -e "$end_file" ]; then
+            # Off is 100: firmware can refuse a written 0. A sysfs threshold
+            # that exists is the truth even when it cannot be written; UPower
+            # is only the fallback for machines with no sysfs file at all.
+            value=100
             if [ "$command" = on ]; then
                 value=$percent
             fi
-            if ! printf '%s' "$value" >"$end_file"; then
-                printf 'Could not write the firmware charge limit.\n' >&2
+            if ! printf '%s' "$value" >"$end_file" 2>/dev/null; then
+                printf 'The firmware charge limit cannot be written.\n' >&2
                 exit 1
             fi
             written=$(sysfs_number "$end_file" 2>/dev/null) || written=''

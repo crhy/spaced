@@ -7,16 +7,19 @@ read-only reports of spaced-battery-status and spaced-hibernation-setup
 --explain, so hibernation is only offered where it can work: kernel hibernation
 (disk in /sys/power/state), no Secure Boot, swap at least the image size, and a
 configured resume device. Hibernation runs through elogind (loginctl), never a
-second power daemon competing with the desktop power manager.
+second power daemon competing with the desktop power manager. The charge-limit
+buttons run through pkexec (the firmware threshold is a root-owned sysfs file);
+status stays unprivileged.
 """
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import gi
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gtk
+from gi.repository import GLib, Gtk
 
 LIB = Path(__file__).resolve().parent
 
@@ -48,8 +51,14 @@ def hibernation_plan(explain):
     if explain.get('Secure Boot') == 'on':
         return {'action': 'none',
                 'reason': 'Secure Boot is on: hibernation does not work while Secure Boot is enabled.'}
+    if explain.get('Swap re-key') == 'random':
+        return {'action': 'none',
+                'reason': 'Swap is re-keyed at every boot (a random crypttab key): hibernation cannot resume.'}
     if explain.get('Hibernation ready') == 'yes':
         return {'action': 'hibernate', 'reason': 'Hibernation is ready.'}
+    if explain.get('Swap fit') != 'yes' and explain.get('Root filesystem') == 'btrfs':
+        return {'action': 'none',
+                'reason': 'Root filesystem is btrfs: an active swap file there blocks Timeshift snapshots, so a swap partition is needed.'}
     if explain.get('Resume') == 'missing' and explain.get('Encrypted swap') == 'yes':
         reason = 'Encrypted swap has no resume configured; setup writes resume= for the mapper device.'
     elif explain.get('Resume') == 'missing':
@@ -80,6 +89,14 @@ def limit_line(status):
     if status.get('Charge limit active') == 'yes':
         return f'Charge limit: {end} (active)'
     return 'Charge limit: none set'
+
+
+def command_error(result):
+    """What the dialog says when a command failed: 126 is pkexec's cancel."""
+    if result.returncode == 126:
+        return 'The action was cancelled.'
+    text = (result.stderr or '').strip()
+    return text or f'The command failed (exit {result.returncode}).'
 
 
 def build_window(status_text, explain_text, run=subprocess.run):
@@ -115,9 +132,9 @@ def build_window(status_text, explain_text, run=subprocess.run):
     limit_row.pack_start(limit_on, False, False, 0)
     limit_row.pack_start(limit_off, False, False, 0)
     outer.pack_start(limit_row, False, False, 0)
-    limit_on.set_visible(limit_supported)
-    limit_off.set_visible(limit_supported)
-    limit_entry.set_visible(limit_supported)
+    for widget in (limit_on, limit_off, limit_entry):
+        widget.set_no_show_all(True)
+        widget.set_visible(limit_supported)
 
     outer.pack_start(Gtk.Separator(), False, False, 4)
 
@@ -127,12 +144,14 @@ def build_window(status_text, explain_text, run=subprocess.run):
 
     hibernate_button = Gtk.Button(label='Hibernate now')
     setup_button = Gtk.Button(label='Set up hibernation')
-    hibernate_button.set_visible(plan['action'] == 'hibernate')
-    setup_button.set_visible(plan['action'] == 'setup')
     action_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
     action_row.pack_start(hibernate_button, False, False, 0)
     action_row.pack_start(setup_button, False, False, 0)
     outer.pack_start(action_row, False, False, 0)
+    for widget, shown in ((hibernate_button, plan['action'] == 'hibernate'),
+                          (setup_button, plan['action'] == 'setup')):
+        widget.set_no_show_all(True)
+        widget.set_visible(shown)
 
     def refresh():
         status_text_new = run_capture([tool('spaced-battery-status')])
@@ -158,19 +177,50 @@ def build_window(status_text, explain_text, run=subprocess.run):
         if not text.isdigit() or not 1 <= int(text) <= 100:
             limit_label.set_text('Percent must be a whole number from 1 to 100.')
             return
-        run([tool('spaced-battery-limit'), 'on', text])
+        result = run(['pkexec', tool('spaced-battery-limit'), 'on', text],
+                      capture_output=True, text=True)
+        if result.returncode != 0:
+            limit_label.set_text(command_error(result))
+            return
         refresh()
 
     def on_limit_off(_button):
-        run([tool('spaced-battery-limit'), 'off'])
+        result = run(['pkexec', tool('spaced-battery-limit'), 'off'],
+                      capture_output=True, text=True)
+        if result.returncode != 0:
+            limit_label.set_text(command_error(result))
+            return
         refresh()
 
     def on_hibernate(_button):
-        run(['loginctl', 'hibernate'])
+        result = run(['loginctl', 'hibernate'], capture_output=True, text=True)
+        if result.returncode != 0:
+            hibernation_label.set_text(command_error(result))
 
     def on_setup(_button):
-        run(['pkexec', tool('spaced-hibernation-setup')])
+        # Setup rebuilds the initramfs and can take minutes: run it off the
+        # GTK thread, with the buttons disabled until it ends. No timeout on
+        # the root helper.
+        setup_button.set_sensitive(False)
+        hibernate_button.set_sensitive(False)
+        hibernation_label.set_text('Setting up hibernation...')
+
+        def worker():
+            result = run(['pkexec', tool('spaced-hibernation-setup')],
+                         capture_output=True, text=True)
+            GLib.idle_add(finish_setup, result)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def finish_setup(result):
+        setup_button.set_sensitive(True)
+        hibernate_button.set_sensitive(True)
+        if result.returncode != 0:
+            hibernation_label.set_text(command_error(result))
+            return False
         refresh()
+        hibernation_label.set_text('Hibernation is set up: restart to apply it.')
+        return False
 
     limit_on.connect('clicked', on_limit_on)
     limit_off.connect('clicked', on_limit_off)

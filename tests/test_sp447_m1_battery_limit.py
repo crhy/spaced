@@ -9,6 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / 'overlays/usr/local/bin/spaced-battery-limit'
+POLICY = ROOT / 'overlays/usr/share/polkit-1/actions/com.spacedlinux.battery.policy'
 
 SWAPS_HEADER = 'Filename\t\t\t\tType\t\tSize\t\tUsed\tPriority\n'
 
@@ -80,12 +81,31 @@ class BatteryLimitTests(unittest.TestCase):
         self.assertEqual((self.root / 'sys/class/power_supply/BAT0/charge_control_end_threshold').read_text(), '90')
 
     def test_off_clears_sysfs_threshold(self):
+        # Off is 100, not 0: firmware can refuse a written 0.
         self.battery('BAT0', {'type': 'Battery', 'capacity': 80, 'status': 'discharging'})
         self.write('sys/class/power_supply/BAT0/charge_control_end_threshold', '80\n', 0o666)
         result = self.run_tool('off')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('Charge limit: off\n', result.stdout)
-        self.assertEqual((self.root / 'sys/class/power_supply/BAT0/charge_control_end_threshold').read_text(), '0')
+        self.assertEqual((self.root / 'sys/class/power_supply/BAT0/charge_control_end_threshold').read_text(), '100')
+
+    def test_sysfs_threshold_that_cannot_be_written_fails(self):
+        # A threshold that exists is the truth even when it cannot be written;
+        # UPower is only the fallback for machines with no sysfs file.
+        self.battery('BAT0', {'type': 'Battery', 'capacity': 80, 'status': 'discharging'})
+        (self.root / 'sys/class/power_supply/BAT0/charge_control_end_threshold').mkdir()
+        self.stub('upower', 'echo /org/freedesktop/UPower/devices/battery_BAT0')
+        self.stub('busctl', f'echo "busctl $*" >> {self.calls}')
+        result = self.run_tool('on', '90')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('cannot be written', result.stderr)
+        self.assertFalse(self.calls.exists(), 'UPower must not be used when a sysfs threshold exists')
+
+    def test_limit_policy_asks_for_an_admin(self):
+        text = POLICY.read_text()
+        self.assertIn('com.spacedlinux.battery.limit', text)
+        self.assertIn('<allow_active>auth_admin_keep</allow_active>', text)
+        self.assertIn('/usr/local/bin/spaced-battery-limit', text)
 
     def test_on_rejects_invalid_percent(self):
         self.battery('BAT0', {'type': 'Battery', 'capacity': 80, 'status': 'discharging'})

@@ -1,6 +1,8 @@
 """Issue #447 milestone 1: the Battery settings dialog offers only what the
 machine supports. The decision rules are pure functions over the two read-only
-reports; the shipped dialog is driven under Xvfb by tests/battery_settings_probe.py."""
+reports; the shipped dialog is driven under Xvfb by tests/battery_settings_probe.py.
+WindowTests build real Gtk windows, so they skip when no display is available
+(Gtk.init_check) - the Xvfb probe below covers the same behaviour in the gate."""
 import importlib.machinery
 import importlib.util
 import os
@@ -8,7 +10,12 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import time
 import unittest
+
+import gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gtk
 
 ROOT = Path(__file__).resolve().parents[1]
 LIB = ROOT / 'overlays/usr/lib/spaced-linux'
@@ -89,18 +96,48 @@ SWAP_SMALL_EXPLAIN = ('Hibernation kernel: supported\n'
                       'Hibernation ready: no\n'
                       'Reason: Swap is smaller than the hibernation image: setup creates a RAM-sized swap file.\n')
 
+BTRFS_EXPLAIN = ('Hibernation kernel: supported\n'
+                 'Secure Boot: off\n'
+                 'Swap: 2.0 GiB\n'
+                 'Root filesystem: btrfs\n'
+                 'Swap re-key: no\n'
+                 'Image size: 8.0 GiB\n'
+                 'Swap fit: no\n'
+                 'Encrypted swap: no\n'
+                 'Resume: configured\n'
+                 'Hibernation ready: no\n'
+                 'Reason: Root filesystem is btrfs: an active swap file in the root subvolume blocks Timeshift snapshots, so a swap partition is needed.\n')
+
+REKEYED_EXPLAIN = ('Hibernation kernel: supported\n'
+                   'Secure Boot: off\n'
+                   'Swap: 16.0 GiB\n'
+                   'Root filesystem: ext4\n'
+                   'Swap re-key: random\n'
+                   'Image size: 4.0 GiB\n'
+                   'Swap fit: yes\n'
+                   'Encrypted swap: yes\n'
+                   'Resume: configured\n'
+                   'Hibernation ready: no\n'
+                   'Reason: Swap is re-keyed at every boot (a random key in crypttab): resume can never work.\n')
+
 
 class Recorder:
-    """Records the commands the dialog runs; never runs anything real."""
+    """Records the commands the dialog runs; never runs anything real.
+    failures maps a command basename to a (returncode, stderr) result."""
 
-    def __init__(self, status=READY_STATUS, explain=READY_EXPLAIN):
+    def __init__(self, status=READY_STATUS, explain=READY_EXPLAIN, failures=None):
         self.calls = []
         self.status = status
         self.explain = explain
+        self.failures = failures or {}
 
     def __call__(self, argv, capture_output=False, text=False, timeout=None):
         self.calls.append(list(argv))
         first = Path(argv[0]).name
+        if first in self.failures:
+            returncode, stderr = self.failures[first]
+            return type('Result', (), {'returncode': returncode,
+                                       'stdout': '', 'stderr': stderr})()
         if first == 'spaced-battery-status':
             stdout = self.status
         elif first == 'spaced-hibernation-setup':
@@ -139,6 +176,16 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(plan['action'], 'setup')
         self.assertIn('swap file', plan['reason'])
 
+    def test_hibernation_plan_btrfs_root_needs_partition(self):
+        plan = ui.hibernation_plan(ui.parse_report(BTRFS_EXPLAIN))
+        self.assertEqual(plan['action'], 'none')
+        self.assertIn('swap partition', plan['reason'])
+
+    def test_hibernation_plan_rekeyed_swap(self):
+        plan = ui.hibernation_plan(ui.parse_report(REKEYED_EXPLAIN))
+        self.assertEqual(plan['action'], 'none')
+        self.assertIn('re-keyed', plan['reason'])
+
     def test_battery_line_without_battery(self):
         self.assertEqual(ui.battery_line(ui.parse_report(NO_BATTERY_STATUS)),
                          'No battery on this machine.')
@@ -150,11 +197,29 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(ui.limit_line(ui.parse_report(READY_STATUS)),
                          'Charge limit: 80% (active)')
 
+    def test_command_error_cancelled(self):
+        result = type('Result', (), {'returncode': 126, 'stderr': ''})()
+        self.assertIn('cancelled', ui.command_error(result))
 
+    def test_command_error_shows_stderr(self):
+        result = type('Result', (), {'returncode': 1, 'stderr': 'Firmware refused.'})()
+        self.assertEqual(ui.command_error(result), 'Firmware refused.')
+
+
+# Gtk.init_check() returns (bool, argv): the tuple itself is always truthy.
+@unittest.skipUnless(Gtk.init_check()[0], 'requires a display (Gtk.init_check)')
 class WindowTests(unittest.TestCase):
     def build(self, recorder, status=READY_STATUS, explain=READY_EXPLAIN):
         window, widgets = ui.build_window(status, explain, run=recorder)
         return window, widgets
+
+    def spin_until(self, predicate, timeout=10.0):
+        """Run the GTK loop until the setup thread's idle callback lands."""
+        deadline = time.monotonic() + timeout
+        while not predicate() and time.monotonic() < deadline:
+            while Gtk.events_pending():
+                Gtk.main_iteration()
+            time.sleep(0.01)
 
     def test_ready_machine_offers_hibernate(self):
         recorder = Recorder()
@@ -175,6 +240,7 @@ class WindowTests(unittest.TestCase):
         self.assertTrue(widgets['setup_button'].get_visible())
         self.assertFalse(widgets['hibernate_button'].get_visible())
         widgets['setup_button'].emit('clicked')
+        self.spin_until(lambda: any(call[0] == 'pkexec' for call in recorder.calls))
         self.assertTrue(any(call[0] == 'pkexec' for call in recorder.calls))
 
     def test_secure_boot_machine_offers_nothing(self):
@@ -192,13 +258,58 @@ class WindowTests(unittest.TestCase):
         widgets['limit_on'].emit('clicked')
         self.assertTrue(any(call[-2:] == ['on', '90'] for call in recorder.calls))
 
+    def test_limit_changes_run_through_pkexec(self):
+        recorder = Recorder()
+        _window, widgets = self.build(recorder)
+        widgets['limit_on'].emit('clicked')
+        widgets['limit_off'].emit('clicked')
+        on_calls = [call for call in recorder.calls if call[-2:] == ['on', '80']]
+        off_calls = [call for call in recorder.calls if call[-1:] == ['off']]
+        self.assertTrue(on_calls, recorder.calls)
+        self.assertTrue(off_calls, recorder.calls)
+        for call in on_calls + off_calls:
+            self.assertEqual(call[0], 'pkexec', call)
+
     def test_limit_entry_rejects_invalid_percent(self):
         recorder = Recorder()
         _window, widgets = self.build(recorder)
         widgets['limit_entry'].set_text('150')
         widgets['limit_on'].emit('clicked')
-        self.assertFalse(any(call[0].endswith('spaced-battery-limit') for call in recorder.calls))
+        self.assertFalse(any(call[-2:] == ['on', '150'] for call in recorder.calls))
         self.assertIn('1 to 100', widgets['limit_label'].get_text())
+
+    def test_limit_failure_shows_stderr(self):
+        recorder = Recorder(failures={'pkexec': (1, 'Firmware refused the limit.')})
+        _window, widgets = self.build(recorder)
+        widgets['limit_on'].emit('clicked')
+        self.assertEqual(widgets['limit_label'].get_text(), 'Firmware refused the limit.')
+
+    def test_hibernate_failure_shows_stderr(self):
+        recorder = Recorder(failures={'loginctl': (1, 'elogind refused the hibernate.')})
+        _window, widgets = self.build(recorder)
+        widgets['hibernate_button'].emit('clicked')
+        self.assertEqual(widgets['hibernation_label'].get_text(),
+                         'elogind refused the hibernate.')
+
+    def test_setup_cancelled_says_so(self):
+        recorder = Recorder(explain=RESUME_MISSING_EXPLAIN,
+                            failures={'pkexec': (126, '')})
+        _window, widgets = self.build(recorder, explain=RESUME_MISSING_EXPLAIN)
+        widgets['setup_button'].emit('clicked')
+        self.spin_until(lambda: widgets['setup_button'].get_sensitive())
+        self.assertIn('cancelled', widgets['hibernation_label'].get_text())
+
+    def test_setup_success_says_restart_needed(self):
+        # The refreshed explain still lacks resume= on the running cmdline, so
+        # Hibernate now stays hidden and the dialog says a restart is needed.
+        recorder = Recorder(explain=RESUME_MISSING_EXPLAIN)
+        _window, widgets = self.build(recorder, explain=RESUME_MISSING_EXPLAIN)
+        widgets['setup_button'].emit('clicked')
+        self.spin_until(lambda: widgets['setup_button'].get_sensitive())
+        self.assertTrue(any(call[0] == 'pkexec' for call in recorder.calls))
+        self.assertIn('restart', widgets['hibernation_label'].get_text())
+        self.assertFalse(widgets['hibernate_button'].get_visible())
+        self.assertTrue(widgets['setup_button'].get_visible())
 
     def test_no_battery_machine_still_reports(self):
         recorder = Recorder(status=NO_BATTERY_STATUS, explain=NO_BATTERY_EXPLAIN)
@@ -206,6 +317,20 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(widgets['battery_label'].get_text(), 'No battery on this machine.')
         self.assertFalse(widgets['limit_on'].get_visible())
         self.assertTrue(widgets['hibernate_button'].get_visible())
+
+    def test_show_all_does_not_reveal_hidden_controls(self):
+        # main() calls show_all(): controls hidden for an unsupported machine
+        # must stay hidden (set_no_show_all), and the visible ones must appear.
+        recorder = Recorder(status=NO_BATTERY_STATUS, explain=SWAP_SMALL_EXPLAIN)
+        window, widgets = self.build(recorder, status=NO_BATTERY_STATUS,
+                                     explain=SWAP_SMALL_EXPLAIN)
+        window.show_all()
+        self.assertFalse(widgets['limit_on'].get_visible())
+        self.assertFalse(widgets['limit_off'].get_visible())
+        self.assertFalse(widgets['limit_entry'].get_visible())
+        self.assertTrue(widgets['setup_button'].get_visible())
+        self.assertFalse(widgets['hibernate_button'].get_visible())
+        self.assertTrue(widgets['battery_label'].get_visible())
 
 
 class ProbeTests(unittest.TestCase):
