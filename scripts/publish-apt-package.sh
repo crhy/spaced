@@ -125,6 +125,11 @@ gpg --batch --homedir "$work/verify-key" --no-default-keyring \
     --keyring "$ROOT/overlays/usr/share/keyrings/spaced-archive-keyring.gpg" \
     --verify "$work/InRelease" >/dev/null
 
+# Task rel4: publishing needs the release gate report for this exact version
+# and commit to say PASS (scripts/release-gate.sh writes it). Checked after
+# the signing identity, before the repository changes.
+"$ROOT/scripts/release-gate-check-report.sh" || die "no passing release gate report for this version and commit"
+
 # The final commit step: only now that every index is generated, signed and
 # verified does the repository change (a08-07).
 mv "$staged_binary/${package}_${version}_${arch}.deb" "$destination"
