@@ -11,7 +11,7 @@ Nothing in this list may be lost when Spaced Sound Manager replaces it (issue #4
   `libmatemixer` `backends/pulse/`;
 - how Spaced reaches it: `overlays/usr/local/bin/spaced-hotkey-action`
   (`sound) exec mate-volume-control`), the Brisk menu, the panel applet
-  (`config/desktop.yaml`, `docs/matepanel.md`, every `overlays/usr/share/mate-panel/layouts/*`),
+  (`docs/matepanel.md`, every `overlays/usr/share/mate-panel/layouts/*`),
   `overlays/etc/xdg/autostart/mate-volume-control-status-icon.desktop`, and
   `overlays/usr/local/bin/spaced-first-login-repair` (`volume-control-applet`).
 

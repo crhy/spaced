@@ -45,7 +45,8 @@ stays sysvinit-only.
 2. **Add the Xlibre repository to the test build only.** The Xlibre package set
    is not in the Devuan repositories, so a test build needs its own APT source
    and signing key staged under `build/` (or an environment override). Keep
-   `config/iso.yaml` on Devuan `/merged`: `scripts/check.sh` rejects foreign
+   the build mirror on Devuan `/merged` (`live-build/auto/config`):
+   `scripts/check.sh` rejects foreign
    Debian repository URLs, and no Xlibre source may reach a normal image.
 3. **Compose the test image package list** in place of the normal one:
 

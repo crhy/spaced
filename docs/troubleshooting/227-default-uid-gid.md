@@ -106,8 +106,8 @@ occupant is the live user described above.
 
 ## 2. Live-session user and hardcoded UIDs
 
-- The live user is `user` (`config/iso.yaml:22`, `live_user: user`, with
-  live/root passwords on lines 23-24) and resolves to **UID/GID 1000**:
+- The live user is `user` with password `1` and root with `spaced`
+  (`scripts/iso/configure.d/30-live-user.sh`) and resolves to **UID/GID 1000**:
   it is the first account created in the image chroot
   (`scripts/iso/configure.d/30-live-user.sh`), and `user` is also live-config's
   own Debian default, so the boot-time live-config path

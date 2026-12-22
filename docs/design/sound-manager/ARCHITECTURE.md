@@ -161,7 +161,7 @@ through `pactl` (TODAY.md §9). The new app reads the same files at startup and 
 through the same keys only when the user changes something; the watcher's settle timer
 keeps saving. The test-sound temporary 50 % restore is explicitly **not** persisted.
 `scripts/check.sh` keeps pinning `pulseaudio*`, and the applet stays installed so panel
-layouts, `config/desktop.yaml` and `spaced-first-login-repair` do not change.
+layouts and `spaced-first-login-repair` do not change.
 
 ## 8. Privilege model
 

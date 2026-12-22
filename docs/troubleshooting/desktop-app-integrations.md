@@ -210,7 +210,7 @@ established by that comparison.
 [performance follow-up](https://github.com/crhy/spaced/issues/185#issuecomment-5610452165).
 
 This repository has no video-wallpaper implementation or configured player.
-`config/desktop.yaml`, the MATE schema override, and `spaced-theme-monitor`
+The MATE schema override and `spaced-theme-monitor`
 describe/preserve static wallpaper. MATE background drawing and Caja desktop
 icons are deliberately enabled. A separately installed player fighting for
 the same desktop surface is not evidence that those defaults should be

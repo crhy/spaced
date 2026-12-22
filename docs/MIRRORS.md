@@ -13,8 +13,8 @@ installed system it lives in `/etc/apt/sources.list.d/spaced-apt.list`:
 The default mirror is `https://crhy.github.io/spaced-apt`, the Spaced APT
 repository on GitHub Pages. Older installs may also carry a deb822 copy in
 `/etc/apt/sources.list.d/spaced-apt.sources`; `spaced-mirrors` keeps the two
-in step. The ISO build mirror in `config/iso.yaml` is only used while building
-the ISO and is not what an installed system reads.
+in step. The ISO build mirror is fixed in `live-build/auto/config` and is only
+used while building the ISO; it is not what an installed system reads.
 
 ## Seeing the mirror
 

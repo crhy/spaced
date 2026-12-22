@@ -1,27 +1,5 @@
 # Spaced Linux 12.26.3 ISO Configuration
+# Only these two keys are read (scripts/check.sh); the live-build tree in
+# live-build/ and the image hooks under scripts/iso/ carry the rest.
 iso_name: spaced-linux-12.26.3
 version: "12.26.3"
-arch: amd64
-
-# Package sources
-apt:
-  mirror: "http://deb.devuan.org/merged"
-  components: [main, contrib, non-free, non-free-firmware]
-  suite: ceres
-
-# Distribution
-dist: Devuan
-suite: ceres
-
-# Boot options
-boot:
-  timeout: 5
-  background: "/usr/share/backgrounds/spaced/SimpleBackb.png"
-
-# Live user
-live_user: user
-live_password: "1"
-root_password: "spaced"
-
-# Installer
-installer: calamares
