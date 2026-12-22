@@ -74,18 +74,25 @@ MOCK
             [[ $status == 0 ]] || { cat "$WORK/$scenario.log" >&2; exit 1; }
             grep -q 'install spaced-meta' "$fixture/commands.log"
             grep -qx 'helper all' "$fixture/commands.log"
-            grep -q 'http://test.invalid spaced-testing main' "$fixture/etc/apt/sources.list.d/spaced-apt.list"
+            # The testing suite lands in the script's own list file; the
+            # package-owned spaced-apt.list is left exactly as it was.
+            grep -q 'http://test.invalid spaced-testing main' "$fixture/etc/apt/sources.list.d/spaced-testing.list"
+            grep -qx 'deb \[trusted=yes\] http://legacy.invalid spaced main' "$fixture/etc/apt/sources.list.d/spaced-apt.list"
             cmp "$fixture/usr/share/keyrings/spaced-archive-keyring.gpg" "$ROOT/overlays/usr/share/keyrings/spaced-archive-keyring.gpg"
             ;;
         failed-install)
             [[ $status == 42 ]]
-            grep -q 'http://test.invalid spaced-testing main' "$fixture/etc/apt/sources.list.d/spaced-apt.list"
+            grep -q 'http://test.invalid spaced-testing main' "$fixture/etc/apt/sources.list.d/spaced-testing.list"
+            grep -qx 'deb \[trusted=yes\] http://legacy.invalid spaced main' "$fixture/etc/apt/sources.list.d/spaced-apt.list"
             ! grep -q 'helper all' "$fixture/commands.log"
             ;;
         *)
             [[ $status != 0 ]]
+            # The owned source is never touched, and the script's own testing
+            # list is not left behind when it fails before the transaction.
             grep -qx 'deb \[trusted=yes\] http://legacy.invalid spaced main' "$fixture/etc/apt/sources.list.d/spaced-apt.list"
             grep -qx 'original key' "$fixture/usr/share/keyrings/spaced-archive-keyring.gpg"
+            [[ ! -e "$fixture/etc/apt/sources.list.d/spaced-testing.list" ]]
             if [[ -f "$fixture/commands.log" ]]; then ! grep -q 'helper all' "$fixture/commands.log"; fi
             ;;
     esac

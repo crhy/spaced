@@ -4,11 +4,16 @@
 # The repository (crhy/spaced-apt, served via GitHub Pages) keeps every
 # published revision forever unless pruned, because build-apt-repo.sh only
 # adds files and regenerates the signed indexes. This script selects the
-# superseded .deb and Marco source files for deletion.
+# superseded .deb and component source files for deletion.
 #
-# Usage: bash scripts/prune-apt-repo.sh [--keep N] [--apply] <repo-dir>
+# Usage: bash scripts/prune-apt-repo.sh [--keep N] [--protect PATTERN] [--apply] <repo-dir>
 #
 #   --keep N   Keep the newest N versions per package/arch (default 2).
+#   --protect  Repeatable. PATTERN is a package-name glob keeping every
+#              version of the matched packages, or NAME=VERSION keeping
+#              that exact version. Extra protected entries on top of the
+#              newest spaced-meta's own exact pins, for the pins the
+#              packages still to be staged declare (see make apt-repo).
 #   --apply    Actually delete. Without it, this is a dry run that only
 #              prints which files would be deleted and the bytes freed.
 #
@@ -17,8 +22,9 @@
 #     `dpkg --compare-versions`, keep the newest N.
 #   - Never delete a version pinned by an exact "(= X)" dependency of the
 #     newest spaced-meta in that suite.
-#   - In dists/<suite>/main/source, keep the Marco source set (dsc, orig
-#     and debian tarballs) matching any kept marco/libmarco binary version.
+#   - In dists/<suite>/main/source, keep each pruned component's source set
+#     (dsc, orig tarball, debian tarball or diff) whose version matches a
+#     kept binary version of that component (see PRUNED_SOURCES below).
 #
 # This script never regenerates or signs the indexes. Run
 # scripts/build-apt-repo.sh afterwards to regenerate and re-sign them.
@@ -27,9 +33,10 @@ set -euo pipefail
 KEEP=2
 APPLY=0
 REPO=""
+PROTECT_PATTERNS=()
 
 usage() {
-    echo "Usage: bash scripts/prune-apt-repo.sh [--keep N] [--apply] <repo-dir>" >&2
+    echo "Usage: bash scripts/prune-apt-repo.sh [--keep N] [--protect PATTERN] [--apply] <repo-dir>" >&2
 }
 
 while [[ $# -gt 0 ]]; do
@@ -40,6 +47,14 @@ while [[ $# -gt 0 ]]; do
             ;;
         --keep=*)
             KEEP="${1#--keep=}"
+            shift
+            ;;
+        --protect)
+            PROTECT_PATTERNS+=("${2:?Missing value for --protect}")
+            shift 2
+            ;;
+        --protect=*)
+            PROTECT_PATTERNS+=("${1#--protect=}")
             shift
             ;;
         --apply)
@@ -126,6 +141,74 @@ is_pinned() {
     return 1
 }
 
+# is_protected PKG VER: true when PKG=VER matches one of the --protect
+# patterns. A pattern is either a package-name glob (every version of the
+# matched packages is protected) or NAME=VERSION (only that exact version,
+# with NAME globbed against the package name).
+is_protected() {
+    local pkg="$1" ver="$2" pattern pat_pkg pat_ver
+    for pattern in "${PROTECT_PATTERNS[@]}"; do
+        if [[ "$pattern" == *=* ]]; then
+            pat_pkg="${pattern%%=*}"
+            pat_ver="${pattern#*=}"
+        else
+            pat_pkg="$pattern"
+            pat_ver=""
+        fi
+        # Unquoted right-hand side: the pattern is a glob.
+        [[ "$pkg" == $pat_pkg ]] || continue
+        if [[ -z "$pat_ver" ]] || version_eq "$ver" "$pat_ver"; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Source components whose archives are pruned alongside their superseded
+# binaries, mirroring the component artifact dirs scripts/build-apt-repo.sh
+# stages. Each entry is "<source package> <binary package> ..."; a
+# component's source set is kept only while one of its own binaries is kept,
+# and a binary never has to be named after its source (brisk-menu ships
+# mate-applet-brisk-menu, xorg-server ships xserver-* and friends).
+PRUNED_SOURCES=(
+    "marco marco marco-common libmarco-private2"
+    "compiz compiz compiz-core compiz-gnome compiz-mate compiz-plugins libdecoration0t64"
+    "compiz-plugins-main compiz-plugins-main"
+    "caja caja caja-common libcaja-extension1 gir1.2-caja-2.0"
+    "elogind elogind libelogind0 libelogind-compat libpam-elogind"
+    "brisk-menu mate-applet-brisk-menu"
+    "mate-control-center mate-control-center mate-control-center-common"
+    "xorg-server xserver-common xserver-xorg-core xserver-xorg-dev xserver-xorg-legacy xvfb xnest xserver-xephyr xorg-server-source"
+)
+
+# source_component_for_pkg PKG: print the pruned source component shipping
+# PKG, or return 1 when PKG belongs to no pruned component.
+source_component_for_pkg() {
+    local pkg="$1" entry name bin
+    for entry in "${PRUNED_SOURCES[@]}"; do
+        name="${entry%% *}"
+        for bin in ${entry#* }; do
+            if [[ "$bin" == "$pkg" ]]; then
+                printf '%s' "$name"
+                return 0
+            fi
+        done
+    done
+    return 1
+}
+
+# is_pruned_source_name NAME: true when NAME is one of the pruned source
+# package names.
+is_pruned_source_name() {
+    local name="$1" entry
+    for entry in "${PRUNED_SOURCES[@]}"; do
+        if [[ "${entry%% *}" == "$name" ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
 DELETE_LIST=()
 TOTAL_BYTES=0
 
@@ -193,8 +276,10 @@ for bindir in "$REPO"/dists/*/main/binary-amd64; do
     done <<< "$(tr ',' '\n' <<< "$depends")"
 
     # Keep the newest KEEP versions per group; pin-protected versions
-    # survive even when they fall outside the newest N.
-    declare -a kept_marco_versions=()
+    # survive even when they fall outside the newest N. The kept versions
+    # of each pruned component's binaries drive that component's source
+    # retention below.
+    declare -A kept_versions=()
     for key in "${!group_pkg[@]}"; do
         pkg="${group_pkg[$key]}"
         # Sort this group's versions newest-first with dpkg ordering
@@ -220,74 +305,83 @@ for bindir in "$REPO"/dists/*/main/binary-amd64; do
         done <<< "${group_entries[$key]}"
         for ((i = 0; i < ${#sorted_vers[@]}; i++)); do
             if [[ "$i" -lt "$KEEP" ]]; then
-                case "$pkg" in
-                    marco*|libmarco*)
-                        kept_marco_versions+=("${sorted_vers[$i]}")
-                        ;;
-                esac
+                comp="$(source_component_for_pkg "$pkg" || true)"
+                if [[ -n "$comp" ]]; then
+                    kept_versions["$comp"]+="${sorted_vers[$i]}"$'\n'
+                fi
                 continue
             fi
-            if is_pinned "$pkg" "${sorted_vers[$i]}" "${pins[@]}"; then
-                case "$pkg" in
-                    marco*|libmarco*)
-                        kept_marco_versions+=("${sorted_vers[$i]}")
-                        ;;
-                esac
+            if is_pinned "$pkg" "${sorted_vers[$i]}" "${pins[@]}" \
+                || is_protected "$pkg" "${sorted_vers[$i]}"; then
+                comp="$(source_component_for_pkg "$pkg" || true)"
+                if [[ -n "$comp" ]]; then
+                    kept_versions["$comp"]+="${sorted_vers[$i]}"$'\n'
+                fi
                 continue
             fi
             DELETE_LIST+=("${sorted_files[$i]}")
         done
     done
 
-    # Prune Marco sources that match no kept marco/libmarco binary version.
-    # Only the source archives are candidates; the generated Sources index
-    # files are left alone for build-apt-repo.sh to regenerate.
+    # Prune superseded source archives of every pruned component: a source
+    # set is kept while its version still matches a kept binary version of
+    # that component, the same way Marco's sources were matched before. The
+    # orig tarball carries the upstream version, so it survives any Debian
+    # revision built from it; the .dsc, .debian.tar.* and .diff.gz names
+    # carry the full Debian revision. Only the source archives are
+    # candidates; the generated Sources index files are left alone for
+    # build-apt-repo.sh to regenerate.
     srcdir="$REPO/dists/$suite/main/source"
     [[ -d "$srcdir" ]] || continue
     shopt -s nullglob
-    source_files=("$srcdir"/marco_*.dsc "$srcdir"/marco_*.orig.tar.* "$srcdir"/marco_*.debian.tar.*)
+    source_files=("$srcdir"/*.dsc "$srcdir"/*.orig.tar.* "$srcdir"/*.debian.tar.* "$srcdir"/*.diff.gz)
     shopt -u nullglob
     for src in "${source_files[@]}"; do
         [[ -f "$src" ]] || continue
         base="${src##*/}"
-        keep_src=0
-        if [[ "$base" == marco_*.dsc ]]; then
-            fver="${base#marco_}"
-            fver="${fver%.dsc}"
-            for kv in "${kept_marco_versions[@]}"; do
-                if [[ "$fver" == "$kv" ]]; then
-                    keep_src=1
-                    break
-                fi
-            done
-        elif [[ "$base" == marco_*.debian.tar.* ]]; then
-            fver="${base#marco_}"
-            fver="${fver%.debian.tar.*}"
-            for kv in "${kept_marco_versions[@]}"; do
-                if [[ "$fver" == "$kv" ]]; then
-                    keep_src=1
-                    break
-                fi
-            done
-        elif [[ "$base" == marco_*.orig.tar.* ]]; then
-            uver="${base#marco_}"
+        srcname="${base%%_*}"
+        is_pruned_source_name "$srcname" || continue
+        # Deb versions may carry an epoch (compiz, xorg-server); the source
+        # archive names never do, so compare against the epoch-free form.
+        if [[ "$base" == *.orig.tar.* ]]; then
+            uver="${base#*_}"
             uver="${uver%.orig.tar.*}"
-            for kv in "${kept_marco_versions[@]}"; do
+            keep_src=0
+            while IFS= read -r kv; do
+                [[ -n "$kv" ]] || continue
+                kv="${kv#*:}"
                 case "$kv" in
                     "$uver"|"$uver"-*)
                         keep_src=1
                         break
                         ;;
                 esac
-            done
+            done <<< "${kept_versions[$srcname]:-}"
         else
-            continue
+            if [[ "$base" == *.debian.tar.* ]]; then
+                fver="${base#*_}"
+                fver="${fver%.debian.tar.*}"
+            elif [[ "$base" == *.diff.gz ]]; then
+                fver="${base#*_}"
+                fver="${fver%.diff.gz}"
+            else
+                fver="${base#*_}"
+                fver="${fver%.dsc}"
+            fi
+            keep_src=0
+            while IFS= read -r kv; do
+                [[ -n "$kv" ]] || continue
+                if version_eq "$fver" "${kv#*:}"; then
+                    keep_src=1
+                    break
+                fi
+            done <<< "${kept_versions[$srcname]:-}"
         fi
         if [[ "$keep_src" -eq 0 ]]; then
             DELETE_LIST+=("$src")
         fi
     done
-    unset group_entries group_pkg
+    unset group_entries group_pkg kept_versions
 done
 
 if [[ "$suites_found" -eq 0 ]]; then

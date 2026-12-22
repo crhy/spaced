@@ -156,6 +156,11 @@
 ||||||| e74f7b0
 - The optional VirtualBox try-out image (`VDI=1`) and the VirtualBox release
   smoke gates are removed; the KVM BIOS and UEFI smokes stay the boot proof.
+- The settings package declares `/etc/apt/sources.list.d/spaced-apt.list` a conffile, so an administrator's mirror override survives the next settings upgrade; `scripts/spaced-upgrade-testing.sh` opts into testing through its own `spaced-testing.list` and no longer rewrites the package-owned file.
+- `scripts/build-apt-repo.sh` and `scripts/publish-apt-package.sh` now stage the `.deb` copies in the work directory and move them into the output tree only in the final commit step, so a failed build or publish leaves the repository byte-identical and the immutability guard never sees a half-published package.
+- `scripts/prune-apt-repo.sh` prunes the superseded source archives of every component it stages (compiz, compiz-plugins-main, caja, elogind, brisk-menu, mate-control-center and xorg-server), not just Marco's, so old source tarballs no longer accumulate in the published repository.
+- `make apt-repo` now hands the exact `(= X)` pins declared by the packages it is about to stage to `scripts/prune-apt-repo.sh` as extra protected entries, so a revision pinned by the new metapackage is never pruned in the same run before it is staged.
+- `make apt-repo` also protects the `dependency.json` transition pins (the held-back Ceres `xkb-data 2.47-1`) when pruning, so the pinned revision stays in the published suite and installed systems never lose the `keyboard-configuration` dependency it satisfies.
 
 ## 12.26.3-2 (unreleased)
 
