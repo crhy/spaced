@@ -261,6 +261,19 @@ class UndoTextTests(unittest.TestCase):
         self.assertIn('home folders', kept.lower())
         self.assertIn('never', kept.lower())
 
+    def test_the_dialog_warns_that_the_pc_restarts_by_itself(self):
+        # crhy/spaced#506: Timeshift ends the restore with `reboot -f`, but the
+        # dialog promised a restart the user could choose, and work was lost.
+        _, warning = spaced_update.undo_confirm_text({'date': '2026-12-01', 'packages': 5})
+        self.assertIn('restarts by itself', warning)
+        self.assertIn('Save your work', warning)
+        self.assertNotIn('afterwards', warning)
+        source = GUI.read_text(encoding='utf-8')
+        dialog = source.split('def _show_undo_dialog', 1)[1].split('def _on_undo_response', 1)[0]
+        self.assertIn('"Undo and restart"', dialog)
+        running = source.split('def _on_undo_response', 1)[1].split('def _undo_apply_worker', 1)[0]
+        self.assertIn('restarts by itself', running)
+
     def test_confirm_text_handles_one_package_and_no_count(self):
         one, _ = spaced_update.undo_confirm_text({'date': '2026-12-01', 'packages': 1})
         self.assertIn('1 package', one)

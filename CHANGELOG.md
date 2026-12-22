@@ -2,6 +2,7 @@
 
 ## 12.26.4 - unreleased
 
+- Undo Last Update says before it starts that the computer restarts by itself at the end, and asks you to save your work first (#506). It used to promise a restart you could postpone, and unsaved work was lost.
 - Spaced Update offers Flatpak updates to a new major version, such as 3.9 to 4.0 or 25.8 to 26.2, which it used to hide (#505).
 - Sound Manager no longer rebuilds itself without end, using a whole CPU core, after you choose another connector or card profile (#508).
 - The ISO can be built from a clean checkout again (#511): the temporary `xkb-data 2.47-1` pin is gone. The mirror deleted that file, and today's `keyboard-configuration` needs 2.48.

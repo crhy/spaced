@@ -787,8 +787,10 @@ def undo_confirm_text(plan):
         f"update of {date}, undoing {package_text}."
     )
     kept = "Your home folders are never touched: update snapshots never contain them."
-    restart = "Restart the computer afterwards to use the restored system."
-    return text, f"{kept}\n{restart}"
+    # Timeshift ends the restore of a running system with `reboot -f` (#506).
+    restart = ("The computer restarts by itself when the undo is finished, without asking "
+               "again. Save your work and close your programs first.")
+    return text, f"{kept}\n\n{restart}"
 
 
 def cleanup_apply_outcome(returncode):
@@ -2663,7 +2665,7 @@ class App(Gtk.Window):
         )
         dialog.format_secondary_text(f"{text}\n\n{kept}")
         dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
-        dialog.add_button("Undo the update", Gtk.ResponseType.OK)
+        dialog.add_button("Undo and restart", Gtk.ResponseType.OK)
         dialog.set_default_response(Gtk.ResponseType.CANCEL)
         dialog.connect("response", self._on_undo_response, plan)
         dialog.show_all()
@@ -2674,7 +2676,8 @@ class App(Gtk.Window):
             self._set_busy(False)
             return
         stage(self, "Undoing the last update",
-              f"Restoring the system to {plan.get('date') or 'the last update'}…")
+              f"Restoring the system to {plan.get('date') or 'the last update'}… "
+              "The computer restarts by itself when this is finished.")
         self.details.clear()
         self.back_button.hide()
         # The step list is rebuilt on the main thread, like every other run
@@ -2722,6 +2725,7 @@ class App(Gtk.Window):
         notify_desktop(self, "Update undone" if succeeded else "Undo did not complete",
                        shorten(message, 200))
         if succeeded:
+            # Only reached when Timeshift did not restart the computer itself.
             self._set_status("emblem-ok-symbolic", "Update undone",
                             "Restart the computer to use the restored system.")
             self.setstep(100, "Update undone")
