@@ -105,6 +105,7 @@ fi
 # and from the live-build rootfs copy that seeds the live user's home. Run the
 # builder's own prune against throwaway trees so the guard cannot rot.
 eval "$(sed -n '/^prune_skel_placeholders()/,/^}/p' scripts/iso/build-local-packages.sh)"
+# shellcheck disable=SC2016  # "$stage" is a literal in the grep pattern, not an expansion
 if ! declare -f prune_skel_placeholders >/dev/null \
     || ! grep -Fq 'prune_skel_placeholders "$stage"' scripts/iso/build-local-packages.sh; then
     echo "scripts/iso/build-local-packages.sh no longer prunes skel placeholders" >&2
@@ -2485,6 +2486,20 @@ while IFS= read -r -d '' path; do
     case "$path:$first_line" in
         *.sh:*|*bash*) bash -n "$path" ;;
         *'/bin/sh'*) sh -n "$path" ;;
+    esac
+done < <(find scripts overlays packages live-build/auto -type f \
+    \( -name '*.sh' -o -perm /111 -o -path '*/Xsession.d/*' \) -print0)
+
+# Audit row a10-08: shellcheck joins the gate on the same file set as the
+# syntax loop above. The one accepted disable (SC1091) lives in .shellcheckrc
+# with its reason; everything else is fixed at the root.
+if ! command -v shellcheck >/dev/null 2>&1; then
+    echo "shellcheck is missing; install it (make deps / apt install shellcheck)." >&2
+    exit 1
+fi
+while IFS= read -r -d '' path; do
+    case "$path:$(head -n 1 "$path" 2>/dev/null || true)" in
+        *.sh:*|*#!*sh*) shellcheck --severity=info "$path" ;;
     esac
 done < <(find scripts overlays packages live-build/auto -type f \
     \( -name '*.sh' -o -perm /111 -o -path '*/Xsession.d/*' \) -print0)

@@ -1,0 +1,5 @@
+# shellcheck configuration for the release gate (docs/ROADMAP.md a10-08).
+# SC1091: the gate scripts source files that live outside the repository
+# (/etc/os-release, /usr/lib/os-release) and parse non-shell data files
+# (config/*.conf, *.desktop); those cannot be followed, so they are not.
+disable=SC1091

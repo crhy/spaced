@@ -98,6 +98,7 @@ xorriso -as mkisofs -V SPACEDTOOLS -J -r -o "$TOOLS_ISO" \
 # One command typed into the live desktop's terminal: find the tools ISO among
 # the attached optical drives, mount it, run the installer. Everything is
 # lowercase so the QMP typist never needs a shift it might not resolve.
+# shellcheck disable=SC2016  # the guest-side $d must stay unexpanded on the host
 INSTALL_CMD='sudo bash -c '"'"'for d in /dev/sr0 /dev/sr1 /dev/sr2; do mkdir -p /mnt/t && mount -o ro "$d" /mnt/t 2>/dev/null && [ -f /mnt/t/install.sh ] && break; done; bash /mnt/t/install.sh'"'"''
 
 RIG_DIR="$WORK_DIR/rig"

@@ -217,6 +217,7 @@ run_as_live_user() {
     local port=$1
     shift
     local session_bus
+    # shellcheck disable=SC2016  # the command runs in the guest, where $pid is the panel's
     session_bus=$(guest_ssh "$port" \
         'pid=$(pgrep -o -u user mate-panel); tr "\0" "\n" < "/proc/$pid/environ" | sed -n "s/^DBUS_SESSION_BUS_ADDRESS=//p"')
     if [ -z "$session_bus" ]; then
