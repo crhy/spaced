@@ -167,6 +167,11 @@ def build(app_id, argv):
         mod = load('spaced_workspaces_settings',
                    ROOT / 'packages/spaced-themer/usr/local/bin/spaced-workspaces-settings')
         mod.main()
+    elif app_id == 'spaced-nvidia-installer':
+        mod = load('spaced_nvidia_installer', LIB / 'spaced-nvidia-installer.py')
+        win = mod.Installer()
+        win.show_all()
+        Gtk.main()
     elif app_id == 'spaced-wallpaper-dialog':
         mod = load('spaced_wallpaper_dialog', LIB / 'spaced-wallpaper-dialog')
         image = str(ROOT / 'overlays/usr/share/backgrounds/spaced/sun.jpg')
