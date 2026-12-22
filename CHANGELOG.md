@@ -204,6 +204,11 @@
 - The GTK reboot prompt tests wait for the real window instead of a fixed two-second sleep (a10-13), so they no longer lose the key or click when the prompt maps late on a loaded machine.
 - The GPU driver manager entry point is covered (a10-16): the menu shim is checked to be executable, its `exec` target to exist, and the `.desktop` `Exec=` to name an executable in the overlay, so a typo or a lost executable bit no longer ships a silently failing menu item.
 - Four substring-only tests now exercise real behaviour (a10-17): the GParted polkit rule is evaluated in a stub harness that confirms a non-live user is denied, the display watcher is run against a fake `gsettings monitor`, the xkill cursor is rebuilt and its output compared, and the Calamares sequence is parsed as YAML to confirm the fstab guard runs right after `fstab`.
+- The live installer launcher restores a leftover `/etc/fstab.orig.calamares` before it renames `/etc/fstab` (a06-4): a run killed by an untrappable signal used to leave the session without `/etc/fstab` for the rest of its life, and the next launch refused to put it back.
+- The live installer launcher reports early refusals in a `zenity --error` dialog, with `xmessage` when zenity is missing (a06-5): the desktop launcher has no terminal, so a user who clicked Install and was refused saw nothing at all (#218).
+- Documentation is split into `docs/user/` (user guides), `docs/dev/` (developer guides) and `docs/releases/<line>/` (per-release records), with every link updated (a11 row 28); `docs/README.md` remains the index and a layout test checks that every Markdown link under `docs/` resolves.
+- Every Spaced package now ships a DEP-5 `DEBIAN/copyright` file with the rhY License 1.0 and its GPL-3-or-later fallback (a11 row 29): an installed system carries the licence that covers the code, and upstream artwork keeps its own licences.
+- The website sets a strict Content-Security-Policy under `/*` (W07): `default-src 'self'`, `img-src 'self' data:`, `style-src 'self'`, `script-src 'self'`, `frame-ancestors 'none'`, `base-uri 'self'` and `form-action 'self'`. The pages use external scripts and styles only, so nothing is loosened, and the site build test checks the policy and the pages' cleanliness.
 
 ## 12.26.3-2 (unreleased)
 

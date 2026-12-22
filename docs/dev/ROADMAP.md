@@ -11,8 +11,6 @@ Two findings are deliberately not listed as problems: the live image keeps root 
 
 | Priority | What | Why it matters | Where | Suggested change |
 |---|---|---|---|---|
-| Low | `A06-4` - a leftover `/etc/fstab.orig.calamares` is never restored after the launcher is killed by an untrappable signal. | The live session then runs the rest of its life with no `/etc/fstab`, and the next launch refuses to put it back. | `overlays/usr/local/bin/install-spaced-linux:46` | Restore any pre-existing `/etc/fstab.orig.calamares` at the top of the script, before the rename. |
-| Low | `A06-5` - the live installer launcher reports an early exit only on stderr. | The desktop launcher has no terminal, so a user who clicks Install and is refused sees nothing at all, which is the "click does nothing" report in issue #218. | `overlays/usr/local/bin/install-spaced-linux:6`, `overlays/etc/skel/Desktop/install-spaced-linux.desktop:9` | Show each early-exit message in a `zenity --error` dialog with an `xmessage` fallback, leaving the success path unchanged. |
 
 ## Updates and packages
 
@@ -29,14 +27,11 @@ Two findings are deliberately not listed as problems: the live image keeps root 
 
 | Priority | What | Why it matters | Where | Suggested change |
 |---|---|---|---|---|
-| Low | `a11 row 28` - user documentation, developer guides and per-release records sit in one flat `docs/` folder. | Twenty-four dated files sit beside the current guides, so the current release's status is hard to find and newcomers cannot tell what is still authoritative. | `docs/` (24 dated files) | Propose `docs/user/`, `docs/dev/` and `docs/releases/<line>/`, extending the existing `docs/releases/10.26.6/`, and move nothing before a release. |
-| Low | `a11 row 29` - no Spaced package ships a copyright file. | An installed system has no copy of the licence the README states covers this code, so the licence exists only in the source repository. | `packages/spaced-meta/DEBIAN/control` | Add `packages/*/DEBIAN/copyright` with the rhY License 1.0 and the GPL-3.0-or-later fallback, leaving upstream artwork unchanged. |
 
 ## Website
 
 | Priority | What | Why it matters | Where | Suggested change |
 |---|---|---|---|---|
-| Low | `W07` - no Content-Security-Policy is set for any path. | An injected or third-party script in a published page would run with the site's full origin rights, and the site currently has no inline script, no `style=` attribute and no third-party host, so a strict policy costs nothing. | `website/_headers:1-5` | Add a `Content-Security-Policy` line under `/*` with `default-src 'self'`, `img-src 'self' data:`, `style-src 'self'`, `script-src 'self'`, `frame-ancestors 'none'`, `base-uri 'self'` and `form-action 'self'`. |
 
 ## How to use this list
 
