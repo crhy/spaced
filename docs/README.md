@@ -32,6 +32,8 @@ folders.
   comparator and what #424 still leaves unmeasured.
 - [MATE-theming.md](MATE-theming.md) — canonical theming guide: component
   ownership, runtime switching, source-to-installed workflow, testing.
+- [THEME-POLISH.md](THEME-POLISH.md) — the checklist for a finished theme: window
+  frame, buttons that are easy to hit, HiDPI, previews.
 - [THEME-COLORS.md](THEME-COLORS.md) — inventory of the color-bearing parts of
   the desktop tree.
 - [matepanel.md](matepanel.md) — panel applets, layouts, orientation, panel

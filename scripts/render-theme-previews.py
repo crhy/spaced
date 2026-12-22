@@ -13,7 +13,10 @@ theme's own window colours with the folder icon from its icon theme.
 This is a schematic composition in the spirit of render-theme-proof.py, not a
 live GTK/Metacity render: the panel strip is thicker than it is on screen so
 the colour reads at thumbnail size, and the skybox gradient stands in for the
-desktop behind the window.  Everything representational comes from the
+desktop behind the window.  Glass is real glass: a theme that spaced-theme-opacity
+makes translucent shows the blurred wallpaper through its panel and window
+frame, and through the window too where its applications are frosted, a little
+clearer than on screen so it reads at this size.  Everything representational comes from the
 theme's real shipped assets; nothing is drawn from scratch.
 
 The tiles are generated from overlays/usr/share/spaced-themes/themes.json so
@@ -32,7 +35,7 @@ import subprocess
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "overlays/usr/share/spaced-themes/themes.json"
@@ -40,12 +43,61 @@ THEME_ROOT = ROOT / "overlays/usr/share/themes"
 ICON_ROOT = ROOT / "overlays/usr/share/icons"
 BACKGROUND_ROOT = ROOT / "overlays/usr/share/backgrounds/spaced"
 
+OPACITY_TOOL = ROOT / "overlays/usr/local/bin/spaced-theme-opacity"
+FRAME_OPACITY = 0.50
+APP_OPACITY = 0.58
+
 TILE_SIZE = {1: 128, 2: 256}
 COLOR_PATTERN = re.compile(r"@define-color\s+(\w+)\s+(#[0-9a-fA-F]{6})\s*;")
 
 
 def load_registry():
     return json.loads(REGISTRY.read_text(encoding="utf-8"))["themes"]
+
+
+def glass_themes(kind):
+    """The theme ids spaced-theme-opacity lists as TRANSLUCENT or FROSTED."""
+    source = OPACITY_TOOL.read_text(encoding="utf-8")
+    ids = re.search(rf"^{kind}_THEME_IDS = frozenset\(\{{(.*?)\}}\)", source, re.M | re.S)
+    return set(re.findall(r'"([^"]+)"', ids.group(1)))
+
+
+def draw_glass_window(canvas, box, title_h, border, colors):
+    """A translucent window: frosted backdrop, tinted panes, a lit rim, buttons.
+    colors holds the frame, app and border colours, and the two opacities."""
+    left, top, edge = box
+    fine = 4                      # drawn at 4x and reduced, for smooth corners
+    size, radius = edge * fine, border * 6 * fine
+    mask = Image.new("L", (size, size), 0)
+    shape = ImageDraw.Draw(mask)
+    shape.rounded_rectangle([0, 0, size - 1, size - 1], radius, fill=255,
+                            corners=(True, True, False, False))
+    backdrop = canvas.crop((left, top, left + edge, top + edge)).convert("RGB")
+    backdrop = backdrop.filter(ImageFilter.GaussianBlur(border * 2)).resize((size, size))
+    tint = Image.new("RGB", (size, size), colors["app"])
+    draw = ImageDraw.Draw(tint)
+    fade = blend(colors["frame"], (255, 255, 255), 0.22)
+    for row in range(title_h * fine):
+        draw.line([(0, row), (size, row)],
+                  fill=blend(fade, colors["frame"], row / (title_h * fine)))
+    alpha = Image.new("L", (size, size), round(255 * colors["app_opacity"]))
+    ImageDraw.Draw(alpha).rectangle([0, 0, size, title_h * fine - 1],
+                                    fill=round(255 * colors["frame_opacity"]))
+    pane = Image.composite(tint, backdrop, alpha)
+    draw = ImageDraw.Draw(pane)
+    line = border * fine
+    draw.rounded_rectangle([0, 0, size - 1, size - 1], radius, outline=colors["border"],
+                           width=line, corners=(True, True, False, False))
+    draw.line([(radius, line * 3 // 2), (size - radius, line * 3 // 2)],
+              fill=blend(fade, (255, 255, 255), 0.45), width=line)
+    glyph = blend(colors["frame"], colors["title"], 0.85)
+    dot = title_h * fine // 6
+    for index in range(3):
+        x = size - title_h * fine // 2 - index * dot * 4
+        y = title_h * fine // 2 + line // 2
+        draw.ellipse([x - dot, y - dot, x + dot, y + dot], fill=glyph)
+    canvas.paste(pane.resize((edge, edge), Image.LANCZOS), (left, top),
+                 mask.resize((edge, edge), Image.LANCZOS))
 
 
 def theme_colors(gtk_theme):
@@ -136,14 +188,12 @@ def render_tile(theme, scale):
     # The panel colour strip in the panel's real position.
     panel_color = parse_color(theme.get("panel_color") or colors["panel_bg_color"])
     thickness = panel_thickness(theme, size)
-    if position == "top":
-        draw.rectangle([0, 0, size - 1, thickness - 1], fill=panel_color)
-    elif position == "left":
-        draw.rectangle([0, 0, thickness - 1, size - 1], fill=panel_color)
-    elif position == "right":
-        draw.rectangle([size - thickness, 0, size - 1, size - 1], fill=panel_color)
-    else:
-        draw.rectangle([0, size - thickness, size - 1, size - 1], fill=panel_color)
+    bar = {"top": (0, 0, size, thickness), "left": (0, 0, thickness, size),
+           "right": (size - thickness, 0, size, size)}.get(
+               position, (0, size - thickness, size, size))
+    pane = canvas.crop(bar).convert("RGB")
+    solid = Image.new("RGB", pane.size, panel_color)
+    canvas.paste(Image.blend(pane, solid, theme.get("panel_opacity", 65535) / 65535), bar)
 
     # The skybox gradient at the edge opposite the panel.
     strip = size // 8
@@ -177,13 +227,21 @@ def render_tile(theme, scale):
     left = x0 + (x1 - x0 - window_w) // 2
     top = y0 + (y1 - y0 - window_w) // 2
 
-    draw.rectangle([left, top, left + window_w - 1, top + window_w - 1],
-                   fill=base_color, outline=border_color, width=border)
-    draw.rectangle([left, top, left + window_w - 1, top + title_h - 1],
-                   fill=frame_color)
-    highlight = blend(frame_color, (255, 255, 255), 0.25)
-    draw.line([(left + border, top), (left + window_w - 1 - border, top)],
-              fill=highlight, width=border)
+    if theme["id"] in glass_themes("TRANSLUCENT"):
+        frosted = theme["id"] in glass_themes("FROSTED")
+        draw_glass_window(canvas, (left, top, window_w), title_h, border, {
+            "frame": frame_color, "app": base_color, "border": border_color,
+            "title": parse_color(colors.get("wm_title_focused", colors["theme_fg_color"])),
+            "frame_opacity": FRAME_OPACITY,
+            "app_opacity": APP_OPACITY if frosted else 1.0})
+    else:
+        draw.rectangle([left, top, left + window_w - 1, top + window_w - 1],
+                       fill=base_color, outline=border_color, width=border)
+        draw.rectangle([left, top, left + window_w - 1, top + title_h - 1],
+                       fill=frame_color)
+        highlight = blend(frame_color, (255, 255, 255), 0.25)
+        draw.line([(left + border, top), (left + window_w - 1 - border, top)],
+                  fill=highlight, width=border)
 
     # The real folder icon from the theme's icon set, centred in the client.
     client_w = window_w - 2 * border

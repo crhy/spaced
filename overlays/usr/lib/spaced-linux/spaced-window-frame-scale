@@ -36,6 +36,8 @@ GTK_SUBDIRS = ("gtk-2.0", "gtk-3.0")
 DISTANCE_RE = re.compile(r'(<distance\b[^>]*\bvalue=")(\d+)(")')
 BORDER_RE = re.compile(r'<border\b[^>]*>')
 BORDER_ATTR_RE = re.compile(r'\b(left|right|top|bottom)="(\d+)"')
+# Pixel constants of a theme's own drawing, such as its corner radius (#499).
+PIXEL_RE = re.compile(r'(<constant\b[^>]*\bname="Px\w+"[^>]*\bvalue=")(\d+)(")')
 IMAGE_Y_RE = re.compile(r'(<image\b[^>]*?\sy=")(\d+)(")')
 CENTERED_GLYPH = "(height - object_height) / 2"
 
@@ -70,12 +72,21 @@ def scale_xml(text, scale):
         return match.group(1) + str(int(match.group(2)) * scale) + match.group(3)
 
     text = DISTANCE_RE.sub(doubled, text)
+    text = PIXEL_RE.sub(doubled, text)
     text = BORDER_RE.sub(
         lambda element: BORDER_ATTR_RE.sub(
             lambda attr: f'{attr.group(1)}="{int(attr.group(2)) * scale}"',
             element.group(0)),
         text)
     return IMAGE_Y_RE.sub(lambda m: m.group(1) + CENTERED_GLYPH + m.group(3), text)
+
+
+def scaled_glyph(assets_dir, theme_name, glyph):
+    """A theme's own 2x artwork, else the shared set, else the 1x glyph."""
+    for candidate in (assets_dir / theme_name / glyph.name, assets_dir / glyph.name):
+        if candidate.is_file():
+            return candidate
+    return glyph
 
 
 def frame_dirs(themes_root):
@@ -100,13 +111,12 @@ def write_variant(theme_name, base_dir, assets_dir, out_root, scale):
             (variant / name).write_text(scale_xml(base.read_text(encoding="utf-8"),
                                              scale))
     for glyph in sorted(base_dir.glob("*.png")):
-        # The shared 2x artwork keeps the glyphs crisp; anything it does not
-        # cover falls back to the installed 1x artwork.
-        scaled = assets_dir / glyph.name
+        # The 2x artwork keeps the glyphs crisp; anything it does not cover
+        # falls back to the installed 1x artwork.
         link = variant / glyph.name
         if link.is_symlink() or link.exists():
             link.unlink()
-        link.symlink_to(scaled if scaled.is_file() else glyph)
+        link.symlink_to(scaled_glyph(assets_dir, theme_name, glyph))
     # Appearance Preferences warns when a listed theme has no GTK part
     # (issue #461). Symlink the installed GTK directories so the variant
     # validates as a complete theme; Marco still draws the scaled frames
@@ -140,11 +150,10 @@ def write_export_variant(theme_name, base_dir, assets_dir, export_root, scale):
             (variant / name).write_text(scale_xml(base.read_text(encoding="utf-8"),
                                              scale))
     for glyph in sorted(base_dir.glob("*.png")):
-        scaled = assets_dir / glyph.name
         link = variant / glyph.name
         if link.is_symlink() or link.exists():
             link.unlink()
-        link.symlink_to(scaled if scaled.is_file() else glyph)
+        link.symlink_to(scaled_glyph(assets_dir, theme_name, glyph))
 
 
 def restore_export(theme_name, base_dir, export_root):

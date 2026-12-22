@@ -165,6 +165,17 @@ class ThemeQualityTests(unittest.TestCase):
                      "metacity-1/metacity-theme-3.xml").read_text(encoding="utf-8")
         self.assertIn("<name>Spaced-Win7Aero-Dark</name>", aero_dark)
 
+    def test_text_areas_use_the_theme_colours(self):
+        # A fixed dark colour for "textview text:backdrop" turned every
+        # inactive editor dark, in the light themes too.
+        css = re.sub(r"/\*.*?\*/", "", (THEME_ROOT / "Spaced-Dark/gtk-3.0/gtk-widgets.css")
+                     .read_text(encoding="utf-8"), flags=re.S)
+        rules = [(selector.strip(), body) for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css)
+                 if "textview" in selector]
+        self.assertTrue(any(":backdrop" in selector for selector, _ in rules))
+        for selector, body in rules:
+            self.assertNotRegex(body, r"color:\s*(#|white|black)", selector)
+
     def test_wallpapers_are_not_duplicated_in_legacy_source_tree(self):
         self.assertFalse((ROOT / "SpacedLinuxWallpapers").exists())
         aliases = ("SpacedBack.png", "SpacedBackLight.png",

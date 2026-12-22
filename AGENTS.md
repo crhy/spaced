@@ -21,6 +21,7 @@ at the left. Default arrangement:
 [Brisk Menu] [Window List] ........ [Notification Area] [Volume] [Clock] [Show Desktop]
 ```
 The panel applet set is identical for every theme (see `docs/matepanel.md`).
+A new or changed theme follows the checklist in `docs/THEME-POLISH.md`.
 
 ## Release versioning
 

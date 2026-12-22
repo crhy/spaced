@@ -2,7 +2,7 @@
 
 Spaced Linux is a familiar, configurable MATE desktop built on Devuan, sysvinit, and Compiz. Its visual system combines a restrained Spaced identity with coordinated themes inspired by recognizable desktop eras.
 
-This document states current design principles. Implementation details are in [MATE-theming.md](MATE-theming.md), [THEME-COLORS.md](THEME-COLORS.md), and [matepanel.md](matepanel.md).
+This document states current design principles. Implementation details are in [MATE-theming.md](MATE-theming.md), [THEME-POLISH.md](THEME-POLISH.md), [THEME-COLORS.md](THEME-COLORS.md), and [matepanel.md](matepanel.md).
 
 ## Product goals
 

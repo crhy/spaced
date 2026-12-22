@@ -561,8 +561,10 @@ for theme in themes:
             f"{name} v{metacity_version}: normal titlebar click target is too small"
         assert '<distance name="title_vertical_pad" value="4"/>' in metacity, \
             f"{name} v{metacity_version}: utility titlebar click target is too small"
-        assert '<distance name="button_width" value="32"/>' in metacity \
-            and '<distance name="button_height" value="27"/>' in metacity, \
+        normal = metacity[metacity.index('<frame_geometry name="normal"'):]
+        button = [int(re.search(rf'name="button_{side}" value="(\d+)"', normal).group(1))
+                  for side in ("width", "height")]
+        assert button[0] >= 32 and button[1] >= 27, \
             f"{name} v{metacity_version}: normal titlebar buttons lack the 32x27px hitbox (issue #279)"
         assert '<distance name="button_width" value="28"/>' in metacity \
             and '<distance name="button_height" value="22"/>' in metacity, \

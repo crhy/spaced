@@ -331,7 +331,7 @@ class BrightSkiesTests(unittest.TestCase):
         self.assertEqual("#dedede", title)
         translucent, frosted = True, True  # spaced-clear is in both sets
         for blur, expected in ((False, 0.64), (True, 0.45)):
-            active = module.frame_opacity(translucent, frosted, blur)[0]
+            active = module.frame_opacity(translucent, frosted, blur, "spaced-clear")[0]
             with self.subTest(blur=blur):
                 self.assertEqual(expected, active)
                 frame = tuple(round(active * channel + (1 - active) * wall)

@@ -253,7 +253,7 @@ exit 0
         # both of Marco's theme lookup locations.
         for root in (self.home / ".themes", self.home / ".local/share/themes"):
             frame = root / "Spaced-Clear/metacity-1"
-            self.assertIn('<distance name="button_width" value="64"/>',
+            self.assertIn('<distance name="button_width" value="72"/>',
                           (frame / "metacity-theme-3.xml").read_text())
             for action in ("close", "maximize", "minimize"):
                 self.assertTrue((frame / f"{action}_focused_normal.png").is_file())

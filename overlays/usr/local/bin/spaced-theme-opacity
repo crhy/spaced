@@ -437,7 +437,7 @@ def notify_blur_off():
         pass
 
 
-def frame_opacity(translucent, frosted, blur):
+def frame_opacity(translucent, frosted, blur, theme_id=""):
     """The (active, inactive) GWD decoration opacity for these facts.
 
     A frosted theme keeps the deep frost (0.45/0.35) only while Compiz blur is
@@ -445,7 +445,11 @@ def frame_opacity(translucent, frosted, blur):
     (#445 weak graphics at 4K) the frost would read as flat grey, so the frosted
     theme wears Win7's clearer translucency (0.64/0.54) and its frame art carries
     the Aero glass instead (#466).  A plain translucent theme (Windows 7) keeps
-    0.64/0.54 either way; anything else is fully opaque."""
+    0.64/0.54 either way; anything else is fully opaque.  The default Spaced
+    theme lets its inactive frames recede further, so the active window stands
+    out (#499)."""
+    if theme_id == "spaced-clear":
+        return (0.45, 0.28) if blur else (0.64, 0.40)
     if frosted and blur:
         return (0.45, 0.35)
     if translucent:
@@ -453,7 +457,7 @@ def frame_opacity(translucent, frosted, blur):
     return (1.0, 1.0)
 
 
-def set_decorator_opacity(translucent, frosted=False, blur=False):
+def set_decorator_opacity(translucent, frosted=False, blur=False, theme_id=""):
     """Use GWD's decoration-only opacity; application contents stay opaque."""
     try:
         from gi.repository import Gio
@@ -462,7 +466,7 @@ def set_decorator_opacity(translucent, frosted=False, blur=False):
     except Exception:
         return
 
-    active, inactive = frame_opacity(translucent, frosted, blur)
+    active, inactive = frame_opacity(translucent, frosted, blur, theme_id)
     settings.set_double("marco-theme-active-opacity", active)
     settings.set_double("marco-theme-opacity", inactive)
     settings.set_boolean("marco-theme-active-shade-opacity", True)
@@ -493,7 +497,7 @@ def main():
 
     # Blur on keeps the deep frost (0.45/0.35); blur off falls back to Win7's
     # clearer 0.64/0.54 so the frame art still reads as Aero glass.
-    set_decorator_opacity(translucent, frosted, blur)
+    set_decorator_opacity(translucent, frosted, blur, theme_id)
 
     try:
         import compizconfig

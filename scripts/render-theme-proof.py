@@ -39,10 +39,10 @@ PANEL_RGB = (0x16, 0x16, 0x16)          # themes.json panel_color
 WM_BG = (0x2a, 0x2a, 0x2a)              # gtk.css wm_bg (frame/titlebar fill)
 TITLE_FG = (0xde, 0xde, 0xde)           # gtk.css wm_title_focused
 HIGHLIGHT = (0xc0, 0xc0, 0xc0)          # the metacity bright top edge line
-GLASS = ((106, 106, 106), (66, 66, 66), (44, 44, 44))  # titlebar fade, top to bottom
-TOP_EDGE = (140, 140, 140)
-INNER = (0x54, 0x54, 0x54)              # the light 1 px inner border edge
-BORDER = (0x1d, 0x1d, 0x1d)             # shade of wm_bg, the outer dark edge
+GLASS = ((0x5e,) * 3, (0x38,) * 3, (0x2a,) * 3, (0x23,) * 3)  # titlebar fade, top to bottom
+TOP_EDGE = (0xe8, 0xe8, 0xe8)           # the middle of glass_glint_focused
+INNER = (0x6e, 0x6e, 0x6e)              # C_edge_focused, the light inner edge
+BORDER = (0x0b, 0x0b, 0x0b)             # C_border_focused, the outer dark edge
 
 # The two variants: panel gloss + frame opacity + frame top highlight.
 VARIANTS = {
@@ -117,12 +117,12 @@ def frame_overlay(width, height, variant):
     overlay[y0:y0 + frame_h, x0:x0 + frame_w, :3] = WM_BG
     overlay[y0:y0 + frame_h, x0:x0 + frame_w, 3] = opacity * 255
 
-    # The metacity glass highlight (titlebar_glass_highlight): one fade over the
+    # The metacity glass highlight (titlebar_fill_focused): one fade over the
     # whole titlebar, painted into the overlay so it replaces the base fill.
     if variant["frame_highlight"]:
-        rows = np.linspace(0, 2, title_h)
+        rows = np.linspace(0, len(GLASS) - 1, title_h)
         for channel in range(3):
-            fade = np.interp(rows, [0, 1, 2], [stop[channel] for stop in GLASS])
+            fade = np.interp(rows, range(len(GLASS)), [stop[channel] for stop in GLASS])
             overlay[y0:y0 + title_h, x0:x0 + frame_w, channel] = fade[:, None]
 
     img = Image.fromarray(np.clip(overlay, 0, 255).astype(np.uint8), "RGBA")

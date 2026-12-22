@@ -4,8 +4,18 @@
 
 - Sound Manager's "Set level for me" says so when your speech was clipping during the measurement, and asks for a second
   run (#498): a clipped sample hides how loud it really was, so one correction may not be enough.
-- The window frame of the default Spaced theme is one colour that fades from light to dark (#499). It drew a solid light
-  band over the top third of the titlebar, with a hard edge and two stray diagonal lines.
+- The window frame of the default Spaced theme is redrawn (#499). It was a two-tone band with a hard edge, stray
+  diagonal lines and blurry buttons that were dimmer on the active window than on the others. It is now clear glass that
+  fades into the menu bar, with a bright rim, rounder corners, crisp buttons at 1x and 2x, a red Close under the pointer
+  and an active window you can tell at a glance, because inactive frames are more see-through. Its colours no longer come from the GTK theme, which could leave white
+  borders and an unreadable title. The buttons are easier to hit: 36x28 px each, and on a maximized window Close
+  reaches the corner of the screen. A maximized window shows Restore instead of a second Maximize.
+- The theme chooser shows glass themes as glass: the wallpaper shines through the panel, the window frame and, in the
+  frosted themes, the window itself.
+- Text areas keep their colours when their window is not the active one. A fixed dark blue-grey took over in every
+  theme, even the light ones, so an editor in the background looked broken.
+- `docs/THEME-POLISH.md` records how a theme gets this finish, and `scripts/render-frame-live.sh` photographs any
+  theme's window frame in real Compiz at 1x and 2x.
 - "Open in Terminal" is back on the right-click menu of the desktop and of the empty space inside a folder (#500);
   Spaced's own extension only offered it on a folder's icon. It steps aside when the upstream plugin is installed.
 - Spaced Update can undo the last update (#449): every upgrade takes a Timeshift restore point first, "Undo Last Update…" restores the newest one, and a machine that fails to boot after an update comes back up on the previous entry with a notice pointing at the Undo button.

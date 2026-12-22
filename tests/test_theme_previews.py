@@ -70,6 +70,16 @@ class ThemePreviewTests(unittest.TestCase):
                     with Image.open(path) as image:
                         self.assertEqual(image.size, (size, size))
 
+    def test_a_frosted_theme_shows_the_wallpaper_through_its_window(self):
+        # The empty area left of the folder icon, inside the window.
+        def spread(gtk_theme):
+            with Image.open(THEME_ROOT / gtk_theme / "preview@2x.png") as tile:
+                patch = tile.convert("L").crop((62, 100, 92, 190))
+                low, high = patch.getextrema()
+                return high - low
+        self.assertGreaterEqual(spread("Spaced-Clear"), 12)
+        self.assertLessEqual(spread("Spaced-Linux-Dark"), 2)
+
     @unittest.skipUnless(shutil.which("rsvg-convert"),
                          "rsvg-convert rasterises the folder icons")
     def test_committed_tiles_match_the_generator(self):

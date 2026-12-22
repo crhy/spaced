@@ -821,7 +821,10 @@ class WindowFrameScaleTests(unittest.TestCase):
             text = (export / name / "metacity-1"
                     / "metacity-theme-3.xml").read_text()
             with self.subTest(theme=name):
-                self.assertIn('<distance name="button_width" value="64"/>', text)
+                installed = (THEME_ROOT / name / "metacity-1/metacity-theme-3.xml").read_text()
+                width = int(re.search(r'name="button_width" value="(\d+)"', installed).group(1))
+                self.assertGreaterEqual(width, 32)
+                self.assertIn(f'<distance name="button_width" value="{2 * width}"/>', text)
                 self.assertNotIn('y="4"', text)
                 self.assertIn('y="(height - object_height) / 2"', text)
 
