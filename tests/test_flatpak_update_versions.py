@@ -233,6 +233,47 @@ class FlatpakUpdateVersionsTests(unittest.TestCase):
         self.assertTrue(key('9.26') < key('10.26'))
         self.assertTrue(key('10.26') < key('1.27'))
 
+    def offered(self, installed, available):
+        def run_capture(command, timeout=60):
+            if command[:2] == ['flatpak', 'list']:
+                if '--columns=application,branch,version' in command:
+                    return f'org.example.App\tstable\t{installed}\n'
+                return 'org.example.App\tsystem\tapp/org.example.App/x86_64/stable\tApp\tflathub\n'
+            if command[:2] == ['flatpak', 'remotes']:
+                return 'flathub\tsystem\thttps://dl.flathub.org/repo/\n'
+            if command[2:3] == ['--updates']:
+                self.asked_flatpak = True
+                return self.flatpak_lists
+            if command[:2] == ['flatpak', 'remote-ls']:
+                return f'org.example.App\tstable\t{available}\n'
+            return ''
+        self.asked_flatpak = False
+        with mock.patch.object(spaced_update, 'run_capture', run_capture), \
+                mock.patch.object(spaced_update, 'flatpak_available', return_value=True):
+            return bool(spaced_update.enumerate_flatpak())
+
+    flatpak_lists = ''
+
+    def test_a_new_major_version_is_offered(self):
+        # crhy/spaced#505: compared as month.year, 25.8 looked newer than 26.2.
+        for old, new in (('3.9', '4.0'), ('4.5.3', '5.0.0'), ('25.8.3', '26.2.0'),
+                         ('0.9.18', '1.0.0'), ('2.10.38', '3.0.4'), ('12.26', '13.1'),
+                         ('1.2.3.4.5', '1.2.3.4.6'), ('v1.9', 'v2.0'), ('162.0-1', '162.0-2')):
+            self.assertTrue(self.offered(old, new), f'{old} -> {new} is hidden')
+            self.assertFalse(self.offered(new, old), f'{new} -> {old} is offered')
+
+    def test_trailing_zeros_are_not_an_update(self):
+        self.assertFalse(self.offered('1.0', '1.0.0'))
+        self.assertFalse(self.offered('1.0.0', '1.0'))
+
+    def test_flatpak_decides_when_the_numbers_cannot(self):
+        for old, new in (('2.0-rc', '2.0'), ('2609', '2609b'), ('stable-a', 'stable-b')):
+            self.flatpak_lists = ''
+            self.assertFalse(self.offered(old, new))
+            self.assertTrue(self.asked_flatpak)
+            self.flatpak_lists = 'app/org.example.App/x86_64/stable\n'
+            self.assertTrue(self.offered(old, new), f'{old} -> {new}')
+
     def test_ref_branch_reads_last_component(self):
         ref_branch = spaced_update.ref_branch
         self.assertEqual(ref_branch('app/io.github.crhy.rhYciv/x86_64/master'), 'master')

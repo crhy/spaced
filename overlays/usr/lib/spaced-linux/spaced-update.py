@@ -222,6 +222,23 @@ def version_key(version):
     return (year, month, *patch)
 
 
+def compare_app_versions(first, second):
+    """1, 0 or -1 for a Flatpak's own version numbers, read left to right
+    (version_key above is for Spaced release names only); None when the numbers
+    cannot decide, as for 2.0-rc and 2.0 or for a commit id (issue #505)."""
+    if first == second:
+        return 0
+    if not all(re.match(r"v?\d", version, re.IGNORECASE) for version in (first, second)):
+        return None
+    keys = [[int(number) for number in re.findall(r"\d+", version)] for version in (first, second)]
+    for key in keys:
+        while key and key[-1] == 0:
+            key.pop()
+    if keys[0] != keys[1]:
+        return 1 if keys[0] > keys[1] else -1
+    return 0 if re.fullmatch(r"[v\d.]*", first + second, re.IGNORECASE) else None
+
+
 def inline_markup(text):
     # Escape first so user text can never open Pango tags, then re-open
     # only the inline shapes the release notes use. Link addresses stay
@@ -1012,7 +1029,7 @@ def enumerate_flatpak(warnings=None, stats=None):
             responsive.append(remote)
             for key, version in versions.items():
                 best = scope_newest.get(key)
-                if best is None or version_key(version) > version_key(best):
+                if best is None or compare_app_versions(version, best) == 1:
                     scope_newest[key] = version
         if manual and stats is not None:
             for row in installed:
@@ -1032,8 +1049,10 @@ def enumerate_flatpak(warnings=None, stats=None):
     update_refs = {}
     for scope, (sources, optional) in update_sources.items():
         undecided = any(
-            not local_versions.get(scope, {}).get((row[0], ref_branch(row[2])), "")
-            or not newest.get(scope, {}).get((row[0], ref_branch(row[2])), "")
+            compare_app_versions(
+                newest.get(scope, {}).get((row[0], ref_branch(row[2])), ""),
+                local_versions.get(scope, {}).get((row[0], ref_branch(row[2])), "") or "?",
+            ) is None
             for row in installed
             if len(row) >= 3 and row[1] == scope and ref_branch(row[2])
         )
@@ -1078,10 +1097,11 @@ def enumerate_flatpak(warnings=None, stats=None):
         # Offer the update when a remote of that installation carries the same
         # application and branch with a strictly newer version; an equal or
         # older build is never an update (crhy/spacedupdate#16). A ref whose
-        # version is unknown on either side cannot be compared, so it is
+        # version is unknown on either side, or not decided by its numbers, is
         # offered when flatpak itself lists the ref as updatable.
-        if current and wanted:
-            if version_key(wanted) <= version_key(current):
+        newer = compare_app_versions(wanted, current or "?")
+        if newer is not None:
+            if newer != 1:
                 continue
         elif ref.removeprefix("app/").removeprefix("runtime/") not in update_refs.get(scope, set()):
             continue
