@@ -1,0 +1,17 @@
+# Spaced GUI apps for scripts/screen-fit-gate.sh (task rel3).
+# Format: id|kind|launch|window title
+#   kind gtk    - built in-process by scripts/tests/screen-fit-probe.py
+#   kind zenity - launched as a subprocess (zenity dialog window)
+#   kind skip   - binary not present on this machine, reported loudly
+# spaced-wine-run needs a .exe argument and a PATH without wine so its
+# "Install Wine?" prompt is the window (wine itself would own any window).
+# spaced-wallpaper-dialog needs an absolute image path.
+spaced-update|gtk|python3 overlays/usr/lib/spaced-linux/spaced-update.py|Spaced Update
+spaced-gpu-manager|gtk|python3 overlays/usr/lib/spaced-linux/spaced-gpu-manager.py|Spaced GPU Manager
+spaced-sound-manager|gtk|python3 overlays/usr/lib/spaced-linux/spaced-sound-manager.py|Spaced Sound Manager
+spaced-system-info|gtk|python3 overlays/usr/local/bin/spaced-system-info|About Spaced Linux
+spaced-workspaces-settings|gtk|python3 packages/spaced-themer/usr/local/bin/spaced-workspaces-settings|Spaced Workspaces
+spaced-wallpaper-dialog|gtk|python3 overlays/usr/lib/spaced-linux/spaced-wallpaper-dialog overlays/usr/share/backgrounds/spaced/sun.jpg|Set as Wallpaper
+spaced-sharing-password|zenity|bash overlays/usr/local/bin/spaced-sharing-password|Windows Sharing Password
+spaced-wine-run|zenity|bash overlays/usr/local/bin/spaced-wine-run|Install Wine?
+install-spaced-linux|skip|bash overlays/usr/local/bin/install-spaced-linux|Install Spaced Linux
