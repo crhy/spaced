@@ -1,11 +1,16 @@
 #!/usr/bin/python3
-"""Read-only migration readiness report (issue #417, first slice).
+"""Read-only migration readiness report (issue #417).
 
 Inspects the running system, or a fixture system given with --root, and
-prints a plain-text report: the distro id and version, the init system, the
-package manager, and the desktop. Classifies exactly three verdicts and
-exits 0 for all of them, because this is a report and not a gate. It never
-changes anything and never migrates.
+prints a plain-text report of what moving that install to Spaced Linux would
+change: the distro and init system, the apt sources and what the migration
+replaces them with, and the packages Spaced adds and removes. It never
+changes anything and never migrates; it always exits 0 because this is a
+report, not a gate.
+
+A systemd host is reported as not-migratable-in-place: Spaced is sysvinit-only
+and never converts a running systemd system in place; the path is a fresh
+Spaced install that reuses the data partition as /home.
 """
 
 import argparse
@@ -16,6 +21,19 @@ import sys
 MIGRATABLE_IDS = ("devuan", "debian", "ubuntu")
 SPACED_IDS = ("spaced", "spaced-linux")
 OTHER_PACKAGE_MANAGERS = ("pacman", "dnf", "rpm", "apk", "zypper")
+
+SPACED_APT_REPO = ("deb [signed-by=/usr/share/keyrings/spaced-archive-keyring.gpg] "
+                   "https://crhy.github.io/spaced-apt spaced main")
+KEPT_SYSTEMD_PACKAGES = ("systemd-standalone-sysusers", "systemd-standalone-tmpfiles")
+
+SPACED_STACK = (
+    "spaced-meta",
+    "mate-desktop", "mate-panel", "mate-terminal", "caja", "mate-control-center",
+    "lightdm", "lightdm-gtk-greeter",
+    "compiz", "compiz-mate",
+    "flatpak",
+    "sysvinit-core", "elogind", "libpam-elogind", "libelogind-compat",
+)
 
 
 def parse_os_release(path):
@@ -77,6 +95,93 @@ def detect_desktop(env, root):
     return desktop or display or "not detected"
 
 
+def source_uris(text):
+    uris = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line.startswith("deb"):
+            continue
+        for token in line.split():
+            if token.startswith(("http://", "https://", "ftp://", "file://", "mirror:")):
+                uris.append(token.rstrip("/"))
+                break
+    return uris
+
+
+def read_sources(root):
+    found = []
+    sources_list = root / "etc/apt/sources.list"
+    if sources_list.exists():
+        found.append(sources_list)
+    drop_dir = root / "etc/apt/sources.list.d"
+    if drop_dir.is_dir():
+        for path in sorted(drop_dir.iterdir()):
+            if path.suffix in (".list", ".sources"):
+                found.append(path)
+    return found
+
+
+def installed_packages(root):
+    status = root / "var/lib/dpkg/status"
+    installed = []
+    try:
+        text = status.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return installed
+    for stanza in text.split("\n\n"):
+        name = ""
+        state = ""
+        for line in stanza.splitlines():
+            if line.startswith("Package:"):
+                name = line.split(":", 1)[1].strip()
+            elif line.startswith("Status:"):
+                state = line.split(":", 1)[1].strip()
+        parts = state.split()
+        if name and len(parts) >= 3 and parts[0] == "install" and parts[2] == "installed":
+            installed.append(name)
+    return installed
+
+
+def build_sources_section(root):
+    found = read_sources(root)
+    lines = ["sources:"]
+    if not found:
+        lines.append("  none found under <root>/etc/apt")
+    for path in found:
+        rel = "/etc/apt/" + str(path.relative_to(root / "etc/apt"))
+        try:
+            uris = source_uris(path.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            uris = []
+        detail = ", ".join(uris) if uris else "no usable deb line"
+        lines.append(f"  {rel}: {detail}")
+    lines.append("  what migration changes: the distro archive lines are replaced with")
+    lines.append("  Devuan Ceres (sysvinit) mirrors, and the Spaced repository is added:")
+    lines.append(f"  {SPACED_APT_REPO}")
+    return lines
+
+
+def build_packages_section(root):
+    installed = installed_packages(root)
+    if not installed:
+        return ["packages detail: no installed packages readable under <root>/var/lib/dpkg/status"]
+    removed = sorted(name for name in installed
+                     if name.startswith("systemd") and name not in KEPT_SYSTEMD_PACKAGES)
+    added = [name for name in SPACED_STACK if name not in installed]
+    kept = sorted(name for name in installed if name in KEPT_SYSTEMD_PACKAGES)
+    lines = [f"packages detail: {len(installed)} installed packages"]
+    if removed:
+        lines.append("  removed: " + ", ".join(removed))
+        lines.append("  (Spaced pins systemd* to -1; sysvinit-core takes over)")
+    else:
+        lines.append("  removed: none (no systemd packages installed)")
+    if added:
+        lines.append("  added: " + ", ".join(added))
+    if kept:
+        lines.append("  kept: " + ", ".join(kept) + " (the pinned sysusers/tmpfiles exceptions)")
+    return lines
+
+
 def build_report(root, os_release, env):
     fields = parse_os_release(os_release)
     distro_id = fields.get("ID", "").lower()
@@ -95,7 +200,7 @@ def build_report(root, os_release, env):
     if init == "sysvinit":
         lines.append("init: sysvinit (supported)")
     elif init == "systemd":
-        lines.append("init: systemd (needs the sysvinit conversion step)")
+        lines.append("init: systemd (Spaced never converts a systemd host in place)")
     else:
         lines.append(f"init: unknown ({init})")
     if package_manager == "apt":
@@ -103,27 +208,43 @@ def build_report(root, os_release, env):
     else:
         lines.append(f"packages: {package_manager} (Spaced does not migrate from this)")
     lines.append(f"desktop: {detect_desktop(env, root)}")
+    lines.append("")
+    lines.extend(build_sources_section(root))
+    lines.append("")
+    lines.extend(build_packages_section(root))
 
     if distro_id in SPACED_IDS:
+        lines.append("")
         lines.append("verdict: already-spaced")
         lines.append("notes: this system is already Spaced Linux; nothing to migrate.")
     elif not distro_id:
+        lines.append("")
         lines.append("verdict: not-supported")
         lines.append(f"notes: no distro id was readable in {os_release}.")
     elif not in_family:
+        lines.append("")
         lines.append("verdict: not-supported")
         lines.append(f"notes: id '{distro_id}' is not a Devuan/Debian/Ubuntu derivative.")
     elif package_manager != "apt":
+        lines.append("")
         lines.append("verdict: not-supported")
         lines.append(f"notes: Spaced migrates from apt/dpkg systems, not from '{package_manager}'.")
+    elif init == "systemd":
+        lines.append("")
+        lines.append("verdict: not-migratable-in-place")
+        lines.append("notes: Spaced is sysvinit-only and never converts a systemd host in place.")
+        lines.append("notes: the path is a fresh Spaced install that reuses the data partition")
+        lines.append("as /home (Calamares: Replace a partition, then Reuse as home); the")
+        lines.append("systemd system itself is left untouched.")
     else:
+        lines.append("")
         lines.append("verdict: migratable")
-        if init == "systemd":
-            lines.append("notes: Spaced can migrate this system and applies the sysvinit conversion step.")
-        elif init != "sysvinit":
-            lines.append("notes: Spaced can migrate this system, but its init system was unreadable.")
+        if init == "sysvinit":
+            lines.append("notes: Spaced can migrate this system as-is: the apt sources move")
+            lines.append("to Devuan Ceres plus the Spaced repository, the Spaced desktop")
+            lines.append("stack is installed, and systemd* is removed (pinned to -1).")
         else:
-            lines.append("notes: Spaced can migrate this system as-is.")
+            lines.append("notes: Spaced can migrate this system, but its init system was unreadable.")
     return "\n".join(lines) + "\n"
 
 

@@ -209,6 +209,7 @@
 - Documentation is split into `docs/user/` (user guides), `docs/dev/` (developer guides) and `docs/releases/<line>/` (per-release records), with every link updated (a11 row 28); `docs/README.md` remains the index and a layout test checks that every Markdown link under `docs/` resolves.
 - Every Spaced package now ships a DEP-5 `DEBIAN/copyright` file with the rhY License 1.0 and its GPL-3-or-later fallback (a11 row 29): an installed system carries the licence that covers the code, and upstream artwork keeps its own licences.
 - The website sets a strict Content-Security-Policy under `/*` (W07): `default-src 'self'`, `img-src 'self' data:`, `style-src 'self'`, `script-src 'self'`, `frame-ancestors 'none'`, `base-uri 'self'` and `form-action 'self'`. The pages use external scripts and styles only, so nothing is loosened, and the site build test checks the policy and the pages' cleanliness.
+- The migration readiness check (#417) now reports what moving an existing Devuan/Debian/Ubuntu-derivative install to Spaced would change: the apt sources and their replacement with Devuan Ceres mirrors plus the Spaced repository, the packages Spaced adds and removes (systemd* is pinned to -1 and removed; the two standalone sysusers/tmpfiles packages are kept), and the init system. It stays read-only and always exits 0. A systemd host is reported as not migratable in place and is never converted: the path is a fresh Spaced install that reuses the data partition as /home. See [docs/user/MIGRATION.md](docs/user/MIGRATION.md).
 
 ## 12.26.3-2 (unreleased)
 

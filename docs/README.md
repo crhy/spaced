@@ -16,6 +16,9 @@ file in those groups.
   rollback, SSH recovery and the error-code table.
 - [MIRRORS.md](user/MIRRORS.md) — where the Spaced mirror is set, how to see it,
   and how to change it (#451).
+- [MIGRATION.md](user/MIGRATION.md) — moving a Devuan/Debian/Ubuntu-derivative
+  install to Spaced: the readiness check, the app report, and what changes
+  (#417).
 - [UPDATE-SHARING.md](user/UPDATE-SHARING.md) — the computer-wide upload limit in
   Spaced Update and Spaced Bazaar.
 - [HIDPI.md](user/HIDPI.md) — HiDPI and 4K scaling (#460): every scaling knob,

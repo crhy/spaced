@@ -19,7 +19,7 @@ DOCS = ROOT / "docs"
 
 USER_GUIDES = (
     "HELP.md", "UPGRADE.md", "BOOTING.md", "NVIDIA-RECOVERY.md",
-    "MIRRORS.md", "UPDATE-SHARING.md", "HIDPI.md",
+    "MIRRORS.md", "UPDATE-SHARING.md", "HIDPI.md", "MIGRATION.md",
 )
 DEV_GUIDES = (
     "ROADMAP.md", "DESIGN.md", "SUBSYSTEMS.md", "FIXES.md",
