@@ -13,15 +13,16 @@ if [ -n "${HOME:-}" ]; then
         esac
         dir="${line#*=}"
         dir="${dir%\"}"; dir="${dir#\"}"
-        # Expand the home forms user-dirs.dirs writes ($HOME, \${HOME}, and
+        # Expand the home forms user-dirs.dirs writes ($HOME, ${HOME}, and
         # \040 for spaces). POSIX sh has no ${var//...} and /bin/sh is dash,
-        # so replace each form with a prefix-stripping loop.
-        while :; do
-            case "$dir" in *"\$HOME"*) dir="${dir%%"\$HOME"*}$HOME${dir#*"\$HOME"*}" ;; *) break ;; esac
-        done
-        while :; do
-            case "$dir" in *"\\\${HOME}"*) dir="${dir%%"\\\${HOME}"*}$HOME${dir#*"\\\${HOME}"*}" ;; *) break ;; esac
-        done
+        # so expand ${HOME} before $HOME, each once (a HOME that itself
+        # contains a home form then cannot loop), then unescape \040 spaces.
+        case "$dir" in
+            *"\${HOME}"*) dir="${dir%%"\${HOME}"*}$HOME${dir#*"\${HOME}"*}" ;;
+        esac
+        case "$dir" in
+            *"\$HOME"*) dir="${dir%%"\$HOME"*}$HOME${dir#*"\$HOME"*}" ;;
+        esac
         while :; do
             case "$dir" in *"\\040"*) dir="${dir%%"\\040"*} ${dir#*"\\040"*}" ;; *) break ;; esac
         done
