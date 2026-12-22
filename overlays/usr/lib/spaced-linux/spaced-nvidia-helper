@@ -525,10 +525,22 @@ install_driver_packages() {
     record_new_nvidia_packages
 }
 
+# NVIDIA's packages build nvidia.ko and so on. Devuan's own driver, which GTX
+# 10-series cards need, builds nvidia-current.ko and redirects the usual names
+# with modprobe "install" rules (crhy/spaced#507).
+nvidia_module_names() {
+    local prefix=nvidia
+    if ! modinfo -k "$KERNEL" nvidia >/dev/null 2>&1 \
+        && modinfo -k "$KERNEL" nvidia-current >/dev/null 2>&1; then
+        prefix=nvidia-current
+    fi
+    printf '%s\n' "$prefix" "$prefix-modeset" "$prefix-uvm" "$prefix-drm"
+}
+
 verify_modules_on_disk() {
     status "Verifying NVIDIA kernel modules"
     local module
-    for module in nvidia nvidia_modeset nvidia_uvm nvidia_drm; do
+    for module in $(nvidia_module_names); do
         modinfo -k "$KERNEL" "$module" >/dev/null 2>&1 || fatal 40 "Required module '$module' was not built for kernel $KERNEL."
         printf 'Verified module: %s\n' "$module"
     done
@@ -543,10 +555,10 @@ import re
 
 root = Path('/etc/modprobe.d')
 root.mkdir(parents=True, exist_ok=True)
-modules = r'(?:nvidia|nvidia[-_]drm|nvidia[-_]modeset|nvidia[-_]uvm|nvidia[-_]peermem)'
+modules = r'nvidia(?:[-_]current)?(?:[-_](?:drm|modeset|uvm|peermem))?'
 patterns = [
     re.compile(rf'^\s*blacklist\s+{modules}(?:\s|$)', re.I),
-    re.compile(rf'^\s*install\s+{modules}(?:\s|$)', re.I),
+    re.compile(rf'^\s*install\s+{modules}\s+(?:\S*/)?(?:false|true)(?:\s|$)', re.I),
     re.compile(r'^\s*options\s+nvidia[-_]drm\b.*\bmodeset\s*=\s*0(?:\s|$)', re.I),
 ]
 for path in sorted(root.glob('*')):
@@ -577,18 +589,13 @@ write_nvidia_policy() {
 blacklist nouveau
 options nouveau modeset=0
 options nvidia_drm modeset=1
+options nvidia_current_drm modeset=1
 EOF_POLICY
 
     mkdir -p /etc/initramfs-tools
     touch /etc/initramfs-tools/modules
-    sed -i -E '/^[[:space:]]*(nouveau|nvidia|nvidia_modeset|nvidia_uvm|nvidia_drm)[[:space:]]*(#.*)?$/d' /etc/initramfs-tools/modules
-    cat >> /etc/initramfs-tools/modules <<'EOF_MODULES'
-# Managed by Spaced GPU Driver Manager.
-nvidia
-nvidia_modeset
-nvidia_uvm
-nvidia_drm
-EOF_MODULES
+    sed -i -E '/^[[:space:]]*(nouveau|nvidia([-_]current)?([-_](modeset|uvm|drm))?)[[:space:]]*(#.*)?$/d' /etc/initramfs-tools/modules
+    { echo '# Managed by Spaced GPU Driver Manager.'; nvidia_module_names; } >> /etc/initramfs-tools/modules
 }
 
 sanitize_grub() {
@@ -666,12 +673,12 @@ install_compiz_launcher() {
 
 verify_modprobe_policy() {
     status "Verifying module policy"
-    local config line
+    local config
     config="$(modprobe --showconfig 2>/dev/null || true)"
-    if grep -Eqi '^[[:space:]]*(blacklist|install)[[:space:]]+(nvidia|nvidia[-_]drm|nvidia[-_]modeset|nvidia[-_]uvm|nvidia[-_]peermem)([[:space:]]|$)' <<<"$config"; then
-        while IFS= read -r line; do
-            printf '%s\n' "$line"
-        done <<<"$(grep -Ei '^[[:space:]]*(blacklist|install)[[:space:]]+(nvidia|nvidia[-_]drm|nvidia[-_]modeset|nvidia[-_]uvm|nvidia[-_]peermem)([[:space:]]|$)' <<<"$config")"
+    # An "install" line blocks a module only when it runs false or true; Devuan's
+    # own lines load nvidia-current under the usual name.
+    local names='nvidia([-_]current)?([-_](drm|modeset|uvm|peermem))?'
+    if grep -Ei "^[[:space:]]*(blacklist[[:space:]]+${names}|install[[:space:]]+${names}[[:space:]]+([^[:space:]]*/)?(false|true))([[:space:]]|\$)" <<<"$config"; then
         fatal 42 "An active modprobe rule still blocks an NVIDIA module."
     fi
     grep -Eqi '^[[:space:]]*blacklist[[:space:]]+nouveau([[:space:]]|$)' <<<"$config" || fatal 43 "Nouveau is not blacklisted in the final module policy."
@@ -692,7 +699,7 @@ verify_initramfs() {
     local initrd="/boot/initrd.img-$KERNEL" listing module pattern
     [ -s "$initrd" ] || fatal 41 "The rebuilt initramfs is missing or empty."
     listing="$(lsinitramfs "$initrd")" || fatal 41 "The rebuilt initramfs could not be inspected."
-    for module in nvidia nvidia-modeset nvidia-uvm nvidia-drm; do
+    for module in $(nvidia_module_names); do
         pattern="/${module}\\.ko([.][A-Za-z0-9]+)?$"
         grep -Eq "$pattern" <<<"$listing" || fatal 44 "The rebuilt initramfs does not contain $module.ko."
         printf 'Initramfs contains: %s.ko\n' "$module"

@@ -2,6 +2,7 @@
 
 ## 12.26.4 - unreleased
 
+- The GPU Driver Manager can install the driver for GTX 10-series cards (#507). Devuan names that driver's modules `nvidia-current`; the installer took them for missing or blocked and always removed the driver again.
 - Undo Last Update says before it starts that the computer restarts by itself at the end, and asks you to save your work first (#506). It used to promise a restart you could postpone, and unsaved work was lost.
 - Spaced Update offers Flatpak updates to a new major version, such as 3.9 to 4.0 or 25.8 to 26.2, which it used to hide (#505).
 - Sound Manager no longer rebuilds itself without end, using a whole CPU core, after you choose another connector or card profile (#508).
