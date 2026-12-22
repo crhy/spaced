@@ -10,7 +10,7 @@ app_id="${1:-}"
 name="${2:-}"
 uri="${3:-}"
 
-[ -n "$app_id" ] && [ -n "$name" ] || exit 0
+if [ -z "$app_id" ] || [ -z "$name" ]; then exit 0; fi
 
 # This handler stays in mimeapps.list after the app is installed and outranks
 # it there, so once any real handler exists the link goes straight to it.

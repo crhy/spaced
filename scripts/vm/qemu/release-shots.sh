@@ -106,7 +106,7 @@ SHOT_NAMES=()
 SHOT_LABELS=()
 SHOT_NOTES=()
 
-# shellcheck disable=SC2329  # invoked by the EXIT trap
+# shellcheck disable=SC2317,SC2329  # invoked by the EXIT trap
 cleanup() {
     # QEMU is our own direct child; it is killed by that recorded PID only.
     if [ -n "$QEMU_PID" ] && kill -0 "$QEMU_PID" 2>/dev/null; then

@@ -140,7 +140,7 @@ QEMU_PID=''
 PASSED=0
 FAILED=0
 
-# shellcheck disable=SC2329  # invoked by the EXIT trap
+# shellcheck disable=SC2317,SC2329  # invoked by the EXIT trap
 cleanup() {
     # Both long-running helpers are our own direct children and are stopped by
     # the PIDs recorded for them, never by name matching.
@@ -249,7 +249,9 @@ ssh_is_ready() {
 }
 
 http_is_ready() {
-    [ -n "$HTTP_PID" ] && kill -0 "$HTTP_PID" 2>/dev/null || return 1
+    if [ -z "$HTTP_PID" ] || ! kill -0 "$HTTP_PID" 2>/dev/null; then
+        return 1
+    fi
     exec 3<>"/dev/tcp/127.0.0.1/$HTTP_PORT" 2>/dev/null || return 1
     exec 3<&-
     exec 3>&-
@@ -269,7 +271,11 @@ fail() {
 check() {
     local name=$1 script=$2 out='' status=0 line shown=0
     # 'if out=$(...)' would lose the guest status: an if without else returns 0.
-    out=$(guest_ssh 'bash -s' <<<"$script" 2>&1) && status=0 || status=$?
+    if out=$(guest_ssh 'bash -s' <<<"$script" 2>&1); then
+        status=0
+    else
+        status=$?
+    fi
     if [ "$status" -eq 0 ]; then
         pass "$name"
         return 0

@@ -184,7 +184,7 @@ policy_watchers=()
 # leaders left up to four monitors holding a session-bus connection after
 # logout. Kill the children first (pkill -P), then the leaders, exactly as
 # spaced-theme-monitor does; never pkill -f, which can match this script.
-# shellcheck disable=SC2329  # invoked by the trap 'cleanup_watchers' EXIT below
+# shellcheck disable=SC2317,SC2329  # invoked by the trap 'cleanup_watchers' EXIT below
 cleanup_watchers() {
     local wpid pids=()
     for wpid in "${policy_watchers[@]}"; do

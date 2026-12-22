@@ -323,7 +323,12 @@ run_as_user "setsid caja --force-desktop >/dev/null 2>&1 &"
 sleep 8
 echo "window-scaling-factor after: \$(run_as_user "gsettings get org.mate.interface window-scaling-factor")"
 echo "picture-filename: \$(run_as_user "gsettings get org.mate.background picture-filename")"
-pgrep -u user -x caja >/dev/null && echo "caja running" || { echo "caja not running" >&2; exit 1; }
+if pgrep -u user -x caja >/dev/null; then
+    echo "caja running"
+else
+    echo "caja not running" >&2
+    exit 1
+fi
 CONFIG_EOF
 if ! guest_script "$RUN_DIR/configure-guest.sh" >> "$ARTIFACT_DIR/guest.log" 2>&1; then
     echo "Guest configuration failed. Evidence: $ARTIFACT_DIR/guest.log" >&2

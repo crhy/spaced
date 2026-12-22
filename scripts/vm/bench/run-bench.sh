@@ -216,7 +216,7 @@ OUT_DIR=$(cd "$OUT_DIR" && pwd)
 HTTP_PID=''
 CURRENT_VM_DIR=''
 
-# shellcheck disable=SC2329  # invoked by the EXIT trap
+# shellcheck disable=SC2317,SC2329  # invoked by the EXIT trap
 cleanup() {
     stop_vm
     stop_http

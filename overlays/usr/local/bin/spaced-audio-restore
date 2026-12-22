@@ -119,7 +119,7 @@ if { read -r saved_volume saved_mute saved_sink < "$state_file"; } 2>/dev/null \
     if [ -z "$saved_sink" ] || pactl set-default-sink "$saved_sink" >/dev/null 2>&1; then
         target=${saved_sink:-@DEFAULT_SINK@}
         pactl set-sink-volume "$target" "$saved_volume%" >/dev/null 2>&1 || true
-        [ "$saved_mute" = yes ] && mute=1 || mute=0
+        if [ "$saved_mute" = yes ]; then mute=1; else mute=0; fi
         pactl set-sink-mute "$target" "$mute" >/dev/null 2>&1 || true
     else
         unavailable_default=$(pactl get-default-sink 2>/dev/null) || exit 0

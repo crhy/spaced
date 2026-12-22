@@ -118,7 +118,9 @@ need_bin /usr/lib/cups/filter/bannertopdf "apt install cups-filters"
 [ -f "$WATCHER" ] || skip_out "spaced-print-stall overlay is missing" "run from the spaced repo"
 [ -f "$SELECTOR" ] || skip_out "spaced-testpage-select overlay is missing" "run from the spaced repo"
 [ -f "$BANNER" ] || skip_out "the testprint banner overlay is missing" "run from the spaced repo"
-[ -f "$LETTER_PAGE" ] && [ -f "$A4_PAGE" ] || skip_out "the Spaced test-page templates are missing" "run from the spaced repo"
+if [ ! -f "$LETTER_PAGE" ] || [ ! -f "$A4_PAGE" ]; then
+    skip_out "the Spaced test-page templates are missing" "run from the spaced repo"
+fi
 
 free_port() {
     python3 - <<'PY'
@@ -130,7 +132,7 @@ s.close()
 PY
 }
 
-# shellcheck disable=SC2329  # run by the trap EXIT below
+# shellcheck disable=SC2317,SC2329  # run by the trap EXIT below
 cleanup() {
     local pid
     for pid in "${PIDS[@]:-}"; do
@@ -338,7 +340,7 @@ case_a() {
         *) record "a driverless ipp" FAIL "Letter page size is '$size', expected 612 x 792"; return ;;
     esac
     local verdict; verdict=$(rendered_is_template_only "$out" "$LETTER_PAGE")
-    record "a driverless ipp" "$( [ "${verdict%%:*}" = PASS ] && echo PASS || echo FAIL )" \
+    record "a driverless ipp" "$(if [ "${verdict%%:*}" = PASS ]; then echo PASS; else echo FAIL; fi)" \
         "Letter 612x792, $verdict"
 
     # A4: the en_GB/de_DE paper default. Same driverless queue, A4 template and
@@ -360,7 +362,7 @@ case_a() {
         *) record "a driverless A4" FAIL "A4 page size is '$size', expected 595.276 x 841.89"; return ;;
     esac
     verdict=$(rendered_is_template_only "$out" "$A4_PAGE")
-    record "a driverless A4" "$( [ "${verdict%%:*}" = PASS ] && echo PASS || echo FAIL )" \
+    record "a driverless A4" "$(if [ "${verdict%%:*}" = PASS ]; then echo PASS; else echo FAIL; fi)" \
         "A4 595.276x841.89, $verdict"
 
     # dnssd:// form: the same simulated printer addressed by its DNS-SD name.
@@ -384,7 +386,7 @@ case_a() {
         return
     fi
     verdict=$(rendered_is_template_only "$out" "$LETTER_PAGE")
-    record "a driverless dnssd" "$( [ "${verdict%%:*}" = PASS ] && echo PASS || echo FAIL )" "$verdict"
+    record "a driverless dnssd" "$(if [ "${verdict%%:*}" = PASS ]; then echo PASS; else echo FAIL; fi)" "$verdict"
 }
 
 # ---------------------------------------------------------------------------

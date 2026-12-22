@@ -97,7 +97,7 @@ FAILED=0
 DESKTOP_READY=no
 UPTIME_AT_READY=unknown
 
-# shellcheck disable=SC2329  # invoked by the EXIT trap
+# shellcheck disable=SC2317,SC2329  # invoked by the EXIT trap
 cleanup() {
     # QEMU is our own direct child; it is killed by that recorded PID only.
     if [ -n "$QEMU_PID" ] && kill -0 "$QEMU_PID" 2>/dev/null; then
@@ -149,7 +149,11 @@ ssh_is_ready() {
 check() {
     local name=$1 script=$2 out='' status=0 line shown=0
     # 'if out=$(...)' would lose the guest status: an if without else returns 0.
-    out=$(guest_ssh 'bash -s' <<<"$script" 2>&1) && status=0 || status=$?
+    if out=$(guest_ssh 'bash -s' <<<"$script" 2>&1); then
+        status=0
+    else
+        status=$?
+    fi
     if [ "$status" -eq 0 ]; then
         echo "PASS: $name"
         PASSED=$((PASSED + 1))

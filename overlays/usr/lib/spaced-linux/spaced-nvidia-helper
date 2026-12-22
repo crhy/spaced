@@ -112,7 +112,9 @@ resolve_desktop_user() {
     getent passwd "$DESKTOP_USER" >/dev/null || fatal 13 "Desktop user '$DESKTOP_USER' does not exist."
     local desktop_uid
     desktop_uid="$(id -u "$DESKTOP_USER")"
-    [ "$desktop_uid" -ge 1000 ] && [ "$desktop_uid" -lt 60000 ] || fatal 13 "Account '$DESKTOP_USER' is not a normal desktop user."
+    if [ "$desktop_uid" -lt 1000 ] || [ "$desktop_uid" -ge 60000 ]; then
+        fatal 13 "Account '$DESKTOP_USER' is not a normal desktop user."
+    fi
 }
 
 detect_nvidia_gpu() {
@@ -179,9 +181,10 @@ cuda_keyring_record() {
     CUDA_KEYRING_LOCAL_FILE="$(sed -n "s/^${prefix}_FILE=//p" "$CUDA_KEYRING_DATA")"
     CUDA_KEYRING_SHA256="$(sed -n "s/^${prefix}_SHA256=//p" "$CUDA_KEYRING_DATA")"
     CUDA_KEYRING_URL="$(sed -n "s/^${prefix}_URL=//p" "$CUDA_KEYRING_DATA")"
-    [ -n "$CUDA_KEYRING_VERSION" ] && [ -n "$CUDA_KEYRING_LOCAL_FILE" ] &&
-        [ -n "$CUDA_KEYRING_SHA256" ] && [ -n "$CUDA_KEYRING_URL" ] ||
+    if [ -z "$CUDA_KEYRING_VERSION" ] || [ -z "$CUDA_KEYRING_LOCAL_FILE" ] ||
+        [ -z "$CUDA_KEYRING_SHA256" ] || [ -z "$CUDA_KEYRING_URL" ]; then
         fatal 24 "The NVIDIA keyring data file has no complete record for Debian $DEBIAN_VERSION; update Spaced Linux and retry."
+    fi
 }
 
 require_candidate() {
@@ -232,10 +235,10 @@ record_configuration_changes() {
 }
 
 restore_configuration() {
-    [ -n "$RUN_DIR" ] && [ -f "$RUN_DIR/configuration.json" ] || {
+    if [ -z "$RUN_DIR" ] || [ ! -f "$RUN_DIR/configuration.json" ]; then
         warning "This transaction has no safe per-file configuration backup; manual recovery is required."
         return 52
-    }
+    fi
     python3 /usr/lib/spaced-linux/spaced-nvidia-config.py restore "$RUN_DIR/configuration.json"
 }
 
@@ -449,8 +452,9 @@ install_official_repository() {
 disable_official_repository_for_legacy() {
     # NVIDIA's current repository moves to newer branches. Pascal must remain
     # on the compatible Devuan package captured before that repository existed.
-    [ -n "$CUDA_SOURCE_FILE" ] && [ -n "$CUDA_DISABLED_SOURCE" ] ||
+    if [ -z "$CUDA_SOURCE_FILE" ] || [ -z "$CUDA_DISABLED_SOURCE" ]; then
         fatal 24 "The NVIDIA repository path was not initialized."
+    fi
     [ -f "$CUDA_SOURCE_FILE" ] ||
         fatal 24 "The NVIDIA repository file is missing, so the GTX 10-series update guard cannot be installed."
     status "Locking this GTX 10-series system to Devuan's compatible NVIDIA branch"
@@ -464,8 +468,9 @@ disable_official_repository_after_install() {
     # The repository is only needed inside the guarded transaction; disabling
     # it after a verified install keeps a later apt full-upgrade from replacing
     # the driver with a newer, unchecked branch (docs/ROADMAP.md a05-3).
-    [ -n "$CUDA_SOURCE_FILE" ] && [ -n "$CUDA_DISABLED_SOURCE" ] ||
+    if [ -z "$CUDA_SOURCE_FILE" ] || [ -z "$CUDA_DISABLED_SOURCE" ]; then
         fatal 24 "The NVIDIA repository path was not initialized."
+    fi
     if [ ! -e "$CUDA_SOURCE_FILE" ]; then
         # The legacy GTX 10-series lock already disabled the repository.
         return 0

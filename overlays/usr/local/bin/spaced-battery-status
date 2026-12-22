@@ -127,7 +127,7 @@ if [ -r "$sys_power/state" ]; then
     states=$(read_first "$sys_power/state") || states=''
     case " $states " in *" disk "*) kernel_ok=yes ;; esac
 fi
-printf 'Hibernation kernel: %s\n' "$([ "$kernel_ok" = yes ] && echo supported || echo unsupported)"
+printf 'Hibernation kernel: %s\n' "$(if [ "$kernel_ok" = yes ]; then echo supported; else echo unsupported; fi)"
 
 image_size=$(sysfs_number "$sys_power/image_size" 2>/dev/null) || image_size=''
 if [ -n "$image_size" ]; then
@@ -164,7 +164,7 @@ if [ "$resume_ok" = no ] && [ -r "$initramfs_resume" ]; then
         resume_ok=yes
     fi
 fi
-printf 'Resume configured: %s\n' "$([ "$resume_ok" = yes ] && echo yes || echo no)"
+printf 'Resume configured: %s\n' "$(if [ "$resume_ok" = yes ]; then echo yes; else echo no; fi)"
 
 ready=no
 if [ "$kernel_ok" = yes ] && [ "$enough" = yes ] && [ "$resume_ok" = yes ]; then

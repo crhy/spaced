@@ -75,7 +75,9 @@ finish() {
     head -c 7500000 "$LOG" 2>/dev/null \
         | dd of="$RESULTS" bs=64K seek=1 conv=notrunc status=none 2>/dev/null || true
     sync
-    [ -n "${WATCHDOG:-}" ] && kill "$WATCHDOG" 2>/dev/null || true
+    if [ -n "${WATCHDOG:-}" ]; then
+        kill "$WATCHDOG" 2>/dev/null || true
+    fi
     umount -R "$TARGET" 2>/dev/null || true
     echo "== sb2 install finished (done=$DONE rc=$rc); powering off"
     sync
@@ -187,7 +189,9 @@ if getent group user >/dev/null 2>&1; then groupdel user; fi'
 # the installer: uid 1000 from /etc/skel, the users group plus the default
 # groups that exist on the target (users.conf; must_exist:false ones skipped).
 USER_GROUPS=$(for group in cdrom floppy sudo audio dip video plugdev; do
-    chroot_target "getent group $group >/dev/null" && printf '%s,' "$group" || true
+    if chroot_target "getent group $group >/dev/null"; then
+        printf '%s,' "$group" || true
+    fi
 done)
 USER_GROUPS=${USER_GROUPS%,}
 if [ -n "$USER_GROUPS" ]; then

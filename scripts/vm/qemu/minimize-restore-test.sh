@@ -98,7 +98,7 @@ FAILED=0
 ROUND_PY=$RUN_DIR/sb6-round.py
 GUEST_SH=$RUN_DIR/sb6-guest.sh
 
-# shellcheck disable=SC2329  # invoked by the EXIT trap
+# shellcheck disable=SC2317,SC2329  # invoked by the EXIT trap
 cleanup() {
     if [ "$VM_KEEP" = 1 ] && [ -n "$QEMU_PID" ] && kill -0 "$QEMU_PID" 2>/dev/null; then
         info "SPACED_VM_KEEP=1: leaving the VM running (PID $QEMU_PID); SSH -p $SSH_PORT root@127.0.0.1, VNC :$VNC_DISPLAY"
@@ -765,7 +765,9 @@ guest_ssh "bash /tmp/sb6-guest.sh round-a 2>&1" | tee "$OUT/round-a.txt"
 round_a_rc=${PIPESTATUS[0]}
 set -e -o pipefail
 capture_screen "$OUT/round-a-end.ppm"
-command -v convert >/dev/null && convert "$OUT/round-a-end.ppm" "$OUT/round-a-end.png" 2>/dev/null || true
+if command -v convert >/dev/null; then
+    convert "$OUT/round-a-end.ppm" "$OUT/round-a-end.png" 2>/dev/null || true
+fi
 if grep -q '^RESULT: FAIL' "$OUT/round-a.txt"; then
     fail "round A (shipped image) reported a failure; see $OUT/round-a.txt"
 elif [ "$round_a_rc" -ne 0 ]; then
@@ -790,7 +792,9 @@ guest_ssh "bash /tmp/sb6-guest.sh round-b 2>&1" | tee "$OUT/round-b.txt"
 round_b_rc=${PIPESTATUS[0]}
 set -e -o pipefail
 capture_screen "$OUT/round-b-end.ppm"
-command -v convert >/dev/null && convert "$OUT/round-b-end.ppm" "$OUT/round-b-end.png" 2>/dev/null || true
+if command -v convert >/dev/null; then
+    convert "$OUT/round-b-end.ppm" "$OUT/round-b-end.png" 2>/dev/null || true
+fi
 if grep -q '^RESULT: FAIL' "$OUT/round-b.txt"; then
     fail "round B (candidate panel recovery) reported a failure; see $OUT/round-b.txt"
 elif [ "$round_b_rc" -ne 0 ]; then
