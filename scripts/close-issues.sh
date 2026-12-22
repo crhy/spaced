@@ -1,18 +1,26 @@
 #!/bin/bash
-# Task rel4-spaced-release-gate: close an issue only on real evidence.
+# Task rel4b-spaced-close-issues-safe: close an issue only on real evidence,
+# and never run text that came from GitHub.
 #
 # An issue is closed only when BOTH hold:
 #   (a) a merged commit on origin/main references it (its message contains
 #       #<n>), and
-#   (b) the acceptance check named in the issue's fix comment passes now: the
-#       newest issue comment carrying a fenced code block is the fix comment,
-#       and every command line in its fence must exit 0 from the repo root.
-# Otherwise the issue gets the comment "shipped, awaiting confirmation" and
-# stays open. Never close on a pushed branch alone (AGENTS.md).
+#   (b) its acceptance check passes now. The check comes from a file in this
+#       repository, read from the merged version:
+#       git show origin/main:config/issue-acceptance.txt - one
+#       "<issue>|<command>" per line, "#" lines are comments. Nothing is read
+#       from an issue comment (crhy/spaced is public: a stranger's comment
+#       would run as rhY on this machine) and the uncommitted working copy is
+#       ignored. An issue with no entry stays open.
+#
+# "shipped, awaiting confirmation" is commented only when a merged commit
+# references the issue, and never when the newest comment already says exactly
+# that. Without a merged commit the reason is printed and nothing is commented.
+# Never close on a pushed branch alone (AGENTS.md).
 #
 # Usage: scripts/close-issues.sh <issue> [<issue>...]
-# DRY_RUN=1 evaluates and prints each verdict without closing or commenting.
-# SPACED_ISSUE_REPO overrides the repository (default crhy/spaced).
+# DRY_RUN=1 runs no acceptance command and calls no gh command that writes: it
+# prints what it would run. SPACED_ISSUE_REPO overrides the repository.
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -20,6 +28,7 @@ cd "$ROOT" || exit 2
 
 REPO=${SPACED_ISSUE_REPO:-crhy/spaced}
 DRY=${DRY_RUN:-0}
+AWAITING="shipped, awaiting confirmation"
 
 command -v gh >/dev/null 2>&1 || { echo "gh is required" >&2; exit 2; }
 [[ $# -ge 1 ]] || { echo "usage: close-issues.sh <issue> [<issue>...]" >&2; exit 2; }
@@ -32,38 +41,33 @@ merged_commit() {
     git log origin/main --grep="#$n([^0-9]|$)" -E --format='%H %s' -1 2>/dev/null
 }
 
-# fix_comment_commands <n>: prints the command lines of the fenced code block
-# in the newest issue comment that has one; empty when no comment has a fence.
-fix_comment_commands() {
-    local n=$1 json_file
-    json_file=$(mktemp)
-    if ! gh issue view "$n" -R "$REPO" --json comments 2>/dev/null > "$json_file"; then
-        rm -f "$json_file"
-        return 0
-    fi
-    python3 - "$n" "$json_file" <<'PY'
-import json
-import re
-import sys
+# acceptance_commands <n>: the command lines for issue #n in the MERGED
+# config/issue-acceptance.txt, in file order; empty when it names none.
+acceptance_commands() {
+    local n=$1
+    git show origin/main:config/issue-acceptance.txt 2>/dev/null | awk -F'|' -v n="$n" '
+        { sub(/\r$/, "") }
+        index($0, "|") == 0 { next }
+        /^[[:space:]]*#/ { next }
+        {
+            split($0, parts, "|")
+            id = parts[1]
+            cmd = substr($0, length(id) + 2)
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", id)
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", cmd)
+            if (id == n && cmd != "") print cmd
+        }
+    '
+}
 
-data = json.load(open(sys.argv[2]))
-comments = data.get('comments', [])
-# Newest first: the fix comment is the most recent one naming the fix.
-for comment in reversed(comments):
-    body = comment.get('body') or ''
-    fences = re.findall(r'^```[^\n]*\n(.*?)^```', body, re.M | re.S)
-    for fence in fences:
-        lines = [line.strip() for line in fence.splitlines() if line.strip()]
-        if lines:
-            print('\n'.join(lines))
-            sys.exit(0)
-sys.exit(0)
-PY
-    rm -f "$json_file"
+# newest_comment <n>: the body of the newest comment on the issue, empty when
+# it cannot be read.
+newest_comment() {
+    gh issue view "$1" -R "$REPO" --json comments --jq '.comments[-1].body' 2>/dev/null
 }
 
 run_acceptance() {
-    local n=$1 commands=$2 log="$3"
+    local commands=$1 log="$2"
     local line rc=0
     while IFS= read -r line; do
         [[ -z $line ]] && continue
@@ -94,37 +98,49 @@ for issue in "$@"; do
     fi
 
     commit_line=$(merged_commit "$issue")
-    commands=$(fix_comment_commands "$issue")
+    commands=$(acceptance_commands "$issue")
+
+    if [[ -z $commit_line ]]; then
+        echo "#$issue: OPEN - no merged commit on main references #$issue"
+        continue
+    fi
+
+    if [[ -z $commands ]]; then
+        echo "#$issue: OPEN - the merged config/issue-acceptance.txt names no acceptance check for #$issue"
+        if [[ $DRY != 1 ]]; then
+            newest=$(newest_comment "$issue")
+            newest=${newest//$'\n'/ }
+            if [[ $newest != "$AWAITING" ]]; then
+                gh issue comment "$issue" -R "$REPO" --body "$AWAITING" || overall=1
+            fi
+        fi
+        continue
+    fi
+
+    if [[ $DRY == 1 ]]; then
+        echo "#$issue: DRY RUN - would run the merged acceptance check for #$issue:"
+        while IFS= read -r line; do
+            [[ -z $line ]] || echo "  + $line"
+        done <<< "$commands"
+        echo "#$issue: DRY RUN - would close on a pass, else comment \"$AWAITING\""
+        continue
+    fi
+
     log="$ROOT/build/close-issues-$issue.log"
     mkdir -p "$ROOT/build"
     : > "$log"
+    echo "merged commit: $commit_line" >> "$log"
 
-    verdict=OPEN
-    reason=""
-    if [[ -z $commit_line ]]; then
-        reason="no merged commit on main references #$issue"
-    elif [[ -z $commands ]]; then
-        reason="the issue's fix comment names no fenced acceptance check"
+    if run_acceptance "$commands" "$log"; then
+        echo "#$issue: CLOSE - the merged acceptance check passed (log: build/close-issues-$issue.log)"
+        gh issue close "$issue" -R "$REPO" \
+            --comment "Closing on merged evidence: ${commit_line%% *}; the acceptance check in config/issue-acceptance.txt passes now." || overall=1
     else
-        echo "merged commit: $commit_line" >> "$log"
-        if run_acceptance "$issue" "$commands" "$log"; then
-            verdict=CLOSE
-            reason="acceptance check passed (log: build/close-issues-$issue.log)"
-        else
-            reason="acceptance check failed (log: build/close-issues-$issue.log)"
-        fi
-    fi
-
-    if [[ $verdict == CLOSE ]]; then
-        echo "#$issue: CLOSE - $reason"
-        if [[ $DRY != 1 ]]; then
-            gh issue close "$issue" -R "$REPO" \
-                --comment "Closing on merged evidence: ${commit_line%% *}; the acceptance check named in the fix comment passes now." || overall=1
-        fi
-    else
-        echo "#$issue: OPEN - $reason"
-        if [[ $DRY != 1 ]]; then
-            gh issue comment "$issue" -R "$REPO" --body "shipped, awaiting confirmation" || overall=1
+        echo "#$issue: OPEN - the merged acceptance check failed (log: build/close-issues-$issue.log)"
+        newest=$(newest_comment "$issue")
+        newest=${newest//$'\n'/ }
+        if [[ $newest != "$AWAITING" ]]; then
+            gh issue comment "$issue" -R "$REPO" --body "$AWAITING" || overall=1
         fi
     fi
 done

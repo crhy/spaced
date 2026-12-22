@@ -41,9 +41,19 @@ VERSION=${VERSION//[[:space:]]/}
 [[ -n $VERSION ]] || { echo "cannot read VERSION" >&2; exit 2; }
 COMMIT=$(git rev-parse HEAD 2>/dev/null) || { echo "not a git checkout" >&2; exit 2; }
 
-PREV=$(git tag --list 'v*' --sort=-v:refname 2>/dev/null | head -1)
+# The report names one commit and must describe exactly that commit, so a dirty
+# working tree would gate something that is not what gets built or published.
+if [[ -n $(git status --porcelain 2>/dev/null) ]]; then
+    echo "release gate: the working tree is not clean; commit or stash first" >&2
+    git status --porcelain | head -20 >&2
+    exit 2
+fi
+
+# The previous release is the newest v* tag that is not the candidate itself:
+# tagging the candidate first would otherwise compare the release with itself.
+PREV=$(git tag --list 'v*' --sort=-v:refname 2>/dev/null | grep -Fxv "v$VERSION" | head -1)
 PREV=${PREV#v}
-[[ -n $PREV ]] || { echo "no v* git tag found; cannot derive the previous release" >&2; exit 2; }
+[[ -n $PREV ]] || { echo "no v* git tag other than v$VERSION; cannot derive the previous release" >&2; exit 2; }
 
 ISO="$ROOT/build/iso/spaced-linux-$VERSION-amd64.iso"
 REPO_DIR="$ROOT/spaced-apt"
