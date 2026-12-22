@@ -13,6 +13,7 @@ lands where it should, that the default state is off, and that enabling
 creates only the XDG autostart entry while disabling removes it again.
 """
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -116,6 +117,25 @@ class SpacedThemerPackageTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertFalse(entry.exists())
             self.assertEqual([p for p in cfg.rglob('*') if p.is_file()], [])
+
+    def test_every_default_config_wallpaper_is_shipped(self):
+        # The vendored app's built-in default config (DEFAULT_CONFIG) points
+        # every workspace at a wallpaper under /usr/share/backgrounds/spaced.
+        # The ESA Euclid pictures were removed in 12.26.2 (rhY replaced them
+        # with his own imagery), so a default that still names one leaves a
+        # workspace with no picture (#482). Every path the shipped default
+        # names must exist in the wallpaper tree spaced-wallpapers installs.
+        text = (PKG / 'usr/local/bin/spaced-workspaces').read_text(encoding='utf-8')
+        paths = re.findall(r'(?m)^wallpaper = (\S+)$', text)
+        self.assertTrue(paths, 'no wallpaper lines found in the default config')
+        root = ROOT / 'overlays' / 'usr/share/backgrounds/spaced'
+        for path in paths:
+            with self.subTest(wallpaper=path):
+                self.assertTrue(path.startswith('/usr/share/backgrounds/spaced/'),
+                                path)
+                shipped = root / Path(path).name
+                self.assertTrue(shipped.is_file(),
+                                f'{path} is not shipped by spaced-wallpapers')
 
     def test_status_reflects_the_state(self):
         with tempfile.TemporaryDirectory(prefix='themer-cfg-') as cfg:

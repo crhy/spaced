@@ -376,7 +376,7 @@ wallpaper = /usr/share/backgrounds/spaced/SpacedBack.jpg
 conky = ~/.config/spaced-workspaces/conky/system.conkyrc
 
 [workspace 2]
-wallpaper = /usr/share/backgrounds/spaced/euclid-galaxy-garland.jpg
+wallpaper = /usr/share/backgrounds/spaced/spaced-orbit-4k.jpg
 conky = ~/.config/spaced-workspaces/conky/clock.conkyrc
 
 [workspace 3]

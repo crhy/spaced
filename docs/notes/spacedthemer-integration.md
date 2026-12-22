@@ -68,7 +68,9 @@ the assets are vendored byte-identical and the gap is recorded here.
   two binaries to `/usr/local/bin`, the Conky samples to
   `/usr/share/spaced-themer/conky/`, and the menu entry to
   `/usr/share/applications/spaced-workspaces-settings.desktop`. The app itself
-  stays byte-identical; only where it is installed changed. The daemon still
+  is byte-identical except one line of its built-in default config: the
+  workspace-2 wallpaper, which upstream points at the removed Euclid picture
+  (see below). The daemon still
   reads its config and Conky files from `~/.config/spaced-workspaces/`, so the
   shipped samples are a starting point the user (or the settings window) copies
   from.
@@ -96,8 +98,11 @@ the assets are vendored byte-identical and the gap is recorded here.
 - The licence decision above.
 - An enable toggle in a dedicated Spaced appearance-settings panel; today the
   switch lives in the app's own settings window plus the `spaced-themer` CLI.
-- The default config references `/usr/share/backgrounds/spaced/euclid-galaxy-garland.jpg`,
-  which spaced-wallpapers does not ship yet (the other three it names do); add
-  the artwork or drop the reference.
+- Fixed (12.26.3 verification): the default config used to reference
+  `/usr/share/backgrounds/spaced/euclid-galaxy-garland.jpg`, which
+  spaced-wallpapers does not ship (the ESA Euclid pictures were removed in
+  12.26.2). The vendored default now points workspace 2 at the shipped
+  `spaced-orbit-4k.jpg`; `tests/test_spaced_themer.py` checks every wallpaper
+  the built-in default names is really shipped.
 - Per-workspace video/slideshow wallpapers, and matching the two status colours
   to the live theme.
