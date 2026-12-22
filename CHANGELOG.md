@@ -10,6 +10,8 @@
   are rounder, and the frame's colours no longer come from the GTK theme, which could leave white borders and an
   unreadable title. The buttons are crisp at 1x and 2x and easier to hit: 36x28 px each, and on a maximized window
   Close reaches the corner of the screen. A maximized window shows Restore instead of a second Maximize.
+- Appearance Preferences is sharp on a 4K screen (#476): the theme tiles and the wallpaper thumbnails were small pictures
+  blown up to size. The rebuilt `mate-control-center` (`1.28.1-3+spaced12.26.4`) draws every pixel the screen has.
 - Every theme has its own window frame (#502). Fifteen of them shared one stock frame and its generic buttons. macOS
   has its coloured lights, on the left; Windows XP its glossy blue and red; Windows 3.11 and GeoWorks raised buttons;
   Windows 7 glass plates; Windows 11 thin marks, and so on, with the application's icon in the titlebar where it

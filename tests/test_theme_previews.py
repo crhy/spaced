@@ -24,12 +24,10 @@ def load_generator():
 
 
 class ThemeChooserCardTests(unittest.TestCase):
-    """#476: the chooser grid must stay one uniform, compact grid.  The patch
-    scales every card - shipped tile, cached thumbnail or stock mockup - to the
-    128 px shipped tile at every screen scale (GtkIconView magnifies a pixbuf
-    by the screen scale, so a scale-aware card still filled only two columns
-    on the 4K machine), and reads the desktop scale from a borrowed monitor
-    reference it never unrefs."""
+    """#476: the chooser grid must stay one uniform, compact grid, and sharp on
+    a 4K screen.  Every card - shipped tile, cached thumbnail or stock mockup -
+    takes the room of 128 px at every screen scale and holds as many pixels as
+    the screen shows there; the renderer gets a surface that knows its scale."""
 
     PATCH = ROOT / "patches" / "mate-control-center" / "0003-show-shipped-theme-previews.patch"
 
@@ -38,7 +36,21 @@ class ThemeChooserCardTests(unittest.TestCase):
 
     def test_every_card_is_scaled_to_the_shipped_tile_size(self):
         self.assertIn("theme_scale_to_card", self.patch)
-        self.assertIn("const gint card = 128", self.patch)
+        self.assertIn("#define THEME_CARD_SIZE 128", self.patch)
+        self.assertIn("card = THEME_CARD_SIZE * MAX(theme_desktop_scale(), 1)", self.patch)
+
+    def test_the_cards_and_the_wallpapers_are_drawn_as_scaled_surfaces(self):
+        wallpapers = (self.PATCH.parent / "0004-sharp-wallpaper-thumbnails.patch").read_text(encoding="utf-8")
+        for patch, size in ((self.patch, "THEME_CARD_SIZE"), (wallpapers, "LIST_IMAGE_SIZE")):
+            with self.subTest(size=size):
+                self.assertRegex(patch, rf"gdk_cairo_surface_create_from_pixbuf ?\(pixbuf, MAX ?\(bigger / {size}, 1\), NULL\)")
+                self.assertRegex(patch, r'(?m)^-\s+"pixbuf", (COL_THUMBNAIL|0),')
+        self.assertIn("MATE_DESKTOP_THUMBNAIL_SIZE_LARGE", wallpapers)
+
+    def test_the_build_and_stage_scripts_agree_on_the_version(self):
+        versions = [(ROOT / "scripts/iso" / f"{step}-mate-control-center.sh").read_text(encoding="utf-8")
+                    .split("\nVERSION=")[1].split("\n")[0] for step in ("build", "stage")]
+        self.assertEqual(versions[0], versions[1])
 
     def test_all_three_thumbnail_paths_go_through_the_card(self):
         # the definition plus the shipped-tile, cached-thumbnail and mockup

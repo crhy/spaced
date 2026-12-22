@@ -11,7 +11,7 @@ OUTPUT=${2:-$ROOT/build/mate-control-center}
 mkdir -p "$OUTPUT"
 OUTPUT=$(cd "$OUTPUT" && pwd)
 PATCHES="$ROOT/patches/mate-control-center"
-VERSION=1.28.1-2+spaced12.26.2
+VERSION=1.28.1-3+spaced12.26.4
 for tool in curl sha256sum dpkg-source patch; do
     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
 done
@@ -55,8 +55,10 @@ mate-control-center ($VERSION) unstable; urgency=medium
   * Show each theme's shipped preview tile in the theme chooser.
   * Scale every theme-chooser card to the 128 px shipped tile at any screen
     scale and stop unreffing the borrowed monitor reference (#476).
+  * Draw the theme cards and the wallpaper thumbnails at the full resolution
+    of a HiDPI screen (#476).
 
- -- Spaced Linux Developers <dev@spacedlinux.com>  Wed, 16 Dec 2026 00:00:00 +0000
+ -- Spaced Linux Developers <dev@spacedlinux.com>  Tue, 22 Dec 2026 00:00:00 +0000
 
 EOF
 cat "$source_dir/debian/changelog" >> "$build_dir/changelog"
