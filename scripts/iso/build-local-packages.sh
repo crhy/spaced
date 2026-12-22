@@ -70,6 +70,7 @@ SETTINGS_PATHS=(
     etc/init.d/zramswap
     etc/kernel/postinst.d/zz-spaced-boot-once
     etc/lightdm/lightdm.conf.d/60-spaced-installed.conf
+    etc/lightdm/lightdm-gtk-greeter.conf.d/60-spaced-installed.conf
     etc/NetworkManager/dispatcher.d/90-spaced-samba-ready
     etc/profile.d/spaced-application-theming.sh
     etc/profile.d/spaced-flatpak-exports.sh

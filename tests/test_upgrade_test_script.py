@@ -71,9 +71,47 @@ class UpgradeTestScriptTests(unittest.TestCase):
         self.assertLess(source.index('while ! audio_state'),
                         source.index('UPGRADE_STATUS=$(run_guest_upgrade'))
 
+    def test_session_survival_rejects_a_lost_session(self):
+        # The 11.26.1 elogind upgrade restarted the login service and the
+        # running desktop session did not survive it: loginctl printed "No
+        # sessions" and /run/user/<uid> was empty.
+        source = SCRIPT.read_text()
+        function = re.search(r'^session_survived\(\) \{\n.*?^\}', source,
+                             re.MULTILINE | re.DOTALL).group(0)
+        baseline = 'sessions=1\nentries=3\nboot=uuid\n'
+        cases = [(baseline, baseline, 0), ('', '', 1),
+                 (baseline, '', 1),
+                 (baseline, baseline.replace('sessions=1', 'sessions=0'), 1),
+                 (baseline, baseline.replace('entries=3', 'entries=4'), 1),
+                 (baseline, baseline.replace('boot=uuid', 'boot=new'), 1)]
+        with tempfile.TemporaryDirectory() as directory:
+            before = Path(directory) / 'before'
+            after = Path(directory) / 'after'
+            for old, new, expected in cases:
+                with self.subTest(old=old, new=new):
+                    before.write_text(old)
+                    after.write_text(new)
+                    result = subprocess.run(
+                        ['bash', '-c', function + '\nsession_survived "$1" "$2"',
+                         'test', str(before), str(after)], capture_output=True,
+                        text=True, timeout=5)
+                    self.assertEqual(result.returncode, expected, result.stderr)
+
+    def test_session_probe_counts_both_and_repairs_nothing(self):
+        source = SCRIPT.read_text()
+        probe = source.split("<<'SESSION'\n", 1)[1].split('\nSESSION', 1)[0]
+        self.assertIn('loginctl list-sessions --no-legend', probe)
+        self.assertIn('ls -A "$runtime"', probe)
+        self.assertNotIn('kill ', probe)
+        self.assertNotIn('systemctl', probe)
+        self.assertLess(source.index('session_state > "$OUT/session-before.txt"'),
+                        source.index('UPGRADE_STATUS=$(run_guest_upgrade'))
+        self.assertGreater(source.index('session_state > "$OUT/session-after.txt"'),
+                           source.index('UPGRADE_STATUS=$(run_guest_upgrade'))
+
     def run_script(self, *args):
         return subprocess.run(['bash', str(SCRIPT), *args], text=True,
-                              capture_output=True, timeout=60)
+                               capture_output=True, timeout=60)
 
     def run_rewrite(self, apt_dir, *args):
         workspace = Path(tempfile.mkdtemp(prefix='spaced-v04-rewrite-'))

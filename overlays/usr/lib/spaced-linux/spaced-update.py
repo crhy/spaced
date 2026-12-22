@@ -29,6 +29,9 @@ ELOGIND_REBOOT_NOTICE = (
     "If the desktop Restart button does not work, reboot from a terminal. "
     "Always wait until package installation has stopped before restarting."
 )
+# The login/session service is published as one coordinated set (issue #419),
+# so an update carrying any member replaces it and drops the running session.
+ELOGIND_PACKAGES = ("elogind", "libelogind0", "libelogind-compat", "libpam-elogind")
 APT_RE = re.compile(
     r"^(\S+?)/\S+\s+(\S+)\s+(\S+)\s+\[upgradable from:\s+(.+)\]$"
 )
@@ -418,24 +421,133 @@ def host(command):
     return command
 
 
-def run_capture(command, timeout=60, input_text=None):
-    result = subprocess.run(
-        host(command),
-        input=input_text,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-        env={**os.environ, "LC_ALL": "C"},
-    )
+def run_capture(command, timeout=60, input_text=None, cancel=None):
+    # Without a cancel state the wait is exactly as f620 left it: no deadline
+    # on a root helper, because a user-level timeout could only orphan it.
+    if cancel is None:
+        result = subprocess.run(
+            host(command),
+            input=input_text,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+            env={**os.environ, "LC_ALL": "C"},
+        )
+        if result.returncode:
+            detail = result.stderr.strip() or result.stdout.strip()
+            raise RuntimeError(detail or f"{' '.join(command)} exited with status {result.returncode}")
+        return result.stdout
+    # a01 row 3: the same call, made stoppable. run_tracked() owns the child,
+    # so the only difference here is that its output is returned as text.
+    result = run_tracked(command, cancel=cancel, input_text=input_text)
     if result.returncode:
-        detail = result.stderr.strip() or result.stdout.strip()
+        detail = (result.stderr or "").strip() or (result.stdout or "").strip()
         raise RuntimeError(detail or f"{' '.join(command)} exited with status {result.returncode}")
     return result.stdout
 
 
 class UpdateCancelled(RuntimeError):
     pass
+
+
+# a01 row 3: one stop state per window, shared by the Cancel button and the
+# step that is running. A step tracks the single child it started, so a stop is
+# always a signal to a process this GUI started and never to something found by
+# name (f620). The state is reset whenever a run begins.
+CANCELLED_OPERATION = "Operation stopped. Nothing further was changed."
+
+
+class OperationStop:
+    def __init__(self):
+        self.requested = False
+        self.process = None
+
+    def is_set(self):
+        return self.requested
+
+    def track(self, process):
+        self.process = process
+
+    def release(self):
+        self.process = None
+
+    def reset(self):
+        self.requested = False
+        self.process = None
+
+    def stop(self):
+        """Ask the running child to stop, and report what became of it."""
+        self.requested = True
+        process = self.process
+        if process is None:
+            return "idle"
+        try:
+            process.terminate()
+        except PermissionError:
+            # pkexec has execv'd the root helper by now (f620), so the signal
+            # is refused: the wait continues and the helper is neither killed
+            # nor orphaned.
+            return "running-as-root"
+        except ProcessLookupError:
+            return "idle"
+        return "stopped"
+
+
+def cancelled_operation_error():
+    """The stop a user asked for, told apart from a cancelled authentication."""
+    error = UpdateCancelled(CANCELLED_OPERATION)
+    error.user_stopped = True
+    return error
+
+
+def run_tracked(command, cancel=None, input_text=None):
+    """Run one command to completion and report its whole result.
+
+    The cleanup, undo-plan and reboot helpers are awaited rather than captured
+    because their callers read the exit status. A cancel state lets the Cancel
+    button stop the wait (a01 row 3); with none, the wait is unbounded and the
+    helper bounds itself, exactly as f620 requires.
+    """
+    process = subprocess.Popen(
+        host(command),
+        stdin=(subprocess.PIPE if input_text is not None else None),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env={**os.environ, "LC_ALL": "C"},
+    )
+    if cancel is not None:
+        cancel.track(process)
+    if input_text is not None:
+        # The plan is small and the helper reads it all before producing any
+        # output, so writing and closing it up front is safe (run_cmd() does
+        # the same), and it leaves the wait below free to watch for a stop.
+        process.stdin.write(input_text)
+        process.stdin.close()
+    try:
+        if cancel is None:
+            stdout, stderr = process.communicate()
+        else:
+            while True:
+                try:
+                    stdout, stderr = process.communicate(timeout=0.2)
+                    break
+                except subprocess.TimeoutExpired:
+                    if not cancel.is_set():
+                        continue
+                    # The stop was requested: reap the child before reporting,
+                    # so a stopped helper is never left behind.
+                    stdout, stderr = process.communicate()
+                    break
+    finally:
+        if cancel is not None:
+            cancel.release()
+    if cancel is not None and cancel.is_set() and process.returncode != 0:
+        raise cancelled_operation_error()
+    return subprocess.CompletedProcess(
+        process.args, process.returncode, stdout, stderr
+    )
 
 
 def check_status(status):
@@ -454,6 +566,11 @@ SLOW_STAGE_NOTICE = (
     "Still working: a slow download server can take a few minutes. "
     "Spaced Update stops on its own if a server does not answer."
 )
+# a01 row 3: the backstop for a stage that goes completely silent. Flatpak
+# reports no download progress between its "Updating <ref>" lines, so a large
+# download is legitimately quiet for a long time; the window is generous on
+# purpose and only ever stops the one child the running step started.
+IDLE_STOP_SECONDS = 1800
 
 
 def format_elapsed(seconds):
@@ -481,6 +598,9 @@ def stage(app, title, detail, icon="content-loading-symbolic"):
     app._stage_icon = icon
     app._stage_started = time.monotonic()
     app._stage_slow = False
+    # a01 row 3: a new step is new work, so the idle watchdog starts over.
+    app._last_activity = app._stage_started
+    app._stage_idle_stopped = False
     if hasattr(app, "_render_stage"):
         GLib.idle_add(_render_stage, app)
 
@@ -710,6 +830,11 @@ def enumerate_apt():
                 }
             )
     return sorted(items, key=lambda item: item["name"].casefold())
+
+
+def elogind_in_update(items):
+    """True when an upgradable row carries the elogind package set."""
+    return any(item["name"] in ELOGIND_PACKAGES for item in items)
 
 
 def flatpak_available():
@@ -1180,6 +1305,12 @@ class App(Gtk.Window):
         self._stage_started = None
         self._stage_slow = False
         self._elapsed_source = None
+        # a01 row 3: the stop the Cancel button asks for, plus the bookkeeping
+        # the idle watchdog reads. Both are plain attributes, safe to write from
+        # a worker thread and read from the main loop.
+        self._cancel = OperationStop()
+        self._last_activity = None
+        self._stage_idle_stopped = False
 
         provider = Gtk.CssProvider()
         provider.load_from_data(APP_CSS)
@@ -1207,6 +1338,14 @@ class App(Gtk.Window):
         sharing.set_tooltip_text("Update sharing")
         sharing.set_label("Sharing")
         sharing.connect("clicked", self._sharing_dialog)
+        # a01 row 3: the one way out of a wait the user did not ask for. It is
+        # shown only while a run is busy and stops the child the run started.
+        self.cancelbtn = Gtk.Button(label="Cancel")
+        self.cancelbtn.set_tooltip_text("Stop the current operation")
+        self.cancelbtn.set_no_show_all(True)
+        self.cancelbtn.connect("clicked", self._cancel_operation)
+        self.cancelbtn.hide()
+        header.pack_start(self.cancelbtn)
         header.pack_end(sharing)
         header.pack_end(about)
         header.pack_end(refresh)
@@ -1541,11 +1680,18 @@ class App(Gtk.Window):
             self._stage_title = ""
             self._stage_started = time.monotonic()
             self._stage_slow = False
+            # a01 row 3: a new run gets a fresh stop state, and the Cancel
+            # button appears for as long as the run lasts.
+            self._cancel.reset()
+            self._last_activity = self._stage_started
+            self._stage_idle_stopped = False
+            self.cancelbtn.show()
             self.elapsed_label.set_text(format_elapsed(0))
             self.elapsed_label.show()
             self._start_elapsed_timer()
         else:
             self._stop_elapsed_timer()
+            self.cancelbtn.hide()
 
     def _start_elapsed_timer(self):
         if self._elapsed_source is None:
@@ -1571,16 +1717,72 @@ class App(Gtk.Window):
                     self._stage_title,
                     f"{self._stage_detail}\n{SLOW_STAGE_NOTICE}",
                 )
+        # a01 row 3: the backstop. A stage that has produced nothing at all for
+        # IDLE_STOP_SECONDS is stopped once, by the same path the Cancel button
+        # uses, so a wedged step can never leave the window with every button
+        # disabled. Activity from the running step resets the window.
+        if (
+            not self._stage_idle_stopped
+            and not self._cancel.is_set()
+            and self._last_activity is not None
+            and time.monotonic() - self._last_activity >= IDLE_STOP_SECONDS
+        ):
+            self._stage_idle_stopped = True
+            stopped = self._cancel.stop()
+            self._cancel_note(
+                f"No progress for {format_elapsed(IDLE_STOP_SECONDS)}, so this "
+                "step was stopped. "
+                + (
+                    "A root helper that had already started keeps running; "
+                    "Spaced Update waits for it to finish."
+                    if stopped == "running-as-root"
+                    else "You can start it again."
+                )
+            )
         return True
+
+    def _cancel_operation(self, *_):
+        """The Cancel button: stop the child the current run started."""
+        if not self._busy:
+            return
+        stopped = self._cancel.stop()
+        if stopped == "running-as-root":
+            # f620: pkexec has execv'd the root helper, so the signal is
+            # refused and the wait continues rather than orphaning it.
+            self._cancel_note(
+                "A root helper is already running and does not accept the stop. "
+                "Spaced Update waits for it to finish."
+            )
+        elif stopped == "idle":
+            self._cancel_note(
+                "There is no command left to stop; Spaced Update stops at its "
+                "next step."
+            )
+        else:
+            self._cancel_note("Stopping this step…")
+
+    def _cancel_note(self, text):
+        """Report a stop on whichever surface the user is looking at."""
+        if self.tabs.get_visible_child_name() == "os":
+            self.os_tab.set_message(
+                "dialog-information-symbolic", "Operation stopped", text
+            )
+        else:
+            self._set_status(
+                "dialog-information-symbolic", "Operation stopped", text
+            )
+        self.logline(text)
 
     def _on_close(self, *_):
         if self._busy:
             self._set_status(
                 "dialog-information-symbolic", "Update operation in progress",
-                "Wait for this operation to finish before closing Spaced Update.",
+                "Wait for this operation to finish, or press Cancel to stop it, "
+                "before closing Spaced Update.",
             )
             self.os_tab.message.set_text(
-                "Wait for the update operation to finish before closing Spaced Update."
+                "Wait for the update operation to finish, or press Cancel to "
+                "stop it, before closing Spaced Update."
             )
         else:
             # There is no cached-credential session to tear down: a run is one
@@ -1651,7 +1853,7 @@ class App(Gtk.Window):
             # APT update must not fall back to stale lists and claim success.
             # No GUI timeout: the refresh helper bounds its own APT wait, and
             # a timeout here could only orphan the root helper (f620).
-            run_capture(["pkexec", REFRESH_HELPER], timeout=None)
+            run_capture(["pkexec", REFRESH_HELPER], timeout=None, cancel=self._cancel)
             apt = enumerate_apt()
             apt_checked = True
         except Exception as error:
@@ -1896,12 +2098,17 @@ class App(Gtk.Window):
                     "Your selected updates completed successfully.",
                 )
         except UpdateCancelled as error:
+            # a01 row 3: a stop the user asked for is reported as such; only a
+            # refused polkit authentication is "cancelled".
+            stopped = getattr(error, "user_stopped", False)
+            title = "Operation stopped" if stopped else "Authentication cancelled"
+            detail = ("You can start the update again." if stopped
+                      else "Completed updates are preserved. You can retry.")
             GLib.idle_add(self.logline, str(error))
             GLib.idle_add(self.show_error, str(error))
             GLib.idle_add(self._set_status, "dialog-information-symbolic",
-                          "Authentication cancelled", "Completed updates are preserved. You can retry.")
-            GLib.idle_add(notify_desktop, self, "Authentication cancelled",
-                          "Completed updates are preserved. You can retry.")
+                          title, detail)
+            GLib.idle_add(notify_desktop, self, title, detail)
         except Exception as error:
             GLib.idle_add(self.logline, f"ERROR: {error}")
             GLib.idle_add(self.show_error, "The update needs attention")
@@ -1960,13 +2167,24 @@ class App(Gtk.Window):
             bufsize=1,
             env={**os.environ, "LC_ALL": "C"},
         )
+        # a01 row 3: flatpak reports no progress of its own, so a hung remote is
+        # the one thing that can hold this step forever. The child is tracked by
+        # the PID started here, which is all the Cancel button needs.
+        self._cancel.track(process)
+        self._last_activity = time.monotonic()
+        if self._cancel.is_set():
+            process.terminate()
         for line in process.stdout:
+            self._last_activity = time.monotonic()
             line = line.rstrip()
             GLib.idle_add(self.logline, line)
             match = re.match(r"Updating (?:app|runtime)/([^/\s]+)/", line)
             if match:
                 GLib.idle_add(self.setpulse, f"Updating {match.group(1).split('.')[-1]}")
-        return process.wait()
+        status = process.wait()
+        if self._cancel.is_set() and status != 0:
+            raise cancelled_operation_error()
+        return status
 
     def run_cmd(self, command, log_callback, step_callback, progress_range=(0, 100), stdin=None):
         process = subprocess.Popen(
@@ -1978,13 +2196,22 @@ class App(Gtk.Window):
             bufsize=1,
             env={**os.environ, "LC_ALL": "C"},
         )
+        # a01 row 3: tracked so the Cancel button can stop this step, and its
+        # output counts as activity for the idle watchdog. A stop requested
+        # between steps ends this one before it gets going.
+        self._cancel.track(process)
+        self._last_activity = time.monotonic()
         if stdin is not None:
             # The plan is small and the helper reads it all before producing any
             # output, so writing and closing it up front cannot deadlock.
             process.stdin.write(stdin)
             process.stdin.close()
+        # A stop requested between steps ends this one before it gets going.
+        if self._cancel.is_set():
+            process.terminate()
         start, end = progress_range
         for line in process.stdout:
+            self._last_activity = time.monotonic()
             line = line.rstrip()
             match = re.match(r"SPACED_STEP:(\d+):(.*)", line)
             if match:
@@ -2001,7 +2228,10 @@ class App(Gtk.Window):
                 if line.startswith("SPACED_WARNING:"):
                     self._update_warnings.append(line.split(":", 1)[1])
                 GLib.idle_add(log_callback, line)
-        return process.wait()
+        status = process.wait()
+        if self._cancel.is_set() and status != 0:
+            raise cancelled_operation_error()
+        return status
 
     @staticmethod
     def _parse_cleanup_plan(output):
@@ -2046,7 +2276,7 @@ class App(Gtk.Window):
             # its own single-step action, so its own pkexec is that action's one
             # authentication (crhy/spacedupdate#19); the helper allow-lists
             # cleanup-plan directly, so no plan and no sudo are involved.
-            output = run_capture(["pkexec", HELPER, "cleanup-plan"], timeout=None)
+            output = run_capture(["pkexec", HELPER, "cleanup-plan"], timeout=None, cancel=self._cancel)
         except Exception as error:
             GLib.idle_add(self._cleanup_plan_failed, str(error))
             return
@@ -2164,13 +2394,12 @@ class App(Gtk.Window):
 
     def _cleanup_apply_worker(self):
         try:
-            result = subprocess.run(
-                host(plan_command()),
-                input=build_plan([["cleanup-apply"]]),
-                capture_output=True,
-                text=True,
-                check=False,
-                env={**os.environ, "LC_ALL": "C"},
+            # a01 row 3: awaited through run_tracked() so the Cancel button can
+            # stop it; the helper bounds its own APT wait, never a GUI timeout.
+            result = run_tracked(
+                plan_command(),
+                cancel=self._cancel,
+                input_text=build_plan([["cleanup-apply"]]),
             )
         except UpdateCancelled as error:
             GLib.idle_add(self._cleanup_apply_done, False, "failed", str(error))
@@ -2289,7 +2518,7 @@ class App(Gtk.Window):
                   "Re-installing the package-owned APT source and signing key…")
             # No GUI timeout: pkexec execv()s the root helper (f620), so a
             # user-level timeout could only orphan it.
-            output = run_capture(["pkexec", HELPER, "restore-source"], timeout=None)
+            output = run_capture(["pkexec", HELPER, "restore-source"], timeout=None, cancel=self._cancel)
             for line in output.splitlines():
                 if line.strip():
                     tab.logline(line)
@@ -2349,12 +2578,9 @@ class App(Gtk.Window):
             stage(self, "Looking for the last update's restore point",
                   "Waiting for your password, then checking the restore points…")
             # run_capture() raises on a non-zero status, so the "nothing to
-            # undo" status (3) is inspected here instead of raised.
-            result = subprocess.run(
-                host(["pkexec", HELPER, "undo-plan"]),
-                capture_output=True, text=True, timeout=None, check=False,
-                env={**os.environ, "LC_ALL": "C"},
-            )
+            # undo" status (3) is inspected here. run_tracked() keeps the wait
+            # cancellable (a01 row 3) without giving the GUI a deadline.
+            result = run_tracked(["pkexec", HELPER, "undo-plan"], cancel=self._cancel)
         except Exception as error:
             GLib.idle_add(self._undo_plan_failed, str(error))
             return
@@ -2442,13 +2668,21 @@ class App(Gtk.Window):
     def _undo_apply_worker(self, name):
         # One pkexec for the whole restore: the plan carries exactly one
         # allow-listed step, and the helper re-verifies the snapshot's marker.
-        status = self.run_cmd(
-            plan_command(),
-            self.logline,
-            self.setstep,
-            (10, 95),
-            stdin=build_plan([["undo-apply", name]]),
-        )
+        try:
+            status = self.run_cmd(
+                plan_command(),
+                self.logline,
+                self.setstep,
+                (10, 95),
+                stdin=build_plan([["undo-apply", name]]),
+            )
+        except UpdateCancelled:
+            # a01 row 3: a stop in the middle of a restore leaves the system
+            # part-way restored, so the report must not claim otherwise.
+            GLib.idle_add(self._undo_done, False,
+                          "The undo was stopped. Review the technical details; "
+                          "the system may be part-way restored.")
+            return
         if status == 126:
             GLib.idle_add(self._undo_done, False,
                           "Authentication was cancelled. Nothing was restored.")
@@ -2511,11 +2745,7 @@ class App(Gtk.Window):
         try:
             # The same polkit action covers the helper's exec path, so the
             # reboot needs no new rule (see the helper's reboot mode).
-            result = subprocess.run(
-                host(["pkexec", HELPER, "reboot"]),
-                capture_output=True, text=True, check=False,
-                env={**os.environ, "LC_ALL": "C"},
-            )
+            result = run_tracked(["pkexec", HELPER, "reboot"], cancel=self._cancel)
         except Exception as error:
             GLib.idle_add(self._set_busy, False)
             GLib.idle_add(self._set_status, "dialog-warning-symbolic",
@@ -2547,6 +2777,13 @@ class App(Gtk.Window):
         tab = self.os_tab
         try:
             self._update_warnings = []
+            # An elogind update replaces the login service and the running
+            # desktop session does not survive it, so announce the restart
+            # before the transaction starts, while work can still be saved.
+            if elogind_in_update(enumerate_apt()):
+                GLib.idle_add(tab.set_message, "dialog-information-symbolic",
+                              "Restart required after this update",
+                              ELOGIND_REBOOT_NOTICE)
             stage(self, "Waiting for your password",
                   "Approve the update, then the system packages install.")
             # One pkexec of the root helper runs the whole system-update plan
@@ -2603,11 +2840,15 @@ class App(Gtk.Window):
                 GLib.idle_add(notify_desktop, self, "Done",
                               "The system update finished.")
         except UpdateCancelled as error:
+            # a01 row 3: a stop the user asked for is reported as such.
+            stopped = getattr(error, "user_stopped", False)
+            title = "Operation stopped" if stopped else "Authentication cancelled"
+            detail = ("You can start the system update again." if stopped
+                      else "You can retry the system update.")
             GLib.idle_add(tab.logline, str(error))
             GLib.idle_add(tab.set_message, "dialog-information-symbolic",
-                          "Authentication cancelled", "You can retry the system update.")
-            GLib.idle_add(notify_desktop, self, "Authentication cancelled",
-                          "You can retry the system update.")
+                          title, detail)
+            GLib.idle_add(notify_desktop, self, title, detail)
         except Exception as error:
             GLib.idle_add(tab.logline, f"ERROR: {error}")
             GLib.idle_add(tab.details.set_expanded, True)

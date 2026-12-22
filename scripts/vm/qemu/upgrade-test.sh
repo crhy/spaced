@@ -13,7 +13,8 @@
 # (/usr/lib/spaced-linux/spaced-update-helper all, which is what the "Update
 # System" button runs through pkexec).  Finally the running system is verified:
 # the reported release version, the metapackage state, dpkg/apt health, the
-# elogind backport, anacron, the APT transaction guard, that the live-only
+# elogind backport, that the desktop session survived it (#427), anacron, the
+# APT transaction guard, that the live-only
 # rescue group was not pulled in, that gparted survived, that no Spaced package
 # is offered again (the #209 upgrade loop) and that this boot has no segfault.
 #
@@ -196,6 +197,34 @@ audio_survived() {
     cmp -s "$before" "$after"
 }
 
+# The two things an elogind upgrade used to take away from a running desktop
+# session (measured on a real PC during 11.26 -> 11.26.1): the login session
+# itself and the runtime directory that belongs to it. The boot identity is
+# recorded as well, so a reboot can never pass as a survival.
+session_state() {
+    guest_ssh 'bash -se' <<'SESSION'
+uid=$(id -u user)
+test "$uid" -gt 0
+runtime=/run/user/$uid
+sessions=$(loginctl list-sessions --no-legend 2>/dev/null | wc -l)
+entries=$(ls -A "$runtime" 2>/dev/null | wc -l)
+test "$sessions" -gt 0
+test "$entries" -gt 0
+printf 'sessions=%s\n' "$sessions"
+printf 'entries=%s\n' "$entries"
+printf 'boot=%s\n' "$(cat /proc/sys/kernel/random/boot_id)"
+SESSION
+}
+
+session_survived() {
+    local before=$1 after=$2 key
+    for key in sessions entries boot; do
+        grep -qE "^$key=.+$" "$before" || return 1
+        grep -qE "^$key=.+$" "$after" || return 1
+    done
+    cmp -s "$before" "$after"
+}
+
 # Run a python3 program in the guest (stdin) with shell-quoted arguments.
 guest_python() {
     local argument quoted=''
@@ -340,6 +369,14 @@ while ! audio_state > "$OUT/audio-before.txt" 2> "$OUT/audio-before-error.txt"; 
     fi
     sleep "$POLL"
 done
+
+# Record the session before any package operation: the upgrade restarts the
+# login service, and a restarted daemon no longer knows the running session.
+if ! session_state > "$OUT/session-before.txt" 2> "$OUT/session-before-error.txt"; then
+    echo 'No logged-in desktop session to survive; upgrade not started.' >&2
+    exit 2
+fi
+echo "INFO: session_before=$(tr '\n' ' ' < "$OUT/session-before.txt")"
 
 guest_ssh "mkdir -p $GUEST_WORK"
 {
@@ -541,6 +578,14 @@ if audio_state > "$OUT/audio-after.txt" 2> "$OUT/audio-after-error.txt" \
     pass 'e: user PulseAudio remains reachable with the same daemon and runtime/socket inodes'
 else
     fail 'e: user audio connection or session identity was lost during upgrade (#427)'
+fi
+if session_state > "$OUT/session-after.txt" 2> "$OUT/session-after-error.txt" \
+    && session_survived "$OUT/session-before.txt" "$OUT/session-after.txt"; then
+    pass 'e: the desktop session survives the upgrade (loginctl and /run/user/<uid>)'
+else
+    fail 'e: the desktop session survives the upgrade (#427 elogind restart)'
+    printf '       | before: %s\n' "$(tr '\n' ' ' < "$OUT/session-before.txt" 2>/dev/null)"
+    printf '       | after: %s\n' "$(tr '\n' ' ' < "$OUT/session-after.txt" 2>/dev/null)"
 fi
 {
     echo "date: $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
