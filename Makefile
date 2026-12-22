@@ -164,6 +164,7 @@ prepare: marco ## Stage authored live-build configuration
 		SPACED_GITHUB_REMOTE_SHA256="$(SPACED_GITHUB_REMOTE_SHA256)" \
 		SPACED_GITHUB_GPG_FINGERPRINT="$(SPACED_GITHUB_GPG_FINGERPRINT)" \
 		scripts/iso/stage-external-artifacts.sh
+	$(HOST_RUN) scripts/iso/stage-transition-packages.sh
 	$(HOST_RUN) scripts/iso/build-local-packages.sh
 	# live-build copies this tree with ownership preserved. Make every image
 	# path root-owned so security-sensitive package scripts (notably OpenSSH)
