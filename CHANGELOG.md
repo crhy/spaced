@@ -153,6 +153,9 @@
   to commit SHAs, `make apt-clone` clones with a verified branch and
   commit, and the transition staging script is wired into `make prepare`
   so the pinned `xkb-data 2.47-1` is staged.
+||||||| e74f7b0
+- The optional VirtualBox try-out image (`VDI=1`) and the VirtualBox release
+  smoke gates are removed; the KVM BIOS and UEFI smokes stay the boot proof.
 
 ## 12.26.3-2 (unreleased)
 

@@ -40,7 +40,6 @@ SPACED_GITHUB_GPG_FINGERPRINT ?=
 HOST_RUN ?= $(shell command -v flatpak-spawn >/dev/null 2>&1 && printf 'flatpak-spawn --host')
 ROOT_RUN ?= $(shell command -v flatpak-spawn >/dev/null 2>&1 && printf 'flatpak-spawn --host pkexec' || printf 'sudo')
 VM_SSH_PORT ?= 2222
-VBOX_SSH_PORT ?= 2223
 ISO_SMOKE_TIMEOUT ?= 240
 SPACED_VM_THEME_TESTS ?= 0
 # live-build always adds -comp xz. 1 MiB blocks and the x86 BCJ filter make
@@ -52,9 +51,8 @@ SAFE_XRES ?= 1920
 SAFE_YRES ?= 1080
 VM_RUN := $(HOST_RUN) env SPACED_VM_SSH_PORT=$(VM_SSH_PORT) SPACED_VM_XRES=$(VM_XRES) SPACED_VM_YRES=$(VM_YRES)
 ISO_SMOKE_RUN := $(HOST_RUN) env SPACED_ISO_SMOKE_TIMEOUT=$(ISO_SMOKE_TIMEOUT) SPACED_VM_THEME_TESTS=$(SPACED_VM_THEME_TESTS)
-VBOX_RUN := $(ISO_SMOKE_RUN) SPACED_VBOX_SSH_PORT=$(VBOX_SSH_PORT)
 
-.PHONY: help check deps clean cache-clean marco prepare lb-config lb-build iso-build iso-test iso-smoke iso-smoke-kvm iso-smoke-kvm-efi iso-smoke-kvm-4k iso-smoke-virtualbox iso-smoke-virtualbox-efi network-services-gate samba-network-gate idle-duplicates-gate published-upgrade-network-gate vbox-smoke vbox-smoke-default iso-test-safe iso-test-safe-1024 iso-test-safe-1080 vm-create vm-install vm-start vm-stop release-preflight release apt-repo apt-repo-publish
+.PHONY: help check deps clean cache-clean marco prepare lb-config lb-build iso-build iso-test iso-smoke iso-smoke-kvm iso-smoke-kvm-efi iso-smoke-kvm-4k network-services-gate samba-network-gate idle-duplicates-gate published-upgrade-network-gate iso-test-safe iso-test-safe-1024 iso-test-safe-1080 vm-create vm-install vm-start vm-stop release-preflight release apt-repo apt-repo-publish
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | \
@@ -190,7 +188,7 @@ iso-test: ## Boot the current release ISO in KVM
 	test -f $(ISO_DIR)/$(ISO_NAME) || { echo "Missing $(ISO_DIR)/$(ISO_NAME)"; exit 1; }
 	$(VM_RUN) scripts/vm/qemu/test-iso.sh $(abspath $(ISO_DIR)/$(ISO_NAME))
 
-iso-smoke: iso-smoke-kvm iso-smoke-kvm-efi iso-smoke-virtualbox iso-smoke-virtualbox-efi network-services-gate ## Smoke-test the ISO and two-machine network services
+iso-smoke: iso-smoke-kvm iso-smoke-kvm-efi network-services-gate ## Smoke-test the ISO and two-machine network services
 
 iso-smoke-kvm: ## Headlessly boot the ISO in KVM and wait for live SSH
 	test -f $(ISO_DIR)/$(ISO_NAME) || { echo "Missing $(ISO_DIR)/$(ISO_NAME)"; exit 1; }
@@ -204,14 +202,6 @@ iso-smoke-kvm-4k: ## Exercise a 3840x2160 virtual display (not physical GPU cert
 	test -f $(ISO_DIR)/$(ISO_NAME)
 	$(ISO_SMOKE_RUN) SPACED_VM_SSH_PORT=$(VM_SSH_PORT) SPACED_QEMU_XRES=3840 SPACED_QEMU_YRES=2160 SPACED_QEMU_ARTIFACT_DIR="$(abspath $(BUILD_DIR)/test-artifacts/qemu-4k)" scripts/vm/qemu/smoke-iso.sh $(abspath $(ISO_DIR)/$(ISO_NAME))
 
-iso-smoke-virtualbox: ## Headlessly boot the ISO in VirtualBox BIOS mode
-	test -f $(ISO_DIR)/$(ISO_NAME) || { echo "Missing $(ISO_DIR)/$(ISO_NAME)"; exit 1; }
-	$(VBOX_RUN) SPACED_VBOX_FIRMWARE=bios scripts/vm/virtualbox/smoke-iso.sh $(abspath $(ISO_DIR)/$(ISO_NAME))
-
-iso-smoke-virtualbox-efi: ## Headlessly boot the ISO in VirtualBox EFI mode
-	test -f $(ISO_DIR)/$(ISO_NAME) || { echo "Missing $(ISO_DIR)/$(ISO_NAME)"; exit 1; }
-	$(VBOX_RUN) SPACED_VBOX_FIRMWARE=efi scripts/vm/virtualbox/smoke-iso.sh $(abspath $(ISO_DIR)/$(ISO_NAME))
-
 network-services-gate: ## Prove SMB/GVfs and IPP printing across two live ISOs
 	test -f $(ISO_DIR)/$(ISO_NAME) || { echo "Missing $(ISO_DIR)/$(ISO_NAME)"; exit 1; }
 	$(ISO_SMOKE_RUN) scripts/vm/qemu/network-services-gate.sh $(abspath $(ISO_DIR)/$(ISO_NAME))
@@ -221,13 +211,6 @@ samba-network-gate: network-services-gate ## Compatibility alias for the network
 idle-duplicates-gate: ## Boot the ISO twice and fail when any singleton daemon runs more than once (issue #424)
 	test -f $(ISO_DIR)/$(ISO_NAME) || { echo "Missing $(ISO_DIR)/$(ISO_NAME)"; exit 1; }
 	$(HOST_RUN) scripts/vm/qemu/idle-duplicates-gate.sh $(abspath $(ISO_DIR)/$(ISO_NAME))
-
-vbox-smoke: iso-smoke-virtualbox iso-smoke-virtualbox-efi ## VirtualBox smoke with VBoxSVGA (BIOS+EFI) plus installer launch check
-
-vbox-smoke-default: ## VirtualBox smoke with VirtualBox defaults (exit 3 = Compiz cannot start, issue #218)
-	test -f $(ISO_DIR)/$(ISO_NAME) || { echo "Missing $(ISO_DIR)/$(ISO_NAME)"; exit 1; }
-	$(VBOX_RUN) SPACED_VBOX_FIRMWARE=bios scripts/vm/virtualbox/smoke-iso.sh --graphics default $(abspath $(ISO_DIR)/$(ISO_NAME))
-	$(VBOX_RUN) SPACED_VBOX_FIRMWARE=efi scripts/vm/virtualbox/smoke-iso.sh --graphics default $(abspath $(ISO_DIR)/$(ISO_NAME))
 
 iso-test-safe: ## Boot ISO with safe 2D graphics at the selected resolution
 	test -f $(ISO_DIR)/$(ISO_NAME)
@@ -276,8 +259,8 @@ release-preflight: check ## Run tests and reject unpublished release inputs
 		SPACED_GITHUB_GPG_FINGERPRINT="$(SPACED_GITHUB_GPG_FINGERPRINT)" \
 		scripts/release-preflight.sh
 
-release: release-preflight ## The one release command: make release VERSION=<month.year[.n]> [DRY_RUN=1] [VDI=1] (issue #450)
-	@VERSION="$(VERSION)" DRY_RUN="$(DRY_RUN)" VDI="$(VDI)" bash scripts/release.sh
+release: release-preflight ## The one release command: make release VERSION=<month.year[.n]> [DRY_RUN=1] (issue #450)
+	@VERSION="$(VERSION)" DRY_RUN="$(DRY_RUN)" bash scripts/release.sh
 
 APT_REPO_DIR := spaced-apt
 SPACED_APT_KEEP ?= 2
