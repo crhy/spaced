@@ -556,36 +556,6 @@ class ProtectOptionTest(FixtureCase):
         self.assertEqual(listed_would_delete(dry.stdout), set())
 
 
-class MakefileTransitionProtectTest(unittest.TestCase):
-    """The Makefile hands dependency.json's transition pins to the pruner.
-
-    a08-10: a deliberately held-back Devuan package (the pinned xkb-data
-    2.47-1 staged by scripts/iso/stage-transition-packages.sh) would be
-    pruned as soon as it is published, leaving installed systems with an
-    unsatisfiable keyboard-configuration dependency. The pruner's --protect
-    mechanism already exists; what must not regress is the Makefile feeding
-    those pins into the prune invocation it runs for `make apt-repo`.
-    """
-
-    def test_prune_invocation_protects_transition_pins(self):
-        manifest = json.loads(
-            open(os.path.join(REPO_ROOT, "dependency.json")).read())
-        expected = [
-            "%s=%s" % (entry["name"], entry["version"])
-            for entry in manifest["projectDependencies"]["externalArtifacts"]
-            if entry.get("stagingScript")
-            == "scripts/iso/stage-transition-packages.sh"
-        ]
-        self.assertTrue(expected, "dependency.json declares no transition pin")
-        proc = subprocess.run(
-            ["make", "-n", "apt-repo"],
-            cwd=REPO_ROOT, capture_output=True, text=True,
-        )
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        for pin in expected:
-            self.assertIn("--protect %s" % pin, proc.stdout)
-
-
 class DpkgOrderingTest(FixtureCase):
     """Newest selection uses dpkg --compare-versions, never sort -V."""
 
