@@ -959,7 +959,10 @@ class SettingsWindow(Gtk.Window):
         width, height = 860, 720
         if limit is not None:
             width = min(width, limit[0])
-            height = min(height, limit[1])
+            # The client-side titlebar (~53 px) sits inside the same client
+            # window above the content, so keep content + titlebar inside the
+            # workarea (issue #494).
+            height = min(height, limit[1] - 56)
         self.set_default_size(width, height)
         self.set_icon_name("preferences-desktop-wallpaper")
 

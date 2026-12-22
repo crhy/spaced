@@ -79,9 +79,17 @@ def introspect(win):
     hb_h = None
     if csd:
         hb_h = titlebar.get_allocation().height
+        # Button allocations are relative to the whole client window, whose
+        # height includes the client-side titlebar; get_size() does not.
+        h += hb_h
     buttons = collect(win)
     tb_buttons = [b for b in buttons if b['in_headerbar'] and b['visible']]
     tb_h = max((b['h'] for b in tb_buttons), default=0)
+    if csd and not tb_h and hb_h:
+        # A close-button-only headerbar exposes no child buttons; the close
+        # button fills the headerbar, so its height is the titlebar button
+        # height the gate scales (#493/#478).
+        tb_h = hb_h
     return {
         'title': win.get_title(),
         'csd': csd,

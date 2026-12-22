@@ -368,13 +368,43 @@ if [[ -z "$win_id" ]]; then
     kill %1 %2 %3 %4 2>/dev/null || true
     exit 1
 fi
-xwininfo -id "$win_id" >"$RUN/geo.txt"
-parent=$(xwininfo -id "$win_id" | awk '/Parent window id:/{print $4}')
-if [[ "$parent" != "0x0" && -n "$parent" ]]; then
-    xwininfo -id "$parent" >"$RUN/frame.txt" 2>/dev/null || true
-fi
-xprop -root _NET_WORKAREA >"$RUN/workarea.txt" 2>&1 || true
-xwininfo -root -tree >"$RUN/tree.txt" 2>&1
+    xwininfo -id "$win_id" >"$RUN/geo.txt"
+    xprop -root _NET_WORKAREA >"$RUN/workarea.txt" 2>&1 || true
+    xwininfo -root -tree >"$RUN/tree.txt" 2>&1
+    # xwininfo -id does not report the parent; find the frame window above the
+    # client in the tree by indentation. A direct child of root has no frame.
+    parent=$(python3 - "$RUN/tree.txt" "$(printf '0x%x' "$win_id")" <<'PY'
+import sys
+
+lines = open(sys.argv[1]).read().splitlines()
+target = sys.argv[2]
+
+
+def indent(line):
+    return len(line) - len(line.lstrip(' '))
+
+
+pos = None
+for i, line in enumerate(lines):
+    if line.strip().split(None, 1)[:1] == [target]:
+        pos = i
+        break
+if pos is None:
+    sys.exit(0)
+depth = indent(lines[pos])
+for j in range(pos - 1, -1, -1):
+    line = lines[j]
+    if not line.strip() or indent(line) >= depth:
+        continue
+    tok = line.strip().split(None, 1)[0]
+    if tok.startswith('0x') and tok != target:
+        print(tok)
+    break
+PY
+)
+    if [[ -n "$parent" && "$parent" != "0x0" ]]; then
+        xwininfo -id "$parent" >"$RUN/frame.txt" 2>/dev/null || true
+    fi
 import -window "$win_id" "$RUN/shot.png" 2>"$RUN/import.log" || \
     import -window root "$RUN/shot.png" 2>>"$RUN/import.log" || true
 
@@ -392,7 +422,7 @@ INNER
         echo "  FAIL $id ${W}x${H}@${SCALE}: no screenshot" | tee -a "$TABLE"
         return 1
     fi
-    if measure "$run" "$id" "$kind" "$W" "$H" "$SCALE"; then
+    if measure "$run" "$id" "$kind" "$W" "$H" "$SCALE" "$labels"; then
         echo "  PASS $id ${W}x${H}@${SCALE} -> $run/shot.png" | tee -a "$TABLE"
         return 0
     fi
