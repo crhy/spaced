@@ -283,7 +283,7 @@ cleanup_monitor() {
     # here: the watchdog subshell is blocked in its polling loop and bash
     # defers its TERM trap until the loop exits, so waiting would hang this
     # exit for as long as the supervisor lives. The subshell exits on its own
-    # within a fraction of a second of the supervisor going away.
+    # about a second after the supervisor goes away.
     if [ -n "${watchdog_pid:-}" ]; then
         kill "$watchdog_pid" 2>/dev/null || true
     fi
@@ -308,16 +308,18 @@ trap 'st=$?; cleanup_monitor; logger -t spaced-theme-monitor "monitor exiting (s
 # disappears, which never happens for a SIGKILLed-but-unreaped supervisor, so
 # poll /proc/<pid>/stat and treat a missing entry or state Z as "gone". The
 # pause is a read builtin, not sleep, so a test stub of sleep never sees the
-# polling. The /proc/$$ check guards against a recycled PID before signalling
-# this monitor, whose TERM trap then reaps the watchers. The subshell is
+# polling; it waits on a pipe that never gets data (/dev/zero always has some,
+# so reading that never paused and kept a CPU core busy). The /proc/$$ check
+# guards against a recycled PID before signalling this monitor, whose TERM trap then reaps the watchers. The subshell is
 # signalled (not waited for) by cleanup_monitor.
 if [ -n "${SPACED_THEME_MONITOR_SUPERVISOR_PID:-}" ]; then
-    ( while :; do
-          state=$(cat "/proc/$SPACED_THEME_MONITOR_SUPERVISOR_PID/stat" 2>/dev/null) || break
+    ( exec {silent}<> <(:)
+      while :; do
+          { read -r state < "/proc/$SPACED_THEME_MONITOR_SUPERVISOR_PID/stat"; } 2>/dev/null || break
           state=${state##*) }
           state=${state%% *}
           [ "$state" = Z ] && break
-          read -t 0.25 -r _ < /dev/zero 2>/dev/null || true
+          read -t 1 -r -u "$silent" _ || true
       done
       if [ -r "/proc/$$/cmdline" ] && tr '\0' ' ' <"/proc/$$/cmdline" | grep -q spaced-theme-monitor; then
           kill -TERM "$$" 2>/dev/null

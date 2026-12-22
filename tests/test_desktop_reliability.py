@@ -1216,6 +1216,33 @@ class ThemeMonitorSupervisionTests(unittest.TestCase):
             lambda: len(self._fake_gsettings_procs()) == 0, 5),
             'stopping the supervisor left an orphaned gsettings process')
 
+    def _cpu_seconds(self, pid):
+        """CPU used by a process, its descendants and their finished children."""
+        try:
+            fields = Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()
+        except OSError:
+            return 0.0
+        used = sum(int(value) for value in fields[11:15]) / os.sysconf('SC_CLK_TCK')
+        return used + sum(self._cpu_seconds(child) for child in self._proc_children(pid))
+
+    def test_an_idle_monitor_uses_no_cpu(self):
+        # The supervisor watchdog paused by reading /dev/zero, which never
+        # blocks: one CPU core ran at 100 % for the whole session.
+        self._isolated_script()
+        fifo = self.state / 'monitor-fifo'
+        os.mkfifo(str(fifo))
+        fifo_writer = os.open(str(fifo), os.O_RDWR)
+        self.addCleanup(os.close, fifo_writer)
+        supervisor = self._run_supervisor()
+        self.assertTrue(self._wait_until(
+            lambda: len(self._fake_gsettings_procs()) == 4, 5),
+            'monitor never started all four gsettings watchers')
+        time.sleep(1)
+        before = self._cpu_seconds(supervisor.pid)
+        time.sleep(3)
+        used = self._cpu_seconds(supervisor.pid) - before
+        self.assertLess(used, 0.3, f'an idle theme monitor used {used:.2f} s of CPU in 3 s')
+
     def test_cleanup_reaps_every_watcher_it_kills(self):
         # Issue #419: merely killing the watcher wrappers leaves defunct
         # children until their monitor parent exits. Keep the waits explicit so
