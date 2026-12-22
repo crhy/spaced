@@ -2,8 +2,23 @@
 # Launch Calamares safely from the live desktop without Debian-facing branding.
 set -u
 
+# The desktop launcher has no terminal (issue #218), so an early exit that
+# only writes to stderr is invisible to the user who clicked Install. Show
+# each early-exit message in a dialog, with xmessage when zenity is missing;
+# stderr keeps the message for logs. The success path is untouched.
+notify_error() {
+    local message="$1"
+    echo "$message" >&2
+    if command -v zenity >/dev/null 2>&1; then
+        zenity --error --title="Install Spaced Linux" --text="$message" \
+            >/dev/null 2>&1 || xmessage "$message" >/dev/null 2>&1 || true
+    else
+        xmessage "$message" >/dev/null 2>&1 || true
+    fi
+}
+
 if pgrep -f '^/usr/bin/calamares([[:space:]]|$)' >/dev/null 2>&1; then
-    echo "The Spaced Linux installer is already running." >&2
+    notify_error "The Spaced Linux installer is already running."
     exit 1
 fi
 
@@ -33,16 +48,28 @@ reset_stale_installer_mounts() {
         esac
         if ! sudo umount --recursive "$mount_root" 2>/dev/null; then
             sudo umount --lazy --recursive "$mount_root" 2>/dev/null || {
-                echo "Could not release stale installer mount: $mount_root" >&2
+                mount_failure="Could not release stale installer mount: $mount_root"
+                echo "$mount_failure" >&2
                 return 1
             }
         fi
     done
 }
 
-reset_stale_installer_mounts || exit 1
+mount_failure=""
+reset_stale_installer_mounts || {
+    notify_error "${mount_failure:-Could not release stale installer mounts.}"
+    exit 1
+}
 
 saved_fstab=0
+# A run killed by an untrappable signal never reached its cleanup trap, so a
+# saved fstab can still be sitting beside no fstab. Restore it before the
+# rename below, or the live session runs the rest of its life without
+# /etc/fstab and the next launch refuses to put it back (roadmap A06-4).
+if [ -e /etc/fstab.orig.calamares ]; then
+    sudo mv -f /etc/fstab.orig.calamares /etc/fstab
+fi
 if [ -f /etc/fstab ] && [ ! -e /etc/fstab.orig.calamares ]; then
     sudo mv /etc/fstab /etc/fstab.orig.calamares
     saved_fstab=1
