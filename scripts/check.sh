@@ -2479,6 +2479,11 @@ for lib_path in sorted(glob.glob("overlays/usr/lib/spaced-linux/**/*", recursive
         assert_committed_executable(lib_path)
 PY
 
+# Audit row a10-09: dead links, dead anchors and missing assets on any website
+# page (drafts included) fail here; tests/test_website_assets.py still budgets
+# the built dist/ tree.
+bash scripts/tests/test-website-links.sh
+
 python3 -m json.tool overlays/usr/share/spaced-themes/themes.json >/dev/null
 
 while IFS= read -r -d '' path; do
