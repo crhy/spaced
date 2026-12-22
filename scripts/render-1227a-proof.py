@@ -2,7 +2,7 @@
 """Schematic before/after proofs for the 12.26.2 theme-polish issues (#472,
 #473, #474, #476, #477, #478) into docs/themes/1227a/.
 
-These are schematic composites in the spirit of render-theme-proof.py, not
+These are schematic composites of the theme, not
 live GTK/Metacity renders: each panel paints the geometry the fix changes over
 the Roman Carina wallpaper so the difference reads at a glance. The #478 panel
 takes the window-control sizes straight from the shipped metacity XML and the

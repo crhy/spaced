@@ -10,7 +10,7 @@ centre crop, the panel colour strip in the panel's real position, the Compiz
 skybox gradient at the opposite edge, and one open-folder window drawn in the
 theme's own window colours with the folder icon from its icon theme.
 
-This is a schematic composition in the spirit of render-theme-proof.py, not a
+This is a schematic composition of the theme, not a
 live GTK/Metacity render: the panel strip is thicker than it is on screen so
 the colour reads at thumbnail size, and the skybox gradient stands in for the
 desktop behind the window.  Glass is real glass: a theme that spaced-theme-opacity

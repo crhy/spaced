@@ -11,7 +11,7 @@
 <!-- ::: CONSTANTS ::: -->
 <!-- Fixed colours, not gtk:custom(): the decorator can start before it knows the
  * GTK theme, and then painted white borders and an unreadable title (issue 499).
- * The titlebar fades into menubar_bg_color of gtk-3.0/gtk.css. -->
+ * The titlebar is menubar_bg_color of gtk-3.0/gtk.css. -->
 <constant name="C_border_focused" value="#0b0b0b" />
 <constant name="C_border_unfocused" value="#141414" />
 <constant name="C_edge_focused" value="#6e6e6e" />
@@ -147,9 +147,10 @@
 	<include name="entire_background_focused" />
 </draw_ops>
 
-<!-- Glass (issues 466, 499): light from above that fades without a step into the
- * colour of the menu bar below, and one bright line along the top edge that is
- * strongest in the middle, like light on the rim of a lens. -->
+<!-- Glass (issues 466, 499): one even sheet in the colour of the menu bar, so frame
+ * and application read as a single pane, with a bright line along the top edge
+ * that is strongest in the middle, like light on the rim of a lens. No fade:
+ * spaced-theme-opacity also turns the decorator's own fade off. -->
 <draw_ops name="glass_glint_focused">
 	<gradient type="horizontal" x="0" y="PxHair" width="width" height="PxHair">
 		<color value="#6e6e6e"/>
@@ -167,31 +168,17 @@
 </draw_ops>
 
 <draw_ops name="titlebar_fill_focused">
-	<gradient type="vertical" x="0" y="0" width="width" height="height">
-		<color value="#5e5e5e"/>
-		<color value="#383838"/>
-		<color value="#2a2a2a"/>
-		<color value="#232323"/>
-	</gradient>
+	<rectangle color="#232323" x="0" y="0" width="width" height="height" filled="true" />
 	<include name="glass_glint_focused" />
 </draw_ops>
 
 <draw_ops name="titlebar_fill_attached_focused">
-	<gradient type="vertical" x="0" y="0" width="width" height="height">
-		<color value="#5e5e5e"/>
-		<color value="#383838"/>
-		<color value="#2a2a2a"/>
-		<color value="#232323"/>
-	</gradient>
+	<rectangle color="#232323" x="0" y="0" width="width" height="height" filled="true" />
 	<include name="glass_glint_focused" />
 </draw_ops>
 
 <draw_ops name="titlebar_fill_unfocused">
-	<gradient type="vertical" x="0" y="0" width="width" height="height">
-		<color value="#303030"/>
-		<color value="#282828"/>
-		<color value="#232323"/>
-	</gradient>
+	<rectangle color="#232323" x="0" y="0" width="width" height="height" filled="true" />
 	<include name="glass_glint_unfocused" />
 </draw_ops>
 

@@ -4,13 +4,16 @@ What made the default Spaced theme's window frame good (#499, December 2026), wr
 same finish. The reference is `Spaced-Clear`: copy from its `metacity-1/metacity-theme-3.xml`.
 [MATE-theming.md](MATE-theming.md) explains how themes work; this page is about how they should look and feel.
 
-![The default frame in real Compiz at 2x](themes/spaced-clear-glass/live-2x.jpg)
+![The default Spaced desktop in real Compiz](themes/spaced-clear-glass/live.jpg)
 
 ## Look at the real thing first
 
+    scripts/render-desktop-live.sh spaced-clear /tmp/desktop.png 1366 768
+    scripts/render-desktop-live.sh spaced-clear /tmp/desktop4k.png 3840 2160 2
     scripts/render-frame-live.sh Spaced-Clear /tmp/frame.png 2
 
-This runs real Compiz and gtk-window-decorator on a virtual screen, over the theme's own wallpaper. Always look at 1x
+The first two photograph the whole desktop: real Compiz with Spaced's own settings, the panel, Caja and Pluma, at any
+size (`BLUR=0` for weak graphics). The third is a quick look at the frame alone. Always look at 1x
 **and** 2x, active and inactive, and at a button under the pointer (`HOVER="1796 168"`), and zoom into the corners. The
 old frame passed its tests, which measured a drawing of the frame; the photograph showed white borders at once.
 
@@ -18,7 +21,8 @@ old frame passed its tests, which measured a drawing of the frame; the photograp
 
 | Rule | Why |
 |---|---|
-| One continuous vertical fade, ending in the colour of the menu bar (`menubar_bg_color`). | A band with a hard edge read as two frames. A fade that ends elsewhere leaves a seam above the menu. |
+| Frame and application are one surface: the titlebar is the colour of the menu bar (`menubar_bg_color`). | A band with a hard edge read as two frames, and a fade reads as a strip stuck on top. |
+| A glass theme is glass all over: the frame and the applications are both see-through, at an even strength. Turn off the decorator's own fade (`marco-theme-*-shade-opacity`). | That fade runs from solid beside the window to clear at the rim, so the frame never looks like one pane. |
 | One bright line on the top edge, strongest in the middle (a horizontal gradient). No streaks, no second band. | One highlight reads as glass. Several read as noise. |
 | A dark outer line with a lighter line just inside it. | Keeps the window distinct on a dark and on a bright wallpaper. |
 | The active window must be obvious: brighter title, buttons and rim, and in a glass theme an inactive frame that is clearly more see-through (`frame_opacity` in `spaced-theme-opacity`). | The active window's buttons used to be *dimmer* than the others'. |

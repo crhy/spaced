@@ -16,6 +16,7 @@ import importlib.machinery
 import importlib.util
 import json
 import math
+import re
 import subprocess
 import sys
 import unittest
@@ -319,25 +320,22 @@ class BrightSkiesTests(unittest.TestCase):
                         self.assertLess(blob - float(strip[ring].mean()), 40.0)
 
     def test_spaced_clear_glass_titles_clear_4_5_1_over_carina(self):
-        # Spaced Clear reads as Win7 Aero glass with Compiz blur OFF (#466):
-        # the frame wears Win7's 0.64 opacity and the frame art carries the
-        # gloss.  The focused title text must stay readable over the Carina
-        # wallpaper through the translucent frame, blur off or on.
+        # The default theme is one clear pane (#499), so the title is
+        # see-through as well, and the opacity of the frame and that of the
+        # application multiply. It must still read over the Carina wallpaper.
         module = load_opacity_helper("spaced_theme_opacity_bright_skies")
-        css = CLEAR_GTK.read_text(encoding="utf-8")
-        wm_bg = css.split("@define-color wm_bg ")[1].split(";")[0].strip()
-        title = css.split("@define-color wm_title_focused ")[1].split(";")[0].strip()
-        self.assertEqual("#2a2a2a", wm_bg)
-        self.assertEqual("#dedede", title)
-        translucent, frosted = True, True  # spaced-clear is in both sets
-        for blur, expected in ((False, 0.64), (True, 0.45)):
-            active = module.frame_opacity(translucent, frosted, blur, "spaced-clear")[0]
+        frame_xml = (CLEAR_GTK.parents[1] / "metacity-1/metacity-theme-3.xml").read_text(encoding="utf-8")
+        title = re.search(r'name="C_title_focused" value="(#\w+)"', frame_xml).group(1)
+        pane = re.search(r'name="titlebar_fill_focused">\s*<rectangle color="(#\w+)"', frame_xml).group(1)
+        for blur in (False, True):
+            alpha = (module.frame_opacity(True, True, blur, "spaced-clear")[0]
+                     * module.CLEAR_GLASS[blur] / 100)
+            title_seen, pane_seen = (
+                "#" + "".join(f"{round(alpha * channel + (1 - alpha) * wall):02x}"
+                              for channel, wall in zip(wm_rgb(color), CARINA_MEAN_RGB))
+                for color in (title, pane))
             with self.subTest(blur=blur):
-                self.assertEqual(expected, active)
-                frame = tuple(round(active * channel + (1 - active) * wall)
-                              for channel, wall in zip(wm_rgb(wm_bg), CARINA_MEAN_RGB))
-                blended = "#" + "".join(f"{channel:02x}" for channel in frame)
-                self.assertGreaterEqual(contrast(title, blended), 4.5)
+                self.assertGreaterEqual(contrast(title_seen, pane_seen), 4.5)
 
     def test_spaced_space_skybox_is_untouched(self):
         # rhY: "The Spaced one is perfect though, let's leave that skybox as
