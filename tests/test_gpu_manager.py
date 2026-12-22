@@ -802,6 +802,30 @@ if __name__ == '__main__':
     unittest.main()
 
 
+class EntryPointTests(unittest.TestCase):
+    """The menu shim and its .desktop Exec must resolve to real executables (a10-16)."""
+
+    SHIM = ROOT / 'overlays/usr/local/bin/spaced-gpu-driver-manager'
+    DESKTOP = ROOT / 'overlays/usr/share/applications/spaced-gpu-driver-manager.desktop'
+
+    def test_shim_is_executable_and_execs_a_real_target(self):
+        self.assertTrue(os.access(self.SHIM, os.X_OK), f'{self.SHIM} is not executable')
+        targets = [line.split()[1] for line in self.SHIM.read_text().splitlines()
+                   if line.startswith('exec ')]
+        self.assertEqual(len(targets), 1, f'expected one exec line, got {targets}')
+        target = ROOT / 'overlays' / targets[0].lstrip('/')
+        self.assertTrue(target.is_file(), f'exec target {targets[0]} is missing')
+        self.assertTrue(os.access(target, os.X_OK), f'{target} is not executable')
+
+    def test_desktop_exec_names_an_executable_in_overlays(self):
+        execs = [line.split('=', 1)[1].split()[0]
+                 for line in self.DESKTOP.read_text().splitlines() if line.startswith('Exec=')]
+        self.assertEqual(len(execs), 1, f'expected one Exec line, got {execs}')
+        candidate = ROOT / 'overlays/usr/local/bin' / execs[0]
+        self.assertTrue(candidate.is_file(), f'{execs[0]} is not in overlays/usr/local/bin')
+        self.assertTrue(os.access(candidate, os.X_OK), f'{candidate} is not executable')
+
+
 class IconTests(unittest.TestCase):
     def test_new_icon_ships_at_every_size_and_is_used(self):
         for size in (16, 22, 24, 32, 48, 64, 128, 256, 512):
