@@ -108,6 +108,19 @@ def source_uris(text):
     return uris
 
 
+def deb822_uris(text):
+    uris = []
+    for stanza in text.split("\n\n"):
+        fields = {}
+        for line in stanza.splitlines():
+            key, colon, value = line.partition(":")
+            if colon and not line.startswith(("#", " ", "\t")):
+                fields[key.strip().lower()] = value
+        if fields.get("enabled", "yes").strip().lower() not in ("no", "false", "0"):
+            uris += [uri.rstrip("/") for uri in fields.get("uris", "").split()]
+    return uris
+
+
 def read_sources(root):
     found = []
     sources_list = root / "etc/apt/sources.list"
@@ -150,10 +163,11 @@ def build_sources_section(root):
     for path in found:
         rel = "/etc/apt/" + str(path.relative_to(root / "etc/apt"))
         try:
-            uris = source_uris(path.read_text(encoding="utf-8", errors="replace"))
+            text = path.read_text(encoding="utf-8", errors="replace")
+            uris = deb822_uris(text) if path.suffix == ".sources" else source_uris(text)
         except OSError:
             uris = []
-        detail = ", ".join(uris) if uris else "no usable deb line"
+        detail = ", ".join(uris) if uris else "no usable source"
         lines.append(f"  {rel}: {detail}")
     lines.append("  what migration changes: the distro archive lines are replaced with")
     lines.append("  Devuan Ceres (sysvinit) mirrors, and the Spaced repository is added:")

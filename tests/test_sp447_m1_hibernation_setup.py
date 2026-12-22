@@ -83,8 +83,8 @@ class HibernationSetupTests(unittest.TestCase):
             '  "inspect-internal map-swapfile") echo 10530816 ;;\n'
             'esac'))
 
-    def run_tool(self, *args, privileged=True):
-        env = dict(os.environ, SPACED_ROOT=str(self.root),
+    def run_tool(self, *args, privileged=True, root=None):
+        env = dict(os.environ, SPACED_ROOT=root or str(self.root),
                    PATH=f'{self.bin}:{os.environ["PATH"]}',
                    CALLS=str(self.root / 'calls.log'))
         if privileged:
@@ -277,6 +277,41 @@ class HibernationSetupTests(unittest.TestCase):
         result = self.run_tool()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('swapoff', (self.root / 'calls.log').read_text())
+
+    def test_setup_swapoffs_with_the_default_root(self):
+        # The real run has ROOT=/ : "//swapfile" is not the name /proc/swaps uses.
+        in_use = f'{self.root / "swapfile"}\tfile\t\t2097152\t0\t-1\n'
+        self.write('proc/swaps', SWAPS_HEADER + in_use)
+        result = self.run_tool(root=f'{self.root}/')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f'swapoff {self.root}/swapfile\n', (self.root / 'calls.log').read_text())
+
+    def dm_swap(self, crypttab):
+        # /proc/swaps names device-mapper swap by its kernel name, not /dev/mapper/<name>.
+        self.write('proc/swaps', SWAPS_HEADER + '/dev/dm-1\tpartition\t16777216\t0\t-2\n')
+        self.write('sys/block/dm-1/dm/name', 'cryptswap\n')
+        self.write('etc/crypttab', crypttab)
+
+    def test_random_key_swap_is_refused_by_its_kernel_name(self):
+        self.dm_swap('cryptswap /dev/sda3 /dev/urandom swap\n')
+        self.assertIn('Swap re-key: random\n', self.run_tool('--explain').stdout)
+        result = self.run_tool()
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.grub_text(), 'GRUB_CMDLINE_LINUX="quiet splash"\n')
+
+    def test_encrypted_swap_by_its_kernel_name_resumes_from_the_mapper(self):
+        self.dm_swap('cryptswap UUID=abcd none luks\n')
+        self.assertIn('Encrypted swap: yes\n', self.run_tool('--explain').stdout)
+        result = self.run_tool()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('resume=/dev/mapper/cryptswap', self.grub_text())
+
+    def test_running_setup_twice_adds_nothing(self):
+        self.assertEqual(self.run_tool().returncode, 0)
+        first = self.grub_text()
+        self.assertIn('rtc_cmos.use_acpi_alarm=1', first)
+        self.assertEqual(self.run_tool().returncode, 0)
+        self.assertEqual(self.grub_text(), first)
 
     def test_setup_dies_when_swapoff_fails(self):
         in_use = f'{self.root / "swapfile"}\tfile\t\t2097152\t0\t-1\n'

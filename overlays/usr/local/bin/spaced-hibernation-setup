@@ -9,7 +9,9 @@
 set -u
 export LC_ALL=C
 
+# No trailing slash, so "$ROOT/swapfile" is the name /proc/swaps uses.
 ROOT=${SPACED_ROOT:-/}
+ROOT=${ROOT%/}
 sys_power="$ROOT/sys/power"
 swaps="$ROOT/proc/swaps"
 cmdline="$ROOT/proc/cmdline"
@@ -45,10 +47,19 @@ gib() {
     }'
 }
 
-# "device type size_kb" per non-zram swap line of /proc/swaps.
+# "device type size_kb" per non-zram swap line of /proc/swaps. The kernel lists
+# device-mapper swap as /dev/dm-N; crypttab and resume= need its mapper name.
 swap_entries() {
     [ -r "$swaps" ] || return 0
-    awk '!/Filename/ && !/zram/ { print $1, $2, $3 }' "$swaps"
+    local dev type size name
+    while read -r dev type size; do
+        case "$dev" in
+            /dev/dm-*)
+                name=$(read_first "$ROOT/sys/block/${dev#/dev/}/dm/name") && dev=/dev/mapper/$name
+                ;;
+        esac
+        printf '%s %s %s\n' "$dev" "$type" "$size"
+    done < <(awk '!/Filename/ && !/zram/ { print $1, $2, $3 }' "$swaps")
 }
 
 # The kernel writes the hibernation image to ONE swap device, so the fit is the
@@ -140,7 +151,8 @@ for line in lines:
             words = shlex.split(value)
         except ValueError:
             words = value.split()
-        kept = [word for word in words if word.split('=', 1)[0] not in managed]
+        kept = [word for word in words if word.split('=', 1)[0] not in managed
+                and word not in tokens]
         words = kept + tokens
         out.append('GRUB_CMDLINE_LINUX=' + shlex.quote(' '.join(words)))
     else:
@@ -193,7 +205,7 @@ fi
 resume_ok=no
 resume_configured && resume_ok=yes
 
-root_fs=$(findmnt -no FSTYPE -T "$ROOT" 2>/dev/null) || root_fs=''
+root_fs=$(findmnt -no FSTYPE -T "${ROOT:-/}" 2>/dev/null) || root_fs=''
 
 encrypted=yes
 plain=no
@@ -282,12 +294,12 @@ if [ "$fit" != yes ]; then
         die 'Root filesystem is btrfs: an active swap file in the root subvolume blocks Timeshift snapshots, so a swap partition is needed.'
     fi
     need_kb=$((ram_kb + 2097152))
-    free_kb=$(df -kP "$ROOT" 2>/dev/null | awk 'NR==2 { print $4 }') || free_kb=''
+    free_kb=$(df -kP "${ROOT:-/}" 2>/dev/null | awk 'NR==2 { print $4 }') || free_kb=''
     [[ $free_kb =~ ^[0-9]+$ ]] || die 'Cannot check the free space on the root filesystem.'
     if [ "$free_kb" -lt "$need_kb" ]; then
         die "Not enough free space for the swap file: $(gib $((free_kb * 1024))) free, $(gib $((need_kb * 1024))) needed (RAM size plus 2 GiB left over)."
     fi
-    if grep -Fq "$target" "$swaps" 2>/dev/null; then
+    if awk -v f="$target" '$1 == f { found = 1 } END { exit !found }' "$swaps" 2>/dev/null; then
         swapoff "$target" || die 'swapoff of the existing swap file failed.'
     fi
     rm -f "$target"

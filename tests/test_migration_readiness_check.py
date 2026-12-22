@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / "overlays/usr/lib/spaced-linux/spaced-migration-check"
@@ -149,6 +150,16 @@ class MigrationReadinessTests(unittest.TestCase):
         ubuntu = self.run_check("ubuntu")
         self.assertIn("/etc/apt/sources.list.d/motion.list: http://ppa.launchpad.net/ubuntu-motion/ubuntu",
                       ubuntu)
+
+    def test_deb822_sources_are_reported(self):
+        # The default format of Ubuntu 24.04 and Debian 13: no line starts with "deb".
+        stanzas = ("Types: deb\nURIs: http://archive.ubuntu.com/ubuntu/ https://mirror.example/ubuntu\n"
+                   "Suites: noble\nComponents: main\n\n"
+                   "Enabled: no\nTypes: deb\nURIs: http://disabled.example/ubuntu\nSuites: noble\n")
+        with unittest.mock.patch.dict(SOURCES, ubuntu=[("sources.list.d/ubuntu.sources", stanzas)]):
+            report = self.run_check("ubuntu")
+        self.assertIn("/etc/apt/sources.list.d/ubuntu.sources: "
+                      "http://archive.ubuntu.com/ubuntu, https://mirror.example/ubuntu\n", report)
 
     def test_systemd_removals_and_kept_exceptions(self):
         report = self.run_check("ubuntu")
