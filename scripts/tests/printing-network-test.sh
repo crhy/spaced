@@ -27,12 +27,30 @@ service_running() {
         fail "$service is not running"
 }
 
+# Evidence for a timeout: the live images keep no log after the gate ends.
+report_printing_state() {
+    local host
+    echo "--- printing state on $(hostname), up $(cut -d' ' -f1 /proc/uptime) s"
+    timeout 15 avahi-browse -rtp _ipp._tcp || true
+    timeout 10 lpstat -e -v || true
+    grep -E '^<|^DeviceURI|^State|cups-browsed' /etc/cups/printers.conf || true
+    pgrep -a 'cups|avahi' || true
+    for host in $(timeout 15 avahi-browse -rtp _ipp._tcp | awk -F';' '$1 == "=" {print $7}' | sort -u); do
+        echo "$host: $(timeout 10 getent ahosts "$host" | tr '\n' ' ')"
+        timeout 15 ipptool -tv "ipp://$host:$PRINT_PORT/ipp/print" get-printer-attributes.test 2>&1 | head -n 12 || true
+    done
+    tail -n 60 /var/log/cups/cups-browsed_log /var/log/cups/error_log 2>/dev/null || true
+}
+
 wait_until() {
     local description=$1
     shift
     local started=$SECONDS
     until "$@"; do
-        (( SECONDS - started < TIMEOUT )) || fail "timed out waiting for $description"
+        if (( SECONDS - started >= TIMEOUT )); then
+            report_printing_state >&2 || true
+            fail "timed out waiting for $description"
+        fi
         sleep 1
     done
 }
