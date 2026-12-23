@@ -1,0 +1,94 @@
+Description: Give each menu its own apps backend state
+Author: Spaced Linux Developers <dev@spacedlinux.com>
+Bug: https://github.com/crhy/spaced/issues/595
+Forwarded: no
+
+--- a/src/backend/apps/apps-backend.c
++++ b/src/backend/apps/apps-backend.c
+@@ -50,7 +50,9 @@
+ struct _BriskAppsBackend {
+         BriskBackend parent;
+         GAppInfoMonitor *monitor;
++        guint monitor_handler_id;
+         guint monitor_source_id;
++        guint idle_source_id;
+         gboolean loaded;
+         GSList *pending_sections;
+ };
+@@ -82,8 +84,6 @@
+ DEF_AUTOFREE(GDesktopAppInfo, g_object_unref)
+ DEF_AUTOFREE(GError, g_error_free)
+ 
+-BriskAppsBackend * BriskAppsBackendInstance = NULL;
+-
+ /**
+  * Due to a glib weirdness we must fully invalidate the monitor's cache
+  * to force reload events to work again.
+@@ -220,6 +220,17 @@
+ {
+         BriskAppsBackend *self = BRISK_APPS_BACKEND(obj);
+ 
++        if (self->idle_source_id > 0) {
++                g_source_remove(self->idle_source_id);
++                self->idle_source_id = 0;
++        }
++        if (self->monitor_source_id > 0) {
++                g_source_remove(self->monitor_source_id);
++                self->monitor_source_id = 0;
++        }
++        if (self->monitor) {
++                g_signal_handler_disconnect(self->monitor, self->monitor_handler_id);
++        }
+         g_clear_object(&self->monitor);
+         brisk_apps_backend_reset_pending(self);
+ 
+@@ -255,11 +266,10 @@
+ static void brisk_apps_backend_init(BriskAppsBackend *self)
+ {
+         self->monitor = g_app_info_monitor_get();
+-        g_signal_connect_swapped(self->monitor,
+-                                 "changed",
+-                                 G_CALLBACK(brisk_apps_backend_changed),
+-                                 self);
+-        BriskAppsBackendInstance = self;
++        self->monitor_handler_id = g_signal_connect_swapped(self->monitor,
++                                                             "changed",
++                                                             G_CALLBACK(brisk_apps_backend_changed),
++                                                             self);
+ }
+ 
+ /**
+@@ -277,8 +287,8 @@
+ 
+         /* Push the change back until the very last event, wait 2 seconds and process it */
+         if (self->monitor_source_id > 0) {
+-                self->monitor_source_id = 0;
+                 g_source_remove(self->monitor_source_id);
++                self->monitor_source_id = 0;
+         }
+ 
+         self->monitor_source_id = g_timeout_add_full(G_PRIORITY_LOW,
+@@ -305,7 +315,10 @@
+  */
+ static gboolean brisk_apps_backend_init_menus(BriskAppsBackend *self)
+ {
+-        self = BriskAppsBackendInstance;
++        /* This idle source runs once; forget its id so dispose will not try to
++         * remove an already-removed source. */
++        self->idle_source_id = 0;
++
+         brisk_apps_backend_reset_pending(self);
+ 
+         /* Now load them again */
+@@ -419,7 +428,10 @@
+         self->loaded = TRUE;
+ 
+         /* Load ourselves a bit later */
+-        g_idle_add_full(G_PRIORITY_LOW, (GSourceFunc)brisk_apps_backend_init_menus, self, NULL);
++        self->idle_source_id = g_idle_add_full(G_PRIORITY_LOW,
++                                               (GSourceFunc)brisk_apps_backend_init_menus,
++                                               self,
++                                               NULL);
+ 
+         /* Allow the monitor to now work */
+         brisk_apps_backend_reset_monitor();

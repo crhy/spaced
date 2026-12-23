@@ -4,7 +4,7 @@
   </a>
 </p>
 
-<h1 align="center">Spaced Linux 12.26.3</h1>
+<h1 align="center">Spaced Linux 12.26.4</h1>
 
 <p align="center"><strong>Spaced. Polished. Agile. Compiz. Efficient. Devuan.</strong></p>
 
@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><strong>12.26.3 changes</strong></a>
+  <a href="CHANGELOG.md"><strong>12.26.4 changes</strong></a>
 </p>
 
 <p align="center">
@@ -36,7 +36,7 @@
   <img alt="Compiz" src="https://img.shields.io/badge/window%20manager-Compiz-5b5bd6">
   <img alt="Init system" src="https://img.shields.io/badge/init-sysvinit-555555">
   <img alt="Architecture" src="https://img.shields.io/badge/architecture-amd64-2563eb">
-  <img alt="Release" src="https://img.shields.io/badge/release-12.26.3-0ea5e9">
+  <img alt="Release" src="https://img.shields.io/badge/release-12.26.4-0ea5e9">
   <img alt="License" src="https://img.shields.io/badge/license-rhY-black">
 </p>
 
@@ -160,9 +160,9 @@ Spaced Linux combines a modern system with visual ideas from the best desktop er
 
 ## Download Spaced Linux
 
-**Spaced Linux 12.26.3 is the current release.** Download the ISO and checksum from the [Spaced Linux 12.26.3 release page](https://github.com/crhy/spaced/releases/tag/v12.26.3).
+**Spaced Linux 12.26.4 is the current release.** Download the ISO and checksum from the [Spaced Linux 12.26.4 release page](https://github.com/crhy/spaced/releases/tag/v12.26.4).
 
-12.26.3 fixes Flatpak apps and Spaced Welcome installs on fresh installs (#496). 12.26.2 brought the Spaced Clear theme and Carina wallpaper as the new default, the HyprSpaced theme, sharp 4K wallpapers, faster login, working sound outputs and Spaced Update fixes for missing sources and stuck locks. 12.26.1 fixed a black screen after login, seen on AMD graphics. Its changes are listed in the [changelog](CHANGELOG.md).
+12.26.4 can undo an update, gives every theme its own window frame, brings battery settings, and fixes more than a hundred reported problems. 12.26.3 fixed Flatpak apps and Spaced Welcome installs on fresh installs (#496). 12.26.2 brought the Spaced Clear theme and Carina wallpaper as the new default, the HyprSpaced theme, sharp 4K wallpapers, faster login, working sound outputs and Spaced Update fixes for missing sources and stuck locks. 12.26.1 fixed a black screen after login, seen on AMD graphics. Its changes are listed in the [changelog](CHANGELOG.md).
 
 Verify the download on Linux:
 
@@ -317,7 +317,7 @@ Thank you for helping keep an independent, polished, systemd-free desktop availa
 
 ## Project status
 
-The current release is **12.26.3** on the **12.26** line. Spaced Linux is an independent community project under active development.
+The current release is **12.26.4** on the **12.26** line. Spaced Linux is an independent community project under active development.
 
 The [11.26.1 release audit roadmap](docs/dev/ROADMAP.md) lists what is still open and planned for later releases.
 

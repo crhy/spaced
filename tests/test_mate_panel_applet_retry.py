@@ -127,9 +127,14 @@ class MatePanelAppletRetryTests(unittest.TestCase):
             self.assertIn(needle, (ROOT / script).read_text(encoding="utf-8"),
                           f"{script} does not build, stage or publish rebuilt mate-panel")
 
+    def test_every_pinned_source_line_ends_with_a_newline(self):
+        # "while read" drops an unterminated last line: the build then missed one of the three source files.
+        for pinned in (ROOT / "patches").glob("*/sources.sha256"):
+            self.assertTrue(pinned.read_text(encoding="utf-8").endswith("\n"), str(pinned))
+
     def test_changelog_names_the_user_visible_fix(self):
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        unreleased = changelog.split("## 12.26.4 - unreleased", 1)[1].split("\n## ", 1)[0]
+        unreleased = changelog.split("## 12.26.4 - ", 1)[1].split("\n## ", 1)[0]
         self.assertIn("#594", unreleased)
         self.assertIn("applet", unreleased.lower())
 

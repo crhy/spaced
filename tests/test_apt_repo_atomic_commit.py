@@ -88,11 +88,11 @@ COMPONENTS = {
                     "elogind_257.13-1+spaced{release}.debian.tar.xz"),
     },
     "SPACED_BRISK_MENU_ARTIFACT_DIR": {
-        "version": "0.6.2-2+spaced12.26",
+        "version": "0.6.2-2+spaced12.26.4",
         "debs": [("mate-applet-brisk-menu", "amd64")],
-        "sources": ("brisk-menu_0.6.2-2+spaced12.26.dsc",
-                    "brisk-menu_0.6.2.orig.tar.gz",
-                    "brisk-menu_0.6.2-2+spaced12.26.debian.tar.xz"),
+        "sources": ("brisk-menu_0.6.2-2+spaced12.26.4.dsc",
+                    "brisk-menu_0.6.2.orig.tar.xz",
+                    "brisk-menu_0.6.2-2+spaced12.26.4.debian.tar.xz"),
     },
     "SPACED_MATE_CONTROL_CENTER_ARTIFACT_DIR": {
         "version": "1.28.1-3+spaced12.26.4",
@@ -373,7 +373,7 @@ class BuildAtomicCommitTests(unittest.TestCase):
         for package, path in cls.fixture_debs["SPACED_COMPIZ_ARTIFACT_DIR"].items():
             shutil.copy2(path, cls.compiz_debs_only)
         cls.welcome_deb = make_deb(base, "spaced-welcome", "0.1.24", "all")
-        cls.monitor_deb = make_deb(base, "spaced-monitor", "0.1.11", "all")
+        cls.monitor_deb = make_deb(base, "spaced-monitor", "0.1.12", "all")
         cls.descriptor, cls.fingerprint = build_flatpakrepo_fixture(base)
         cls.nm_focus_module = os.path.join(base, "libspaced-nm-focus.so")
         with open(cls.nm_focus_module, "wb") as fh:
@@ -387,7 +387,7 @@ class BuildAtomicCommitTests(unittest.TestCase):
             "SPACED_WELCOME_VERSION": "0.1.24",
             "SPACED_WELCOME_DEB": self.welcome_deb,
             "SPACED_WELCOME_SHA256": sha256(self.welcome_deb),
-            "SPACED_MONITOR_VERSION": "0.1.11",
+            "SPACED_MONITOR_VERSION": "0.1.12",
             "SPACED_MONITOR_DEB": self.monitor_deb,
             "SPACED_MONITOR_SHA256": sha256(self.monitor_deb),
             "SPACED_GITHUB_REMOTE_FILE": self.descriptor,
@@ -437,7 +437,7 @@ class BuildAtomicCommitTests(unittest.TestCase):
         for name in ("Release", "Release.gpg", "InRelease"):
             self.assertTrue(os.path.isfile(os.path.join(dists, name)), name)
         expected = {"aaa_1.0_all.deb", "amdgpu-top_0.11.5-1_amd64.deb",
-                    "spaced-welcome_0.1.24_all.deb", "spaced-monitor_0.1.11_all.deb"}
+                    "spaced-welcome_0.1.24_all.deb", "spaced-monitor_0.1.12_all.deb"}
         expected |= local_deb_names()
         release = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()
         for spec in COMPONENTS.values():

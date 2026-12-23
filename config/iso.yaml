@@ -1,5 +1,5 @@
-# Spaced Linux 12.26.3 ISO Configuration
+# Spaced Linux 12.26.4 ISO Configuration
 # Only these two keys are read (scripts/check.sh); the live-build tree in
 # live-build/ and the image hooks under scripts/iso/ carry the rest.
-iso_name: spaced-linux-12.26.3
-version: "12.26.3"
+iso_name: spaced-linux-12.26.4
+version: "12.26.4"

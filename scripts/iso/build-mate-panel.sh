@@ -17,7 +17,7 @@ for tool in curl sha256sum dpkg-source patch; do
 done
 
 mkdir -p "$OUTPUT/downloads"
-while read -r digest filename; do
+while read -r digest filename || [[ -n ${filename:-} ]]; do
     [[ -n $filename ]] || continue
     target="$OUTPUT/downloads/$filename"
     if ! { [[ -f $target ]] && printf '%s  %s\n' "$digest" "$target" | sha256sum --check --status; }; then
