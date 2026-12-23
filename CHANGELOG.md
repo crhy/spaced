@@ -2,6 +2,7 @@
 
 ## 12.26.4 - unreleased
 
+- If Compiz quits by itself in the middle of a session, it is started again instead of leaving the desktop without a window manager.
 - Your panel, terminal colours and window buttons stay the way you set them (#509). Every login used to put the theme's values back; now only choosing a theme does.
 - The tray no longer crashes and stays away after a program has used its own D-Bus session (#513).
 - Modern USB printers work without a driver again (#510): the service for them never started, because its start script mistook itself for the running program.

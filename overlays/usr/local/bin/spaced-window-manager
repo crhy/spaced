@@ -147,6 +147,22 @@ force_first_repaint() {
     return 0
 }
 
+# Name of the window manager that currently owns the root window (EWMH
+# _NET_SUPPORTING_WM_CHECK), or empty when it cannot be determined. Used to
+# tell a real handover to another window manager from an unexplained Compiz
+# exit; an empty answer means "no window manager", not "assume a handover".
+root_wm_name() {
+    local id name
+    id=$(xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null \
+        | sed -n 's/.*window id # \(0x[0-9a-fA-F]*\).*/\1/p')
+    [ -n "$id" ] || return 0
+    name=$(xprop -id "$id" _NET_WM_NAME 2>/dev/null \
+        | sed -n 's/.*= "\(.*\)"/\1/p')
+    [ -n "$name" ] || name=$(xprop -id "$id" WM_CLASS 2>/dev/null \
+        | sed -n 's/.*= "\(.*\)"/\1/p')
+    printf '%s\n' "$name"
+}
+
 logger -t spaced-window-manager "Starting Compiz"
 force_first_repaint &
 child=''
@@ -167,21 +183,33 @@ while :; do
     status=$?
     child=''
     if [ "$status" -eq 0 ]; then
-        logger -t spaced-window-manager "Compiz exited normally with the desktop session"
-        exit 0
+        # The HUP/INT/TERM trap above handles a real logout. A clean exit while
+        # X is still up is Compiz leaving on its own: MATE does not respawn a
+        # required component that exits 0, so leaving now would strand the
+        # session with no window manager. Exit only for a real handover.
+        if ! xprop -root >/dev/null 2>&1; then
+            logger -t spaced-window-manager "Compiz exited with status 0 after X closed"
+            exit 0
+        fi
+        handover=$(root_wm_name)
+        if [ -n "$handover" ] && ! grep -qi compiz <<<"$handover"; then
+            logger -t spaced-window-manager "Compiz exited cleanly; ${handover} replaced it"
+            exit 0
+        fi
+        (( SECONDS - started >= 60 )) && delay=1
+        logger -t spaced-window-manager "Compiz exited with status 0 with no window manager; restarting in ${delay}s"
+    else
+        # During logout the X server can disappear before every session child
+        # has reaped. Do not mistake that normal teardown for a crash.
+        if ! xprop -root >/dev/null 2>&1; then
+            logger -t spaced-window-manager "Compiz exited with status $status after X closed"
+            exit "$status"
+        fi
+        # Compiz is the only window manager. Restart it so the session never
+        # runs with no window manager; taskman session manager reports it.
+        (( SECONDS - started >= 60 )) && delay=1
+        logger -t spaced-window-manager "Compiz crashed with status $status; restarting in ${delay}s"
     fi
-
-    # During logout the X server can disappear before every session child has
-    # reaped. Do not mistake that normal teardown for a crash.
-    if ! xprop -root >/dev/null 2>&1; then
-        logger -t spaced-window-manager "Compiz exited with status $status after X closed"
-        exit "$status"
-    fi
-
-    # Compiz is the only window manager. Restart it so the session never runs
-    # with no window manager; taskman session manager reports the restart.
-    (( SECONDS - started >= 60 )) && delay=1
-    logger -t spaced-window-manager "Compiz crashed with status $status; restarting in ${delay}s"
     sleep "$delay" &
     child=$!
     wait "$child"
