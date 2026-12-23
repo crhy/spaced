@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright 2026 Logansfury, rhY Thornton and contributors. rhY License 1.0, see
+# /usr/share/doc/spaced-themer/copyright.
 """GTK settings window for spaced-workspaces (Spaced Linux)."""
 
 import configparser

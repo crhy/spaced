@@ -1,6 +1,6 @@
 ---
 name: spacedthemer-integration
-description: Logan's Spaced Workspaces theming app (crhy/spacedthemer, discussion #411) lands as the optional spaced-themer package (issue #482): installed but OFF, enabled by one XDG autostart entry, sysvinit-safe; its licence is still open
+description: Logan's Spaced Workspaces theming app (crhy/spacedthemer, discussion #411) lands as the optional spaced-themer package (issue #482): installed but OFF, enabled by one XDG autostart entry, sysvinit-safe; rhY License 1.0 since 2026-12-22
 metadata:
   type: project
 ---
@@ -46,7 +46,11 @@ So the package's hard `Depends` are `python3, python3-gi, gir1.2-gtk-3.0`;
 `conky-all` is a `Recommends`. The desktop tools above ship with the MATE
 desktop group, and the daemon degrades gracefully (and logs) when one is absent.
 
-## Licence of every asset — OPEN
+## Licence of every asset
+
+**Decided by rhY on 2026-12-22:** the app and its Conky samples ship under the rhY License 1.0, like the rest of
+Spaced, with Logansfury named as author. No statement from Logansfury is on record here yet. The text below is the
+state before that decision.
 
 There is **no licence anywhere**: no LICENSE file, no copyright header, no SPDX
 identifier in the daemon, the settings window, the two Conky samples, the
@@ -95,7 +99,6 @@ the assets are vendored byte-identical and the gap is recorded here.
 
 ## Left for later
 
-- The licence decision above.
 - An enable toggle in a dedicated Spaced appearance-settings panel; today the
   switch lives in the app's own settings window plus the `spaced-themer` CLI.
 - Fixed (12.26.3 verification): the default config used to reference
@@ -111,4 +114,4 @@ the assets are vendored byte-identical and the gap is recorded here.
 
 The settings window uses `spaced_family_style` when it is installed and the plain GTK theme otherwise. Settings that
 change while the daemon runs count as the user's own (`Originals.notice`). `tests/test_spaced_workspaces_live.py` runs
-a whole session on a private screen. The licence question above is still open.
+a whole session on a private screen.
