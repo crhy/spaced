@@ -35,6 +35,7 @@ class LiveTests(unittest.TestCase):
             env = {k: v for k, v in os.environ.items()
                    if not k.startswith('XDG_') and k not in ('DISPLAY', 'DBUS_SESSION_BUS_ADDRESS')}
             env.update(HOME=temp, GSETTINGS_BACKEND='keyfile', NO_AT_BRIDGE='1', WS_LIVE='1',
+                       GIO_USE_VFS='local', GIO_USE_VOLUME_MONITOR='unix',
                        PYTHONDONTWRITEBYTECODE='1', XDG_RUNTIME_DIR=f'{temp}/run',
                        PATH=f'{temp}/bin:/usr/bin:/bin')
             os.mkdir(f'{temp}/run', 0o700)

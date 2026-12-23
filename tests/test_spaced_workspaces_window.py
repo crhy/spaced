@@ -43,7 +43,9 @@ class WindowTests(unittest.TestCase):
             config.parent.mkdir(parents=True)
             config.write_text('oops\n[general]\n')
             env = {**os.environ, 'HOME': temp, 'XDG_CONFIG_HOME': f'{temp}/c', 'XDG_DATA_HOME': f'{temp}/d',
-                   'GSETTINGS_BACKEND': 'memory', 'NO_AT_BRIDGE': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
+                   'GSETTINGS_BACKEND': 'memory', 'NO_AT_BRIDGE': '1', 'PYTHONDONTWRITEBYTECODE': '1',
+                   # The file chooser would start gvfs, whose network helper outlives the test.
+                   'GIO_USE_VFS': 'local', 'GIO_USE_VOLUME_MONITOR': 'unix'}
             result = subprocess.run(
                 ['xvfb-run', '-a', sys.executable, '-c',
                  f'LIB = {library!r}; APP = {str(APP)!r}\n' + SCRIPT],
