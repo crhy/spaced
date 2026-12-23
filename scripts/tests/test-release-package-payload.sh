@@ -31,7 +31,12 @@ groups = yaml.safe_load((root / 'config/packages.yaml').read_text())
 expected = {p for group, packages in groups.items() if group not in {'installer', 'live', 'rescue'} for p in packages}
 expected |= {'linux-image-amd64', 'linux-headers-amd64', 'sysvinit-core', 'devuan-keyring', 'mate-session-manager'}
 actual = {p.strip().split()[0] for p in re.search(r'^Depends: (.+)$', control, re.M)[1].split(',')}
-assert not expected - actual, f'Missing runtime dependencies: {sorted(expected - actual)}'
+# Apps a user may replace are recommended, not required (issue #525); nothing may be in neither list.
+recommended = {p.strip().split()[0] for p in re.search(r'^Recommends: (.+)$', control, re.M)[1].split(',')}
+missing = expected - actual - recommended
+assert not missing, f'Missing runtime dependencies: {sorted(missing)}'
+required = {'caja', 'compiz', 'elogind', 'linux-image-amd64', 'mate-panel', 'network-manager', 'sysvinit-core'}
+assert required <= actual, f'Only recommended, but the system needs them: {sorted(required - actual)}'
 assert not set(groups['rescue']) & actual, 'live-only rescue tools must not be spaced-meta dependencies'
 assert not {'calamares', 'calamares-settings-debian', 'live-boot', 'live-config', 'live-config-sysvinit', 'openssh-server'} & actual
 payload = work / 'settings'
