@@ -111,6 +111,7 @@ SETTINGS_PATHS=(
     usr/local/share/applications/mate-about.desktop
     usr/local/share/dbus-1/services/org.mate.panel.applet.NotificationAreaAppletFactory.service
     usr/local/share/applications/mate-system-info.desktop
+    usr/local/share/applications/mate-user-admin.desktop
     usr/local/share/applications/mate-window-properties.desktop
     usr/local/share/applications/spaced-help.desktop
     usr/local/share/applications/steam.desktop
@@ -390,7 +391,7 @@ runtime.update({'linux-image-amd64', 'linux-headers-amd64', 'sysvinit-core',
 # spaced-meta with it (issue #525). APT installs a recommendation that is new in
 # a release once, and never brings back one that the user has removed.
 replaceable = {'eom', 'pluma', 'engrampa', 'unrar-free', 'atril', 'mate-calc', 'mozo', 'yelp',
-               'mate-user-guide', 'mintstick', 'gdebi', 'gdebi-core', 'gigolo', 'btop', 'nvtop',
+               'mate-user-guide', 'mate-user-admin', 'mintstick', 'gdebi', 'gdebi-core', 'gigolo', 'btop', 'nvtop',
                'fastfetch', 'amdgpu-top', 'hplip', 'system-config-printer', 'cairo-dock-core'}
 unknown = replaceable - runtime
 assert not unknown, f'not in config/packages.yaml: {sorted(unknown)}'

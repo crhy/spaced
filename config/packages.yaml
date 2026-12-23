@@ -89,6 +89,7 @@ applications:
   - gir1.2-gtk-3.0
   - zenity
   - mintstick
+  - mate-user-admin
   - libnotify-bin
 flatpak:
   - flatpak

@@ -99,3 +99,19 @@ no entry stays open.
 589|python3 scripts/check-docs.py
 590|cd tests && python3 -B -m unittest -q test_desktop_audit
 591|cd tests && python3 -B -m unittest -q test_printing_audit
+# Older reports finished with 12.26.4.
+387|cd tests && python3 -B -m unittest -q test_panel_applet_surfaces
+476|cd tests && python3 -B -m unittest -q test_theme_previews test_desktop_change_theme
+542|cd tests && python3 -B -m unittest -q test_desktop_audit.SmallTests test_firepaint_shift_super
+579|test -s overlays/etc/brave/policies/recommended/spaced-defaults.json
+592|cd tests && python3 -B -m unittest -q test_users_tools
+593|cd tests && python3 -B -m unittest -q test_users_tools
+492|cd tests && python3 -B -m unittest -q test_sound_manager_volume test_sound_manager_live
+484|cd tests && python3 -B -m unittest -q test_panel_recovery test_panel_applet_repair
+485|cd tests && python3 -B -m unittest -q test_hidpi_hook test_graphics_audit.ScreenTests
+449|cd tests && python3 -B -m unittest -q test_update_undo test_update_restore_point test_boot_fallback
+447|cd tests && python3 -B -m unittest -q test_sp447_battery_status test_sp447_m1_battery_limit test_sp447_m1_hibernation_setup test_sp447_m1_settings_ui
+417|cd tests && python3 -B -m unittest -q test_migration_readiness_check test_migration_report
+488|cd tests && python3 -B -m unittest -q test_firmware_excludes test_lean_image_packages
+482|cd tests && python3 -B -m unittest -q test_spaced_themer test_desktop_audit.WorkspacesTests
+495|cd tests && python3 -B -m unittest -q test_print_stall test_printing_audit test_ipp_usb_init test_print_test_page

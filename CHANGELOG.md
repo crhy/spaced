@@ -24,6 +24,8 @@
 - The lock screen has a picture (#590). A Cairo-Dock you started yourself is left alone (#583), and so is the Adwaita pointer (#584).
 - Update sharing pauses on phone hotspots and other metered connections, unless you allow it (#524).
 - Safe Browsing, search suggestions and the other settings Brave permits as defaults can be changed again (#579).
+- Control Center has **Users** (#593): add people to the computer, change passwords and account types.
+- The installer says how to choose a login and computer name: short, small letters, no symbols (#592).
 - Smaller fixes: #534, #556, #559, #560, #566 to #569, #571 to #575, #577, #578, #581, #582.
 - For maintainers: one list of release tests (#553), tied to the exact ISO and packages (#551); publishing builds nothing again (#550, #552); `make iso-build` is the way to only build an ISO (#549); skipped printing cases fail a release (#585); `make check` runs the suite once (#586); a rebuilt ISO is installed again for the soak test (#512).
 - The GPU Driver Manager can install the driver for GTX 10-series cards (#507). Devuan names that driver's modules `nvidia-current`; the installer took them for missing or blocked and always removed the driver again.

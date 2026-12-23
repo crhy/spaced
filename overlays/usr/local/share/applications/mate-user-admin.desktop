@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Users
+Comment=Add people to this computer, change passwords and account types
+Exec=mate-user-admin
+Icon=system-users
+Terminal=false
+OnlyShowIn=MATE;
+Categories=GTK;Settings;System;
+Keywords=user;users;account;accounts;add;family;password;administrator;

@@ -11,6 +11,7 @@ libnotify-bin	apt
 libpam-gnome-keyring	flatpak
 mate-calc	apt
 mate-screensaver	apt
+mate-user-admin	apt
 mate-user-guide	apt
 mate-utils	apt
 mintstick	apt
