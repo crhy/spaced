@@ -1,4 +1,6 @@
 """Printing findings of the audit: #543 (addresses), #544 (reasons), #591 (slow printers)."""
+import os
+import tempfile
 import types
 import unittest
 from unittest.mock import patch
@@ -42,6 +44,48 @@ class SlowPrinterTests(unittest.TestCase):
         self.assertFalse(self.printing(message='Unable to locate printer "x".'))
         self.assertFalse(self.printing(state=3))
         self.assertFalse(self.printing(printer=5))
+
+    def test_every_cups_wording_for_an_unreachable_printer_counts(self):
+        # Seen with CUPS 2.4.21: the second one kept a stalled test page waiting
+        # for three minutes, and the new address was never offered.
+        for message in ('The printer is not responding.',
+                        'The printer may not exist or is unavailable at this time.',
+                        'The printer is unreachable at this time.',
+                        'The printer is not connected.',
+                        'Unable to locate printer "BRN94.local".'):
+            self.assertFalse(self.printing(message=message), message)
+        for message in ('Connected to printer.', 'The printer is in use.',
+                        'Waiting for job to complete.', 'Spooling job, 40% complete.'):
+            self.assertTrue(self.printing(message=message), message)
+
+    def test_the_translated_wordings_count_too(self):
+        catalog = '''
+msgid "Connected to printer."
+msgstr "Verbunden mit Drucker."
+
+msgid "The printer may not exist or is unavailable at this time."
+msgstr ""
+"Der Drucker existiert nicht oder "
+"ist zurzeit nicht verf\u00fcgbar."
+
+msgid "Unable to locate printer \\"%s\\"."
+msgstr "Der Drucker \u00bb%s\u00ab kann nicht lokalisiert werden."
+
+msgid "The printer is not responding."
+msgstr ""
+'''
+        with tempfile.TemporaryDirectory() as root:
+            os.mkdir(os.path.join(root, 'de'))
+            with open(os.path.join(root, 'de', 'cups_de.po'), 'w', encoding='utf-8') as handle:
+                handle.write(catalog)
+            stall.unreachable_pattern.cache_clear()
+            self.addCleanup(stall.unreachable_pattern.cache_clear)
+            with patch.object(stall, 'CUPS_LOCALES', root):
+                for message in ('Der Drucker existiert nicht oder ist zurzeit nicht verf\u00fcgbar.',
+                                'Der Drucker \u00bbB\u00fcro\u00ab kann nicht lokalisiert werden.'):
+                    self.assertFalse(self.printing(message=message), message)
+                self.assertTrue(self.printing(message='Verbunden mit Drucker.'))
+                self.assertTrue(self.printing(message=''))
 
 
 class ReasonTests(unittest.TestCase):

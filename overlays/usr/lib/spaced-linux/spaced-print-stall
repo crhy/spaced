@@ -27,6 +27,8 @@
 # (cups http-support.c _httpResolveURI/http_resolve_cb, avahi domain.c
 # avahi_escape_label, strlst.c avahi_string_list_to_string).
 import argparse
+import functools
+import glob
 import json
 import os
 import re
@@ -70,6 +72,22 @@ DEFAULT_TIMEOUT = 45
 CONFIRM_TIMEOUT = 30
 # A printer that is waking up or printing gets this long (issue #591).
 BUSY_TIMEOUT = 180
+
+# What the CUPS network backends (ipp, socket, lpd, dnssd) say while they keep
+# trying a printer they cannot reach. CUPS translates these into the language of
+# the job, so the same sentences are also read from its message catalogs.
+CUPS_LOCALES = '/usr/share/cups/locale'
+UNREACHABLE_MESSAGES = (
+    'Unable to locate printer.',
+    'Unable to locate printer "%s".',
+    'Unable to contact printer, queuing on next printer in class.',
+    'The printer did not respond.',
+    'The printer is not responding.',
+    'The printer is not connected.',
+    'The printer is unreachable at this time.',
+    'The printer may not exist or is unavailable at this time.',
+    'The printer configuration is incorrect or the printer no longer exists.',
+)
 
 
 def classify_job_state(state):
@@ -502,6 +520,41 @@ def confirm_repoint(conn, queue, uri):
         time.sleep(POLL_INTERVAL)
 
 
+def catalog_translations(text, wanted):
+    # The translations of the WANTED sentences in one .po file.
+    found = []
+    for entry in re.split(r'\n\s*\n|\n(?=msgid )', text):
+        parts = {}
+        key = None
+        for line in entry.splitlines():
+            match = re.match(r'(?:(msgid|msgstr) )?(".*")\s*$', line)
+            if match is None:
+                continue
+            key = match.group(1) or key
+            try:
+                parts[key] = parts.get(key, '') + json.loads(match.group(2))
+            except ValueError:
+                break
+        if parts.get('msgid') in wanted and parts.get('msgstr'):
+            found.append(parts['msgstr'])
+    return found
+
+
+@functools.lru_cache(maxsize=1)
+def unreachable_pattern():
+    sentences = list(UNREACHABLE_MESSAGES)
+    for path in glob.glob(os.path.join(CUPS_LOCALES, '*', 'cups_*.po')):
+        try:
+            with open(path, encoding='utf-8', errors='replace') as handle:
+                sentences += catalog_translations(handle.read(),
+                                                  UNREACHABLE_MESSAGES)
+        except OSError:
+            continue
+    return re.compile('|'.join(
+        '.*'.join(re.escape(part) for part in sentence.split('%s'))
+        for sentence in sentences), re.I)
+
+
 def is_printing(conn, queue, attrs):
     # Is the printer really at work on this job? A job that hangs because the
     # printer cannot be found is "processing" too, so its message decides.
@@ -513,9 +566,11 @@ def is_printing(conn, queue, attrs):
         return False
     message = '%s %s' % (job_error_message(attrs),
                          printer.get('printer-state-message') or '')
-    return printer.get('printer-state') == 4 and not re.search(
-        r'unable|could not|cannot|not respond|offline|unreachable|locate|'
-        r'no route|refused|timed out', message, re.I)
+    return (printer.get('printer-state') == 4
+            and not unreachable_pattern().search(message)
+            and not re.search(
+                r'unable|could not|cannot|not respond|offline|unreachable|'
+                r'no route|refused|timed out', message, re.I))
 
 
 def cmd_watch(args):
