@@ -59,4 +59,8 @@ class BootloaderLocationTests(unittest.TestCase):
     def test_no_systemd_units_ship(self):
         units = [path for path in (ROOT / 'overlays').rglob('*')
                  if path.suffix in ('.service', '.timer', '.socket')]
-        self.assertEqual(units, [])
+        # D-Bus activation files share the ending; dbus-daemon itself reads them (#513).
+        dbus = [path for path in units if path.parent.match('dbus-1/services')
+                and '[D-BUS Service]' in path.read_text(encoding='utf-8')
+                and 'Systemd' not in path.read_text(encoding='utf-8')]
+        self.assertEqual([path for path in units if path not in dbus], [])
