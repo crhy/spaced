@@ -2,6 +2,7 @@
 
 ## 12.26.4 - unreleased
 
+- `apt autoremove` works again: the package `grub-common`, empty since GRUB 2.14, may be removed (#599).
 - The Menu is no longer empty when the panel has two of them (#595).
 - Spaced Monitor 0.1.12: Intel graphics usage without administrator rights (#471), and the real name of AMD cards.
 - Programs you install for yourself, such as Claude Code, work in every terminal right away: `~/.local/bin` is now always searched for commands. It used to end in "command not found", even after logging in again (#597).

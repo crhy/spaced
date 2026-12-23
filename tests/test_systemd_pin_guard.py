@@ -67,6 +67,15 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn('core Spaced Linux package', result.stderr)
 
+    def test_the_empty_grub_common_may_go_but_grub_itself_may_not(self):
+        # GRUB 2.14 moved everything from grub-common into grub2-common (#599).
+        result = self.run_guard(removal('grub-common'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for package in ('grub2-common', 'grub-pc', 'grub-efi-amd64'):
+            result = self.run_guard(removal('grub-common', package))
+            self.assertEqual(result.returncode, 1, f'{package} was removed')
+            self.assertIn(f'core Spaced Linux package: {package}', result.stderr)
+
     def test_sysusers_and_tmpfiles_providers_are_allowed(self):
         result = self.run_guard(transaction(
             (PROVIDERS[0], '0', '1.0'), (PROVIDERS[1], '0', '1.0')))
