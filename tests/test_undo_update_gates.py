@@ -255,25 +255,24 @@ class UndoGateRegressionTests(unittest.TestCase):
 class BootGateDesignTests(unittest.TestCase):
     """The adaptations the substituted kernel image forces."""
 
-    def test_the_one_shot_boot_is_armed_with_the_uname_version(self):
-        # A copied vmlinuz reports the source kernel's version via 'uname -r',
-        # so the hook is armed with that version or spaced-boot-good would take
-        # its notice branch on a boot that actually worked.
+    def test_the_version_comes_from_the_file_grub_loaded(self):
+        # A copied vmlinuz reports the source kernel's version, so spaced-boot-good
+        # would take a new kernel that works for a failed one.
         source = read(GATES[1])
-        self.assertIn('/etc/kernel/postinst.d/zz-spaced-boot-once', source)
-        self.assertIn("RUNNING=$(guest_ssh 'uname -r'", source)
-        self.assertIn("\"$HOOK '$RUNNING'\"", source)
+        script = re.search(r"<<'UNAME'\n(.*?)\nUNAME\n", source, re.DOTALL).group(1)
+        with tempfile.NamedTemporaryFile('w') as cmdline:
+            cmdline.write('BOOT_IMAGE=/boot/vmlinuz-99999.0-spaced-good root=UUID=abc ro quiet\n')
+            cmdline.flush()
+            result = subprocess.run(['sh', '-c', script.replace('/proc/cmdline', cmdline.name), 'uname', '-r'],
+                                    capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.stdout.strip(), '99999.0-spaced-good')
 
-    def test_the_saved_default_uses_the_parent_child_id_form(self):
-        # GRUB resolves saved_entry against top-level ids only; a submenu
-        # entry needs the "parent>child" form (grub-reboot/grub-set-default
-        # usage and 10_linux's own warning both say so).
+    def test_the_kernel_package_passes_its_version_to_the_hooks(self):
+        # dpkg calls a postinst with "configure" as $1, not with the version.
         source = read(GATES[1])
-        self.assertRegex(source, r'AIM="\$\{SUBMENU_ID\}>\$\{GOOD_ID\}"')
-        self.assertIn("grub-set-default '$AIM'", source)
-        parser = grub_parser()
-        self.assertIn("'SUBMENU %s'", parser)
-        self.assertIn("'TOP %s %s'", parser)
+        self.assertIn('version=$version\n', source)
+        self.assertIn('run-parts --arg="$version"', source)
+        self.assertNotIn('version="$1"', source)
 
     def test_the_fake_versions_sort_above_the_running_kernel(self):
         source = read(GATES[1])
@@ -286,22 +285,22 @@ class BootGateDesignTests(unittest.TestCase):
 
 
 class GrubMenuParserTests(unittest.TestCase):
-    """The parser that tells the top-level entry from the submenu entries."""
+    """The parser that tells the top-level entry from the submenu entries (the ids as grub-mkconfig writes them)."""
 
     CONFIG = """\
-menuentry 'Spaced Linux' --id 'gnulinux-simple-vda1' {
+menuentry 'Spaced Linux' $menuentry_id_option 'gnulinux-simple-vda1' {
 \tload_video
 \tlinux\t/boot/vmlinuz-99999.0-spaced-good root=UUID=abc ro quiet
 \tinitrd\t/boot/initrd.img-99999.0-spaced-good
 }
-submenu 'Advanced options for Spaced Linux' --id 'gnulinux-advanced-vda1' {
-\tmenuentry 'Spaced Linux, with Linux 99999.0-spaced-good' --id 'gnulinux-99999.0-spaced-good-advanced-vda1' {
+submenu 'Advanced options for Spaced Linux' $menuentry_id_option 'gnulinux-advanced-vda1' {
+\tmenuentry 'Spaced Linux, with Linux 99999.0-spaced-good' $menuentry_id_option 'gnulinux-99999.0-spaced-good-advanced-vda1' {
 \t\tlinux\t/boot/vmlinuz-99999.0-spaced-good root=UUID=abc ro quiet
 \t}
-\tmenuentry 'Spaced Linux, with Linux 99999.0-spaced-good (recovery mode)' --id 'gnulinux-99999.0-spaced-good-recovery-vda1' {
+\tmenuentry 'Spaced Linux, with Linux 99999.0-spaced-good (recovery mode)' $menuentry_id_option 'gnulinux-99999.0-spaced-good-recovery-vda1' {
 \t\tlinux\t/boot/vmlinuz-99999.0-spaced-good root=UUID=abc ro recovery
 \t}
-\tmenuentry 'Spaced Linux, with Linux 7.3.6+deb14-amd64' --id 'gnulinux-7.3.6+deb14-amd64-advanced-vda1' {
+\tmenuentry 'Spaced Linux, with Linux 7.3.6+deb14-amd64' $menuentry_id_option 'gnulinux-7.3.6+deb14-amd64-advanced-vda1' {
 \t\tlinux\t/boot/vmlinuz-7.3.6+deb14-amd64 root=UUID=abc ro quiet
 \t}
 }

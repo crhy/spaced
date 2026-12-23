@@ -6,31 +6,15 @@
 # alone and checked over SSH, the GRUB environment and the state directory.
 #
 # The "kernel updates" are fake kernel packages: each carries no kernel of its
-# own, and its postinst copies the RUNNING kernel image under a new version,
-# runs update-grub and then every /etc/kernel/postinst.d script with that
-# version, exactly like a kernel package does. So the GRUB menu really gains an
-# entry and the real zz-spaced-boot-once hook really arms it.
+# own, and its postinst copies the RUNNING kernel image under a new version and
+# runs every /etc/kernel/postinst.d script with that version, exactly like a
+# kernel package does. So the GRUB menu really gains an entry and the real
+# zz-spaced-boot-once hook really arms it.
 #
-# Two adaptations a substituted kernel image forces (reported, not hidden):
-#   * A copied vmlinuz reports the same 'uname -r' as its source, so a pending
-#     version above the running kernel would make spaced-boot-good take its
-#     notice branch on a boot that actually worked. The gate therefore arms the
-#     one-shot boot by calling the SHIPPED hook itself with "$(uname -r)": the
-#     package postinst still exercises the hook with the package version on
-#     install, and the pending version then matches uname, so the good-mark
-#     branch (grub-set-default) is really executed and observable (saved_entry
-#     changes from the aimed submenu id to "0").
-#   * GRUB has no recordfail fallback and nothing consumes
-#     /var/lib/spaced/boot-fallback/previous, so a broken newest kernel is
-#     retried on every boot unless the saved default is aimed elsewhere. Before
-#     arming the broken entry the gate re-aims saved_entry at the good submenu
-#     entry (the "parent>child" id form GRUB supports), so the power-cycle boot
-#     after the broken boot fails lands on the good entry. This compensates for
-#     the product gap, not for the mechanism under test.
-#
-# Which entry booted is proved structurally (grubenv + grub.cfg + boot ids +
-# notice); the serial log is recorded as best-effort corroboration only, since
-# the installed system does not put a kernel console on ttyS0.
+# One stand-in is needed: a copied image still reports the version it was
+# copied from. In the guest, "uname -r" is replaced by a script that names the
+# file GRUB loaded (BOOT_IMAGE in /proc/cmdline). Which entry started is read
+# from there too.
 set -euo pipefail
 
 usage() {
@@ -41,7 +25,7 @@ Install the release ISO into a fresh 25G virtio disk with the real Calamares
 installer, boot the installed disk alone, and check the #449 boot fallback:
 
   (c) a good "new" kernel entry is armed through the kernel postinst hook,
-      boots, spaced-boot-good marks it (the saved default changes), and a
+      boots once, spaced-boot-good makes it the default, and a
       second reboot stays on it;
   (b) a deliberately broken initramfs entry is armed, must not boot, and the
       machine must come up on the previous entry with
