@@ -39,6 +39,16 @@ report_printing_state() {
         echo "$host: $(timeout 10 getent ahosts "$host" | tr '\n' ' ')"
         timeout 15 ipptool -tv "ipp://$host:$PRINT_PORT/ipp/print" get-printer-attributes.test 2>&1 | head -n 12 || true
     done
+    local pid
+    pid=$(pgrep -o -x cups-browsed || true)
+    if [ -n "$pid" ]; then
+        echo "--- cups-browsed $pid: started $(ps -o lstart= -p "$pid"), $(ls "/proc/$pid/task" | wc -l) threads"
+        for host in /proc/"$pid"/task/*; do echo "$(cat "$host/wchan") $(cat "$host/syscall")"; done
+        ls -l "/proc/$pid/fd" | awk '{print $9, $10, $11}'
+        ss -xp 2>/dev/null | grep "pid=$pid," || true
+        ss -tnp 2>/dev/null | grep "pid=$pid," || true
+    fi
+    dmesg | grep -iE 'cups|avahi' | tail -n 5 || true
     echo "--- what cups-browsed says about it"
     /etc/init.d/cups-browsed stop >/dev/null 2>&1 || true
     timeout 20 cups-browsed --debug 2>&1 | grep -vE 'THREAD|^$' | tail -n 150 || true
