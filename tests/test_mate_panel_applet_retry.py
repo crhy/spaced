@@ -129,7 +129,7 @@ class MatePanelAppletRetryTests(unittest.TestCase):
 
     def test_changelog_names_the_user_visible_fix(self):
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        unreleased = changelog.split("## 12.26.4 - unreleased", 1)[1].split("\n## ", 1)[0]
+        unreleased = changelog.split("## 12.26.3-2 - 2026-12-23", 1)[1].split("\n## ", 1)[0]
         self.assertIn("#594", unreleased)
         self.assertIn("applet", unreleased.lower())
 
