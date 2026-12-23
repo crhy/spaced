@@ -5,6 +5,7 @@ name, so GetApplet can answer UnknownMethod and the applet stays gone until the
 panel is restarted. The rebuilt mate-panel retries that call a bounded number of
 times; this checks the patch, its pinned sources, the packaging wiring and the
 CHANGELOG line that ship it."""
+import pathlib
 import re
 import unittest
 from pathlib import Path
@@ -15,7 +16,17 @@ BUILD = ROOT / "scripts/iso/build-mate-panel.sh"
 STAGE = ROOT / "scripts/iso/stage-mate-panel.sh"
 
 
+ROOT_PATCH = pathlib.Path(__file__).resolve().parents[1] / "patches/mate-panel"
+
+
 class MatePanelAppletRetryTests(unittest.TestCase):
+    def test_retry_checks_the_error_domain(self):
+        # G_IO_ERROR_CANCELLED and G_DBUS_ERROR_UNKNOWN_METHOD are both 19: comparing the number alone retried a
+        # cancelled load and never finished it.
+        added = [line for line in next(ROOT_PATCH.glob('0001-*.patch')).read_text().splitlines() if line.startswith('+')]
+        self.assertFalse([line for line in added if 'error->code' in line])
+        self.assertEqual(sum('g_error_matches (error, G_DBUS_ERROR,' in line for line in added), 4)
+
     def test_patch_hunk_line_counts_are_valid(self):
         """Catch a malformed patch before the privileged package build does."""
         hunk_header = re.compile(r"^@@ -(?:\d+)(?:,(\d+))? \+(?:\d+)(?:,(\d+))? @@")
