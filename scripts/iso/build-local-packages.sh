@@ -11,7 +11,7 @@ export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%
 # depend only on its own revision; otherwise an unchanged version would get
 # new bytes and build-apt-repo.sh would refuse to republish it.
 WALLPAPERS_SOURCE_DATE_EPOCH=${WALLPAPERS_SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct -- packages/spaced-wallpapers/DEBIAN/control)}
-# spaced-themer carries the upstream app version (1.5.2), which is independent
+# spaced-themer carries the upstream app version (1.6.0), which is independent
 # of the OS release like spaced-wallpapers, so its bytes must depend only on
 # its own control file; fall back to the shared epoch until it has a first
 # commit.

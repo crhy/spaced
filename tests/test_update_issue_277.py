@@ -239,7 +239,7 @@ class SharingDialogTests(unittest.TestCase):
                 spaced_update.App._sharing_dialog(parent)
                 thread.call_args.kwargs['target']()
                 run.assert_called_with(['pkexec', '/usr/lib/spaced-linux/spaced-peer-limit',
-                                        str(new)], timeout=None)
+                                        str(new), 'unmetered'], timeout=None)
 
 
 class ReleaseNotesDialogTests(unittest.TestCase):

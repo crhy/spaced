@@ -7,11 +7,22 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 
 import gi
 gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import GdkPixbuf, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango  # noqa: E402
+
+# The colours and icons of the Spaced family (GPU Manager, Sound Manager). Without
+# them, on another system, the window simply follows the GTK theme.
+sys.path.append("/usr/lib/spaced-linux")
+try:
+    import spaced_family_style as family  # noqa: E402
+except ImportError:
+    family = None
+FAMILY_ART = "/usr/share/spaced-sound-manager"
 
 MENU_LIKE = ("start-here", "distributor-logo", "logo", "view-app-grid", "view-grid", "applications-",
              "menu", "debian", "devuan", "linux", "tux", "mate", "spaced", "windows", "apple", "ubuntu",
@@ -50,6 +61,87 @@ NoDisplay=false
 """
 
 
+def style(widget, *classes):
+    for name in classes:
+        widget.get_style_context().add_class(name)
+    return widget
+
+
+def css(pal):
+    """The family look (docs/design/FAMILY-LOOK.md) for this window's widgets."""
+    c = {k: family.css_colour(getattr(pal, k)) for k in
+         ("window", "band", "card", "border", "text", "muted", "accent", "accent_ink", "ok", "warn")}
+    return """
+window.spaced-ws, .spaced-ws stack, .spaced-ws viewport, .spaced-ws scrolledwindow {{
+  background-color: {window}; color: {text}; }}
+.spaced-ws label {{ color: {text}; }}
+.spaced-ws .band {{ padding: 12px 16px; background-color: {band}; border-bottom: 1px solid {border}; }}
+.spaced-ws .band-title {{ font-weight: bold; font-size: 20px; }}
+.spaced-ws .muted, .spaced-ws .dim-label {{ color: {muted}; opacity: 1; background: none; }}
+.spaced-ws .tabbar, .spaced-ws .tabbar viewport, .spaced-ws .tabbar stackswitcher,
+.spaced-ws combobox, .spaced-ws combobox box, .spaced-ws filechooserbutton {{ background: none; }}
+.spaced-ws .tabbar {{ padding-bottom: 6px; border-bottom: 1px solid {border}; }}
+.spaced-ws .tabbar button {{ background: none; border: none; box-shadow: none; border-radius: 999px;
+  padding: 5px 12px; min-height: 0; }}
+.spaced-ws .tabbar button label {{ color: {muted}; }}
+.spaced-ws .tabbar button:hover label {{ color: {text}; }}
+.spaced-ws .tabbar button:checked {{ background-color: {accent_ink}; }}
+.spaced-ws .tabbar button:checked label {{ color: #ffffff; }}
+.spaced-ws .accent-bar {{ background-color: {accent}; border-radius: 2px; }}
+.spaced-ws .page-title {{ font-weight: bold; font-size: 28px; }}
+.spaced-ws .card {{ background-color: {card}; border: 1px solid {border}; border-radius: 12px;
+  padding: 12px; }}
+.spaced-ws .card-title {{ font-weight: bold; font-size: 15px; }}
+.spaced-ws .card list, .spaced-ws .card row, .spaced-ws .card textview text,
+.spaced-ws .card scrolledwindow, .spaced-ws .card viewport {{ background-color: {card}; color: {text}; }}
+.spaced-ws .card textview, .spaced-ws .card scrolledwindow {{ border-radius: 8px; }}
+.spaced-ws .field {{ border: 1px solid {border}; }}
+.spaced-ws .card button, .spaced-ws .footer button {{ background-image: none; background-color: {card};
+  color: {text}; border: 1px solid {border}; border-radius: 8px; box-shadow: none; text-shadow: none;
+  padding: 4px 10px; min-height: 0; }}
+.spaced-ws .card button:hover, .spaced-ws .footer button:hover {{ border-color: {accent}; }}
+.spaced-ws .card button:disabled label {{ color: {muted}; }}
+.spaced-ws button.primary, .spaced-ws .footer button.primary {{ background-color: {accent_ink};
+  border-color: {accent_ink}; }}
+.spaced-ws button.primary label {{ color: #ffffff; }}
+.spaced-ws entry {{ background-color: {window}; color: {text}; border: 1px solid {border};
+  border-radius: 8px; box-shadow: none; }}
+.spaced-ws entry:focus {{ border-color: {accent}; }}
+.spaced-ws check {{ background-image: none; background-color: {window}; border: 1px solid {muted};
+  color: #ffffff; box-shadow: none; }}
+.spaced-ws check:checked {{ background-color: {accent_ink}; border-color: {accent_ink}; }}
+.spaced-ws switch {{ background-image: none; background-color: {border}; border: 1px solid {border};
+  border-radius: 999px; }}
+.spaced-ws switch slider {{ background-image: none; background-color: #ffffff; border: none;
+  box-shadow: none; }}
+.spaced-ws switch image {{ color: transparent; }}
+.spaced-ws switch:checked {{ background-color: {accent_ink}; border-color: {accent_ink}; }}
+.spaced-ws .footer {{ padding: 8px 16px; background-color: {band}; border-top: 1px solid {border}; }}
+.spaced-ws .dot-ok, .spaced-ws .dot-off {{ min-width: 8px; min-height: 8px; border-radius: 50%;
+  background-color: {ok}; }}
+.spaced-ws .dot-off {{ background-color: {muted}; }}
+.spaced-ws .missing {{ color: {warn}; }}
+""".format(**c)
+
+
+def desktop_palette():
+    """Dark or light, as the desktop theme is."""
+    found, bg = Gtk.Window().get_style_context().lookup_color("theme_bg_color")
+    return family.palette_for(not found or family.lightness((bg.red, bg.green, bg.blue)) < 0.5)
+
+
+class Card(Gtk.Box):
+    """One group of settings: a title and its content."""
+
+    def __init__(self, label=""):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        style(self, "card")
+        self.pack_start(style(Gtk.Label(label=label.strip(), xalign=0), "card-title"), False, False, 0)
+
+    def add(self, child):
+        self.pack_start(child, True, True, 0)
+
+
 def daemon_exe():
     here = os.path.join(os.path.dirname(os.path.realpath(__file__)), APP)
     return here if os.path.exists(here) else (shutil.which(APP) or APP)
@@ -57,7 +149,7 @@ def daemon_exe():
 
 def run_cli(*args):
     try:
-        r = subprocess.run([daemon_exe(), *args], capture_output=True, text=True, timeout=5)
+        r = subprocess.run([daemon_exe(), *args], capture_output=True, text=True, timeout=25)
         return r.returncode, r.stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return 127, ""
@@ -280,20 +372,22 @@ class WorkspacePage(Gtk.Box):
         self.cp, self.section = cp, section
         self.set_border_width(18)
 
-        head = Gtk.Label(xalign=0)
-        head.set_markup("<b><big>%s</big></b>" % GLib.markup_escape_text(title))
-        self.pack_start(head, False, False, 0)
+        head = Gtk.Box(spacing=12)
+        bar = style(Gtk.Box(), "accent-bar")
+        bar.set_size_request(4, -1)
+        head.pack_start(bar, False, False, 0)
+        texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        texts.pack_start(style(Gtk.Label(label=title, xalign=0), "page-title"), False, False, 0)
         if note:
-            n = Gtk.Label(label=note, xalign=0)
-            n.set_line_wrap(True)
-            n.get_style_context().add_class("dim-label")
-            self.pack_start(n, False, False, 0)
+            texts.pack_start(style(Gtk.Label(label=note, xalign=0, wrap=True), "muted"), False, False, 0)
+        head.pack_start(texts, True, True, 0)
+        self.pack_start(head, False, False, 0)
 
         get = lambda k: cp.get(section, k, fallback="")  # noqa: E731
         self.wall_chooser = None
         if allow_wallpaper:
-            frame = Gtk.Frame(label=" Wallpaper ")
-            grid = Gtk.Grid(column_spacing=10, row_spacing=8, border_width=10)
+            frame = Card(label=" Wallpaper ")
+            grid = Gtk.Grid(column_spacing=10, row_spacing=8)
             frame.add(grid)
 
             self.folder_check = Gtk.CheckButton(label="Folder (random image each visit)")
@@ -326,24 +420,29 @@ class WorkspacePage(Gtk.Box):
             self._set_wall(get("wallpaper"))
 
         # Conky list
-        frame = Gtk.Frame(label=" Conky widgets ")
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, border_width=10)
+        frame = Card(label="Conky widgets")
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         frame.add(box)
         self.conky_list = Gtk.ListBox()
         self.conky_list.set_selection_mode(Gtk.SelectionMode.NONE)
-        placeholder = Gtk.Label(label="No conkys on this workspace")
+        placeholder = Gtk.Label(label="No widgets here", xalign=0)
         placeholder.get_style_context().add_class("dim-label")
         placeholder.show()
         self.conky_list.set_placeholder(placeholder)
-        sw = Gtk.ScrolledWindow(min_content_height=110)
-        sw.add(self.conky_list)
-        box.pack_start(sw, True, True, 0)
-        add = Gtk.Button(label="Add conky config…")
+        box.pack_start(self.conky_list, False, False, 0)
+        add = Gtk.Button(label="Add a widget…")
         add.connect("clicked", self._on_add_conky)
         bb = Gtk.Box(spacing=6)
         bb.pack_start(add, False, False, 0)
+        if not shutil.which("conky"):
+            get_conky = Gtk.Button(label="Install Conky")
+            get_conky.set_tooltip_text("The widgets need the program Conky, which is not installed")
+            get_conky.connect("clicked", self._install_conky)
+            bb.pack_start(get_conky, False, False, 0)
+            bb.pack_start(style(Gtk.Label(label="Widgets need the program Conky.", xalign=0), "muted"),
+                          False, False, 0)
         box.pack_start(bb, False, False, 0)
-        self.pack_start(frame, True, True, 0)
+        self.pack_start(frame, False, False, 0)
         for p in lines(get("conky")):
             self._add_conky_row(p)
 
@@ -365,8 +464,8 @@ class WorkspacePage(Gtk.Box):
 
     # --- desktop icons / pointer
     def _build_desktop_frame(self, get):
-        frame = Gtk.Frame(label=" Desktop icons ")
-        grid = Gtk.Grid(column_spacing=12, row_spacing=6, border_width=10)
+        frame = Card(label=" Desktop icons ")
+        grid = Gtk.Grid(column_spacing=12, row_spacing=6)
         frame.add(grid)
         self.icons_mode = Gtk.ComboBoxText()
         for _, label in ICON_MODES:
@@ -469,8 +568,8 @@ class WorkspacePage(Gtk.Box):
         return None
 
     def _build_cursor_frame(self, get):
-        frame = Gtk.Frame(label=" Icon theme & mouse pointer ")
-        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, border_width=10)
+        frame = Card(label=" Icon theme & mouse pointer ")
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         frame.add(outer)
         irow = Gtk.Box(spacing=10)
         irow.pack_start(Gtk.Label(label="Icon theme:"), False, False, 0)
@@ -556,8 +655,8 @@ class WorkspacePage(Gtk.Box):
         return ""
 
     def _build_menu_frame(self, get):
-        frame = Gtk.Frame(label=" Apps menu button ")
-        grid = Gtk.Grid(column_spacing=10, row_spacing=8, border_width=10)
+        frame = Card(label=" Apps menu button ")
+        grid = Gtk.Grid(column_spacing=10, row_spacing=8)
         frame.add(grid)
         icon = get("menu_icon").strip()
         self.menu_on = Gtk.CheckButton(label="Use a different menu icon here", active=bool(icon))
@@ -682,8 +781,8 @@ class WorkspacePage(Gtk.Box):
         dlg.destroy()
 
     def _build_font_frame(self, get):
-        frame = Gtk.Frame(label=" Fonts ")
-        grid = Gtk.Grid(column_spacing=10, row_spacing=8, border_width=10)
+        frame = Card(label=" Fonts ")
+        grid = Gtk.Grid(column_spacing=10, row_spacing=8)
         frame.add(grid)
         normal = {
             "font": current_setting("org.mate.interface", "font-name", "Roboto 10"),
@@ -821,17 +920,18 @@ class WorkspacePage(Gtk.Box):
         row = Gtk.ListBoxRow()
         row.path = path
         box = Gtk.Box(spacing=6, border_width=3)
-        exists = os.path.isfile(os.path.expanduser(path))
+        shipped = os.path.join("/usr/share/spaced-themer/conky", os.path.basename(path))
+        exists = os.path.isfile(os.path.expanduser(path)) or os.path.isfile(shipped)
         lbl = Gtk.Label(label=tilde(os.path.expanduser(path)), xalign=0, hexpand=True)
         lbl.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
         if not exists:
-            lbl.set_markup("<span foreground='#c0392b'>%s  (missing)</span>"
-                           % GLib.markup_escape_text(path))
+            style(lbl, "missing").set_text("%s  (file not found)" % path)
         box.pack_start(lbl, True, True, 0)
         edit = Gtk.Button.new_from_icon_name("document-edit-symbolic", Gtk.IconSize.BUTTON)
         edit.set_tooltip_text("Open in text editor")
         edit.set_sensitive(exists)
-        edit.connect("clicked", lambda *_: subprocess.Popen(["xdg-open", os.path.expanduser(path)]))
+        edit.connect("clicked", lambda *_: Gtk.show_uri_on_window(
+            None, GLib.filename_to_uri(os.path.realpath(os.path.expanduser(path))), Gdk.CURRENT_TIME))
         rm = Gtk.Button.new_from_icon_name("list-remove-symbolic", Gtk.IconSize.BUTTON)
         rm.set_tooltip_text("Remove from this workspace")
         rm.connect("clicked", lambda *_: self.conky_list.remove(row))
@@ -840,6 +940,29 @@ class WorkspacePage(Gtk.Box):
         row.add(box)
         row.show_all()
         self.conky_list.add(row)
+
+    def _install_conky(self, btn):
+        btn.set_sensitive(False)
+        btn.set_label("Installing Conky…")
+
+        def work():
+            try:
+                code = subprocess.run(["pkexec", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get",
+                                       "install", "-y", "conky-all"], capture_output=True).returncode
+            except OSError:
+                code = 1
+            GLib.idle_add(done, code)
+
+        def done(code):
+            btn.set_label("Conky is installed" if code == 0 else "Install Conky")
+            btn.set_sensitive(code != 0)
+            if code not in (0, 126):    # 126: the password window was closed
+                self.get_toplevel().tell("Conky could not be installed",
+                                         "Check your internet connection, then try again.")
+            elif code == 0:
+                run_cli("reload")
+            return False
+        threading.Thread(target=work, daemon=True).start()
 
     def _on_add_conky(self, _btn):
         dlg = Gtk.FileChooserDialog(title="Choose conky config files", parent=self.get_toplevel(),
@@ -950,76 +1073,133 @@ class WorkspacePage(Gtk.Box):
 class SettingsWindow(Gtk.Window):
     def __init__(self):
         super().__init__(title="Spaced Workspaces")
-        self.set_default_size(860, 720)
+        self.set_default_size(900, 680)
+        self.set_size_request(720, 540)
         self.set_icon_name("preferences-desktop-wallpaper")
+        style(self, "spaced-ws")
+        self.palette = None
+        if family is not None:
+            self.provider = Gtk.CssProvider()
+            Gtk.StyleContext.add_provider_for_screen(
+                Gdk.Screen.get_default(), self.provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+            self._follow_theme()
+            Gtk.Settings.get_default().connect(
+                "notify::gtk-theme-name", lambda *_: GLib.idle_add(self._follow_theme))
 
-        if not os.path.exists(CONFIG_FILE):
-            run_cli("init")
-        self.cp = configparser.ConfigParser(interpolation=None)
-        self.cp.read(CONFIG_FILE, encoding="utf-8")
-
+        self.broken = self._read_config()
         state = workspace_state()
-        configured = [int(s.split()[1]) for s in self.cp.sections()
-                      if s.startswith("workspace ") and s.split()[1].isdigit()]
+        configured = [int(sec.split()[1]) for sec in self.cp.sections()
+                      if sec.startswith("workspace ") and sec.split()[1].isdigit()]
         self.total = max([state.get("total") or 4] + configured)
-
-        hb = Gtk.HeaderBar(show_close_button=True, title="Spaced Workspaces")
-        self.set_titlebar(hb)
-        self.hb = hb
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.add(root)
-        body = Gtk.Box()
-        root.pack_start(body, True, True, 0)
-
-        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
-        side = Gtk.StackSidebar(stack=self.stack)
-        side.set_size_request(190, -1)
-        body.pack_start(side, False, False, 0)
-        body.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 0)
-        body.pack_start(self.stack, True, True, 0)
+        root.pack_start(self._band(), False, False, 0)
+        self.stack = Gtk.Stack()
+        tabs = Gtk.StackSwitcher(stack=self.stack, halign=Gtk.Align.CENTER)
+        tabs.set_homogeneous(False)
+        strip = Gtk.ScrolledWindow(vscrollbar_policy=Gtk.PolicyType.NEVER)   # many workspaces
+        strip.add(tabs)
+        strip.set_margin_top(8)
+        style(strip, "tabbar")
+        root.pack_start(strip, False, False, 0)
+        root.pack_start(self.stack, True, True, 0)
 
         self.pages = []
         for n in range(1, self.total + 1):
             p = WorkspacePage(self.cp, "workspace %d" % n, "Workspace %d" % n,
-                              note="Leave the wallpaper unset to use the fallback wallpaper.")
+                              note="What you leave unset here comes from the Fallback page.")
             self.stack.add_titled(self._scroll(p), "ws%d" % n, "Workspace %d" % n)
             self.pages.append(p)
         p = WorkspacePage(self.cp, "all", "Every workspace", allow_wallpaper=False,
-                          note="These conkys stay running on every workspace and are never restarted when you switch.")
+                          note="These widgets stay on every workspace and keep running when you switch.")
         self._build_all_extras(p)
-        self.stack.add_titled(self._scroll(p), "all", "Every workspace")
+        self.stack.add_titled(self._scroll(p), "all", "Everywhere")
         self.pages.append(p)
         p = WorkspacePage(self.cp, "default", "Fallback",
-                          note="Used for anything a workspace page leaves unset, and for "
-                               "workspaces beyond %d if you add more cube faces in Compiz." % self.total)
+                          note="Used for anything a workspace leaves unset, and for workspaces "
+                               "beyond %d if you add more cube faces in Compiz." % self.total)
         self.stack.add_titled(self._scroll(p), "default", "Fallback")
         self.pages.append(p)
+        root.pack_start(self._footer(), False, False, 0)
 
-        # Bottom bar
-        root.pack_start(Gtk.Separator(), False, False, 0)
-        bar = Gtk.Box(spacing=10, border_width=10)
-        root.pack_start(bar, False, False, 0)
-        self.autostart = Gtk.Switch(active=os.path.exists(AUTOSTART), valign=Gtk.Align.CENTER)
-        self.autostart.connect("notify::active", self._on_autostart)
-        bar.pack_start(Gtk.Label(label="Start at login"), False, False, 0)
-        bar.pack_start(self.autostart, False, False, 0)
-        self.status = Gtk.Label(xalign=0)
-        bar.pack_start(self.status, True, True, 10)
-        self.runbtn = Gtk.Button()
-        self.runbtn.connect("clicked", self._on_runbtn)
-        bar.pack_end(self.runbtn, False, False, 0)
-        apply_btn = Gtk.Button(label="Apply")
-        apply_btn.get_style_context().add_class("suggested-action")
-        apply_btn.connect("clicked", self._on_apply)
-        bar.pack_end(apply_btn, False, False, 0)
-
+        self.saved = self._content()
+        self.connect("delete-event", self._on_close)
         self.connect("destroy", Gtk.main_quit)
         self.show_all()
         if state.get("workspace"):
             self.stack.set_visible_child_name("ws%d" % state["workspace"])
         self._refresh()
-        GLib.timeout_add(1500, self._refresh)
+        GLib.timeout_add_seconds(3, self._refresh_if_active)
+        if self.broken:
+            GLib.idle_add(self.tell, "Your settings file could not be read",
+                          "It was kept as %s, and the window starts with the standard settings.\n\n%s"
+                          % (tilde(CONFIG_FILE + ".broken"), self.broken))
+
+    def _read_config(self):
+        """Load the settings. A damaged file is set aside, never overwritten."""
+        if not os.path.exists(CONFIG_FILE):
+            run_cli("init")
+        self.cp = configparser.ConfigParser(interpolation=None)
+        try:
+            self.cp.read(CONFIG_FILE, encoding="utf-8")
+            return ""
+        except (configparser.Error, UnicodeError) as error:
+            os.replace(CONFIG_FILE, CONFIG_FILE + ".broken")
+            run_cli("init")
+            self.cp = configparser.ConfigParser(interpolation=None)
+            self.cp.read(CONFIG_FILE, encoding="utf-8")
+            return str(error)
+
+    def _follow_theme(self):
+        palette = desktop_palette()
+        if palette != self.palette:
+            self.palette = palette
+            self.provider.load_from_data(css(palette).encode())
+        return False
+
+    def tell(self, title, text, buttons=Gtk.ButtonsType.CLOSE):
+        dlg = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.INFO,
+                                buttons=buttons, text=title)
+        dlg.format_secondary_text(text)
+        answer = dlg.run()
+        dlg.destroy()
+        return answer == Gtk.ResponseType.YES
+
+    def _band(self):
+        band = style(Gtk.Box(spacing=12), "band")
+        try:
+            logo = Gtk.Image.new_from_pixbuf(
+                GdkPixbuf.Pixbuf.new_from_file_at_size(FAMILY_ART + "/planet.svg", 40, 40))
+        except GLib.Error:
+            logo = Gtk.Image.new_from_icon_name("preferences-desktop-wallpaper", Gtk.IconSize.DND)
+        band.pack_start(logo, False, False, 0)
+        texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        texts.pack_start(style(Gtk.Label(label="Spaced Workspaces", xalign=0), "band-title"), False, False, 0)
+        self.where = style(Gtk.Label(xalign=0), "muted")
+        texts.pack_start(self.where, False, False, 0)
+        band.pack_start(texts, True, True, 0)
+        by = style(Gtk.Label(label="by Logansfury"), "muted")
+        band.pack_end(by, False, False, 0)
+        return band
+
+    def _footer(self):
+        bar = style(Gtk.Box(spacing=10), "footer")
+        self.dot = Gtk.Box(valign=Gtk.Align.CENTER)
+        bar.pack_start(self.dot, False, False, 0)
+        self.status = Gtk.Label(xalign=0)
+        bar.pack_start(self.status, False, False, 0)
+        self.autostart = Gtk.Switch(active=os.path.exists(AUTOSTART), valign=Gtk.Align.CENTER)
+        self.autostart.connect("notify::active", self._on_autostart)
+        self.runbtn = Gtk.Button()
+        self.runbtn.connect("clicked", self._on_runbtn)
+        apply_btn = style(Gtk.Button(label="Apply"), "primary")
+        apply_btn.connect("clicked", self._on_apply)
+        bar.pack_end(apply_btn, False, False, 0)
+        bar.pack_end(self.runbtn, False, False, 0)
+        bar.pack_end(self.autostart, False, False, 0)
+        bar.pack_end(style(Gtk.Label(label="Start at login"), "muted"), False, False, 0)
+        return bar
 
     @staticmethod
     def _scroll(page):
@@ -1028,8 +1208,8 @@ class SettingsWindow(Gtk.Window):
         return sw
 
     def _build_all_extras(self, page):
-        frame = Gtk.Frame(label=" Desktop icons ")
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, border_width=10)
+        frame = Card(label=" Desktop icons ")
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         frame.add(box)
         on = self.cp.getboolean("general", "per_workspace_desktop", fallback=False)
         self.per_ws_desktop = Gtk.CheckButton(
@@ -1037,7 +1217,7 @@ class SettingsWindow(Gtk.Window):
         box.pack_start(self.per_ws_desktop, False, False, 0)
         info = Gtk.Label(xalign=0, wrap=True)
         info.set_markup(
-            "<small>To show a specific folder's icons on a workspace, use <b>Icons from folder</b> on that "
+            "<small>To show a specific folder's icons on a workspace, use <b>Choose files folder</b> on that "
             "workspace's page. Workspaces with no folder show your normal desktop, unless this box is "
             "ticked: then each of them keeps its own icons in "
             "<tt>~/.local/share/spaced-workspaces/desktops/</tt> (your current icons go to workspace 1). "
@@ -1054,18 +1234,26 @@ class SettingsWindow(Gtk.Window):
         box.pack_start(sw, False, False, 0)
         page.pack_start(frame, False, False, 0)
 
+    def _refresh_if_active(self):
+        if self.is_active():
+            self._refresh()
+        return True
+
     def _refresh(self):
         s = workspace_state()
         ws, pid = s.get("workspace") or 0, s.get("running_pid")
-        self.hb.set_subtitle("You are on workspace %d of %d" % (ws, s.get("total") or self.total)
-                             if ws else "Workspace not detected")
+        self.where.set_text("You are on workspace %d of %d" % (ws, s.get("total") or self.total)
+                            if ws else "A look of its own for every workspace")
         self.running = bool(pid)
-        self.status.set_markup(("<span foreground='#27ae60'>●</span> Running (pid %d)" % pid)
-                               if pid else "<span foreground='#c0392b'>●</span> Not running")
-        self.runbtn.set_label("Stop" if pid else "Start")
+        context = self.dot.get_style_context()
+        context.remove_class("dot-off" if pid else "dot-ok")
+        context.add_class("dot-ok" if pid else "dot-off")
+        self.status.set_text("On" if pid else "Off")
+        self.runbtn.set_label("Turn off" if pid else "Turn on")
         return True
 
-    def save(self):
+    def _collect(self):
+        """Put what the window shows into the configuration."""
         for p in self.pages:
             p.store(self.cp)
         if not self.cp.has_section("general"):
@@ -1075,6 +1263,13 @@ class SettingsWindow(Gtk.Window):
         keep = [ln.strip() for ln in buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False).splitlines()
                 if ln.strip()]
         self.cp["all"]["desktop_keep"] = ("\n" + "\n".join(keep)) if len(keep) > 1 else (keep[0] if keep else "")
+
+    def _content(self):
+        self._collect()
+        return {sec: dict(self.cp[sec]) for sec in self.cp.sections()}
+
+    def save(self):
+        self.saved = self._content()
         os.makedirs(CONFIG_DIR, exist_ok=True)
         tmp = CONFIG_FILE + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
@@ -1092,15 +1287,36 @@ class SettingsWindow(Gtk.Window):
             run_cli("reload")
         else:
             self._start_daemon()
-        GLib.timeout_add(700, lambda: self._refresh() and False)
+        GLib.timeout_add(900, lambda: self._refresh() and False)
 
     def _on_runbtn(self, _btn):
-        if self.running:
+        if not self.running:
+            self._on_apply(None)
+            return
+        # Turning off puts wallpaper, icons and desktop files back. Wait for it
+        # without freezing the window.
+        self.runbtn.set_sensitive(False)
+        self.runbtn.set_label("Turning off…")
+
+        def work():
             run_cli("stop")
-        else:
-            self.save()
-            self._start_daemon()
-        GLib.timeout_add(900, lambda: self._refresh() and False)
+            code, out = run_cli("desktop-restore")
+            GLib.idle_add(done, code, out)
+
+        def done(code, out):
+            self.runbtn.set_sensitive(True)
+            self._refresh()
+            if code:
+                self.tell("Some desktop files could not be put back",
+                          out or "They are in %s." % tilde(DESKTOP_STORE))
+            return False
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_close(self, *_):
+        if self._content() == self.saved:
+            return False
+        return not self.tell("Close without applying your changes?",
+                             "What you changed since the last Apply is lost.", Gtk.ButtonsType.YES_NO)
 
     def _on_autostart(self, sw, _pspec):
         if sw.get_active():

@@ -37,7 +37,7 @@ import time
 from logging.handlers import RotatingFileHandler
 
 APP = "spaced-workspaces"
-VERSION = "1.5.2"
+VERSION = "1.6.0"
 
 CONFIG_HOME = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
 CACHE_HOME = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
@@ -349,10 +349,9 @@ restore_wallpaper_on_exit = true
 # you return. Nothing is ever deleted. Turning this off moves every
 # workspace's icons back onto the one Desktop.
 per_workspace_desktop = false
-# On every workspace change, kill ALL your conky processes (like `killall
-# conky`, including ones you started yourself), then start the new
-# workspace's conkys. Set to false to only stop/start the ones listed here.
-killall_conky = true
+# On a workspace change, also close conkys that you started yourself. The ones
+# listed here are started and stopped as needed either way.
+killall_conky = false
 # Program used to start conky configs.
 conky_command = conky
 # Leave empty to use MATE (Caja draws the desktop on Spaced Linux). If you
@@ -393,6 +392,13 @@ def expand(path):
     return os.path.abspath(os.path.expandvars(os.path.expanduser(path.strip())))
 
 
+def conky_path(value):
+    """The first configurations named a folder that nobody filled (#580)."""
+    path = expand(value)
+    shipped = os.path.join("/usr/share/spaced-themer/conky", os.path.basename(path))
+    return shipped if not os.path.isfile(path) and os.path.isfile(shipped) else path
+
+
 def split_lines(value):
     out = []
     for line in (value or "").splitlines():
@@ -407,7 +413,10 @@ class Config:
         self.path = path
         self.cp = configparser.ConfigParser(interpolation=None)
         if os.path.exists(path):
-            self.cp.read(path, encoding="utf-8")
+            try:
+                self.cp.read(path, encoding="utf-8")
+            except (configparser.Error, UnicodeError) as e:
+                raise RuntimeError("cannot read %s: %s" % (path, e)) from e
 
     def general(self, key, fallback):
         try:
@@ -436,10 +445,10 @@ class Config:
         return opt if opt in WALLPAPER_OPTIONS else ""
 
     def conkys(self, ws):
-        return [expand(p) for p in split_lines(self._get(ws, "conky"))]
+        return [conky_path(p) for p in split_lines(self._get(ws, "conky"))]
 
     def always_conkys(self):
-        return [expand(p) for p in split_lines(self.cp.get("all", "conky", fallback=""))]
+        return [conky_path(p) for p in split_lines(self.cp.get("all", "conky", fallback=""))]
 
     def on_enter(self, ws):
         return self._get(ws, "on_enter").strip()
@@ -545,19 +554,6 @@ def gsettings_get(schema, key):
     return out or None
 
 
-def gsettings_set(schema, key, value):
-    try:
-        r = subprocess.run(["gsettings", "set", schema, key, gvariant_str(value)],
-                           capture_output=True, text=True, timeout=5)
-        if r.returncode != 0:
-            log.error("gsettings set %s %s failed: %s", schema, key, r.stderr.strip())
-            return False
-        return True
-    except (OSError, subprocess.SubprocessError) as e:
-        log.error("gsettings not usable: %s", e)
-        return False
-
-
 def gsettings_get_raw(schema, key):
     """Return the GVariant text of a key, or None if the schema/key is missing."""
     try:
@@ -581,12 +577,23 @@ def gsettings_set_raw(schema, key, text):
     return True
 
 
+# What this program wrote last, per setting. A setting that holds anything else
+# was changed by the user (a new theme, another wallpaper): that is the new normal.
+WRITTEN = {}
+ORIGINALS = None
+
+
 def set_if_changed(schema, key, text):
     cur = gsettings_get_raw(schema, key)
     if cur is None:
         return False            # schema/key not installed: nothing to do
+    if ORIGINALS is not None:
+        ORIGINALS.notice(schema, key, cur)
     if cur != text:
-        return gsettings_set_raw(schema, key, text)
+        if not gsettings_set_raw(schema, key, text):
+            return False
+        text = gsettings_get_raw(schema, key) or text   # as GSettings spells it
+    WRITTEN[(schema, key)] = text
     return True
 
 
@@ -600,9 +607,11 @@ class Originals:
 
     def __init__(self):
         self.values = None
+        self.recovered = False
         try:
             with open(ORIGINALS_FILE, encoding="utf-8") as f:
                 self.values = {tuple(k.split("|", 1)): v for k, v in json.load(f).items()}
+            self.recovered = bool(self.values)
             log.info("recovered your original settings from the last session")
         except (OSError, ValueError):
             pass
@@ -612,6 +621,16 @@ class Originals:
                 v = gsettings_get_raw(schema, key)
                 if v is not None:
                     self.values[(schema, key)] = v
+            self.save()
+
+    def notice(self, schema, key, cur):
+        """Adopt a value that neither this program nor the last session wrote."""
+        k = (schema, key)
+        last = WRITTEN.get(k)
+        if last is None and self.recovered:
+            return              # after a crash the present value may still be ours
+        if cur != last and k in self.values and self.values[k] != cur:
+            self.values[k] = cur
             self.save()
 
     def save(self):
@@ -635,7 +654,12 @@ class Originals:
                (GNOME_IFACE_SCHEMA, "cursor-theme"): (MOUSE_SCHEMA, "cursor-theme")}
 
     def restore(self, include_wallpaper=True):
-        for (schema, key), v in self.values.items():
+        for (schema, key), v in list(self.values.items()):
+            last = WRITTEN.get((schema, key))
+            if last is None and not self.recovered:
+                continue        # never touched
+            if last is not None and gsettings_get_raw(schema, key) != last:
+                continue        # the user has changed it since: theirs to keep
             src = self.FOLLOWS.get((schema, key))
             if src and self.values.get(src):
                 v = self.values[src]
@@ -689,10 +713,9 @@ class Wallpaper:
             except OSError as e:
                 log.error("wallpaper_command failed: %s", e)
             return
-        if options and gsettings_get(self.SCHEMA, "picture-options") != options:
-            gsettings_set(self.SCHEMA, "picture-options", options)
-        if gsettings_get(self.SCHEMA, "picture-filename") != path:
-            gsettings_set(self.SCHEMA, "picture-filename", path)
+        if options:
+            set_if_changed(self.SCHEMA, "picture-options", gvariant_str(options))
+        set_if_changed(self.SCHEMA, "picture-filename", gvariant_str(path))
 
 
 # --------------------------------------------------------------------------
@@ -1357,6 +1380,7 @@ class ConkyManager:
     def __init__(self, cfg):
         self.cfg = cfg
         self.procs = {}          # config path -> Popen
+        self.ours = set()        # every config this program has started
         self._missing_warned = set()
 
     def _start(self, path):
@@ -1366,9 +1390,6 @@ class ConkyManager:
                 log.error("'%s' is not installed. Install it with:  sudo apt install conky-all", cmd[0])
                 self._missing_warned.add(cmd[0])
             return
-        shipped = os.path.join("/usr/share/spaced-themer/conky", os.path.basename(path))
-        if not os.path.isfile(path) and os.path.isfile(shipped):
-            path = shipped   # the first configurations named a folder nobody filled (#580)
         if not os.path.isfile(path):
             if path not in self._missing_warned:
                 log.warning("conky config not found: %s", path)
@@ -1386,6 +1407,7 @@ class ConkyManager:
         finally:
             logf.close()
         self.procs[path] = p
+        self.ours.add(path)
         log.info("started conky %s (pid %d)", path, p.pid)
 
     def _stop(self, path):
@@ -1407,9 +1429,9 @@ class ConkyManager:
         log.info("stopped conky %s", path)
 
     @staticmethod
-    def _user_conky_pids():
-        """PIDs of every conky process owned by this user (like `killall conky`)."""
-        uid, pids = os.getuid(), []
+    def _user_conkys():
+        """{pid: config path or ""} of every conky process owned by this user."""
+        uid, found = os.getuid(), {}
         for d in os.listdir("/proc"):
             if not d.isdigit():
                 continue
@@ -1417,17 +1439,16 @@ class ConkyManager:
                 if os.stat("/proc/" + d).st_uid != uid:
                     continue
                 with open("/proc/%s/comm" % d) as f:
-                    if f.read().strip() == "conky":
-                        pids.append(int(d))
+                    if f.read().strip() != "conky":
+                        continue
+                with open("/proc/%s/cmdline" % d, "rb") as f:
+                    argv = f.read().decode("utf-8", "replace").split("\0")
             except OSError:
                 continue
-        return pids
+            found[int(d)] = argv[argv.index("-c") + 1] if "-c" in argv[:-1] else ""
+        return found
 
-    def killall(self):
-        """Stop every conky the user is running, not just ones started here."""
-        for path in list(self.procs):
-            self._stop(path)
-        pids = self._user_conky_pids()
+    def _end(self, pids):
         for pid in pids:
             try:
                 os.kill(pid, signal.SIGTERM)
@@ -1442,31 +1463,40 @@ class ConkyManager:
                 os.kill(pid, signal.SIGKILL)
             except OSError:
                 pass
-        log.info("killed all conky processes")
 
     def apply(self, wanted):
+        """Stop what this workspace does not want, start what is missing.
+
+        A conky with "background = true" leaves the process that started it, so
+        the process list decides what runs, not only the children. Conkys that
+        the user started are left alone unless killall_conky is on."""
         wanted = list(dict.fromkeys(wanted))   # de-dup, keep order
-        if self.cfg.general("killall_conky", True):
-            self.killall()
         for path in list(self.procs):
             if path not in wanted:
                 self._stop(path)
+        every = self.cfg.general("killall_conky", False)
+        running = self._user_conkys()
+        self._end([pid for pid, path in running.items()
+                   if path not in wanted and (every or path in self.ours)])
+        alive = {path for pid, path in running.items() if path in wanted}
         for path in wanted:
             p = self.procs.get(path)
-            if p is None or p.poll() is not None:
-                if p is not None:
-                    log.warning("conky %s had exited (code %s); restarting", path, p.returncode)
-                self._start(path)
+            if path in alive or (p is not None and p.poll() is None):
+                continue
+            if p is not None:
+                log.warning("conky %s had exited (code %s); restarting", path, p.returncode)
+            self._start(path)
 
     def reap(self):
         for path, p in list(self.procs.items()):
-            if p.poll() is not None and not getattr(p, "_reported", False):
+            if p.poll() and not getattr(p, "_reported", False):   # 0: went to the background
                 p._reported = True
                 log.warning("conky %s exited with code %s (see %s)", path, p.returncode, CONKY_LOG)
 
     def stop_all(self):
         for path in list(self.procs):
             self._stop(path)
+        self._end([pid for pid, path in self._user_conkys().items() if path in self.ours])
 
 
 # --------------------------------------------------------------------------
@@ -1617,7 +1647,8 @@ class Daemon:
             time.sleep(0.1)
         # Theme monitor may have restored a wallpaper during the delay; remember
         # what the user actually had so we can put it back on exit.
-        self.orig = Originals()
+        global ORIGINALS
+        self.orig = ORIGINALS = Originals()
         self.desk = DesktopIcons(self.cfg, self.orig)
         self.cursor = Cursor(self.orig)
         self.icons = IconTheme(self.orig)
@@ -1644,7 +1675,7 @@ class Daemon:
         last_reap = time.monotonic()
         try:
             while not self.stop_flag:
-                timeout = 1.0
+                timeout = 5.0 if self.conky.procs else 60.0   # signals and X wake it at once
                 for due in (pending_at, self.theme_due):
                     if due is not None:
                         timeout = min(timeout, max(0.0, due - time.monotonic()))
@@ -1662,7 +1693,10 @@ class Daemon:
                     self.theme_due = None        # moving again: don't touch themes yet
                 if self.reload_flag:
                     self.reload_flag = False
-                    self.cfg = Config()
+                    try:
+                        self.cfg = Config()
+                    except RuntimeError as e:
+                        log.error("%s; keeping the settings from before", e)
                     self.wall.cfg = self.conky.cfg = self.desk.cfg = self.menu.cfg = self.cfg
                     self.menu.prepare()
                     self.cursor.applied = self.icons.applied = self.fonts.applied = None
@@ -1748,6 +1782,14 @@ def signal_running(sig, verb):
         print("%s is not running" % APP)
         return 1
     os.kill(pid, sig)
+    if sig == signal.SIGTERM:
+        # Whoever stops it goes on with the files and settings it gives back.
+        deadline = time.monotonic() + 20
+        while running_pid() and time.monotonic() < deadline:
+            time.sleep(0.1)
+        if running_pid():
+            print("%s pid %d does not stop" % (APP, pid))
+            return 1
     print("%s pid %d" % (verb, pid))
     return 0
 
@@ -1812,6 +1854,10 @@ def main():
                 return 1
             n = restore_all_desktops(cfg.desktop_keep())
             print("moved %d item(s) back to %s" % (n, desktop_dir()))
+            if not pid and os.path.exists(ORIGINALS_FILE):   # left by a crash
+                left = Originals()
+                left.restore()
+                left.forget()
             return 0
         if args.cmd == "init":
             if write_default_config(args.force):

@@ -106,3 +106,9 @@ the assets are vendored byte-identical and the gap is recorded here.
   the built-in default names is really shipped.
 - Per-workspace video/slideshow wallpapers, and matching the two status colours
   to the live theme.
+
+## 1.6.0 (2026-12-22)
+
+The settings window uses `spaced_family_style` when it is installed and the plain GTK theme otherwise. Settings that
+change while the daemon runs count as the user's own (`Originals.notice`). `tests/test_spaced_workspaces_live.py` runs
+a whole session on a private screen. The licence question above is still open.

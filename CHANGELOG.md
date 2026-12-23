@@ -19,7 +19,11 @@
 - Shift+Super keyboard shortcuts work (#542): the zoom plug-in no longer takes the keyboard. This is a rebuilt `compiz-plugins-main` (`0.8.18-8+spaced12.26.4`).
 - Printing: paper jams and empty trays are reported (#544), printers with accents in their name or an IPv6 address are found (#543), and a slow printer gets up to three minutes (#591).
 - `flatpak install flathub <app>` no longer asks which installation to use (#521). Built-in apps such as Pluma or Eye of MATE can be removed, and the menu says what happened (#525).
-- Turning Spaced Workspaces off puts every desktop file back (#548), and its example Conky widgets appear (#580).
+- Spaced Workspaces 1.6.0, by Logansfury: a new window in the look of the GPU and Sound Managers, light or dark like your theme.
+  Turning it off waits until every desktop file is back (#548). A theme or wallpaper you choose while it runs is kept at logout.
+  Widgets for every workspace keep running when you switch, and Conkys you started yourself are left alone. A damaged settings
+  file is set aside instead of ending the program, unsaved changes are asked about, and Conky can be installed from the window.
+  The example widgets appear (#580).
 - One damaged settings file no longer stops all other repairs at login (#565).
 - The lock screen has a picture (#590). A Cairo-Dock you started yourself is left alone (#583), and so is the Adwaita pointer (#584).
 - Update sharing pauses on phone hotspots and other metered connections, unless you allow it (#524).
