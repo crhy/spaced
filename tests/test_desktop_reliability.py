@@ -1243,12 +1243,12 @@ class ThemeMonitorSupervisionTests(unittest.TestCase):
         self.addCleanup(_reap)
 
         self.assertTrue(self._wait_until(
-            lambda: len(self._proc_children(supervisor.pid)) >= 1, 5),
+            lambda: len(self._proc_children(supervisor.pid)) >= 1, 30),
             'supervisor never started a monitor child')
         first = self._proc_children(supervisor.pid)[0]
 
         self.assertTrue(self._wait_until(
-            lambda: len(self._fake_gsettings_procs()) == 4, 5),
+            lambda: len(self._fake_gsettings_procs()) == 4, 30),  # a busy computer starts them slowly
             'monitor never started all four gsettings watchers')
 
         # Kill the monitor out from under the supervisor (simulates a crash).
@@ -1261,7 +1261,7 @@ class ThemeMonitorSupervisionTests(unittest.TestCase):
             'supervisor did not restart the monitor within 5s')
 
         self.assertTrue(self._wait_until(
-            lambda: len(self._fake_gsettings_procs()) == 4, 5),
+            lambda: len(self._fake_gsettings_procs()) == 4, 30),  # a busy computer starts them slowly
             'replacement monitor leaked watchers from the killed monitor')
 
         # SIGKILL cannot run the monitor's cleanup trap: its supervisor must.

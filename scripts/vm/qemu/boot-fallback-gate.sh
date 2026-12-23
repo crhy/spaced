@@ -137,20 +137,21 @@ export SPACED_GUI_SCALE="$GUI_SCALE"
 grub_menu_map() {
     guest_ssh 'python3 -' <<'PY'
 import re
+ID = r"\$menuentry_id_option\s+'([^']+)'"
 state = None
 in_submenu = False
 top_seen = False
 for raw in open('/boot/grub/grub.cfg', encoding='utf-8', errors='replace'):
     line = raw.strip()
     if line.startswith('submenu'):
-        found = re.search(r"--id\s+'([^']+)'", line)
+        found = re.search(ID, line)
         if found:
             print('SUBMENU %s' % found.group(1))
         state = ('submenu', '')
         in_submenu = True
         continue
     if line.startswith('menuentry'):
-        found = re.search(r"--id\s+'([^']+)'", line)
+        found = re.search(ID, line)
         state = ('menuentry', found.group(1) if found else '')
         continue
     if line.startswith('}'):
@@ -176,8 +177,13 @@ saved_entry() {
     guest_ssh "grub-editenv list 2>/dev/null | sed -n 's/^saved_entry=//p'" | tr -d '[:space:]'
 }
 
-next_entry_armed() {
-    guest_ssh "grep -q '^next_entry=' /boot/grub/grubenv"
+next_entry() {
+    guest_ssh "grub-editenv list 2>/dev/null | sed -n 's/^next_entry=//p'" | tr -d '[:space:]'
+}
+
+# The version in the file name GRUB loaded: which menu entry this boot used.
+booted_version() {
+    guest_ssh "sed -n 's/.*BOOT_IMAGE=[^ ]*vmlinuz-\([^ ]*\).*/\1/p' /proc/cmdline" | tr -d '[:space:]'
 }
 
 # spaced-boot-good runs late in the runlevel (Required-Start: $all), after
@@ -206,16 +212,18 @@ wait_for_notice() {
     return 1
 }
 
-# Build a fake kernel package. It carries only the version: its postinst copies
-# the running kernel image into /boot under that version, optionally truncates
-# the initramfs, regenerates the menu and runs the kernel postinst hooks.
+# Build a fake kernel package: a copy of the running kernel image under another
+# version. Like a real kernel package it runs the kernel postinst hooks, which
+# generate its initramfs, arm the one-shot boot and refresh the menu. The hooks'
+# initramfs has no modules for the copy, so the running one replaces it, cut
+# short for a kernel that must not boot.
 build_fake_kernel() {
     local version=$1 work=$2 truncate=$3
     local pkgdir="$work/pkg-spaced-gate-kernel"
     rm -rf "$pkgdir"
     install -d -m 0755 "$pkgdir/DEBIAN"
     cat > "$pkgdir/DEBIAN/control" <<CTRL
-Package: spaced-gate-kernel
+Package: spaced-gate-kernel-${version//[!0-9a-z]/-}
 Version: $version
 Section: kernel
 Priority: optional
@@ -225,32 +233,46 @@ Description: Throwaway kernel entry for the boot fallback gate
  Adds a GRUB entry built from a copy of the running kernel image; it carries no
  kernel of its own and exists to exercise the #449 boot fallback.
 CTRL
-    cat > "$pkgdir/DEBIAN/postinst" <<'POSTINST'
+    cat > "$pkgdir/DEBIAN/postinst" <<POSTINST
 #!/bin/sh
 set -e
-version="$1"
-cp "/boot/vmlinuz-$(uname -r)" "/boot/vmlinuz-$version"
-cp "/boot/initrd.img-$(uname -r)" "/boot/initrd.img-$version"
-if [ "$SPACED_GATE_TRUNCATE_INITRD" = 1 ]; then
+version=$version
+truncate=$truncate
+POSTINST
+    cat >> "$pkgdir/DEBIAN/postinst" <<'POSTINST'
+real=$(uname.real -r)
+cp "/boot/vmlinuz-$real" "/boot/vmlinuz-$version"
+run-parts --arg="$version" --arg="/boot/vmlinuz-$version" /etc/kernel/postinst.d
+cp "/boot/initrd.img-$real" "/boot/initrd.img-$version"
+if [ "$truncate" = 1 ]; then
     truncate -s 65536 "/boot/initrd.img-$version"
 fi
-update-grub
-for hook in /etc/kernel/postinst.d/*; do
-    if [ -x "$hook" ]; then
-        "$hook" "$version"
-    fi
-done
 POSTINST
     chmod 0755 "$pkgdir/DEBIAN/postinst"
     dpkg-deb --build --root-owner-group "$pkgdir" "$work/spaced-gate-kernel_${version}_amd64.deb"
 }
 
+# A copied image still says it is the running kernel. In the guest, "uname -r"
+# answers with the version of the file GRUB loaded instead, as a real kernel of
+# that version would.
+install_uname_stand_in() {
+    guest_ssh 'dpkg-divert --quiet --local --rename --divert /usr/bin/uname.real --add /usr/bin/uname &&
+        cat > /usr/bin/uname && chmod 0755 /usr/bin/uname' <<'UNAME'
+#!/bin/sh
+if [ "$*" = -r ]; then
+    sed -n 's/.*BOOT_IMAGE=[^ ]*vmlinuz-\([^ ]*\).*/\1/p' /proc/cmdline
+else
+    exec /usr/bin/uname.real "$@"
+fi
+UNAME
+}
+
 # Install one fake kernel entry in the guest, then show the GRUB state.
 install_fake_kernel() {
-    local version=$1 truncate=$2
+    local version=$1
     local deb="$OUT/spaced-gate-kernel_${version}_amd64.deb"
     guest_ssh "install -d -m 0755 /root/spaced-gate-kernel && cat > /root/spaced-gate-kernel/${deb##*/}" < "$deb"
-    if ! guest_ssh "SPACED_GATE_TRUNCATE_INITRD=$truncate dpkg -i --force-confold /root/spaced-gate-kernel/spaced-gate-kernel_${version}_amd64.deb" \
+    if ! guest_ssh "dpkg -i --force-confold /root/spaced-gate-kernel/spaced-gate-kernel_${version}_amd64.deb" \
             > "$OUT/kernel-$version-install.log" 2>&1; then
         echo "FAIL: the fake kernel entry $version could not be installed" >&2
         tail -20 "$OUT/kernel-$version-install.log" >&2 || true
@@ -258,10 +280,6 @@ install_fake_kernel() {
     fi
     grub_menu_map > "$OUT/grub-after-$version.txt"
     guest_ssh 'grub-editenv list 2>/dev/null' > "$OUT/grub-after-$version-env.txt"
-}
-
-top_version() {
-    sed -n 's/^TOP [^ ]* //p' "$1" | head -1
 }
 
 submenu_id() {
@@ -361,194 +379,106 @@ guest_ssh 'grub-editenv list 2>/dev/null' > "$OUT/grub-installed-env.txt"
 echo "GRUB after the install: $(tr '\n' ' ' < "$OUT/grub-installed-env.txt")"
 
 # ---------------------------------------------------------------------------
-# 3. (c) A good "new" kernel entry is armed, boots, is marked and stays.
+# 3. (c) A good new kernel boots once, is confirmed and stays.
 # ---------------------------------------------------------------------------
-# On a fresh system no saved entry exists yet, so the first kernel install only
-# records the normal top entry (zz-spaced-boot-once takes the empty-saved
-# path). That baseline is installed first; the armed one-shot boot is armed by
-# calling the shipped hook with the running kernel's version below, because a
-# copied kernel image reports that same version via 'uname -r' and the
-# good-mark branch of spaced-boot-good compares exactly that.
+install_uname_stand_in
+if [ "$(guest_ssh 'uname -r' | tr -d '[:space:]')" != "$RUNNING" ]; then
+    echo "The uname stand-in does not name the running kernel $RUNNING" >&2
+    exit 2
+fi
+
+# expect WHAT ACTUAL EXPECTED
+expect() {
+    if [ "$2" = "$3" ]; then
+        pass "$1 (${2:-none})"
+    else
+        fail "$1: '$2', expected '$3'"
+    fi
+}
+
+full_id() {
+    # full_id MAPFILE VERSION: "submenu>entry", as grub-set-default takes it
+    printf '%s>%s' "$(submenu_id "$1")" "$(entry_id "$1" "$2")"
+}
+
+reboot_guest() {
+    BOOT_BEFORE=$(read_boot_id)
+    guest_ssh 'reboot' >/dev/null 2>&1 || true
+    wait_for_reboot "$BOOT_BEFORE" "$DISK_BOOT_TIMEOUT"
+}
+
 build_fake_kernel "$GOOD_VERSION" "$OUT" 0
-install_fake_kernel "$GOOD_VERSION" 0
-echo "INFO: after the first install: saved='$(saved_entry)' pending='$(state_file pending)'"
-
-GOOD_ID=$(entry_id "$OUT/grub-after-$GOOD_VERSION.txt" "$GOOD_VERSION")
-SUBMENU_ID=$(submenu_id "$OUT/grub-after-$GOOD_VERSION.txt")
-if [ -z "$GOOD_ID" ] || [ -z "$SUBMENU_ID" ]; then
-    echo "No submenu entry (or submenu id) for the good kernel $GOOD_VERSION; the mark cannot be aimed" >&2
-    cat "$OUT/grub-after-$GOOD_VERSION.txt" >&2
+install_fake_kernel "$GOOD_VERSION"
+MAP="$OUT/grub-after-$GOOD_VERSION.txt"
+if [ -z "$(submenu_id "$MAP")" ] || [ -z "$(entry_id "$MAP" "$GOOD_VERSION")" ] ||
+   [ -z "$(entry_id "$MAP" "$RUNNING")" ]; then
+    echo "The boot menu lacks an entry for $GOOD_VERSION or $RUNNING" >&2
+    cat "$MAP" >&2
     exit 2
 fi
-# Aim the saved default at the good submenu entry (the "parent>child" id form
-# GRUB supports) so the good mark below is observable: saved must change.
-AIM="${SUBMENU_ID}>${GOOD_ID}"
-echo "Aiming the saved default at the good entry: $AIM"
-guest_ssh "grub-set-default '$AIM'"
+RUNNING_ID=$(full_id "$MAP" "$RUNNING")
+GOOD_ID=$(full_id "$MAP" "$GOOD_VERSION")
+expect "the new kernel waits for its first boot" "$(state_file pending)" "$GOOD_VERSION"
+expect "GRUB starts the new kernel once" "$(next_entry)" "$GOOD_ID"
+expect "the running kernel stays the default until then" "$(saved_entry)" "$RUNNING_ID"
 
-# Arm the one-shot boot through the shipped hook with the version a copied
-# kernel image can actually report.
-if ! guest_ssh "$HOOK '$RUNNING'"; then
-    echo "FAIL: the kernel hook could not arm the one-shot boot" >&2
+echo "Rebooting into the new kernel"
+if ! reboot_guest; then
+    echo "The good new kernel did not boot within ${DISK_BOOT_TIMEOUT}s" >&2
     exit 2
 fi
-ARMED=$(state_file pending)
-if [ "$ARMED" = "$RUNNING" ]; then
-    pass "the kernel hook armed the one-shot boot (pending=$ARMED)"
-else
-    fail "the pending fallback is '$ARMED', expected $RUNNING"
-fi
-if next_entry_armed; then
-    pass "GRUB is set to boot the top entry once (next_entry armed)"
-else
-    fail "GRUB has no next_entry after arming the good kernel"
-fi
-PREV=$(state_file previous)
-if [ "$PREV" = "$AIM" ]; then
-    pass "the hook recorded the previously saved entry ($PREV)"
-else
-    fail "the hook recorded previous '$PREV', expected $AIM"
-fi
-
-echo "Rebooting into the armed good entry"
-BOOT_BEFORE=$(read_boot_id)
-SERIAL_OFFSET=$(serial_offset "$OUT/qemu-disk-serial-1.log")
-guest_ssh 'reboot' >/dev/null 2>&1 || true
-if ! wait_for_reboot "$BOOT_BEFORE" "$DISK_BOOT_TIMEOUT"; then
-    echo "The armed good entry did not boot within ${DISK_BOOT_TIMEOUT}s" >&2
-    exit 2
-fi
-echo "Good entry booted: boot_id=$(read_boot_id)"
-serial_since "$OUT/qemu-disk-serial-1.log" "$SERIAL_OFFSET" "$OUT/serial-good-boot.log"
-
+expect "the restart used the new kernel" "$(booted_version)" "$GOOD_VERSION"
 if ! wait_for_boot_good; then
     echo "FAIL: spaced-boot-good did not act within ${BOOT_GOOD_TIMEOUT}s (pending still present)" >&2
     exit 1
 fi
-if [ -z "$(state_file pending)" ]; then
-    pass "the good boot cleared the pending fallback"
-else
-    fail "the pending fallback is still '$(state_file pending)' after the good boot"
-fi
-if [ -z "$(state_file notice)" ]; then
-    pass "the good boot raised no fallback notice"
-else
-    fail "the good boot raised a notice: $(state_file notice)"
-fi
-SAVED=$(saved_entry)
-if [ "$SAVED" = 0 ]; then
-    pass "spaced-boot-good marked the good boot (saved_entry is now 0, the top entry)"
-else
-    fail "saved_entry is '$SAVED' after the good boot, expected 0 (the good mark)"
-fi
-if ! next_entry_armed; then
-    pass "the one-shot next_entry was consumed by the boot"
-else
-    fail "next_entry is still armed after the one-shot boot"
-fi
-if grep -qiE 'kernel panic|not syncing|unable to mount root' "$OUT/serial-good-boot.log" 2>/dev/null; then
-    echo "INFO: the good boot's serial log shows panic-like lines; check $OUT/serial-good-boot.log"
-fi
+expect "the new kernel is the default now" "$(saved_entry)" "$GOOD_ID"
+expect "the one-time choice is used up" "$(next_entry)" ""
+expect "a good new kernel raises no notice" "$(state_file notice)" ""
 
-grub_menu_map > "$OUT/grub-after-good-boot.txt"
-GOOD_TOP=$(top_version "$OUT/grub-after-good-boot.txt")
-if [ "$GOOD_TOP" = "$GOOD_VERSION" ]; then
-    pass "the top GRUB entry boots the good kernel ($GOOD_TOP)"
-else
-    fail "the top GRUB entry boots '$GOOD_TOP', expected $GOOD_VERSION"
-fi
-echo "INFO: spaced-boot-good confirmed with 'uname -r' ($RUNNING); a copied kernel image"
-echo "      cannot report $GOOD_VERSION, so the confirmation ran against the armed version."
-
-echo "Rebooting again to check the good entry sticks"
-BOOT_BEFORE=$(read_boot_id)
-guest_ssh 'reboot' >/dev/null 2>&1 || true
-if ! wait_for_reboot "$BOOT_BEFORE" "$DISK_BOOT_TIMEOUT"; then
+echo "Rebooting again to check that the new kernel stays"
+if ! reboot_guest; then
     echo "The installed system did not come back after the second reboot" >&2
     exit 2
 fi
-SAVED2=$(saved_entry)
-if [ -z "$(state_file pending)" ] && [ -z "$(state_file notice)" ]; then
-    pass "the second reboot has no pending fallback and no notice"
-else
-    fail "after the second reboot: pending='$(state_file pending)' notice='$(state_file notice)'"
-fi
-if [ "$SAVED2" = 0 ]; then
-    pass "the second reboot stays on the good entry (saved_entry is still 0)"
-else
-    fail "saved_entry is '$SAVED2' after the second reboot, expected 0"
-fi
+expect "the second restart uses it again" "$(booted_version)" "$GOOD_VERSION"
+expect "nothing waits after the second restart" "$(state_file pending)$(state_file notice)" ""
 
 # ---------------------------------------------------------------------------
-# 4. (b) A broken initramfs must fall back to the previous entry.
+# 4. (b) A kernel that does not boot: the next start uses the previous one.
 # ---------------------------------------------------------------------------
-# GRUB has no recordfail fallback and nothing reads the hook's "previous"
-# file, so the broken newest kernel would be retried on every boot. Aim the
-# saved default at the good submenu entry first; the power-cycle boot after the
-# broken boot fails then lands on the good entry. This compensates for the
-# product gap, not for the mechanism under test.
-echo "Re-aiming the saved default at the good entry for the fallback boot: $AIM"
-guest_ssh "grub-set-default '$AIM'"
-
 build_fake_kernel "$BROKEN_VERSION" "$OUT" 1
-install_fake_kernel "$BROKEN_VERSION" 1
-ARMED_BROKEN=$(state_file pending)
-if [ "$ARMED_BROKEN" = "$BROKEN_VERSION" ]; then
-    pass "the broken entry is armed as pending ($ARMED_BROKEN)"
-else
-    fail "the pending fallback is '$ARMED_BROKEN', expected $BROKEN_VERSION"
-fi
+install_fake_kernel "$BROKEN_VERSION"
+expect "the broken kernel waits for its first boot" "$(state_file pending)" "$BROKEN_VERSION"
+expect "GRUB starts the broken kernel once" "$(next_entry)" \
+    "$(full_id "$OUT/grub-after-$BROKEN_VERSION.txt" "$BROKEN_VERSION")"
+expect "the good kernel stays the default" "$(saved_entry)" "$GOOD_ID"
 
-echo "Rebooting into the broken entry; it must not come up"
-BOOT_BEFORE=$(read_boot_id)
-SERIAL_OFFSET=$(serial_offset "$OUT/qemu-disk-serial-1.log")
-guest_ssh 'reboot' >/dev/null 2>&1 || true
-if wait_for_reboot "$BOOT_BEFORE" "$DISK_BOOT_TIMEOUT"; then
-    fail "the broken entry came up; the fallback was never exercised"
+echo "Rebooting into the broken kernel; it must not come up"
+if reboot_guest; then
+    fail "the broken kernel came up as '$(booted_version)'; the fallback was never exercised"
 else
-    pass "the broken entry did not boot within ${DISK_BOOT_TIMEOUT}s"
+    pass "the broken kernel did not boot within ${DISK_BOOT_TIMEOUT}s"
 fi
-serial_since "$OUT/qemu-disk-serial-1.log" "$SERIAL_OFFSET" "$OUT/serial-broken-boot.log"
-if grep -qiE 'kernel panic|not syncing|unable to mount root|VFS:' "$OUT/serial-broken-boot.log" 2>/dev/null; then
-    echo "INFO: the broken boot's serial log shows a kernel failure (see $OUT/serial-broken-boot.log)"
-else
-    echo "INFO: no serial console output for the broken boot (the installed system puts no kernel console on ttyS0)"
-fi
+gui_shot "$OUT/broken-boot.png" >/dev/null 2>&1 || true
 
-echo "Power-cycling so GRUB uses the saved default"
+echo "Switching the computer off and on, as a user would"
 kill_vm
 rm -f "$QMP_SOCKET"
 start_disk "$OUT/qemu-disk-serial-2.log"
 if ! wait_for_ssh "$DISK_BOOT_TIMEOUT"; then
-    echo "The installed system did not come back on the saved default" >&2
+    echo "The installed system did not come back after the broken kernel" >&2
     exit 2
 fi
-echo "Came back on the saved default: boot_id=$(read_boot_id)"
-serial_since "$OUT/qemu-disk-serial-2.log" 0 "$OUT/serial-fallback-boot.log"
-
+expect "the next start uses the previous kernel" "$(booted_version)" "$GOOD_VERSION"
 if ! wait_for_notice; then
     echo "FAIL: the fallback notice never appeared within ${BOOT_GOOD_TIMEOUT}s" >&2
     exit 1
 fi
 NOTICE=$(state_file notice)
-if [ "$NOTICE" = "$BROKEN_VERSION" ]; then
-    pass "the fallback notice names the broken kernel ($NOTICE)"
-else
-    fail "the fallback notice is '${NOTICE:-none}', expected $BROKEN_VERSION"
-fi
-if [ -z "$(state_file pending)" ]; then
-    pass "the pending fallback was cleared after the fallback boot"
-else
-    fail "the pending fallback is still present after the fallback boot"
-fi
-SAVED3=$(saved_entry)
-if [ "$SAVED3" = "$AIM" ]; then
-    pass "the saved default still points at the previous good entry"
-else
-    fail "the saved default is '$SAVED3', expected $AIM"
-fi
-echo "INFO: the booted entry is proved structurally (grubenv + grub.cfg + boot ids); a copied"
-echo "      kernel image cannot be told from the running one by uname."
+expect "the notice names the broken kernel" "$NOTICE" "$BROKEN_VERSION"
+expect "nothing waits any more" "$(state_file pending)" ""
+expect "the good kernel is still the default" "$(saved_entry)" "$GOOD_ID"
 
 # ---------------------------------------------------------------------------
 # 5. Report.
