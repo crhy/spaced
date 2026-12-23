@@ -4,8 +4,8 @@
 The component (``spaced-workspaces``) ships installed but OFF by default: it
 has no autostart entry until it is enabled. Enabling creates the one XDG
 autostart entry, ``$XDG_CONFIG_HOME/autostart/spaced-workspaces.desktop``
-(``~/.config/autostart/`` by default); disabling removes that entry and
-nothing else. The MATE session starts it from the XDG autostart mechanism, so
+(``~/.config/autostart/`` by default); disabling removes that entry, stops the
+component and puts every file it had moved off the desktop back. The MATE session starts it from the XDG autostart mechanism, so
 this stays sysvinit-safe.
 
     spaced-themer enable    create the XDG autostart entry (component ON)
@@ -14,13 +14,13 @@ this stays sysvinit-safe.
 
 The entry written here is byte-for-byte the one the Spaced Workspaces
 settings window ("Start at login") writes, so either control keeps the same
-state. The daemon itself is not started or stopped by this tool; the next
-login starts it, or ``spaced-workspaces run`` starts it now.
+state. The daemon itself is not started by this tool; the next login starts it, or ``spaced-workspaces run`` starts it now.
 """
 
 import argparse
 import os
 import shutil
+import subprocess
 import sys
 
 APP = "spaced-workspaces"
@@ -73,7 +73,11 @@ def disable():
         print("disabled: %s no longer starts at login" % APP)
     else:
         print("already disabled: no autostart entry")
-    return 0
+    # Files of the other workspaces wait in a hidden folder. Without the program
+    # they would look deleted, so stop it and bring them all back (issue #548).
+    subprocess.run([daemon_exe(), "stop"], stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, check=False)
+    return subprocess.run([daemon_exe(), "desktop-restore"], check=False).returncode
 
 
 def status():

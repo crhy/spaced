@@ -68,6 +68,9 @@ KEEP=0
 [ "${1:-}" = --keep ] && KEEP=1
 
 FAILURES=0
+SKIPPED=0
+# The release gate sets REQUIRE_ALL=1: a case that did not run proves nothing (#585).
+REQUIRE_ALL=${REQUIRE_ALL:-0}
 PIDS=()
 
 # Report one case. record CASE PASS|FAIL "evidence"
@@ -76,12 +79,15 @@ record() {
     printf '%-28s %s  %s\n' "$case:" "$verdict" "$evidence"
     if [ "$verdict" = FAIL ]; then
         FAILURES=$((FAILURES + 1))
+    elif [ "$verdict" = SKIP ]; then
+        SKIPPED=$((SKIPPED + 1))
     fi
 }
 
 skip_out() {
     echo "printing-gate: SKIP - $1"
     echo "printing-gate: install it to run this gate: $2"
+    [ "$REQUIRE_ALL" = 0 ] || exit 1
     exit 0
 }
 
@@ -956,6 +962,14 @@ echo
 if [ "$FAILURES" -gt 0 ]; then
     echo "printing-gate: FAIL - $FAILURES case(s) failed in ${ELAPSED}s"
     exit 1
+fi
+if [ "$SKIPPED" -gt 0 ]; then
+    [ "$REQUIRE_ALL" = 0 ] || {
+        echo "printing-gate: FAIL - $SKIPPED case(s) were skipped, and this run needs all of them"
+        exit 1
+    }
+    echo "printing-gate: PASS - $SKIPPED case(s) SKIPPED, the others green in ${ELAPSED}s"
+    exit 0
 fi
 echo "printing-gate: PASS - all printing cases green in ${ELAPSED}s"
 exit 0

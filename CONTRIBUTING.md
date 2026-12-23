@@ -33,7 +33,7 @@ network, no root and no real hardware. pytest is not installed; the tests are
 plain `unittest` files named `tests/test_<name>.py`. A fix is expected to come
 with a test that fails before the fix and passes after it.
 
-`make release` runs the preflight and builds the ISO; `make iso-smoke` boots the
+`make iso-build` builds the ISO; `make iso-smoke` boots the
 built ISO in KVM. The start-to-finish order is in
 [docs/dev/RELEASE-CHECKLIST.md](docs/dev/RELEASE-CHECKLIST.md).
 

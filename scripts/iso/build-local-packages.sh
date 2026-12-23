@@ -11,7 +11,7 @@ export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%
 # depend only on its own revision; otherwise an unchanged version would get
 # new bytes and build-apt-repo.sh would refuse to republish it.
 WALLPAPERS_SOURCE_DATE_EPOCH=${WALLPAPERS_SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct -- packages/spaced-wallpapers/DEBIAN/control)}
-# spaced-themer carries the upstream app version (1.5.1), which is independent
+# spaced-themer carries the upstream app version (1.5.2), which is independent
 # of the OS release like spaced-wallpapers, so its bytes must depend only on
 # its own control file; fall back to the shared epoch until it has a first
 # commit.
@@ -85,6 +85,9 @@ SETTINGS_PATHS=(
     etc/sysctl.d/70-spaced-memory.conf
     etc/sysctl.d/70-spaced-watchers.conf
     etc/brave/policies/managed/spaced-extensions.json
+    # Defaults the user may change (issue #579). Brave accepts this only for the
+    # policies marked can_be_recommended; its own (wallet, Talk ...) are not.
+    etc/brave/policies/recommended/spaced-defaults.json
     etc/xdg/autostart/spaced-audio-restore.desktop
     etc/xdg/autostart/spaced-boot-fallback-notice.desktop
     etc/xdg/autostart/spaced-desktop-icon-repair-before-caja.desktop
@@ -380,11 +383,24 @@ runtime = {package for group, packages in groups.items()
            if group not in {'installer', 'live', 'rescue'} for package in packages}
 runtime.update({'linux-image-amd64', 'linux-headers-amd64', 'sysvinit-core',
                 'devuan-keyring', 'mate-session-manager'})
+# Apps a user may want to replace are only recommended: removing one must not take
+# spaced-meta with it (issue #525). APT installs a recommendation that is new in
+# a release once, and never brings back one that the user has removed.
+replaceable = {'eom', 'pluma', 'engrampa', 'unrar-free', 'atril', 'mate-calc', 'mozo', 'yelp',
+               'mate-user-guide', 'mintstick', 'gdebi', 'gdebi-core', 'gigolo', 'btop', 'nvtop',
+               'fastfetch', 'amdgpu-top', 'hplip', 'system-config-printer', 'cairo-dock-core'}
+unknown = replaceable - runtime
+assert not unknown, f'not in config/packages.yaml: {sorted(unknown)}'
+runtime -= replaceable
 text = control.read_text()
 original = re.search(r'^Depends: (.+)$', text, re.M).group(1)
 existing = {item.strip().split()[0] for item in original.split(',')}
 depends = original + ', ' + ', '.join(sorted(runtime - existing))
-control.write_text(re.sub(r'^Depends: .+$', 'Depends: ' + depends, text, flags=re.M))
+text = re.sub(r'^Depends: .+$', 'Depends: ' + depends, text, flags=re.M)
+text, found = re.subn(r'^(Recommends: .+)$',
+                      r'\1, ' + ', '.join(sorted(replaceable - existing)), text, flags=re.M)
+assert found == 1, 'spaced-meta has no Recommends field'
+control.write_text(text)
 PY
     build spaced-meta "$stage"
     rm -rf -- "$stage"

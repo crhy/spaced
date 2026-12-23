@@ -16,6 +16,13 @@ if [ "$current" != "$BRANCH" ]; then
     echo "spaced-apt checkout $DIR is on '$current', expected '$BRANCH'" >&2
     exit 1
 fi
+# Start from what is published: a candidate left by an earlier run would make the
+# next build refuse to start (issue #550). It is only a build result.
+if git -C "$DIR" remote get-url origin >/dev/null 2>&1; then
+    git -C "$DIR" fetch --quiet origin "$BRANCH"
+    git -C "$DIR" reset --quiet --hard "origin/$BRANCH"
+    git -C "$DIR" clean -fdq
+fi
 commit=$(git -C "$DIR" rev-parse HEAD)
 if [ -n "${SPACED_APT_COMMIT:-}" ] && [ "$commit" != "$SPACED_APT_COMMIT" ]; then
     echo "spaced-apt is at $commit, but SPACED_APT_COMMIT pins ${SPACED_APT_COMMIT}" >&2

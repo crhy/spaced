@@ -99,23 +99,24 @@ class PublishedUpgradeNetworkGateTests(unittest.TestCase):
     def test_publication_verifies_evidence_immediately_before_commit(self):
         text = MAKEFILE.read_text(encoding="utf-8")
         publish = text.split("apt-repo-publish:", 1)[1]
-        verify = publish.index("verify-published-upgrade-evidence.sh")
-        commit = publish.index("git add -A")
-        push = publish.index("git push")
+        self.assertIn("scripts/publish-apt-candidate.sh", publish)
+        self.assertNotIn("$(MAKE) apt-repo", publish)  # issue #550
+        publisher = (ROOT / "scripts/publish-apt-candidate.sh").read_text(encoding="utf-8")
+        verify = publisher.index('verify-published-upgrade-evidence.sh" "$1"')
+        commit = publisher.index("add -A")
+        push = publisher.rindex(" push")
         self.assertLess(verify, commit)
         self.assertLess(commit, push)
-        self.assertIn("published-upgrade-network-gate: apt-repo", text)
         self.assertIn('SPACED_UPGRADE_BASE_VERSION="$(UPGRADE_BASE_VERSION)"', text)
 
     def test_single_package_route_cannot_recommend_bypassing_the_gate(self):
         text = SINGLE_PACKAGE_PUBLISH.read_text(encoding="utf-8")
         warning = text.index("Do not push this candidate yet.")
         gate = text.index("published-upgrade-network-gate.sh", warning)
-        verify = text.index("verify-published-upgrade-evidence.sh", gate)
-        push = text.index("git push", verify)
+        push = text.index("publish-apt-candidate.sh $OUT", gate)
         self.assertLess(warning, gate)
-        self.assertLess(gate, verify)
-        self.assertLess(verify, push)
+        self.assertLess(gate, push)
+        self.assertNotIn("git push", text)
         self.assertNotIn("Push immediately", text)
 
 

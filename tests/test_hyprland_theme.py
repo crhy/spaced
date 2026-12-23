@@ -586,7 +586,7 @@ class DockSuperviseTests(unittest.TestCase):
         script = (OVERLAY / "usr/local/bin/spaced-switch-theme").read_text(encoding="utf-8")
         self.assertIn("/usr/lib/spaced-linux/spaced-dock-supervise", script)
         stop = script.index('rm -f "${XDG_CACHE_HOME:-$HOME/.cache}/spaced/dock-wanted"')
-        self.assertLess(stop, script.index('pkill -u "$(id -u)" -x cairo-dock', stop))
+        self.assertLess(stop, script.index('stop_spaced_dock', stop))
 
 
 class SkydomeTests(unittest.TestCase):

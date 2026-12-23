@@ -210,6 +210,7 @@ class PaletteGeneratorTests(unittest.TestCase):
                    "RustDesk_local.toml").resolve()
 
         native.parent.mkdir(parents=True, exist_ok=True)
+        flatpak.parent.mkdir(parents=True, exist_ok=True)
         native.write_text(
             'remote_id = "123"\n\n[options]\nfoo = "bar"\ntheme = "light"\n\n[ui_flutter]\n',
             encoding="utf-8")

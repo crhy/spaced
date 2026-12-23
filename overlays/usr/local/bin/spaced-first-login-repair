@@ -15,7 +15,9 @@ fi
 # the distribution's red xkill cursor when an existing user selected a theme.
 # Repair only that known old value while a Spaced metatheme is active; leave an
 # explicitly selected cursor theme alone.
-if command -v gsettings >/dev/null 2>&1; then
+# Once per account: Adwaita chosen after that is the user's own choice (#584).
+cursor_marker="$HOME/.config/spaced/cursor-repair-v1"
+if [ ! -e "$cursor_marker" ] && command -v gsettings >/dev/null 2>&1; then
   gtk_theme=$(gsettings get org.mate.interface gtk-theme 2>/dev/null || printf "''")
   cursor_theme=$(gsettings get org.mate.peripherals-mouse cursor-theme 2>/dev/null || printf "''")
   case "$gtk_theme:$cursor_theme" in
@@ -23,6 +25,7 @@ if command -v gsettings >/dev/null 2>&1; then
       gsettings set org.mate.peripherals-mouse cursor-theme 'Spaced-Cursors' 2>/dev/null || true
       ;;
   esac
+  mkdir -p "${cursor_marker%/*}" && touch "$cursor_marker"
 fi
 marker="$HOME/.config/spaced/first-login-repair-v5"
 [ -e "$marker" ] && exit 0
@@ -49,9 +52,9 @@ if command -v gsettings >/dev/null 2>&1 && gsettings list-schemas | grep -qx org
   canonical_applets=(
     'brisk-menu|BriskMenuFactory::BriskMenu|0|false'
     'window-list|WnckletFactory::WindowListApplet|20|false'
-    'notification-area|NotificationAreaAppletFactory::NotificationArea|63|true'
-    'volume-control-applet|GvcAppletFactory::GvcApplet|60|true'
-    'clock|ClockAppletFactory::ClockApplet|66|true'
+    'notification-area|NotificationAreaAppletFactory::NotificationArea|66|true'
+    'volume-control-applet|GvcAppletFactory::GvcApplet|63|true'
+    'clock|ClockAppletFactory::ClockApplet|60|true'
     'show-desktop|WnckletFactory::ShowDesktopApplet|0|true'
   )
   missing=()

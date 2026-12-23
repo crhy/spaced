@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: monthly-iso-${{ github.ref }}
@@ -23,7 +24,10 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Install build and VM dependencies
-        run: make deps
+        run: |
+          make deps
+          # The rest of what `make check` needs, as in source-checks.yml.
+          sudo apt-get install -y dpkg-dev system-config-printer librsvg2-common imagemagick python3-numpy python3-pil pulseaudio-utils
 
       - name: Install the pinned current live-build toolchain
         shell: bash
@@ -63,7 +67,7 @@ jobs:
       - name: Clean-build the ISO
         shell: bash
         run: |
-          make release
+          make iso-build
           iso=$(find build/iso -maxdepth 1 -type f -name '*.iso' -print -quit)
           size=$(stat -c '%s' "$iso")
           if (( size >= 2147483648 )); then
@@ -94,3 +98,13 @@ jobs:
             build/iso/*.iso
             build/iso/*.sha256
             build/test-artifacts/*
+
+      - name: Report a failed scheduled build
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Monthly ISO build failed ($(date +%Y-%m))" \
+            --body "The scheduled build did not finish: $RUN_URL"

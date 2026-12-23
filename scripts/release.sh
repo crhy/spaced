@@ -7,9 +7,8 @@
 # Root steps run through the Makefile's ROOT_RUN='sudo -A' with an askpass
 # helper that prints $SPACED_SUDO_PW from this process's environment (temp
 # file, mode 0700, removed on exit; the password is never written anywhere
-# else). Build-step failures (checks, tests, lb-build) stop the run; gate
-# failures are counted and the run continues so
-# one run reports every gate. Nothing is published here: publication stays a
+# else). Build-step failures (checks, lb-build, apt-repo) stop the run; the
+# release gate runs every test and reports them all. Nothing is published here: publication stays a
 # separate, manual step.
 # The script is sourceable (main runs only when it is executed) so its tests
 # can drive setup_askpass/teardown_askpass without running a release.
@@ -127,6 +126,7 @@ main() {
     prev_tag=$(git tag --list 'v*' --sort=-v:refname 2>/dev/null | head -1)
     [ -n "$prev_tag" ] || die "no v* git tag found; cannot derive the previous release"
     PREV=${prev_tag#v}
+    say "previous release: $PREV"
 
     if [ "$DRY" = 1 ]; then
         LOG=''
@@ -139,9 +139,8 @@ main() {
 
     say "release $VERSION start ($(git rev-parse --short HEAD 2>/dev/null) on $(git branch --show-current 2>/dev/null))"
 
-    # Step 1: source checks and the test suite.
+    # Step 1: source checks, which include the test suite.
     run_build "check.sh" bash scripts/check.sh
-    run_build "tests" env PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -q -p no:cacheprovider tests
 
     # Step 2: clean and build the ISO and its checksum.
     run_gate "clean" make clean ROOT_RUN='sudo -A'
@@ -155,45 +154,15 @@ main() {
         say "sha256: $(cat "$ISO.sha256" 2>&1)"
     fi
 
-    # The host-level printing regression gate (issue #495, follow-up to #455)
-    # runs against a scratch CUPS with simulated driverless printers: no VM, a
-    # few minutes, and it skips honestly where CUPS is missing. A printing
-    # regression is proved here, in minutes, before the VM gates spend the hour.
-    run_gate "printing-gate" bash scripts/printing-gate.sh
-
-    # Step 3: KVM BIOS and UEFI boots, then the two-machine network-services gate.
-    run_gate "iso-smoke-kvm" make iso-smoke-kvm ROOT_RUN='sudo -A'
-    run_gate "iso-smoke-kvm-efi" make iso-smoke-kvm-efi ROOT_RUN='sudo -A'
-    # The live image as the desktop user sees it: versions, leftovers, and
-    # (#496) that nothing in the user's home belongs to root and Flatpak runs.
-    # A release once shipped with every Flatpak broken because no gate ran
-    # flatpak as the user.
-    run_gate "live-checks" bash scripts/vm/qemu/live-checks.sh "$ISO"
-    run_gate "network-services-gate" make network-services-gate ROOT_RUN='sudo -A'
-
-    # Step 4: the published-upgrade network gate from the previous release,
-    # against the APT candidate built in step 2. 8192 MiB (6144 ran out writing an initramfs once): the live
-    # overlay cannot hold the new kernel's initramfs.
-    # The gate script directly: its make target depends on apt-repo again, which
-    # refuses the spaced-apt checkout the first apt-repo run just left changed.
-    run_gate "published-upgrade-network-gate" env SPACED_NETWORK_VM_RAM=8192 \
-        SPACED_UPGRADE_BASE_VERSION="$PREV" \
-        scripts/vm/qemu/published-upgrade-network-gate.sh "$ROOT/spaced-apt"
-
-    # Step 5: installed-system gates on the built ISO.
-    run_gate "install-encrypted" bash scripts/vm/qemu/install-encrypted.sh "$ISO"
-    run_gate "install-reuse-home" bash scripts/vm/qemu/install-reuse-home.sh "$ISO"
-    # Desktop mode: the SSH/su probe is not the graphical seat, so polkit rightly
-    # refuses it (see the reboot-loop notes in docs/); the gate presses MATE's Restart.
-    run_gate "reboot-loop" env SPACED_REBOOT_TRIGGER=desktop bash scripts/vm/qemu/reboot-loop.sh "$ISO" 5
-    # Issue #424 / task r1262d: boot the built ISO twice and fail when any
-    # singleton daemon in config/singleton-processes.txt runs more than once,
-    # so a duplicate background process can never ship again.
-    run_gate "idle-duplicates-gate" bash scripts/vm/qemu/idle-duplicates-gate.sh "$ISO"
-    # crhy/spaced#449 items 2-3: update -> undo must restore the exact package
-    # set, and a kernel that does not boot must fall back on its own.
-    run_gate "undo-update-gate" bash scripts/vm/qemu/undo-update-gate.sh "$ISO"
-    run_gate "boot-fallback-gate" bash scripts/vm/qemu/boot-fallback-gate.sh "$ISO"
+    # Step 3: every test, from the one list in scripts/release-gate.sh. Its report
+    # is what publishing asks for, so nothing is gated twice or not at all (#553).
+    if [ "$DRY" = 1 ]; then
+        DRY_RUN=1 bash scripts/release-gate.sh
+    else
+        run_gate "release-gate" env KEEP_GOING=1 SPACED_GATE_ROOT_RUN='sudo -A' \
+            bash scripts/release-gate.sh
+        say "report: build/release-gate/$VERSION/report.md"
+    fi
 
     if [ "$fails" -gt 0 ]; then
         finish 1

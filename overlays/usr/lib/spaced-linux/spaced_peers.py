@@ -20,6 +20,7 @@ TTL = 7 * 86400
 WAIT = 12  # seconds without progress, shared by all downloads
 MAX_WAIT = 120
 LIMIT = Path('/etc/spaced-update-upload')
+METERED_OK = Path('/etc/spaced-update-metered')  # exists: also share on metered connections
 CACHE = Path('/var/cache/spaced-peers')
 ARCHIVES = Path('/var/cache/apt/archives')
 LISTS = Path('/var/lib/apt/lists')
@@ -39,6 +40,23 @@ def limit():
         return 2
     except (OSError, ValueError):
         return 0
+
+
+def metered():
+    """True on a phone hotspot or another connection with a data limit (#524)."""
+    if METERED_OK.exists():
+        return False
+    try:
+        result = subprocess.run(
+            ['gdbus', 'call', '--system', '--dest', 'org.freedesktop.NetworkManager',
+             '--object-path', '/org/freedesktop/NetworkManager',
+             '--method', 'org.freedesktop.DBus.Properties.Get',
+             'org.freedesktop.NetworkManager', 'Metered'],
+            capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return False  # no NetworkManager, no such mark
+    # 1: the user said so, 3: NetworkManager recognised a phone.
+    return bool(re.search(r'uint32 [13]\b', result.stdout))
 
 
 def atomic(path, data):
@@ -333,8 +351,12 @@ def worker():
     session = None
     active = {}
     progress = {}
+    paused, checked = False, float('-inf')
     while (rate := limit()):
-        jobs = wanted()
+        # The kind of connection can change at any time; look every 15 seconds.
+        if time.monotonic() - checked >= 15:
+            paused, checked = metered(), time.monotonic()
+        jobs = {} if paused else wanted()
         for key, (handle, seed) in list(active.items()):
             if key not in jobs or seed != jobs[key][1]:
                 session.remove_torrent(handle)
@@ -374,13 +396,19 @@ if __name__ == '__main__':
     elif mode == 'get':
         print(limit())
     elif mode == 'set':
-        if len(sys.argv) != 3 or not re.fullmatch(r'0|[1-9][0-9]{0,2}|1000', sys.argv[2]):
-            raise SystemExit('Expected 0 (off) or 1–1000 MB/s')
+        choice = sys.argv[3:]
+        if not 3 <= len(sys.argv) <= 4 or choice not in ([], ['metered'], ['unmetered']) or \
+                not re.fullmatch(r'0|[1-9][0-9]{0,2}|1000', sys.argv[2]):
+            raise SystemExit('Expected 0 (off) or 1–1000 MB/s, and optionally metered or unmetered')
         atomic(LIMIT, (sys.argv[2] + '\n').encode())
+        if choice == ['metered']:
+            atomic(METERED_OK, b'')
+        elif choice:
+            METERED_OK.unlink(missing_ok=True)
         subprocess.run(['/etc/init.d/spaced-peers', 'restart'], check=True)
     elif mode == 'prune':
         prune()
-    elif limit() and mode == 'prepare':
+    elif limit() and mode == 'prepare' and not metered():
         prepare(sys.stdin)
     elif limit() and mode == 'collect':
         collect()

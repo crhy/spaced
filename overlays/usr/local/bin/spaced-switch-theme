@@ -269,6 +269,15 @@ finally:
         os.unlink(name)
 PY
 
+# Stop only the dock that spaced-dock-supervise runs, known by its exact options.
+# One that the user started is not Spaced's to close (issue #583).
+stop_spaced_dock() {
+    local pid
+    for pid in $(pgrep -u "$(id -u)" -a -x cairo-dock | awk '/ -c -f -a -d / {print $1}'); do
+        kill "$pid" 2>/dev/null || true
+    done
+}
+
 if [ "$cairo_dock" = True ]; then
     # A theme with its own dock preset (Hyprland, #445) gets its own dock
     # profile, so its look never leaks into the Mac OS X / Android dock.
@@ -323,7 +332,7 @@ if [ "$cairo_dock" = True ]; then
         # the dock if it quits on its own (#445). A dock still running another
         # theme's profile is stopped; the supervisor brings it back with this one.
         printf '%s\n' "$dock_config" > "$dock_wanted"
-        pkill -u "$(id -u)" -x cairo-dock 2>/dev/null || true
+        stop_spaced_dock
         if ! pgrep -u "$(id -u)" -f /usr/lib/spaced-linux/spaced-dock-supervise >/dev/null; then
             # The software backend avoids the black/error overlay seen with forced
             # OpenGL under QEMU while remaining lighter than a full dock plug-in set.
@@ -341,7 +350,7 @@ if [ "$cairo_dock" = True ]; then
 else
     # Stop the supervisor first (no wanted profile), then the dock itself.
     rm -f "${XDG_CACHE_HOME:-$HOME/.cache}/spaced/dock-wanted"
-    pkill -u "$(id -u)" -x cairo-dock 2>/dev/null || true
+    stop_spaced_dock
 fi
 
 # Sandboxed GTK apps (Flatpaks, Bazaar, VLC) receive the active theme NAME via

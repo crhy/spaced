@@ -32,7 +32,8 @@ fi
 # Singleton guard: one watcher per X display.
 display_key=${DISPLAY//[^a-zA-Z0-9_.-]/_}
 LOCK="$XDG_RUNTIME_DIR/spaced-frame-scale-watch-$display_key.lock"
-exec 8>"$LOCK" 2>/dev/null || exit 0
+# In braces, so that only this line is silenced and not the whole script (#582).
+{ exec 8>"$LOCK"; } 2>/dev/null || exit 0
 flock -n 8 || exit 0
 
 # The desktop's HiDPI factor: MATE's window-scaling-factor, or Xft.dpi/96 when

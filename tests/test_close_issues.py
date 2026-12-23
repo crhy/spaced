@@ -44,6 +44,12 @@ GATE_STEPS = (
     'scripts/vm/qemu/install-encrypted.sh',
     'scripts/vm/qemu/published-upgrade-network-gate.sh',
     'scripts/vm/qemu/smoke-iso.sh',
+    'scripts/vm/qemu/live-checks.sh',
+    'scripts/vm/qemu/install-reuse-home.sh',
+    'scripts/vm/qemu/reboot-loop.sh',
+    'scripts/vm/qemu/idle-duplicates-gate.sh',
+    'scripts/vm/qemu/undo-update-gate.sh',
+    'scripts/vm/qemu/boot-fallback-gate.sh',
 )
 
 
@@ -216,6 +222,9 @@ class ReleaseGateTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('#!/bin/bash\nexit 0\n', encoding='utf-8')
             path.chmod(0o755)
+        (self.repo / 'Makefile').write_text(
+            'iso-smoke-kvm iso-smoke-kvm-efi network-services-gate:\n\t@true\n')
+        (self.repo / '.gitignore').write_text('build/\nspaced-apt/\n')
         git(self.repo, 'init', '-q')
         git(self.repo, 'config', 'user.email', 'test@spaced.invalid')
         git(self.repo, 'config', 'user.name', 'Spaced test')
@@ -226,10 +235,18 @@ class ReleaseGateTests(unittest.TestCase):
         (self.repo / 'build' / 'iso' / f'spaced-linux-{version}-amd64.iso').write_bytes(b'iso')
         (self.repo / 'spaced-apt' / 'dists' / 'spaced').mkdir(parents=True, exist_ok=True)
         (self.repo / 'spaced-apt' / 'dists' / 'spaced' / 'InRelease').write_text('signed', encoding='utf-8')
+        packages = self.repo / 'spaced-apt/dists/spaced/main/binary-amd64/Packages'
+        packages.parent.mkdir(parents=True, exist_ok=True)
+        packages.write_text('Package: a\n')
         git(self.repo, 'add', '-A')
         git(self.repo, 'commit', '-q', '-m', 'release candidate')
         for tag in tags:
             git(self.repo, 'tag', tag)
+        self.commit = subprocess.run(('git', '-C', str(self.repo), 'rev-parse', 'HEAD'),
+                                     capture_output=True, text=True).stdout
+        self.iso = self.repo / 'build/iso' / f'spaced-linux-{version}-amd64.iso'
+        Path(f'{self.iso}.commit').write_text(self.commit)
+        (self.repo / 'build/apt-repo.commit').write_text(self.commit)
 
     def run_gate(self):
         return subprocess.run(('bash', str(self.repo / 'scripts' / 'release-gate.sh')),
@@ -250,6 +267,50 @@ class ReleaseGateTests(unittest.TestCase):
         report = (self.repo / 'build' / 'release-gate' / '12.26.4' / 'report.md').read_text(encoding='utf-8')
         self.assertIn('previous release: 12.26.3', report)
         self.assertIn('verdict: PASS', report)
+
+    def check_report(self):
+        shutil.copy(GATE.with_name('release-gate-check-report.sh'), self.repo / 'scripts')
+        return subprocess.run(('bash', str(self.repo / 'scripts/release-gate-check-report.sh')),
+                              cwd=self.repo, capture_output=True, text=True)
+
+    def test_an_image_built_from_another_commit_is_refused(self):
+        # issue #551
+        self.prepare('12.26.4', ['v12.26.3'])
+        Path(f'{self.iso}.commit').write_text('0' * 40 + '\n')
+        result = self.run_gate()
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn('build the ISO and the APT repository', result.stderr)
+
+    def test_a_pass_counts_only_for_the_tested_files(self):
+        self.prepare('12.26.4', ['v12.26.3'])
+        self.assertEqual(self.run_gate().returncode, 0)
+        self.assertEqual(self.check_report().returncode, 0, self.check_report().stderr)
+        self.iso.write_bytes(b'rebuilt')
+        self.assertIn('not the one the release gate has tested', self.check_report().stderr)
+
+    def test_an_old_pass_disappears_when_a_new_run_starts(self):
+        self.prepare('12.26.4', ['v12.26.3'])
+        self.assertEqual(self.run_gate().returncode, 0)
+        Path(f'{self.iso}.commit').write_text('other\n')
+        self.run_gate()
+        self.assertFalse((self.repo / 'build/release-gate/12.26.4/report.md').exists())
+
+    def test_keep_going_reports_every_step_and_still_fails(self):
+        self.prepare('12.26.4', ['v12.26.3'])
+        (self.repo / 'scripts/vm/qemu/live-checks.sh').write_text('#!/bin/bash\nexit 3\n')
+        git(self.repo, 'commit', '-qam', 'broken gate')
+        commit = subprocess.run(('git', '-C', str(self.repo), 'rev-parse', 'HEAD'),
+                                capture_output=True, text=True).stdout
+        for name in (f'{self.iso}.commit', self.repo / 'build/apt-repo.commit'):
+            Path(name).write_text(commit)
+        for keep, last in (('0', 'not run'), ('1', 'PASS')):
+            result = subprocess.run(('bash', 'scripts/release-gate.sh'), cwd=self.repo, text=True,
+                                    capture_output=True, env={**os.environ, 'KEEP_GOING': keep})
+            self.assertEqual(result.returncode, 1)
+            report = (self.repo / 'build/release-gate/12.26.4/report.md').read_text()
+            self.assertIn('| live-checks | FAIL (exit 3) |', report)
+            self.assertIn(f'| soak-gate (full length) | {last} |', report)
+            self.assertIn('verdict: FAIL', report)
 
 
 if __name__ == '__main__':

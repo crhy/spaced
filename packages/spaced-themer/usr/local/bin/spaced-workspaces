@@ -37,7 +37,7 @@ import time
 from logging.handlers import RotatingFileHandler
 
 APP = "spaced-workspaces"
-VERSION = "1.5.1"
+VERSION = "1.5.2"
 
 CONFIG_HOME = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
 CACHE_HOME = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
@@ -373,11 +373,11 @@ on_enter =
 
 [workspace 1]
 wallpaper = /usr/share/backgrounds/spaced/SpacedBack.jpg
-conky = ~/.config/spaced-workspaces/conky/system.conkyrc
+conky = /usr/share/spaced-themer/conky/system.conkyrc
 
 [workspace 2]
 wallpaper = /usr/share/backgrounds/spaced/spaced-orbit-4k.jpg
-conky = ~/.config/spaced-workspaces/conky/clock.conkyrc
+conky = /usr/share/spaced-themer/conky/clock.conkyrc
 
 [workspace 3]
 wallpaper = /usr/share/backgrounds/spaced/bluecanvas.jpg
@@ -1366,6 +1366,9 @@ class ConkyManager:
                 log.error("'%s' is not installed. Install it with:  sudo apt install conky-all", cmd[0])
                 self._missing_warned.add(cmd[0])
             return
+        shipped = os.path.join("/usr/share/spaced-themer/conky", os.path.basename(path))
+        if not os.path.isfile(path) and os.path.isfile(shipped):
+            path = shipped   # the first configurations named a folder nobody filled (#580)
         if not os.path.isfile(path):
             if path not in self._missing_warned:
                 log.warning("conky config not found: %s", path)

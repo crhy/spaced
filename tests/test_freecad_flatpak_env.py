@@ -104,7 +104,7 @@ esac
         result = subprocess.run(['bash', str(wrapper), 'install', APP],
                                 env=self.env, capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.calls()[0], f'install {APP}')
+        self.assertEqual(self.calls()[0], f'install --user {APP}')
         self.assertTrue(self.marker.exists())
 
     def test_existing_login_repair_marker_does_not_skip_migration(self):

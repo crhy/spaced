@@ -155,6 +155,7 @@ class SyncRustdeskThemeTests(unittest.TestCase):
             'theme = "light"\n\n[ui_flutter]\n', encoding="utf-8")
         self.flatpak = (self.home / ".var/app/com.rustdesk.RustDesk/config/RustDesk"
                         "/RustDesk_local.toml")
+        self.flatpak.parent.mkdir(parents=True)
 
     def test_dark_writes_both_profiles_and_keeps_unrelated_keys(self):
         stp.sync_rustdesk_theme(self.config_home, self.home, True)

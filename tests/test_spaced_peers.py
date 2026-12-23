@@ -24,7 +24,7 @@ class TransportTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        for key in ('CACHE', 'ARCHIVES', 'LIMIT'):
+        for key in ('CACHE', 'ARCHIVES', 'LIMIT', 'METERED_OK'):
             self.enterContext(patch.object(p, key, self.root / key))
         p.ARCHIVES.mkdir()
         (p.CACHE / 'incoming').mkdir(parents=True)
@@ -49,6 +49,19 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(p.limit(), 2)
         self.assertEqual(p.session_settings(p.limit())['upload_rate_limit'], 2000000)
         self.assertFalse(p.LIMIT.exists())
+
+    def test_metered_connections_pause_sharing_unless_allowed(self):
+        # issue #524: 1 and 3 are NetworkManager's "yes" and "guessed yes".
+        for value, expected in ((1, True), (3, True), (0, False), (2, False), (4, False)):
+            answer = subprocess.CompletedProcess([], 0, f'(<uint32 {value}>,)\n', '')
+            with patch.object(p.subprocess, 'run', return_value=answer):
+                self.assertEqual(p.metered(), expected, value)
+                if expected:
+                    p.METERED_OK.touch()
+                    self.assertFalse(p.metered())
+                    p.METERED_OK.unlink()
+        with patch.object(p.subprocess, 'run', side_effect=FileNotFoundError):
+            self.assertFalse(p.metered())
 
     def test_explicit_rate_and_off_override_default(self):
         p.LIMIT.write_text('8')

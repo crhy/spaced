@@ -1,6 +1,5 @@
 {
   "AlternateErrorPagesEnabled": false,
-  "BackgroundModeEnabled": false,
   "BraveAIChatEnabled": false,
   "BraveNewsDisabled": true,
   "BraveP3AEnabled": false,
@@ -19,10 +18,7 @@
     }
   },
   "FeedbackSurveysEnabled": false,
-  "MetricsReportingEnabled": false,
   "PromotionalTabsEnabled": false,
   "SafeBrowsingExtendedReportingEnabled": false,
-  "SafeBrowsingProtectionLevel": 0,
-  "SearchSuggestEnabled": false,
   "UrlKeyedAnonymizedDataCollectionEnabled": false
 }

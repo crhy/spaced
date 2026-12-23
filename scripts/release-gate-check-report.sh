@@ -7,6 +7,9 @@
 # verdict line says PASS - i.e. the candidate passed scripts/release-gate.sh
 # at this very commit. No report, a stale commit, or a FAIL verdict refuses.
 #
+# The ISO and the Packages index must also be the very files that were tested
+# (issue #551).
+#
 # Usage: scripts/release-gate-check-report.sh [VERSION] [COMMIT]
 # VERSION defaults to the VERSION file; COMMIT defaults to HEAD.
 set -euo pipefail
@@ -32,6 +35,14 @@ REPORT="$GATE_DIR/$VERSION/report.md"
 [[ -f $REPORT ]] || die "no release gate report for $VERSION: run scripts/release-gate.sh first (expected $REPORT)"
 grep -qxF "version: $VERSION" "$REPORT" || die "the report at $REPORT is not for version $VERSION"
 grep -qxF "commit: $COMMIT" "$REPORT" || die "the report at $REPORT is not for commit $COMMIT; re-run scripts/release-gate.sh on this commit"
+check_file() {
+    local key=$1 file=$2
+    [[ -f $file ]] || die "the tested file is missing: $file"
+    grep -qxF "$key: $(sha256sum "$file" | cut -d' ' -f1)" "$REPORT" ||
+        die "$file is not the one the release gate has tested"
+}
+check_file iso_sha256 "${SPACED_RELEASE_ISO:-$ROOT/build/iso/spaced-linux-$VERSION-amd64.iso}"
+check_file packages_sha256 "${SPACED_APT_REPO_DIR:-$ROOT/spaced-apt}/dists/spaced/main/binary-amd64/Packages"
 grep -qxF "verdict: PASS" "$REPORT" || die "the release gate report for $VERSION does not say PASS"
 
 echo "Release gate report for $VERSION at $COMMIT: PASS"

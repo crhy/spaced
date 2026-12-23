@@ -1695,18 +1695,23 @@ class App(Gtk.Window):
         enabled.bind_property("active", rate, "sensitive", GObject.BindingFlags.SYNC_CREATE)
         row.pack_end(rate, False, False, 0)
         box.pack_start(row, False, False, 0)
+        metered = Gtk.CheckButton(label="Also share on metered connections, such as a phone hotspot")
+        metered.set_active(os.path.exists("/etc/spaced-update-metered"))
+        enabled.bind_property("active", metered, "sensitive", GObject.BindingFlags.SYNC_CREATE)
+        box.pack_start(metered, False, False, 0)
         info = Gtk.Label(xalign=0, wrap=True, max_width_chars=52)
         info.set_text(
             "This setting also appears in Spaced Bazaar. BitTorrent shares only "
             "signed Spaced system packages for up to 7 days, even when "
             "this window is closed. Peers can see your IP address and package "
-            "identifiers. This uses data on metered connections too.\n\n"
+            "identifiers.\n\n"
             "The default is 2 MB/s for the whole computer. Turn sharing off to "
             "stop peer downloads and uploads. Regular APT updates still work.")
         box.pack_start(info, False, False, 0)
         dialog.show_all()
         response = dialog.run()
         new_limit = rate.get_value_as_int() if enabled.get_active() else 0
+        new_metered = "metered" if metered.get_active() else "unmetered"
         dialog.destroy()
         if response != Gtk.ResponseType.OK:
             return
@@ -1714,7 +1719,7 @@ class App(Gtk.Window):
         def apply():
             try:
                 run_capture(["pkexec", "/usr/lib/spaced-linux/spaced-peer-limit",
-                             str(new_limit)], timeout=None)
+                             str(new_limit), new_metered], timeout=None)
             except (RuntimeError, OSError) as exc:
                 GLib.idle_add(self._sharing_error, str(exc))
 

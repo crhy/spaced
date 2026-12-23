@@ -46,7 +46,7 @@ Presentation {
             height: 100; color: "#e817191d"
             Text {
                 anchors.centerIn: parent
-                text: "Make the desktop yours\nChoose from thirteen complete themes inspired by classic and modern desktops."
+                text: "Make the desktop yours\nChoose a complete theme, inspired by classic and modern desktops."
                 color: "#f4f5f7"; font.pixelSize: 17; font.bold: true
                 horizontalAlignment: Text.AlignHCenter
             }

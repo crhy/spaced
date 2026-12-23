@@ -456,7 +456,7 @@ qemu_smoke = Path("scripts/vm/qemu/smoke-iso.sh").read_text(encoding="utf-8")
 assert "SPACED_QEMU_ACCEL" in qemu_smoke and "tcg,thread=multi" in qemu_smoke, \
     "headless ISO smoke testing has no non-KVM fallback"
 monthly_workflow = Path(".github/workflows/monthly-iso.yml").read_text(encoding="utf-8")
-assert 'cron: "23 9 1 * *"' in monthly_workflow and "make release" in monthly_workflow \
+assert 'cron: "23 9 1 * *"' in monthly_workflow and "make iso-build" in monthly_workflow and "make release" not in monthly_workflow \
     and "make iso-smoke-kvm" in monthly_workflow and "make network-services-gate" in monthly_workflow \
     and "actions/checkout@11d5960a326750d5838078e36cf38b85af677262" in monthly_workflow \
     and "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02" in monthly_workflow, \
@@ -503,9 +503,11 @@ assert 'scripts/test-upgrade-packages.sh "$(abspath $(APT_REPO_DIR))"' in makefi
     and "Refusing publication without an installed-system dpkg status fixture" in makefile_text, \
     "APT repository publication can bypass rolling-upgrade solver validation"
 publish_recipe = makefile_text.split("apt-repo-publish:", 1)[1]
-assert "published-upgrade-network-gate: apt-repo" in makefile_text \
-    and "verify-published-upgrade-evidence.sh" in publish_recipe \
-    and publish_recipe.index("verify-published-upgrade-evidence.sh") < publish_recipe.index("git add -A"), \
+publish_candidate = Path("scripts/publish-apt-candidate.sh").read_text(encoding="utf-8")
+assert "$(MAKE) apt-repo" not in publish_recipe \
+    and "release-gate-check-report.sh" in publish_recipe \
+    and "publish-apt-candidate.sh" in publish_recipe \
+    and publish_candidate.index("verify-published-upgrade-evidence.sh\" \"$1\"") < publish_candidate.index("add -A"), \
     "APT publication can bypass the released-ISO upgrade and network-services evidence"
 for gpu_source in (qemu_common, qemu_smoke, makefile_text):
     assert "virtio-gpu-pci" not in gpu_source and "virtio-vga" not in gpu_source, \
@@ -519,7 +521,7 @@ wallpaper_root = root / "usr/share/backgrounds/spaced"
 
 with open(root / "etc/calamares/modules/welcome.conf", encoding="utf-8") as source:
     welcome = yaml.safe_load(source)
-assert welcome["requirements"]["requiredStorage"] == 5, "Calamares storage minimum must be 5 GB"
+assert welcome["requirements"]["requiredStorage"] == 20, "Calamares storage minimum must be 20 GB (issue #546)"
 
 with open(root / "usr/share/spaced-themes/themes.json", encoding="utf-8") as source:
     themes = json.load(source)["themes"]
@@ -1615,6 +1617,11 @@ assert "/usr/local/bin/spaced-flatpak-desktop-entries" not in flatpak_wrapper, \
 
 brave_policy = json.loads(
     (root / "etc/brave/policies/managed/spaced-extensions.json").read_text(encoding="utf-8"))
+brave_defaults = json.loads(
+    (root / "etc/brave/policies/recommended/spaced-defaults.json").read_text(encoding="utf-8"))
+assert brave_defaults["SafeBrowsingProtectionLevel"] == 0 and not set(brave_defaults) & set(brave_policy), \
+    "Brave settings a user may change are locked again (issue #579)"
+brave_policy.update(brave_defaults)
 ublock = brave_policy["ExtensionSettings"]["jcokkipkhhgiakinbnnplhkdbjbgcgpe"]
 assert brave_policy["ExtensionManifestV2Availability"] == 2 \
     and ublock["installation_mode"] == "normal_installed", \
@@ -2302,12 +2309,15 @@ assert "dpkg --force-confdef --force-confold --configure --pending" in update_he
     "Spaced Update must finalize package scripts and release triggers after APT"
 assert "cleanup-plan" in update_helper and "cleanup-apply" in update_helper, \
     "Spaced Update cleanup modes are missing (issue #217)"
-assert "CLEANUP_PROTECTED_PATTERNS" in update_helper, \
-    "Spaced Update cleanup protection list is missing (issue #217)"
-protected = update_helper.split("CLEANUP_PROTECTED_PATTERNS", 1)[1].split(")", 1)[0]
-for required_pattern in ("spaced-meta", "mate-", "compiz"):
+protected = (root / "usr/lib/spaced-linux/protected-packages").read_text(encoding="utf-8").splitlines()
+for required_pattern in ("spaced-meta", "mate-panel", "mate-session-manager", "compiz*", "lightdm",
+                         "elogind", "libpam-elogind", "polkitd", "sudo", "linux-image-amd64", "sysvinit-core"):
     assert required_pattern in protected, \
-        f"Spaced Update cleanup does not protect {required_pattern} (issue #217)"
+        f"updates and Clean Up do not protect {required_pattern} (issues #217, #518)"
+for reader in ("overlays/usr/lib/spaced-linux/spaced-update-helper",
+               "overlays/usr/lib/spaced-linux/spaced-update-apt-guard", "scripts/test-upgrade-packages.sh"):
+    assert "protected-packages" in Path(reader).read_text(encoding="utf-8"), \
+        f"{reader} does not use the one list of protected packages (issue #518)"
 assert "uname -r" in update_helper, \
     "Spaced Update cleanup must protect the running kernel (issue #217)"
 assert "MODE == apt-install || $MODE == cleanup-apply" in update_helper, \
@@ -2588,14 +2598,16 @@ fi
 # as the full repository publication path.
 single_publish=scripts/publish-apt-package.sh
 gate_line=$(grep -n -m1 'published-upgrade-network-gate.sh' "$single_publish" | cut -d: -f1)
-verify_line=$(grep -n -m1 'verify-published-upgrade-evidence.sh' "$single_publish" | cut -d: -f1)
-push_line=$(grep -n -m1 'git push' "$single_publish" | cut -d: -f1)
-if [[ -z $gate_line || -z $verify_line || -z $push_line \
-      || $gate_line -ge $verify_line || $verify_line -ge $push_line ]] \
+# shellcheck disable=SC2016  # the script's own text
+push_line=$(grep -n -m1 'publish-apt-candidate.sh $OUT' "$single_publish" | cut -d: -f1)
+if [[ -z $gate_line || -z $push_line || $gate_line -ge $push_line ]] \
+    || grep -Fq 'git push' "$single_publish" \
     || ! grep -Fq 'Do not push this candidate yet.' "$single_publish"; then
     echo "Single-package publication can bypass the released-ISO/network evidence gate." >&2
     exit 1
 fi
+
+python3 scripts/check-docs.py
 
 # Issue #495 / task rel1-spaced-hermetic-tests: the test suite runs hermetically
 # inside scripts/run-hermetic-tests.sh - a private user namespace with a fake

@@ -2,6 +2,30 @@
 
 ## 12.26.4 - unreleased
 
+- Your panel, terminal colours and window buttons stay the way you set them (#509). Every login used to put the theme's values back; now only choosing a theme does.
+- The tray no longer crashes and stays away after a program has used its own D-Bus session (#513).
+- Modern USB printers work without a driver again (#510): the service for them never started, because its start script mistook itself for the running program.
+- Spaced Update asks before it removes anything, and never removes the login service, the X server, administrator rights, the kernel or the boot loader (#518). It stops before a full disk (#523), names packages on hold instead of blaming the mirrors (#514), leaves a customised package source alone (#517), and one Flatpak that cannot update no longer fails a good system update (#522).
+- Undo Last Update says so when a restore point contains home folders (#520) and when an undo stopped half-way (#519).
+- The progress of an update moves evenly and marks the right step (#515, #563, #564), Cancel stops the whole check (#561), Clean Up removes the unused packages even when one must stay (#562), and the window fits the monitor it is on (#558). A stray file can no longer block all updates (#516).
+- Files in `/etc` that you edited survive updates (#526). All of Spaced's own files there are now registered with dpkg.
+- System logs are rotated (#527), and a program that crashes again and again keeps one crash file instead of filling the disk (#557).
+- A new kernel becomes the default only when the login screen appears and the NVIDIA module exists for it (#547). Where GRUB cannot remember a first try - btrfs, LVM, RAID - the old kernel stays the default until the new one was started once by hand (#555).
+- A graphics card of another brand added later gets its firmware automatically (#545). The installer asks for 20 GB instead of 5 (#546) and keeps `lvm2` for a system on an LVM volume (#576).
+- GPU Manager: Restore Graphics brings back the driver you replaced (#531), nothing freezes during a check or a restore (#532), an interrupted driver installation is offered for repair (#535), a cancelled password keeps the trial question open (#534), built-in Ryzen graphics are recognised (#528), AMD drivers are offered only for AMD cards (#530), and the main screen gets the offer to double its size (#529).
+- AI programs find the graphics card also when its driver was slow at the start (#533).
+- Sound Manager: the Effects page works (#536), the window follows light themes (#537), it opens and offers a repair when the sound server is down (#538), Bluetooth headsets show their real profiles (#539), and left/right balance is kept (#570).
+- Icon repair, Ctrl+Alt+M and the Sound Manager work in every language (#541). Copying several files to the desktop repairs all their icons (#540).
+- Shift+Super keyboard shortcuts work (#542): the zoom plug-in no longer takes the keyboard. This is a rebuilt `compiz-plugins-main` (`0.8.18-8+spaced12.26.4`).
+- Printing: paper jams and empty trays are reported (#544), printers with accents in their name or an IPv6 address are found (#543), and a slow printer gets up to three minutes (#591).
+- `flatpak install flathub <app>` no longer asks which installation to use (#521). Built-in apps such as Pluma or Eye of MATE can be removed, and the menu says what happened (#525).
+- Turning Spaced Workspaces off puts every desktop file back (#548), and its example Conky widgets appear (#580).
+- One damaged settings file no longer stops all other repairs at login (#565).
+- The lock screen has a picture (#590). A Cairo-Dock you started yourself is left alone (#583), and so is the Adwaita pointer (#584).
+- Update sharing pauses on phone hotspots and other metered connections, unless you allow it (#524).
+- Safe Browsing, search suggestions and the other settings Brave permits as defaults can be changed again (#579).
+- Smaller fixes: #534, #556, #559, #560, #566 to #569, #571 to #575, #577, #578, #581, #582.
+- For maintainers: one list of release tests (#553), tied to the exact ISO and packages (#551); publishing builds nothing again (#550, #552); `make iso-build` is the way to only build an ISO (#549); skipped printing cases fail a release (#585); `make check` runs the suite once (#586); a rebuilt ISO is installed again for the soak test (#512).
 - The GPU Driver Manager can install the driver for GTX 10-series cards (#507). Devuan names that driver's modules `nvidia-current`; the installer took them for missing or blocked and always removed the driver again.
 - Undo Last Update says before it starts that the computer restarts by itself at the end, and asks you to save your work first (#506). It used to promise a restart you could postpone, and unsaved work was lost.
 - Spaced Update offers Flatpak updates to a new major version, such as 3.9 to 4.0 or 25.8 to 26.2, which it used to hide (#505).
@@ -202,7 +226,6 @@
   to commit SHAs, `make apt-clone` clones with a verified branch and
   commit, and the transition staging script is wired into `make prepare`
   so the pinned `xkb-data 2.47-1` is staged.
-||||||| e74f7b0
 - The optional VirtualBox try-out image (`VDI=1`) and the VirtualBox release
   smoke gates are removed; the KVM BIOS and UEFI smokes stay the boot proof.
 - The settings package declares `/etc/apt/sources.list.d/spaced-apt.list` a conffile, so an administrator's mirror override survives the next settings upgrade; `scripts/spaced-upgrade-testing.sh` opts into testing through its own `spaced-testing.list` and no longer rewrites the package-owned file.
@@ -241,7 +264,7 @@
   earlier releases, default to 2 MB/s total upload, including on metered
   networks. Upgrades preserve Off and custom limits. Peers can see IP
   addresses and package identifiers.
-  See [Update sharing](docs/UPDATE-SHARING.md) for limits and verification.
+  See [Update sharing](docs/user/UPDATE-SHARING.md) for limits and verification.
 
 ## 12.26.3 - 2026-12-18
 

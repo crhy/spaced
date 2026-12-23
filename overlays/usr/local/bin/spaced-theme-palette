@@ -231,6 +231,8 @@ def sync_rustdesk_theme(config_home, home, dark):
         Path(home) / ".var/app/com.rustdesk.RustDesk/config/RustDesk/RustDesk_local.toml",
     )
     for path in paths:
+        if not path.parent.is_dir():
+            continue  # RustDesk was never used here (issue #581)
         path = path.resolve()
         try:
             old_text = path.read_text(encoding="utf-8")

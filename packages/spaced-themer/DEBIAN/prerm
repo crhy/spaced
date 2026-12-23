@@ -1,0 +1,16 @@
+#!/bin/sh
+# Give every user the desktop files back that Spaced Workspaces had put away for
+# another workspace, before the program that can do it is gone (issue #548).
+set -e
+if [ "${1:-}" = remove ] && [ -x /usr/local/bin/spaced-workspaces ]; then
+    for home in /home/*; do
+        [ -d "$home/.local/share/spaced-workspaces/desktops" ] || continue
+        user=$(stat -c %U "$home")
+        [ "$user" != root ] && [ "$user" != UNKNOWN ] || continue
+        for command in stop desktop-restore; do
+            runuser -u "$user" -- env HOME="$home" \
+                /usr/local/bin/spaced-workspaces "$command" >/dev/null 2>&1 || true
+        done
+    done
+fi
+exit 0

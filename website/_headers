@@ -14,11 +14,14 @@
 # Screenshots are refreshed per release. A short, non-immutable lifetime lets
 # new renders reach visitors immediately instead of being frozen for a year by
 # the rule above (which Cloudflare Pages deploy purges cannot reach for
-# already-cached immutable responses).
+# already-cached immutable responses). "!" drops the value of the general rule:
+# without it both are sent, and the longer one wins.
 /assets/screenshots/*
+  ! Cache-Control
   Cache-Control: public, max-age=3600
 
 # Theme renders are re-made per release for the same reason, so they get the
 # same short lifetime instead of the immutable year above.
 /assets/themes/*
+  ! Cache-Control
   Cache-Control: public, max-age=3600

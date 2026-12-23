@@ -11,7 +11,7 @@ OUTPUT=${2:-$ROOT/build/compiz-plugins-main}
 mkdir -p "$OUTPUT"
 OUTPUT=$(cd "$OUTPUT" && pwd)
 PATCHES="$ROOT/patches/compiz-plugins-main"
-VERSION=2:0.8.18-8+spaced12.26
+VERSION=2:0.8.18-8+spaced12.26.4
 for tool in curl sha256sum dpkg-source patch; do
     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
 done
@@ -49,8 +49,10 @@ compiz-plugins-main ($VERSION) unstable; urgency=medium
   * ezoom: release that wheel grab while a button other than the configured
     wheel buttons is pressed, so shortcuts that share the modifier chord
     (Shift+Super+left-drag paints Fire Writing) start again.
+  * ezoom: give the keyboard back after taking that wheel grab, so Shift+Super
+    keyboard shortcuts of other programs work (Spaced #542).
 
- -- Spaced Linux Developers <dev@spacedlinux.com>  Fri, 30 Oct 2026 00:00:00 +0000
+ -- Spaced Linux Developers <dev@spacedlinux.com>  Tue, 22 Dec 2026 00:00:00 +0000
 
 EOF
 cat "$source_dir/debian/changelog" >> "$build_dir/changelog"

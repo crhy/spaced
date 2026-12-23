@@ -20,9 +20,11 @@ website that links an absent or wrongly checksummed image. Replace
    digest or fingerprint.
    Not before it: no ISO build.
 
-3. **Build the ISO and its checksum.**
-   `make release`
-   Passed: `build/iso/spaced-linux-<version>-amd64.iso` and its `.sha256`
+3. **Build the ISO, its checksum and the APT candidate, and run every gate.**
+   `SPACED_SUDO_PW=... make release VERSION=<version>` builds both from this
+   commit and then runs `scripts/release-gate.sh`, whose report publishing asks
+   for. `make iso-build` builds only the ISO.
+   Passed: `build/release-gate/<version>/report.md` says PASS, `build/iso/spaced-linux-<version>-amd64.iso` and its `.sha256`
    exist, and `sha256sum -c` passes in that directory.
    Not before it: no website publish, no tag, no APT publication.
 
@@ -64,12 +66,11 @@ website that links an absent or wrongly checksummed image. Replace
    pushing to `main` deploys the site (`CLOUDFLARE-PAGES.md`).
 
 8. **Publish the APT repository.**
-   `make apt-repo` to build and test it locally, then run
-   `make published-upgrade-network-gate UPGRADE_STATUS_FILES=<paths>`.
-   For a new OS version whose same-version ISO is not public yet, add
-   `UPGRADE_BASE_VERSION=<previous-public-version>`; package revisions of the
-   current public OS version use the default. Only after that passes, run
-   `make apt-repo-publish UPGRADE_STATUS_FILES=<paths>`
+   `make release` in step 3 has built and tested the candidate in `spaced-apt`.
+   Run `make apt-repo-publish UPGRADE_STATUS_FILES=<paths>`: it builds nothing,
+   and publishes exactly the candidate and ISO named in the gate report.
+   `make apt-repo` always starts again from the published repository; after it,
+   the gates must run again.
    Passed: publication refuses to start without an installed-system dpkg status
    fixture (collect one with `scripts/tests/collect-upgrade-status.sh` on the
    previous ISO); the checksummed public ISO upgrades through its real Spaced
@@ -82,8 +83,8 @@ website that links an absent or wrongly checksummed image. Replace
    already published version, so any content change needs a new package
    revision. To publish one already-built package without a full build, use
    `scripts/publish-apt-package.sh`; it stages a candidate but does not publish
-   it. Run its printed public-ISO/network gate and exact-evidence verifier
-   commands before the manual commit and push.
+   it. Run the two commands it prints: the public-ISO/network gate, then
+   `scripts/publish-apt-candidate.sh`, which pushes only the tested candidate.
    The signed `Release` expires 180 days after its `Date`, so republish the
    repository at least every 180 days even with no package change
    (`make apt-repo-publish`, or `scripts/publish-apt-package.sh` to re-sign,

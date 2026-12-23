@@ -32,7 +32,7 @@ Open `http://localhost:8080`.
 
 ## Publishing a release
 
-Build and test the ISO first (`make release`, then the ISO smoke tests). Only then run:
+Build and test the ISO first (`make iso-build`, then the ISO smoke tests). Only then run:
 
 ```bash
 scripts/website-release.sh publish

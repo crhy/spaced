@@ -214,10 +214,10 @@ sudo apt update && sudo apt full-upgrade
 Restart after a kernel or graphics driver update, because the new one is not
 used until the machine restarts.
 
-Restart your PC right after the 11.26.1 or 11.26.2 update. Both update the
-login service (elogind), and 11.26.1 also replaces the kernel. Save your work
-before you start. Once the update finishes, apps can lose network access and
-sound until you restart. If **Restart** in the menu asks for your password or
+Restart your PC right after an update that replaces the kernel or the login
+service (elogind); Spaced Update says so before it starts. Save your work
+first. Once such an update finishes, apps can lose network access and sound until
+you restart. If **Restart** in the menu asks for your password or
 does nothing, open a terminal and run `sudo reboot`.
 
 ### Get help or report a bug
@@ -244,7 +244,7 @@ A Devuan- or Debian-based build host is recommended.
 git clone https://github.com/crhy/spaced.git
 cd spaced
 make deps
-make release
+make iso-build
 ```
 
 ISO preparation intentionally stops when a standalone component or signing
@@ -284,7 +284,6 @@ make iso-build
 make iso-test
 make iso-smoke
 make vm-start
-make release
 make clean
 make cache-clean
 ```

@@ -32,7 +32,8 @@ THEMES_JSON="/usr/share/spaced-themes/themes.json"
 STATE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/spaced"
 # Singleton guard.
 LOCK="$XDG_RUNTIME_DIR/spaced-theme-monitor.lock"
-exec 8>"$LOCK" 2>/dev/null || true
+# In braces, so that only this line is silenced and not the whole script (#582).
+{ exec 8>"$LOCK"; } 2>/dev/null || true
 
 get_gtk() {
     gsettings get org.mate.interface gtk-theme 2>/dev/null | tr -d "'"

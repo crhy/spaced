@@ -19,17 +19,23 @@ set_mime_opt_in() {
     file="$HOME/.config/mimeapps.list"
     case "$mode" in
         enable)
-            if [ ! -e "$file" ]; then
-                mkdir -p -- "${file%/*}"
-                printf '[Default Applications]\n' >"$file"
-                printf 'Created %s with a [Default Applications] header.\n' "$file"
-            fi
-            if grep -qxF -- "$line" "$file"; then
-                printf 'Wine is already the handler for .exe files in %s\n' "$file"
-            else
-                printf '%s\n' "$line" >>"$file"
-                printf 'Added %s to %s: double-clicking a .exe now runs it here.\n' "$line" "$file"
-            fi
+            mkdir -p -- "${file%/*}"
+            [ -e "$file" ] || : >"$file"
+            # The line belongs under [Default Applications], and must not stay
+            # listed under [Removed Associations] (issue #578).
+            awk -v line="$line" -v key="${line%%=*}=" '
+                function add() { if (!done) print line; done = 1 }
+                /^\[/ { section = $0 }
+                index($0, key) == 1 && section == "[Default Applications]" { next }
+                index($0, key) == 1 && section == "[Removed Associations]" {
+                    gsub(/spaced-wine-run\.desktop;?/, "")
+                    if ($0 == key) next
+                }
+                { print }
+                $0 == "[Default Applications]" { add() }
+                END { if (!done) { print "[Default Applications]"; add() } }
+            ' "$file" >"$file.tmp" && mv -- "$file.tmp" "$file"
+            printf 'Added %s to %s: double-clicking a .exe now runs it here.\n' "$line" "$file"
             ;;
         disable)
             if [ ! -e "$file" ]; then

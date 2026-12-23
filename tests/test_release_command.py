@@ -22,6 +22,7 @@ VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
 GATES = [
     "apt-repo",
     "printing-gate",
+    "screen-fit-gate",
     "iso-smoke-kvm",
     "iso-smoke-kvm-efi",
     "live-checks",  # #496: home ownership + Flatpak as the desktop user
@@ -33,6 +34,7 @@ GATES = [
     "idle-duplicates-gate",
     "undo-update-gate",
     "boot-fallback-gate",
+    "soak-gate (full length)",
 ]
 
 STUBS = [

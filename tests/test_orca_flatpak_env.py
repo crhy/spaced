@@ -140,13 +140,13 @@ class OrcaFlatpakEnvTests(unittest.TestCase):
     def test_installing_orca_fixes_it_in_the_same_session(self):
         result = self.run_wrapper(['install', APP_ID])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.calls(), [f'install {APP_ID}', OVERRIDE])
+        self.assertEqual(self.calls(), [f'install --user {APP_ID}', OVERRIDE])
         self.assertTrue(self.marker.exists())
 
     def test_installing_another_app_touches_no_override(self):
         result = self.run_wrapper(['install', 'org.gimp.GIMP'])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.calls(), ['install org.gimp.GIMP'])
+        self.assertEqual(self.calls(), ['install --user org.gimp.GIMP'])
         self.assertFalse(self.marker.exists())
 
 

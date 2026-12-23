@@ -8,3 +8,94 @@ from an issue comment and never from the uncommitted working copy. An issue with
 no entry stays open.
 
 # 42|scripts/check.sh
+
+# 12.26.4: the code audit of December 22, 2026 (#504 to #591).
+503|cd tests && python3 -B -m unittest -q test_boot_fallback test_system_audit.KernelTests
+504|cd tests && python3 -B -m unittest -q test_desktop_reliability.ThemeMonitorSupervisionTests
+505|cd tests && python3 -B -m unittest -q test_flatpak_update_versions
+506|cd tests && python3 -B -m unittest -q test_update_undo
+507|cd tests && python3 -B -m unittest -q test_nvidia_module_names
+508|cd tests && python3 -B -m unittest -q test_sound_manager_rebuild_once
+509|cd tests && python3 -B -m unittest -q test_login_keeps_user_settings
+510|cd tests && python3 -B -m unittest -q test_ipp_usb_init
+511|! grep -rq "xkb-data_2.47" scripts Makefile dependency.json
+512|grep -q 'SPACED_VERSION-${ISO_SHA256:0:16}' scripts/vm/soak-gate.sh
+513|grep -q NO_AT_BRIDGE=1 overlays/usr/local/share/dbus-1/services/org.mate.panel.applet.NotificationAreaAppletFactory.service && grep -q NotificationAreaAppletFactory.service scripts/iso/build-local-packages.sh
+514|cd tests && python3 -B -m unittest -q test_update_plan_safety
+515|cd tests && python3 -B -m unittest -q test_update_plan_safety
+516|! grep -rq "/run/lock/spaced-update.lock" overlays scripts
+517|cd tests && python3 -B -m unittest -q test_update_plan_safety
+518|cd tests && python3 -B -m unittest -q test_update_plan_safety
+519|cd tests && python3 -B -m unittest -q test_update_undo
+520|cd tests && python3 -B -m unittest -q test_update_undo
+521|cd tests && python3 -B -m unittest -q test_desktop_audit
+522|cd tests && python3 -B -m unittest -q test_update_plan_safety
+523|cd tests && python3 -B -m unittest -q test_update_plan_safety
+524|cd tests && python3 -B -m unittest -q test_spaced_peers
+525|cd tests && python3 -B -m unittest -q test_desktop_audit
+526|cd tests && python3 -B -m unittest -q test_settings_conffile_takeover
+527|cd tests && python3 -B -m unittest -q test_system_audit
+528|cd tests && python3 -B -m unittest -q test_gpu_manager
+529|cd tests && python3 -B -m unittest -q test_graphics_audit
+530|cd tests && python3 -B -m unittest -q test_graphics_audit
+531|cd tests && python3 -B -m unittest -q test_graphics_audit
+532|grep -q run_in_background overlays/usr/lib/spaced-linux/spaced-gpu-manager.py && grep -q with_wait_window overlays/usr/lib/spaced-linux/spaced-nvidia-postboot.py
+533|cd tests && python3 -B -m unittest -q test_graphics_audit
+534|cd tests && python3 -B -m unittest -q test_graphics_audit
+535|cd tests && python3 -B -m unittest -q test_graphics_audit
+536|cd tests && python3 -B -m unittest -q test_sound_manager_audit
+537|cd tests && python3 -B -m unittest -q test_sound_manager_audit
+538|cd tests && python3 -B -m unittest -q test_sound_manager_audit
+539|cd tests && python3 -B -m unittest -q test_sound_manager
+540|cd tests && python3 -B -m unittest -q test_desktop_audit
+541|cd tests && python3 -B -m unittest -q test_sound_manager
+543|cd tests && python3 -B -m unittest -q test_printing_audit
+544|cd tests && python3 -B -m unittest -q test_printing_audit
+545|cd tests && python3 -B -m unittest -q test_system_audit
+546|cd tests && python3 -B -m unittest -q test_system_audit
+547|cd tests && python3 -B -m unittest -q test_boot_fallback test_system_audit.KernelTests
+548|cd tests && python3 -B -m unittest -q test_desktop_audit
+549|! grep -q "make release" README.md .github/workflows/monthly-iso.yml website/index.html
+550|cd tests && python3 -B -m unittest -q test_published_upgrade_network_gate test_clone_apt_repo
+551|cd tests && python3 -B -m unittest -q test_close_issues.ReleaseGateTests
+552|cd tests && python3 -B -m unittest -q test_published_upgrade_network_gate test_clone_apt_repo
+552|cd tests && python3 -B -m unittest -q test_apt_repo_atomic_commit
+553|cd tests && python3 -B -m unittest -q test_release_command
+555|cd tests && python3 -B -m unittest -q test_boot_fallback test_system_audit.KernelTests
+556|cd tests && python3 -B -m unittest -q test_system_audit
+557|cd tests && python3 -B -m unittest -q test_system_audit
+558|grep -q get_monitor_at_window overlays/usr/lib/spaced-linux/spaced-update.py
+559|cd tests && python3 -B -m unittest -q test_update_plan_safety
+560|grep -q "GLib.idle_add(tab.logline, line)" overlays/usr/lib/spaced-linux/spaced-update.py
+561|cd tests && python3 -B -m unittest -q test_update_cancel
+561|grep -q _check_stopped overlays/usr/lib/spaced-linux/spaced-update.py
+562|cd tests && python3 -B -m unittest -q test_update_cleanup
+563|cd tests && python3 -B -m unittest -q test_update_plan_safety
+564|grep -q "self.pbar.pulse()" overlays/usr/lib/spaced-linux/spaced-update.py
+565|cd tests && python3 -B -m unittest -q test_system_audit
+566|cd tests && python3 -B -m unittest -q test_graphics_audit
+567|cd tests && python3 -B -m unittest -q test_graphics_audit
+568|grep -q spaced-live-nvidia.conf overlays/etc/calamares/modules/shellprocess@spaced-cleanup.conf
+569|cd tests && python3 -B -m unittest -q test_sound_manager_audit
+570|cd tests && python3 -B -m unittest -q test_sound_manager
+570|cd tests && python3 -B -m unittest -q test_audio_restore
+571|cd tests && python3 -B -m unittest -q test_sound_manager_audit
+572|cd tests && python3 -B -m unittest -q test_sound_manager_audit
+573|python3 scripts/check-docs.py
+574|cd tests && python3 -B -m unittest -q test_system_audit
+575|cd tests && python3 -B -m unittest -q test_system_audit
+576|cd tests && python3 -B -m unittest -q test_system_audit
+577|cd tests && python3 -B -m unittest -q test_desktop_audit
+578|cd tests && python3 -B -m unittest -q test_desktop_audit
+580|cd tests && python3 -B -m unittest -q test_desktop_audit
+581|cd tests && python3 -B -m unittest -q test_desktop_audit
+582|cd tests && python3 -B -m unittest -q test_desktop_audit
+583|cd tests && python3 -B -m unittest -q test_desktop_audit
+584|cd tests && python3 -B -m unittest -q test_desktop_audit
+585|grep -q REQUIRE_ALL=1 scripts/release-gate.sh && grep -q "needs all of them" scripts/printing-gate.sh
+586|! grep -q "unittest discover" Makefile
+587|python3 scripts/check-docs.py
+588|python3 scripts/check-docs.py
+589|python3 scripts/check-docs.py
+590|cd tests && python3 -B -m unittest -q test_desktop_audit
+591|cd tests && python3 -B -m unittest -q test_printing_audit

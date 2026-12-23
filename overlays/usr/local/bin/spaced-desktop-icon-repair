@@ -306,50 +306,45 @@ def watch():
     screen = display.get_default_screen()
     loop = GLib.MainLoop()
     pending = 0
+    waiting = set()   # everything named since the last run: files, "metadata", ALL
+    ALL = object()
     monitors = []
 
     def settle():
         nonlocal pending
         pending = 0
-        repair_once()
-        return GLib.SOURCE_REMOVE
-
-    def settle_metadata():
-        nonlocal pending
-        pending = 0
-        rectangles = usable_rectangles(screen_rectangles())
-        if rectangles:
-            repaired = repair_desktop_metadata(
-                config / "caja" / "desktop-metadata", rectangles)
-            if repaired:
-                print("Re-placed desktop icons stored off screen: " + ", ".join(repaired))
-        return GLib.SOURCE_REMOVE
-
-    def settle_file(target):
-        def repair_named_file():
-            nonlocal pending
-            pending = 0
-            # a04-4: query only the file the monitor named, never the whole
-            # desktop, so one changed icon costs one gio info call.
-            rectangles = usable_rectangles(screen_rectangles())
-            if rectangles:
-                repaired = repair_file_icon(target, rectangles)
-                if repaired:
-                    print("Re-placed desktop icons stored off screen: "
-                          + ", ".join(repaired))
+        work = set(waiting)
+        waiting.clear()
+        if ALL in work:   # a check of everything covers every single file
+            repair_once()
             return GLib.SOURCE_REMOVE
-        return repair_named_file
+        rectangles = usable_rectangles(screen_rectangles())
+        if not rectangles:
+            return GLib.SOURCE_REMOVE
+        repaired = []
+        if "metadata" in work:
+            repaired += repair_desktop_metadata(
+                config / "caja" / "desktop-metadata", rectangles)
+        # a04-4: query only the files the monitor named, never the whole
+        # desktop, so one changed icon costs one gio info call.
+        for target in sorted(str(item) for item in work if item != "metadata"):
+            repaired += repair_file_icon(target, rectangles)
+        if repaired:
+            print("Re-placed desktop icons stored off screen: " + ", ".join(repaired))
+        return GLib.SOURCE_REMOVE
 
-    def schedule(delay, callback):
+    def schedule(delay, target):
         # Rearranging monitors, downloading a file, and Caja updating its
-        # metadata can each emit a burst. Run once after the burst settles.
+        # metadata can each emit a burst. Collect it and run once after it
+        # settles: a later event must not replace an earlier one (issue #540).
         nonlocal pending
+        waiting.add(target)
         if pending:
             GLib.source_remove(pending)
-        pending = GLib.timeout_add_seconds(delay, callback)
+        pending = GLib.timeout_add_seconds(delay, settle)
 
     def layout_changed(*_args):
-        schedule(3, settle)
+        schedule(3, ALL)
 
     def icon_changed(_monitor, file, other_file, _event_type):
         # a04-4: repair exactly what the monitor named - the shared Caja
@@ -358,12 +353,7 @@ def watch():
         # child in the file slot (other_file is None); accept whichever
         # slot carries it.
         target = watched_icon_target(other_file or file, config)
-        if target is None:
-            schedule(2, settle)
-        elif target == "metadata":
-            schedule(2, settle_metadata)
-        else:
-            schedule(2, settle_file(target))
+        schedule(2, ALL if target is None else target)
 
     screen.connect("size-changed", layout_changed)
     screen.connect("monitors-changed", layout_changed)

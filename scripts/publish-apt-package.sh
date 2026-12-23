@@ -125,10 +125,9 @@ gpg --batch --homedir "$work/verify-key" --no-default-keyring \
     --keyring "$ROOT/overlays/usr/share/keyrings/spaced-archive-keyring.gpg" \
     --verify "$work/InRelease" >/dev/null
 
-# Task rel4: publishing needs the release gate report for this exact version
-# and commit to say PASS (scripts/release-gate.sh writes it). Checked after
-# the signing identity, before the repository changes.
-"$ROOT/scripts/release-gate-check-report.sh" || die "no passing release gate report for this version and commit"
+# Adding a package to the local candidate publishes nothing, so it needs no gate
+# report: the gate can only test a candidate that contains the package. The check
+# stands in front of the push, in publish-apt-candidate.sh (issue #552).
 
 # The final commit step: only now that every index is generated, signed and
 # verified does the repository change (a08-07).
@@ -155,5 +154,4 @@ printf 'Index entry verified: SHA256 %s\n' "$local_sha256"
 printf '%s\n' \
     'Do not push this candidate yet.' \
     "Next: bash $ROOT/scripts/vm/qemu/published-upgrade-network-gate.sh $OUT" \
-    "Then: bash $ROOT/scripts/tests/verify-published-upgrade-evidence.sh $OUT $ROOT/build/test-artifacts/published-upgrade-network/PASS.env" \
-    "Only after both pass: cd $OUT && git add -A && git commit -m 'Publish $package $version' && git push"
+    "Then: bash $ROOT/scripts/publish-apt-candidate.sh $OUT $ROOT/build/test-artifacts/published-upgrade-network/PASS.env 'Publish $package $version'"

@@ -32,7 +32,9 @@ sudo /usr/lib/spaced-linux/spaced-peer-limit 0
   are outside this feature.
 - A single unprivileged sysvinit worker uses libtorrent's public DHT. Peers
   can observe IP addresses and torrent identifiers and infer package versions.
-  Sharing continues when the window closes, including on metered networks.
+  Sharing continues when the window closes. On a metered connection, such as a
+  phone hotspot, it pauses: no uploads and no search for other computers. The
+  same window has a check box to share there as well (off by default).
   Protocol and discovery traffic can add overhead. The service does not open
   ports on the router or change firewall rules. Reachability depends on NAT.
 - Verified seeds live under `/var/cache/spaced-peers` for up to seven days

@@ -58,7 +58,20 @@ Launcher: $desktop_file" 2>/dev/null
             zenity --question --title="Uninstall $name?" --no-markup \
                 --text="Remove Debian package $native_package? Other software may depend on it." \
                 2>/dev/null || exit 0
-            exec pkexec env DEBIAN_FRONTEND=noninteractive apt-get remove -y -- "$native_package"
+            # Say what happened; a refusal used to look like nothing at all (#525).
+            output=$(pkexec env DEBIAN_FRONTEND=noninteractive LC_ALL=C \
+                apt-get remove -y -- "$native_package" 2>&1)
+            status=$?
+            if [[ $status == 126 ]]; then
+                exit 0  # the password window was closed
+            elif [[ $status != 0 ]]; then
+                reason=$(grep -m 1 '^Spaced Update: ' <<< "$output" || grep -m 1 '^E: ' <<< "$output" ||
+                    tail -n 1 <<< "$output")
+                show_error "$name could not be removed. $reason"
+                exit 1
+            fi
+            zenity --info --title="Uninstalled" --no-markup --text="$name was removed." 2>/dev/null
+            exit 0
         fi
         show_error "$name is not owned by an installed Flatpak or Debian package."
         exit 1

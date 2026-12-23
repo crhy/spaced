@@ -56,7 +56,7 @@ grub-set-default "$previous"
 # desktop explains it, and the new kernel is confirmed once it was chosen.
 filesystem=$(grub-probe --target=fs /boot/grub 2>/dev/null || true)
 abstraction=$(grub-probe --target=abstraction /boot/grub 2>/dev/null || true)
-case "$filesystem" in btrfs|zfs) abstraction=readonly ;; esac
+case "$filesystem" in btrfs|zfs) abstraction="cannot write" ;; esac
 if [ -n "$abstraction" ]; then
     echo untold > "$STATE/manual"
 else

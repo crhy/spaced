@@ -89,14 +89,29 @@ done
 # `flatpak install REMOTE APP_ID` command self-healing if the login-time
 # registration has not yet added one of the supported signed remotes.
 if [[ $install_command == true ]]; then
-    for argument in "${args[@]}"; do
-        case $argument in
-            flathub|spaced-github)
-                ensure_remote "$argument"
-                break
-                ;;
+    scope=--user
+    (( EUID == 0 )) && scope=--system
+    named_remote='' install_index=-1 operands=()
+    for index in "${!args[@]}"; do
+        case ${args[$index]} in
+            --user|--system|--installation|--installation=*) scope='' ;;
+            install) (( install_index >= 0 )) || install_index=$index ;;
+            flathub|spaced-github) named_remote=${args[$index]}; operands+=("${args[$index]}") ;;
+            -*) ;;
+            *) operands+=("${args[$index]}") ;;
         esac
     done
+    # Root gets the system-wide remotes; its own folder needs none.
+    [[ -z $named_remote || $scope == --system ]] || ensure_remote "$named_remote"
+    # Both remotes exist for the system and for each user, and Flatpak then asks
+    # which one to use, even with -y (issue #521). Answer it: the user's own, or
+    # the system for root. Another remote may exist in one place only: leave it.
+    if [[ -n $scope ]] && { [[ -n $named_remote ]] ||
+        [[ ${#operands[@]} == 1 && ${operands[0]} =~ ^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+){2,}$ &&
+           ! -e ${operands[0]} ]]; }; then
+        args=("${args[@]:0:install_index+1}" "$scope" "${args[@]:install_index+1}")
+        [[ -z $bundle_index ]] || bundle_index=$((bundle_index + 1))
+    fi
 fi
 
 if [[ -z $bundle_index ]]; then

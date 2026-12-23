@@ -110,7 +110,7 @@
         "installDependencies": "make deps",
         "validate": "make check",
         "buildIso": "make iso-build",
-        "buildRelease": "make release",
+        "buildRelease": "make iso-build",
         "testIso": "make iso-test"
     },
     "constraints": {

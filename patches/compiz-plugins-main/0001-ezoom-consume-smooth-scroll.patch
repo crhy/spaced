@@ -22,7 +22,7 @@ Forwarded: no
  	    return FALSE;
  
  	setScale (s, out, target);
-@@ -2394,6 +2395,67 @@
+@@ -2394,6 +2395,72 @@
      zoomAreaToWindow (w);
  }
  
@@ -69,6 +69,11 @@ Forwarded: no
 +            zs->wheelGrabIndex = pushScreenGrab (s, None, "ezoom-wheel");
 +            if (zs->wheelGrabIndex)
 +            {
++                /* The wheel needs only the pointer. pushScreenGrab takes the
++                 * keyboard too, and then no Shift+Super shortcut of another
++                 * program ever arrives (Spaced #542).
++                 */
++                XUngrabKeyboard (d->display, CurrentTime);
 +                /* pushScreenGrab uses owner_events=True. XI2 clients still
 +                 * receive their scroll valuators with that setting. Update
 +                 * our own grab so the server delivers events only to us.
@@ -90,7 +95,7 @@ Forwarded: no
  /* Event handler. Pass focus-related events on and handle XFixes events. */
  static void
  zoomHandleEvent (CompDisplay *d,
-@@ -2402,6 +2464,10 @@
+@@ -2402,6 +2469,10 @@
      CompScreen *s;
      XMotionEvent *mev;
      ZOOM_DISPLAY(d);

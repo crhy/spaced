@@ -79,6 +79,7 @@ network-icon-visible=false
 font='Roboto 10'
 
 [org.mate.screensaver]
+picture-filename='/usr/share/backgrounds/spaced/roman-carina-nebula.jpg'
 idle-activation-enabled=true
 lock-enabled=true
 

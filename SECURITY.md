@@ -59,6 +59,6 @@ The two delivery routes are described under "Release versioning" in
 
 ## Supported versions
 
-Security fixes are prepared for the current release line only: **11.26**, with
-**11.26.1** as its current patch release. Older release lines are not patched;
+Security fixes are prepared for the current release line only, the one on the
+[latest release](https://github.com/crhy/spaced/releases/latest) page. Older release lines are not patched;
 an installed system on an older line should be updated to the current one.

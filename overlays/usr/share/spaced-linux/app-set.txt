@@ -7,6 +7,7 @@ gdebi-core	apt
 gir1.2-gtk-3.0	apt
 gnome-keyring	flatpak
 libcanberra-gtk3-module	flatpak
+libnotify-bin	apt
 libpam-gnome-keyring	flatpak
 mate-calc	apt
 mate-screensaver	apt

@@ -66,12 +66,16 @@ deps: ## Install host build and test dependencies
 		python3-yaml desktop-file-utils apt-utils python3-gi gir1.2-gtk-3.0 xvfb bubblewrap \
 		system-config-printer-common python3-cups
 
+DISPLAY_TESTS := test_desktop_reliability test_hyprland_theme test_panel_applet_repair \
+	test_update_issue_277 test_xkill_live_cursor
+
 check: ## Validate configuration, scripts, themes, and desktop entries
 	$(HOST_RUN) scripts/tests/test-duplicate-apt-source.sh
 	$(HOST_RUN) scripts/tests/test-testing-upgrade.sh
 	$(HOST_RUN) scripts/tests/test-prune-apt-repo.sh
 	$(HOST_RUN) scripts/check.sh
-	$(HOST_RUN) env PYTHONDONTWRITEBYTECODE=1 xvfb-run -a python3 -m unittest discover -s tests
+	# check.sh has run the whole suite; these files skip tests without a display (#586).
+	$(HOST_RUN) env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=tests xvfb-run -a python3 -m unittest $(DISPLAY_TESTS)
 	$(HOST_RUN) env PYTHONDONTWRITEBYTECODE=1 xvfb-run -a python3 tests/gtk_desktop.py
 
 clean: ## Remove generated build data for the current release
@@ -179,6 +183,7 @@ lb-build: prepare ## Build the live ISO (requires sudo)
 	cp "$$iso" $(ISO_DIR)/$(ISO_NAME)
 	cd $(ISO_DIR)
 	sha256sum $(ISO_NAME) > $(ISO_NAME).sha256
+	git describe --always --abbrev=40 --match '' --dirty > $(ISO_NAME).commit
 	@echo "Built $(ISO_DIR)/$(ISO_NAME)"
 
 iso-build: lb-build ## Build the live ISO
@@ -289,25 +294,22 @@ apt-repo: marco ## Rebuild the update repository into ./spaced-apt (from crhy/sp
 	$(HOST_RUN) scripts/tests/test-apt-trust.sh "$(abspath $(APT_REPO_DIR))"
 	$(HOST_RUN) scripts/test-upgrade-packages.sh "$(abspath $(APT_REPO_DIR))" \
 		$(foreach status,$(UPGRADE_STATUS_FILES),"$(abspath $(status))")
+	git describe --always --abbrev=40 --match '' --dirty > $(BUILD_DIR)/apt-repo.commit
 
-published-upgrade-network-gate: apt-repo ## Upgrade the public ISO and run two upgraded network guests
+published-upgrade-network-gate: ## Upgrade the public ISO and run two upgraded network guests
 	$(HOST_RUN) env SPACED_UPGRADE_BASE_VERSION="$(UPGRADE_BASE_VERSION)" \
 		scripts/vm/qemu/published-upgrade-network-gate.sh \
 		"$(abspath $(APT_REPO_DIR))"
 
-apt-repo-publish: ## Rebuild and publish the update repository to crhy/spaced-apt
+# Publishes the candidate that was tested; building it again would make other files (#550).
+apt-repo-publish: ## Publish the tested update repository to crhy/spaced-apt
 	@scripts/release-gate-check-report.sh "$(VERSION)"
 	@if [ -z "$(strip $(UPGRADE_STATUS_FILES))" ]; then \
 		echo 'Refusing publication without an installed-system dpkg status fixture.'; \
 		echo 'Run scripts/tests/collect-upgrade-status.sh on the prior ISO or set UPGRADE_STATUS_FILES.'; \
 		exit 1; \
 	fi
-	$(MAKE) apt-repo UPGRADE_STATUS_FILES="$(UPGRADE_STATUS_FILES)"
-	$(HOST_RUN) scripts/tests/verify-published-upgrade-evidence.sh \
-		"$(abspath $(APT_REPO_DIR))" "$(abspath $(PUBLISHED_UPGRADE_EVIDENCE))"
-	cd "$(APT_REPO_DIR)" && \
-		git add -A && \
-		git -c user.name="Spaced Linux Release" \
-		   -c user.email="release@spaced" \
-			commit -m "Spaced Linux $(VERSION) repository update" && \
-		git push
+	$(HOST_RUN) scripts/test-upgrade-packages.sh "$(abspath $(APT_REPO_DIR))" \
+		$(foreach status,$(UPGRADE_STATUS_FILES),"$(abspath $(status))")
+	$(HOST_RUN) scripts/publish-apt-candidate.sh "$(abspath $(APT_REPO_DIR))" \
+		"$(abspath $(PUBLISHED_UPGRADE_EVIDENCE))" "Spaced Linux $(VERSION) repository update"

@@ -520,10 +520,25 @@ def migrate_removed_backgrounds(config):
     set_picture_filename(theme_default_background())
 
 
-def get_picture_filename():
+def migrate_lock_screen(config):
+    """Give the lock screen a picture that exists (issue #590).
+
+    MATE's own default is not on the image, and a Spaced picture may still be
+    saved under the .png name that 11.26.4 removed."""
+    schema = "org.mate.screensaver"
+    picture = get_picture_filename(schema)
+    if not picture or Path(picture).exists():
+        return
+    if picture in BACKGROUND_ALIAS_JPGS:
+        set_picture_filename(BACKGROUND_ALIAS_JPGS[picture], schema)
+    else:
+        set_picture_filename(theme_default_background(), schema)
+
+
+def get_picture_filename(schema="org.mate.background"):
     try:
         result = subprocess.run(
-            ["gsettings", "get", "org.mate.background", "picture-filename"],
+            ["gsettings", "get", schema, "picture-filename"],
             capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
         return None
@@ -532,10 +547,10 @@ def get_picture_filename():
     return result.stdout.strip().strip("'\"")
 
 
-def set_picture_filename(value):
+def set_picture_filename(value, schema="org.mate.background"):
     try:
         subprocess.run(
-            ["gsettings", "set", "org.mate.background", "picture-filename",
+            ["gsettings", "set", schema, "picture-filename",
              value],
             capture_output=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
@@ -691,6 +706,8 @@ def migrate(config):
         # selected must not point at a missing file.
         step("removed wallpapers", lambda: migrate_removed_backgrounds(config),
              "desktop-migration-12.26.2-removed-wallpapers-v1", "12.26.2")
+        step("lock screen picture", lambda: migrate_lock_screen(config),
+             "desktop-migration-12.26.4-lock-screen-v1", "12.26.4")
     return not failed
 
 
