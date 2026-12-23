@@ -1,6 +1,26 @@
 #!/bin/sh
 set -e
 
+# --- conffile takeover (issue #526) ---
+# Until 12.26.3 only one file in /etc was a conffile. dpkg would take every other
+# one for edited and keep its old content for ever. Move the unedited ones aside,
+# by the checksums dpkg recorded for the old package, so the new ones go in. The
+# postinst drops the copies; an aborted upgrade puts them back (postrm).
+info=${DPKG_ROOT:-}/var/lib/dpkg/info/${DPKG_MAINTSCRIPT_PACKAGE:-spaced-mate-default-settings}
+new_conffiles=$(dirname "$0")/conffiles
+if [ "${1:-}" = upgrade ] && [ -r "$info.md5sums" ] && [ -r "$new_conffiles" ]; then
+    while read -r file; do
+        [ -f "${DPKG_ROOT:-}$file" ] && [ ! -L "${DPKG_ROOT:-}$file" ] || continue
+        ! grep -qxF "$file" "$info.conffiles" 2>/dev/null || continue
+        recorded=$(awk -v name="${file#/}" '$2 == name {print $1; exit}' "$info.md5sums")
+        current=$(md5sum < "${DPKG_ROOT:-}$file" | cut -d' ' -f1)
+        if [ -n "$recorded" ] && [ "$recorded" = "$current" ]; then
+            mv -- "${DPKG_ROOT:-}$file" "${DPKG_ROOT:-}$file.spaced-upgrade"
+        fi
+    done < "$new_conffiles"
+fi
+# --- end of conffile takeover ---
+
 # Issue #440: /usr/share/system-config-printer/statereason.py is a file owned
 # by Debian's system-config-printer-common, and dpkg refuses to let this
 # package ship it ("trying to overwrite ... which is also in package").

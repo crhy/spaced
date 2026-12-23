@@ -1,7 +1,13 @@
 #!/bin/sh
-# A core dump is a diagnostic aid, not an archive. Keep a week of them so a
-# crash reported after the weekend can still be investigated, and no more.
-set -u
-[ -d /var/crash ] || exit 0
-find /var/crash -maxdepth 1 -type f -name 'core.*' -mtime +7 -delete 2>/dev/null || true
-exit 0
+# Core dumps are only useful for diagnosing a recent crash, and a runaway
+# component can write a lot of them. Keep a week, and at most 1 GB: the oldest go.
+crashes=${SPACED_CRASH_DIR:-/var/crash}
+limit_kb=${SPACED_CRASH_LIMIT_KB:-1000000}
+[ -d "$crashes" ] || exit 0
+find "$crashes" -maxdepth 1 -type f -name 'core.*' -mtime +7 -delete 2>/dev/null || true
+# Newest first; %b is the space really used, because core dumps have holes.
+find "$crashes" -maxdepth 1 -type f -name 'core.*' -printf '%T@ %b %p\n' 2>/dev/null |
+    sort -rn | while read -r _ blocks file; do
+        total=$((${total:-0} + blocks / 2))
+        [ "$total" -le "$limit_kb" ] || rm -f -- "$file"
+    done

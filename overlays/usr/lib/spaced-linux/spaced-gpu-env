@@ -122,7 +122,8 @@ def main():
         for reason in env.get('_reasons', []):
             log(reason)
         lines = export_lines(env)
-        store_session('\n'.join(lines))
+        if not env.get('_incomplete'):
+            store_session('\n'.join(lines))
         for line in lines:
             print(line)
     elif mode == '--game':

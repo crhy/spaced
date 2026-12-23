@@ -89,6 +89,7 @@ applications:
   - gir1.2-gtk-3.0
   - zenity
   - mintstick
+  - libnotify-bin
 flatpak:
   - flatpak
   - gnome-keyring
@@ -188,6 +189,7 @@ system:
   - openssh-client
   - fastfetch
   - anacron
+  - logrotate
   - chrony
   - tzdata
   - dkms

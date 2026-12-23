@@ -128,6 +128,21 @@ class DiscoveryTests(unittest.TestCase):
             return ''
         return {g['pci']: g for g in gpu.discover(root, run)}, gpu.discover(root, run)
 
+    def test_both_spellings_of_the_internal_bridge_mean_built_in(self):
+        # issue #528: Raven to Cezanne, Van Gogh and Krackan add "PCIe".
+        original = Path(gpu.__file__).read_text()
+        self.assertIn('Internal (PCIe )?GPP Bridge', original)
+        run = gpu.discover
+        def renamed(root, runner):
+            return run(root, lambda args: runner(args).replace(
+                'Internal GPP Bridge', 'Internal PCIe GPP Bridge'))
+        gpu.discover = renamed
+        self.addCleanup(setattr, gpu, 'discover', run)
+        with tempfile.TemporaryDirectory() as directory:
+            found, _ = self.ryzen_tree(Path(directory))
+            self.assertTrue(found['0000:10:00.0']['integrated'])
+            self.assertFalse(found['0000:01:00.0']['integrated'])
+
     def test_ryzen_built_in_radeon_is_onboard_and_named(self):
         with tempfile.TemporaryDirectory() as directory:
             found, _ = self.ryzen_tree(Path(directory))

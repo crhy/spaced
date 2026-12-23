@@ -4,6 +4,7 @@ import os
 import pwd
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -208,24 +209,50 @@ def recovery_message(result):
     return f"Graphics recovery stopped with status {result.returncode}. Review {LOG_FILE}."
 
 
+def with_wait_window(work):
+    """Run work() on a thread behind a visible window, however long it takes (#532)."""
+    Gtk = load_gtk()
+    from gi.repository import GLib
+    window = Gtk.Window(title="Restoring the graphics")
+    window.set_position(Gtk.WindowPosition.CENTER)
+    window.set_deletable(False)
+    window.connect("delete-event", lambda *_: True)
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, border_width=18)
+    spinner = Gtk.Spinner()
+    spinner.start()
+    box.add(spinner)
+    box.add(Gtk.Label(label="Restoring the graphics. This can take several minutes.\n"
+                            "Do not switch the PC off."))
+    window.add(box)
+    window.show_all()
+    outcome = {}
+
+    def run_work():
+        try:
+            outcome["result"] = work()
+        except Exception as error:
+            outcome["error"] = error
+        GLib.idle_add(Gtk.main_quit)
+
+    threading.Thread(target=run_work, daemon=True).start()
+    Gtk.main()
+    window.destroy()
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome["result"]
+
+
 def run_recovery(user):
     """Ask the helper to restore graphics and report the result to the user."""
     try:
-        result = subprocess.run(
-            [
-                "pkexec",
-                HELPER,
-                "--rollback",
-                "--reboot-after",
-                "--desktop-user",
-                user,
-            ],
+        result = with_wait_window(lambda: subprocess.run(
+            ["pkexec", HELPER, "--rollback", "--reboot-after", "--desktop-user", user],
             check=False,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
             errors="replace",
-        )
+        ))
     except OSError as exc:
         show_recovery_error(f"The graphics recovery could not start: {exc}")
         return
@@ -256,7 +283,11 @@ def current_run_dir():
 
 
 def interrupted_transaction(run_dir):
-    """True when the recorded transaction has a backup but no completed record."""
+    """True when the recorded transaction has a backup but no completed record.
+
+    The run folder is readable by root only, so the public marker decides (#535)."""
+    if (PENDING.parent / "in-progress").exists():
+        return True
     rc, _, _ = run([
         sys.executable, CONFIG_TOOL, "pending", str(Path(run_dir) / "configuration.json"),
     ], timeout=QUICK_TIMEOUT)

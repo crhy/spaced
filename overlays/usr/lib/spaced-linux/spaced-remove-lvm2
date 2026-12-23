@@ -1,0 +1,12 @@
+#!/bin/sh
+# Installer step: lvm2 is a live-USB rescue tool, unless the new system itself is
+# on an LVM volume and needs it to open its own disk (issue #576).
+for mount in / /boot; do
+    device=$(findmnt -n -o SOURCE -T "$mount" 2>/dev/null | sed 's/\[.*\]$//')
+    [ -n "$device" ] || continue
+    if lsblk -nsro TYPE "$device" 2>/dev/null | grep -qx lvm; then
+        echo "spaced-remove-lvm2: $mount is on LVM, lvm2 stays"
+        exit 0
+    fi
+done
+DEBIAN_FRONTEND=noninteractive apt-get -y purge lvm2

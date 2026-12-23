@@ -20,6 +20,8 @@ def make_fakebin(root, real_mkdir=False):
     fakebin = root / 'bin'
     fakebin.mkdir()
     os.symlink(BASH, str(fakebin / 'bash'))
+    (fakebin / 'id').write_text('#!/bin/sh\necho 1000\n')
+    (fakebin / 'id').chmod(0o755)
     if real_mkdir:
         os.symlink(shutil.which('mkdir'), str(fakebin / 'mkdir'))
     else:

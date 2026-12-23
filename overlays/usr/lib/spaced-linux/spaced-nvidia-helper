@@ -9,6 +9,8 @@ STATE_DIR=/var/lib/spaced-nvidia-installer
 RUNS_DIR="$STATE_DIR/runs"
 CURRENT_RUN_FILE="$STATE_DIR/current-run"
 PENDING_FILE="$STATE_DIR/reboot-required"
+# Readable by everyone, unlike the run folder: the check at login looks for it (#535).
+IN_PROGRESS_FILE="$STATE_DIR/in-progress"
 RECOVERED_FILE="$STATE_DIR/recovery-reboot-required"
 LOG_FILE=/var/log/spaced-nvidia-installer.log
 KERNEL="$(uname -r)"
@@ -123,7 +125,7 @@ detect_nvidia_gpu() {
 
 working_nvidia_driver() {
     command -v nvidia-smi >/dev/null 2>&1 || return 1
-    nvidia-smi -L >/dev/null 2>&1 || return 1
+    timeout --kill-after=1 8 nvidia-smi -L >/dev/null 2>&1 || return 1
     grep -q '^nvidia ' /proc/modules 2>/dev/null || return 1
 }
 
@@ -259,6 +261,25 @@ rollback_step() {
     return 1
 }
 
+# The old packages come from NVIDIA's repository, which is switched off after an
+# installation. Switch it on for this step only (issue #531).
+restore_previous_versions() {
+    local source moved=() result=0
+    for source in "${APT_SOURCES_DIR:-/etc/apt/sources.list.d}"/cuda-debian*-x86_64.list.spaced-legacy-disabled; do
+        [ -f "$source" ] && [ ! -e "${source%.spaced-legacy-disabled}" ] || continue
+        mv -- "$source" "${source%.spaced-legacy-disabled}" && moved+=("$source")
+    done
+    if [ "${#moved[@]}" -gt 0 ]; then
+        apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=3 update ||
+            warning "NVIDIA's package list could not be downloaded; trying the packages that are still stored here."
+    fi
+    apt-get -o DPkg::Lock::Timeout=120 --no-remove --allow-downgrades install -y "$@" || result=$?
+    for source in "${moved[@]}"; do
+        mv -- "${source%.spaced-legacy-disabled}" "$source" || result=1
+    done
+    return "$result"
+}
+
 rollback_transaction() {
     local original_code="${1:-30}" failed=0 was_active="$TRANSACTION_ACTIVE"
     local packages_to_remove=()
@@ -301,7 +322,7 @@ rollback_transaction() {
             local previous_versions=()
             mapfile -t previous_versions < "$RUN_DIR/driver-versions-before.txt"
             if [ "${#previous_versions[@]}" -gt 0 ]; then
-                rollback_step "restore previous NVIDIA package versions" apt-get -o DPkg::Lock::Timeout=120 --no-remove --allow-downgrades install -y "${previous_versions[@]}" || failed=1
+                rollback_step "restore previous NVIDIA package versions" restore_previous_versions "${previous_versions[@]}" || failed=1
             fi
         else
             warning "Previous driver package versions were not recorded; recovery cannot be verified."
@@ -324,6 +345,7 @@ rollback_transaction() {
     rollback_step "clear installation verification" rm -f "$PENDING_FILE" || failed=1
     if [ "$failed" -eq 0 ]; then
         rollback_step "record completed recovery" touch "$RECOVERED_FILE" || failed=1
+        rm -f "$IN_PROGRESS_FILE"
     fi
     if [ "$failed" -ne 0 ]; then
         printf 'SPACED_ERROR:52:Graphics recovery is incomplete. Review the log and repair the failed steps before rebooting.\n'
@@ -748,7 +770,7 @@ audit_system() {
 
 install_amd() {
     require_root
-    lspci -nn | grep -E '(VGA|3D|Display) controller|VGA compatible controller' | grep -qiE 'AMD|ATI|\[1002:' || fatal 18 "No AMD graphics device was detected."
+    lspci -nn | grep -E '(VGA|3D|Display) controller|VGA compatible controller' | grep -qF '[1002:' || fatal 18 "No AMD graphics device was detected."
     [ -s /etc/X11/xorg.conf.d/20-spaced-amdgpu.conf ] || fatal 21 "Update Spaced Linux to install the AMD TearFree configuration."
     status "Installing the native AMDGPU/Radeon and Mesa graphics stack"
     apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=3 update || fatal 16 "Package information could not be downloaded."
@@ -783,6 +805,8 @@ install_system() {
     backup_configuration
     rm -f "$RECOVERED_FILE"
     TRANSACTION_ACTIVE=1
+    touch "$IN_PROGRESS_FILE"
+    chmod 0644 "$IN_PROGRESS_FILE"
     trap 'unexpected_failure $? $LINENO' ERR
     install_official_repository
     install_driver_packages
@@ -798,6 +822,7 @@ install_system() {
     record_configuration_changes
     write_pending_marker "$gpu"
     TRANSACTION_ACTIVE=0
+    rm -f "$IN_PROGRESS_FILE"
     trap - ERR
     disable_official_repository_after_install
     status "NVIDIA driver and Compiz configuration verified"

@@ -3,6 +3,11 @@ set -e
 
 [ "${1:-}" = configure ] || exit 0
 
+# The preinst moved unedited files aside for their new versions (issue #526).
+if [ -n "${2:-}" ]; then
+    find "${DPKG_ROOT:-}/etc" -xdev -type f -name '*.spaced-upgrade' -delete || true
+fi
+
 if ! getent passwd spaced-peers >/dev/null; then
     adduser --system --group --no-create-home --home /nonexistent \
         --shell /usr/sbin/nologin spaced-peers
@@ -27,6 +32,12 @@ fi
 greeter_conf=/etc/lightdm/lightdm-gtk-greeter.conf
 if [ -f "$greeter_conf" ]; then
     sed -i 's|^default-user-image=/usr/share/icons/hicolor/256x256/apps/spaced-linux\.png$|default-user-image=/usr/share/pixmaps/spaced-medallion.png|' "$greeter_conf" || true
+fi
+
+# The live image's NVIDIA block list stayed on installed systems and kept a driver
+# installed with APT from loading (#568). The live USB itself still needs it.
+if [ -n "${2:-}" ] && [ ! -d /run/live ]; then
+    rm -f /etc/modprobe.d/spaced-live-nvidia.conf
 fi
 
 if command -v glib-compile-schemas >/dev/null 2>&1; then

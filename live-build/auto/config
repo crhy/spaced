@@ -43,4 +43,4 @@ lb config noauto \
     --system live \
     --debootstrap-script sid \
     --verbose \
-    --debootstrap-options "--keyring=$keyring --include=systemd-standalone-sysusers,systemd-standalone-tmpfiles --exclude=bootlogd,cron,cron-daemon-common,logrotate,dhcpcd-base,ifupdown"
+    --debootstrap-options "--keyring=$keyring --include=systemd-standalone-sysusers,systemd-standalone-tmpfiles --exclude=bootlogd,cron,cron-daemon-common,dhcpcd-base,ifupdown"

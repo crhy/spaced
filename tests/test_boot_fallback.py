@@ -139,6 +139,7 @@ class FakeEnvironment:
         environment = dict(os.environ,
                            PATH=str(self.bin) + os.pathsep + os.environ['PATH'],
                            SPACED_BOOT_FALLBACK_DIR=str(self.state),
+                           SPACED_BOOT_DISPLAY_CHECK='true',
                            TEST_LOG=str(self.log),
                            FAKE_GTK_LOG=str(self.gtk_log))
         environment.update({key: str(value) for key, value in extra.items()})

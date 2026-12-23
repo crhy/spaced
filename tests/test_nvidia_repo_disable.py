@@ -94,6 +94,7 @@ RUNS_DIR="$TEST_ROOT/runs"
 LOG_FILE="$TEST_ROOT/install.log"
 PENDING_FILE="$TEST_ROOT/pending"
 RECOVERED_FILE="$TEST_ROOT/recovered"
+IN_PROGRESS_FILE="$TEST_ROOT/in-progress"
 CURRENT_RUN_FILE="$TEST_ROOT/current"
 # This harness drives the download fallback with its fake curl: no bundled
 # keyring directory exists here (docs/dev/ROADMAP.md a05-4).

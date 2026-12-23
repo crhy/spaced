@@ -35,6 +35,8 @@ class FallbackHomeFormTests(unittest.TestCase):
         self.fakebin = self.root / 'bin'
         self.fakebin.mkdir()
         os.symlink(shutil.which('mkdir'), str(self.fakebin / 'mkdir'))
+        (self.fakebin / 'id').write_text('#!/bin/sh\necho 1000\n')
+        (self.fakebin / 'id').chmod(0o755)
 
     def run_fallback(self, shell, config):
         (self.home / '.config/user-dirs.dirs').write_text(config)

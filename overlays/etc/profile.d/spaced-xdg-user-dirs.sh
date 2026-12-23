@@ -1,6 +1,7 @@
 # shellcheck shell=sh
 # Create the XDG user directories on first login, following the user's own config.
-if [ -n "${HOME:-}" ]; then
+# Only for people: root and service accounts need no Music folder (issue #575).
+if [ -n "${HOME:-}" ] && [ "$(id -u)" -ge 1000 ]; then
   if command -v xdg-user-dirs-update >/dev/null 2>&1; then
     xdg-user-dirs-update
   else

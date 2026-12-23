@@ -1,0 +1,53 @@
+#!/bin/sh
+# Fetch the graphics firmware again when a card of a brand appears that the
+# installer had found absent (issue #545). Started in the background at boot by
+# spaced-gpu-guard; does nothing when every present card has its firmware.
+set -u
+firmware=${SPACED_FIRMWARE_DIR:-/usr/lib/firmware}
+exclusions=${SPACED_FIRMWARE_EXCLUSIONS:-/etc/dpkg/dpkg.cfg.d/spaced-firmware-absent-hardware}
+sys=${SPACED_SYS_DIR:-/sys}
+
+[ ! -d /run/live ] || exit 0
+
+present() {
+    for device in "$sys"/bus/pci/devices/*; do
+        case "$(cat "$device/class" 2>/dev/null)" in
+            0x03*) [ "$(cat "$device/vendor" 2>/dev/null)" != "$1" ] || return 0 ;;
+        esac
+    done
+    return 1
+}
+
+packages=
+need() {
+    vendor=$1 package=$2
+    shift 2
+    present "$vendor" || return 0
+    for dir in "$@"; do
+        if [ -f "$exclusions" ]; then
+            sed -i "\\|^path-exclude=/usr/lib/firmware/$dir/|d" "$exclusions"
+        fi
+        [ -d "$firmware/$dir" ] || case " $packages " in
+            *" $package "*) ;;
+            *) packages="$packages $package" ;;
+        esac
+    done
+}
+need 0x10de firmware-nvidia-graphics nvidia
+need 0x1002 firmware-amd-graphics amdgpu radeon
+need 0x8086 firmware-intel-graphics i915 xe
+[ -n "$packages" ] || exit 0
+
+logger -t spaced-firmware-restore "a graphics card without firmware was found; fetching$packages" || true
+# The network can take a while after the start, or need a login first.
+for _ in $(seq 1 60); do
+    # shellcheck disable=SC2086  # a list of package names
+    if DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120 -y \
+        install --reinstall $packages >/dev/null 2>&1; then
+        logger -t spaced-firmware-restore "installed$packages; restart the PC to use it" || true
+        exit 0
+    fi
+    sleep 60
+done
+logger -t spaced-firmware-restore "could not fetch$packages" || true
+exit 1

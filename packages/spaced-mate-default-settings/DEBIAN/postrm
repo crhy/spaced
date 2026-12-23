@@ -27,6 +27,13 @@ case "${1:-}" in
         ;;
 esac
 
+# Put the files back that the preinst of the failed upgrade moved (issue #526).
+if [ "${1:-}" = abort-upgrade ]; then
+    find "${DPKG_ROOT:-}/etc" -xdev -type f -name '*.spaced-upgrade' | while read -r file; do
+        mv -- "$file" "${file%.spaced-upgrade}"
+    done
+fi
+
 if [ "$1" = purge ]; then
     update-rc.d spaced-peers remove
     rm -f /etc/spaced-update-upload

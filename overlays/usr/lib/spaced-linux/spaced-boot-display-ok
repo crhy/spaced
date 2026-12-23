@@ -1,0 +1,26 @@
+#!/bin/sh
+# Does the graphical system work with the running kernel (issue #547)?
+#   spaced-boot-display-ok [SECONDS]   wait up to SECONDS for the login screen
+# Exit 0: yes. 10: the NVIDIA driver has no module for this kernel. 11: no
+# login screen or desktop session appeared.
+wait=${1:-0}
+kernel=$(uname -r)
+
+if command -v dkms >/dev/null 2>&1; then
+    modules=$(dkms status 2>/dev/null | grep '^nvidia')
+    if [ -n "$modules" ] && ! printf '%s\n' "$modules" | grep -F "$kernel," | grep -q ': installed'; then
+        exit 10
+    fi
+fi
+
+# A PC that starts without a login screen on purpose has nothing to wait for.
+set -- /etc/rc2.d/S*lightdm
+[ -e "$1" ] || exit 0
+while :; do
+    if loginctl list-sessions --no-legend 2>/dev/null | grep -q seat0 && pgrep -x Xorg >/dev/null; then
+        exit 0
+    fi
+    [ "$wait" -gt 0 ] || exit 11
+    sleep 1
+    wait=$((wait - 1))
+done

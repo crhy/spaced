@@ -48,7 +48,14 @@ def read_ini(path):
     parser = configparser.ConfigParser(interpolation=None, strict=False)
     parser.optionxform = str
     if path.exists():
-        parser.read_string(path.read_text(encoding="utf-8"))
+        content = path.read_text(encoding="utf-8")
+        try:
+            parser.read_string(content)
+        except configparser.MissingSectionHeaderError:
+            if path.name not in ("mimeapps.list", "mate-mimeapps.list"):
+                raise
+            # A hand-written list without a heading means the defaults (#565).
+            parser.read_string("[Default Applications]\n" + content)
     return parser
 
 
@@ -595,88 +602,96 @@ def migrate_wallpaper_aliases(config):
 
 
 def migrate(config):
+    """Run every migration that this account still needs.
+
+    Each one stands alone: a damaged file stops its own migration, which is
+    named in the log and tried again at the next login, never the others (#565).
+    """
     state = config / "spaced"
     state.mkdir(parents=True, exist_ok=True)
-    with (state / "desktop-migration.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        focus_marker = state / "desktop-migration-10.26-v1"
-        if not focus_marker.exists():
-            migrate_compiz_focus(config / "compiz/compizconfig/Default.ini")
-            atomic_write(focus_marker, "10.26\n")
-        # The 10.26 migration wrote the settings but forgot to activate the
-        # plug-in. Use a new marker so already-upgraded accounts are repaired.
-        firepaint_marker = state / "desktop-migration-11.26.2-firepaint-v2"
-        if not firepaint_marker.exists():
-            migrate_firepaint(config / "compiz/compizconfig/Default.ini")
-            atomic_write(firepaint_marker, "11.26.2\n")
-        # The wheel-grab conflict is fixed: accounts that carry the recorded
-        # workaround get their documented Shift+Super initiate back.
-        firepaint_initiate_marker = state / "desktop-migration-11.26.2-firepaint-v3"
-        if not firepaint_initiate_marker.exists():
-            migrate_firepaint(config / "compiz/compizconfig/Default.ini")
-            atomic_write(firepaint_initiate_marker, "11.26.2\n")
-        previews_marker = state / "desktop-migration-10.26-window-previews-v1"
-        if not previews_marker.exists():
-            migrate_window_previews(config / "compiz/compizconfig/Default.ini")
-            atomic_write(previews_marker, "10.26.7\n")
-        # The Grid plug-in ships in compiz-plugins-extra but was never activated.
-        # Its upstream defaults already carry the Ctrl+Alt+Numpad bindings, so we
-        # only turn the plug-in on; #446 asks for it by default.
-        grid_marker = state / "desktop-migration-11.26.5-compiz-grid-v1"
-        if not grid_marker.exists():
-            migrate_compiz_grid(config / "compiz/compizconfig/Default.ini")
-            atomic_write(grid_marker, "11.26.5\n")
-        # Every skybox picture is a .jpg; Compiz cannot decode one unless the
-        # imgjpeg plug-in is active (#466). The Xsession fragment normally
-        # runs this before Compiz starts; this is the backstop.
-        migrate_imgjpeg_once(config)
-        migrate_decoration_once(config)
+    compiz = config / "compiz/compizconfig/Default.ini"
+    failed = []
+
+    def step(name, work, marker=None, version=""):
+        marker = marker and state / marker
+        if marker and marker.exists():
+            return
+        try:
+            done = work()
+            if marker and not (work is hot_corner and done is False):
+                atomic_write(marker, version + "\n")
+        except (OSError, configparser.Error, UnicodeError) as error:
+            failed.append(name)
+            print(f"Spaced desktop migration '{name}' will retry at next login: {error}",
+                  file=sys.stderr)
+
+    def hot_corner():
         # #464: the top-left hot corner belongs only to themes whose panel sits
         # along the top edge. Accounts still carry Spaced's old TopLeft corner;
         # it follows the active theme's hot_corner value. The marker is written
         # only once the theme table can answer, so an account whose theme is
         # unknown yet keeps its corner and retries at the next login.
-        hot_corner_marker = state / "desktop-migration-12.26.2-hot-corner-v1"
-        if not hot_corner_marker.exists():
-            hot_corner = current_theme_hot_corner()
-            if hot_corner is not None:
-                migrate_hot_corner(config / "compiz/compizconfig/Default.ini", hot_corner)
-                atomic_write(hot_corner_marker, "12.26.2\n")
-        migrate_spelling(config)
-        migrate_menu_editor(config / "menus/mate-applications.menu")
-        marker = state / "desktop-migration-9.26.2-v1"
-        if not marker.exists():
-            generic_mime = config / "mimeapps.list"
-            migrate_mime(generic_mime)
-            generic = read_ini(generic_mime)
-            inherited = generic["Default Applications"] if generic.has_section("Default Applications") else {}
-            # Desktop-specific files take precedence over mimeapps.list in MATE.
-            mate_mime = config / "mate-mimeapps.list"
-            if mate_mime.exists():
-                migrate_mime(mate_mime, inherited, repair_v1=True)
-            migrate_compiz(config / "compiz/compizconfig/Default.ini")
-            btop = config / "btop/btop.conf"
-            if not btop.exists():
-                atomic_write(btop, 'graph_symbol = "block"\n')
-            atomic_write(marker, "9.26.2\n")
+        wanted = current_theme_hot_corner()
+        if wanted is None:
+            return False
+        migrate_hot_corner(compiz, wanted)
+        return True
+
+    def desktop_9_26_2():
+        generic_mime = config / "mimeapps.list"
+        migrate_mime(generic_mime)
+        generic = read_ini(generic_mime)
+        inherited = generic["Default Applications"] if generic.has_section("Default Applications") else {}
+        # Desktop-specific files take precedence over mimeapps.list in MATE.
+        mate_mime = config / "mate-mimeapps.list"
+        if mate_mime.exists():
+            migrate_mime(mate_mime, inherited, repair_v1=True)
+        migrate_compiz(compiz)
+        btop = config / "btop/btop.conf"
+        if not btop.exists():
+            atomic_write(btop, 'graph_symbol = "block"\n')
+
+    with (state / "desktop-migration.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        step("window focus", lambda: migrate_compiz_focus(compiz),
+             "desktop-migration-10.26-v1", "10.26")
+        # The 10.26 migration wrote the settings but forgot to activate the
+        # plug-in. Use a new marker so already-upgraded accounts are repaired.
+        step("Fire Writing", lambda: migrate_firepaint(compiz),
+             "desktop-migration-11.26.2-firepaint-v2", "11.26.2")
+        # The wheel-grab conflict is fixed: accounts that carry the recorded
+        # workaround get their documented Shift+Super initiate back.
+        step("Fire Writing shortcut", lambda: migrate_firepaint(compiz),
+             "desktop-migration-11.26.2-firepaint-v3", "11.26.2")
+        step("window previews", lambda: migrate_window_previews(compiz),
+             "desktop-migration-10.26-window-previews-v1", "10.26.7")
+        # The Grid plug-in ships in compiz-plugins-extra but was never activated.
+        # Its upstream defaults already carry the Ctrl+Alt+Numpad bindings, so we
+        # only turn the plug-in on; #446 asks for it by default.
+        step("window grid", lambda: migrate_compiz_grid(compiz),
+             "desktop-migration-11.26.5-compiz-grid-v1", "11.26.5")
+        # Every skybox picture is a .jpg; Compiz cannot decode one unless the
+        # imgjpeg plug-in is active (#466). The Xsession fragment normally
+        # runs this before Compiz starts; this is the backstop.
+        step("skybox pictures", lambda: migrate_imgjpeg_once(config))
+        step("window frames", lambda: migrate_decoration_once(config))
+        step("hot corner", hot_corner, "desktop-migration-12.26.2-hot-corner-v1", "12.26.2")
+        step("spelling", lambda: migrate_spelling(config))
+        step("menu editor", lambda: migrate_menu_editor(config / "menus/mate-applications.menu"))
+        step("default applications", desktop_9_26_2, "desktop-migration-9.26.2-v1", "9.26.2")
         # Run this after the old screenshot migration, so existing accounts
         # retain its slot and the new defaults fill only what remains vacant.
-        hotkeys_marker = state / "desktop-migration-10.26-default-hotkeys-v1"
-        if not hotkeys_marker.exists():
-            migrate_default_hotkeys(config / "compiz/compizconfig/Default.ini")
-            atomic_write(hotkeys_marker, "10.26.7\n")
+        step("default shortcuts", lambda: migrate_default_hotkeys(compiz),
+             "desktop-migration-10.26-default-hotkeys-v1", "10.26.7")
         # #443: picker entries saved under the old .png alias paths make every
         # Spaced wallpaper show twice in Appearance > Background.
-        aliases_marker = state / "desktop-migration-11.26.4-wallpaper-aliases-v1"
-        if not aliases_marker.exists():
-            migrate_wallpaper_aliases(config)
-            atomic_write(aliases_marker, "11.26.4\n")
+        step("wallpaper names", lambda: migrate_wallpaper_aliases(config),
+             "desktop-migration-11.26.4-wallpaper-aliases-v1", "11.26.4")
         # 12.26.2 removed the Euclid wallpapers; accounts that still had one
         # selected must not point at a missing file.
-        removed_marker = state / "desktop-migration-12.26.2-removed-wallpapers-v1"
-        if not removed_marker.exists():
-            migrate_removed_backgrounds(config)
-            atomic_write(removed_marker, "12.26.2\n")
+        step("removed wallpapers", lambda: migrate_removed_backgrounds(config),
+             "desktop-migration-12.26.2-removed-wallpapers-v1", "12.26.2")
+    return not failed
 
 
 if __name__ == "__main__":
@@ -687,8 +702,8 @@ if __name__ == "__main__":
             # runs both profile repairs before the session and Compiz start.
             migrate_imgjpeg_once(config)
             migrate_decoration_once(config)
-        else:
-            migrate(config)
+        elif not migrate(config):
+            sys.exit(1)
     except (OSError, configparser.Error, UnicodeError) as error:
         print(f"Spaced desktop migration will retry at next login: {error}", file=sys.stderr)
         sys.exit(1)

@@ -13,6 +13,9 @@ case "${1:-}" in
         /sbin/start-stop-daemon --start --quiet --background --make-pidfile \
             --pidfile /run/spaced-gpu-guard.pid --startas /usr/lib/spaced-linux/spaced-gpu-helper \
             -- watchdog
+        if [ -x /usr/lib/spaced-linux/spaced-firmware-restore ]; then
+            setsid /usr/lib/spaced-linux/spaced-firmware-restore </dev/null >/dev/null 2>&1 &
+        fi
         # Warm every user's GPU env cache at boot so the first login does not
         # pay GPU discovery. Best effort: detached, and it can never block or
         # fail the boot. The helper runs AS the home's owner (runuser): root
@@ -21,6 +24,15 @@ case "${1:-}" in
         # Spaced Welcome install then failed with "Permission denied" (#496).
         if [ -x /usr/lib/spaced-linux/spaced-gpu-env ]; then
             (
+                # An NVIDIA driver that is still loading has no card to report yet (#533).
+                if grep -qs 0x10de /sys/class/drm/card*/device/vendor /sys/bus/pci/devices/*/vendor \
+                    && modinfo nvidia >/dev/null 2>&1; then
+                    spaced_wait=0
+                    while [ ! -e /dev/nvidiactl ] && [ "$spaced_wait" -lt 30 ]; do
+                        sleep 1
+                        spaced_wait=$((spaced_wait + 1))
+                    done
+                fi
                 for spaced_home in /home/*; do
                     if [ ! -d "$spaced_home" ] || [ -L "$spaced_home" ]; then continue; fi
                     spaced_uid=$(stat -c %u "$spaced_home" 2>/dev/null) || continue

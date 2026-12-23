@@ -33,21 +33,50 @@ write_notice() {
     chmod 0666 "$STATE/notice"
 }
 
+DISPLAY_CHECK="${SPACED_BOOT_DISPLAY_CHECK:-/usr/lib/spaced-linux/spaced-boot-display-ok}"
+
+# Make the new kernel the saved default for good, by its stable entry ID (a
+# position would drift with the next update-grub). Without an ID, entry 0 is the
+# newest kernel, which is this one.
+confirm_kernel() {
+    entry=$("${SPACED_GRUB_ENTRY_ID:-/usr/lib/spaced-linux/spaced-grub-entry-id}" \
+        "$new_kernel" 2>/dev/null) || entry=0
+    grub-set-default "${entry:-0}"
+    if one_shot_untried; then
+        grub-editenv - unset next_entry
+    fi
+    rm -f "$STATE/untried" "$STATE/notice" "$STATE/manual" "$STATE/pending"
+}
+
+# The kernel runs, but the screen does not work with it. The previous kernel is
+# still the saved default, so the next start goes back to it.
+reject_kernel() {
+    printf '%s\n' "$new_kernel" > "$STATE/rejected"
+    write_notice "$1"
+    rm -f "$STATE/untried" "$STATE/manual" "$STATE/pending"
+}
+
 case "${1:-}" in
     start)
         [ -e "$STATE/pending" ] || exit 0
         new_kernel=$(cat "$STATE/pending")
         if [ "$(uname -r)" = "$new_kernel" ]; then
-            # The new kernel came up: make it the saved default for good, by its
-            # stable entry ID (a position would drift with the next update-grub).
-            # Without an ID, entry 0 is the newest kernel, which is this one.
-            entry=$("${SPACED_GRUB_ENTRY_ID:-/usr/lib/spaced-linux/spaced-grub-entry-id}" \
-                "$new_kernel" 2>/dev/null) || entry=0
-            grub-set-default "${entry:-0}"
-            if one_shot_untried; then
-                grub-editenv - unset next_entry
-            fi
-            rm -f "$STATE/untried" "$STATE/notice"
+            "$DISPLAY_CHECK" 0
+            case $? in
+                0) confirm_kernel ;;
+                10) reject_kernel nvidia ;;
+                # The login screen can need a while. Wait for it in the
+                # background, so nothing else is held up (issue #547).
+                *) "$0" confirm </dev/null >/dev/null 2>&1 & ;;
+            esac
+            exit 0
+        elif [ -e "$STATE/manual" ]; then
+            # GRUB cannot remember a first try on this disk (issue #555), so the
+            # new kernel has to be chosen by hand. Say so once per kernel.
+            [ "$(cat "$STATE/manual")" != told ] || exit 0
+            echo told > "$STATE/manual"
+            write_notice manual
+            exit 0
         elif one_shot_untried; then
             # Not a failure (crhy/spaced#503). Say so once per kernel and keep
             # pending: the boot that starts the new kernel still confirms it.
@@ -61,6 +90,17 @@ case "${1:-}" in
             write_notice "$new_kernel"
         fi
         rm -f "$STATE/pending"
+        ;;
+    confirm)
+        [ -e "$STATE/pending" ] || exit 0
+        new_kernel=$(cat "$STATE/pending")
+        [ "$(uname -r)" = "$new_kernel" ] || exit 0
+        "$DISPLAY_CHECK" 120
+        case $? in
+            0) confirm_kernel ;;
+            10) reject_kernel nvidia ;;
+            *) reject_kernel display ;;
+        esac
         ;;
     stop) : ;;
     restart|force-reload) "$0" start ;;

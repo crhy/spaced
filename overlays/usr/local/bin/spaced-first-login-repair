@@ -1,7 +1,9 @@
 #!/bin/bash
 set -u
 if [ -f /usr/lib/spaced-linux/migrate-desktop.py ]; then
-  python3 /usr/lib/spaced-linux/migrate-desktop.py || exit 1
+  # It names what failed in ~/.xsession-errors; the repairs below still run (#565).
+  python3 /usr/lib/spaced-linux/migrate-desktop.py ||
+    echo 'spaced-first-login-repair: a migration will retry at the next login' >&2
 fi
 # Run new migrations even when the older panel repair already completed.
 /usr/local/bin/spaced-flatpak-theme-migration || true

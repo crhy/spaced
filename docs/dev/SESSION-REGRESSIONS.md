@@ -123,7 +123,7 @@ sysvinit correction in `6310ae9` (PR #199), beyond the inspected working-tree
 base. These are diagnostic prerequisites, not fixes for the null dereference.
 Do not merge their release-version changes as part of this scoped work.
 
-The first change supplies a bounded PAM limit, a `/var/crash/core.%e.%p.%t`
+The first change supplies a bounded PAM limit, a `/var/crash/core.%e.%u`
 pattern and seven-day cleanup. PAM limits alone do not reach boot-started
 elogind. The second raises the daemon limit through `/etc/default/rcS`, sourced
 by `/etc/init.d/rc`. Under dash, `ulimit -c 1048576` represents 512 MiB;

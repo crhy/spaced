@@ -578,7 +578,7 @@ class Backend:
                       for c in g.get('connectors', [])
                       if c.get('status') == 'connected']
             return max(widths, default=0)
-        widths = [mode_width(m) for m in re.findall(r' connected (\d+)x\d+',
+        widths = [mode_width(m) for m in re.findall(r' connected (?:primary )?(\d+)x\d+',
                                                     command(['xrandr', '--query']))]
         if not widths:
             widths = [mode_width(c.get('mode', ''))
@@ -601,14 +601,22 @@ class Backend:
                        default=0)
         dpi = 0
         for line in command(['xrandr', '--query']).splitlines():
-            parts = line.split()
-            if len(parts) >= 3 and parts[1] == 'connected':
-                name, mode = parts[0], parts[2]
-                for edid_path in Path('/sys/class/drm').glob(f'*-{name}/edid'):
-                    try:
-                        dpi = max(dpi, edid_screen_dpi(mode, edid_path.read_bytes()))
-                    except OSError:
-                        continue
+            # "DP-1 connected primary 3840x2160+0+0 (...) 600mm x 340mm" (#529)
+            match = re.match(r'(\S+) connected (?:primary )?(\d+x\d+)\+.*?'
+                             r'(?:(\d+)mm x (\d+)mm)?$', line.rstrip())
+            if not match:
+                continue
+            name, mode, wide, high = match.groups()
+            size = (int(wide or 0) / 10, int(high or 0) / 10)
+            density = screen_dpi(mode, size)
+            if density:
+                dpi = max(dpi, density)
+                continue
+            for edid_path in Path('/sys/class/drm').glob(f'*-{name}/edid'):
+                try:
+                    dpi = max(dpi, edid_screen_dpi(mode, edid_path.read_bytes()))
+                except OSError:
+                    continue
         return dpi
 
     def scaling_factor(self):
@@ -1445,14 +1453,45 @@ class Manager(Gtk.Window):
         self.drivers_box.pack_start(links, False, False, 0)
 
     def audit(self):
-        try:
-            result = subprocess.run([NVIDIA_HELPER, '--audit'], capture_output=True,
-                                    text=True, timeout=120)
-            self.message('Graphics check', (result.stdout.strip() or
-                                            result.stderr.strip() or
-                                            'No report produced.'))
-        except (OSError, subprocess.SubprocessError) as error:
-            self.message('Graphics check', str(error))
+        self.run_in_background([NVIDIA_HELPER, '--audit'], 'Graphics check',
+                               'Checking the graphics\u2026')
+
+    def run_in_background(self, argv, title, waiting):
+        """Run a helper on a worker thread behind a visible wait window (#532).
+
+        There is no time limit: rebuilding boot images takes as long as it
+        takes, and a helper running as root cannot be stopped from here."""
+        if self.busy:
+            return
+        self.busy = True
+        wait = Gtk.Dialog(title=title, transient_for=self, modal=True)
+        wait.set_deletable(False)
+        wait.connect('delete-event', lambda *_: True)
+        wait.connect('response', lambda *_: None)
+        box = wait.get_content_area()
+        box.set_border_width(18)
+        box.set_spacing(12)
+        spinner = Gtk.Spinner()
+        spinner.start()
+        box.pack_start(spinner, False, False, 0)
+        box.pack_start(label(waiting, 'value'), False, False, 0)
+        wait.show_all()
+
+        def work():
+            try:
+                result = subprocess.run(argv, capture_output=True, text=True)
+                text = result.stdout.strip() or result.stderr.strip() or (
+                    'Done.' if result.returncode == 0 else 'Authentication cancelled.')
+            except OSError as error:
+                text = str(error)
+            GLib.idle_add(done, text)
+
+        def done(text):
+            self.busy = False
+            wait.destroy()
+            self.message(title, text)
+            return False
+        threading.Thread(target=work, daemon=True).start()
 
     def has_vendor(self, vendor):
         return any(vendor in (g.get('vendor'), g.get('family')) for g in self.gpus)
@@ -1565,7 +1604,7 @@ class Manager(Gtk.Window):
             text = ('Your screen is very dense. Make everything twice as big '
                     '(sharp, easier to read)?')
         dialog = Gtk.MessageDialog(transient_for=self, modal=True,
-                                   buttons=Gtk.ButtonsType.CANCEL,
+                                   buttons=Gtk.ButtonsType.NONE,
                                    message_type=Gtk.MessageType.QUESTION,
                                    text=text)
         dialog.add_button('Twice as big', Gtk.ResponseType.OK)
@@ -1584,7 +1623,7 @@ class Manager(Gtk.Window):
         stay tiny after the change. Say so in plain words and offer the
         session's own logout - never a silent change."""
         dialog = Gtk.MessageDialog(transient_for=self, modal=True,
-                                   buttons=Gtk.ButtonsType.CANCEL,
+                                   buttons=Gtk.ButtonsType.NONE,
                                    message_type=Gtk.MessageType.INFO,
                                    text='Everything is twice as big now.')
         dialog.format_secondary_text(
@@ -1669,13 +1708,9 @@ class Manager(Gtk.Window):
     def run_privileged(self, argv, title):
         if self.busy or self.preview:
             return
-        argv = ['pkexec'] + argv
-        try:
-            result = subprocess.run(argv, capture_output=True, text=True, timeout=300)
-            self.message(title, (result.stdout.strip() or result.stderr.strip() or
-                                 'Done.'))
-        except (OSError, subprocess.SubprocessError) as error:
-            self.message(title, str(error))
+        self.run_in_background(['pkexec'] + argv, title,
+                               'Restoring the graphics. This can take several minutes. '
+                               'Do not switch the PC off.')
 
     # ------------------------------------------------------------------- dialogs
     def message(self, title, text):
@@ -1726,6 +1761,8 @@ class CountDown(Gtk.Window):
         row.pack_start(keep, False, False, 0)
         row.pack_start(back, False, False, 0)
         box.pack_start(row, False, False, 0)
+        self.buttons = row
+        self.unconfirmed = False
         self.busy = False
         GLib.timeout_add_seconds(1, self.tick)
         self.tick()
@@ -1736,7 +1773,9 @@ class CountDown(Gtk.Window):
             Gtk.main_quit()
             return False
         name = state.get('name') or 'the new card'
-        self.title_label.set_text(f'Your screen now runs on {name}. Keep it?')
+        self.title_label.set_text(
+            ('Not confirmed yet. ' if self.unconfirmed else '')
+            + f'Your screen now runs on {name}. Keep it?')
         login = state.get('login_boot_seconds')
         if login is None:
             # The guard has not seen the session yet; the countdown begins now.
@@ -1752,11 +1791,27 @@ class CountDown(Gtk.Window):
         if self.busy:
             return
         self.busy = True
-        try:
-            subprocess.run(['pkexec', HELPER, action], timeout=120)
-        except (OSError, subprocess.SubprocessError):
-            pass
-        Gtk.main_quit()
+        self.buttons.set_sensitive(False)
+
+        def work():
+            try:
+                code = subprocess.run(['pkexec', HELPER, action]).returncode
+            except OSError:
+                code = 1
+            GLib.idle_add(self.acted, code)
+        threading.Thread(target=work, daemon=True).start()
+
+    def acted(self, code):
+        """Close only when the choice was carried out. After a cancelled password
+        the question stays, with its countdown visible (issue #534)."""
+        if code == 0:
+            Gtk.main_quit()
+            return False
+        self.busy = False
+        self.buttons.set_sensitive(True)
+        self.unconfirmed = True
+        self.tick()
+        return False
 
 
 if __name__ == '__main__':

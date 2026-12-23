@@ -53,6 +53,23 @@ def write_manifest(path, payload):
         Path(name).unlink(missing_ok=True)
 
 
+def replace_file(path, content):
+    """Swap in the saved file as a whole: an interruption must never leave
+    /etc/default/grub empty (issue #567)."""
+    fd, name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as target:
+            target.write(base64.b64decode(content["data"], validate=True))
+            os.fchmod(target.fileno(), content["mode"])
+            if os.geteuid() == 0:
+                os.fchown(target.fileno(), content["uid"], content["gid"])
+            target.flush()
+            os.fsync(target.fileno())
+        os.replace(name, path)
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
 def backup(root, manifest):
     paths = set(FIXED_PATHS)
     for path in (root / "etc/modprobe.d").glob("*"):
@@ -104,6 +121,15 @@ def restore(root, manifest):
     if "after" not in payload:
         raise ValueError("No completed graphics change record; manual recovery is required")
     failed = []
+    # The installer switches NVIDIA's source off by renaming it after the record
+    # was made. That is its own change, not an administrator's (issue #531).
+    for name in list(payload["after"]):
+        disabled = name + ".spaced-legacy-disabled"
+        if disabled not in payload["after"] or payload["after"][name]["type"] != "file":
+            continue
+        if not (root / name).exists() and snapshot(root / disabled) == payload["after"][name]:
+            payload["after"][disabled] = payload["after"][name]
+            payload["after"][name] = {"type": "missing"}
     for name, before in payload["before"].items():
         after = payload["after"].get(name)
         if after == before:
@@ -123,12 +149,7 @@ def restore(root, manifest):
                     path.unlink(missing_ok=True)
                     path.symlink_to(before["target"])
                 else:
-                    if path.is_symlink():
-                        path.unlink()
-                    path.write_bytes(base64.b64decode(before["data"], validate=True))
-                    path.chmod(before["mode"])
-                    if os.geteuid() == 0:
-                        os.chown(path, before["uid"], before["gid"])
+                    replace_file(path, before)
         except (OSError, ValueError) as error:
             failed.append(name)
             print(f"Cannot restore /{name}: {error}")

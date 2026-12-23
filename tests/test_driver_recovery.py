@@ -137,6 +137,7 @@ source "$TEST_HELPER"
 RUN_DIR="$TEST_ROOT/run"
 PENDING_FILE="$TEST_ROOT/pending"
 RECOVERED_FILE="$TEST_ROOT/recovered"
+IN_PROGRESS_FILE="$TEST_ROOT/in-progress"
 CURRENT_RUN_FILE="$TEST_ROOT/current"
 KERNEL=test-kernel
 TRANSACTION_ACTIVE=0
@@ -441,6 +442,7 @@ source "$TEST_HELPER"
 RUN_DIR=""
 PENDING_FILE="$TEST_ROOT/pending"
 RECOVERED_FILE="$TEST_ROOT/recovered"
+IN_PROGRESS_FILE="$TEST_ROOT/in-progress"
 CURRENT_RUN_FILE="$TEST_ROOT/current-run"
 KERNEL=test-kernel
 TRANSACTION_ACTIVE=0
@@ -651,6 +653,7 @@ class PostbootRecoveryResultTests(unittest.TestCase):
     def run_recovery(self, returncode, stdout):
         result = MagicMock(returncode=returncode, stdout=stdout)
         with patch.object(postboot.subprocess, "run", return_value=result) as run, \
+                patch.object(postboot, "with_wait_window", lambda work: work()), \
                 patch.object(postboot, "show_recovery_error") as shown:
             postboot.run_recovery("tester")
         return run, shown

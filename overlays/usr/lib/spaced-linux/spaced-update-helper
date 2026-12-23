@@ -1279,6 +1279,18 @@ dpkg --triggers-only --pending
 step 55 'Verifying completed package transactions'
 verify_package_health 'after the update'
 
+# A kernel without its NVIDIA module gives a black screen; say so now (#547).
+if command -v dkms >/dev/null 2>&1; then
+  DKMS_STATUS=$(dkms status 2>/dev/null | grep '^nvidia' || true)
+  for PACKAGE in $PLAN_INSTALLS; do
+    [[ -n $DKMS_STATUS && $PACKAGE =~ ^linux-image-([0-9].*)$ ]] || continue
+    KERNEL_VERSION=${BASH_REMATCH[1]}
+    if ! grep -F "$KERNEL_VERSION," <<< "$DKMS_STATUS" | grep -q ': installed'; then
+      log "SPACED_WARNING:The NVIDIA driver could not be built for the new kernel $KERNEL_VERSION. Spaced goes back to the present kernel when the new one shows no picture."
+    fi
+  done
+fi
+
 # Maintainer scripts normally handle these, but report a failed final refresh.
 # Keep cached downloads and old kernels for recovery; cleanup is not an update.
 step 65 'Refreshing boot files'

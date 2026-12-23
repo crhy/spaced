@@ -12,14 +12,18 @@
 # purpose: their USB IDs are frequently rebranded and guessing wrong would
 # silently cost a network device.
 #
-# Restore anything removed with:
+# dpkg is told to leave the removed families out, so a firmware update does not
+# bring them back, and spaced-firmware-restore fetches a family again when a card
+# that needs it is added later (issue #545). By hand:
 #   apt install --reinstall firmware-nvidia-graphics firmware-amd-graphics \
 #       firmware-intel-graphics firmware-iwlwifi firmware-intel-sound \
 #       firmware-intel-misc firmware-sof-signed firmware-misc-nonfree
 set -eu
 
-log=/var/log/spaced-firmware-prune.log
-firmware=/usr/lib/firmware
+log=${SPACED_FIRMWARE_LOG:-/var/log/spaced-firmware-prune.log}
+firmware=${SPACED_FIRMWARE_DIR:-/usr/lib/firmware}
+exclusions=${SPACED_FIRMWARE_EXCLUSIONS:-/etc/dpkg/dpkg.cfg.d/spaced-firmware-absent-hardware}
+sys=${SPACED_SYS_DIR:-/sys}
 
 note() {
     echo "spaced-firmware-prune: $*"
@@ -36,7 +40,7 @@ if tr ' ' '\n' < /proc/cmdline 2>/dev/null | grep -qx 'spaced\.firmware=full'; t
 fi
 
 vendors=" "
-for id in /sys/bus/pci/devices/*/vendor /sys/bus/usb/devices/*/idVendor; do
+for id in "$sys"/bus/pci/devices/*/vendor "$sys"/bus/usb/devices/*/idVendor; do
     if [ -r "$id" ]; then
         vendors="$vendors$(cat "$id" 2>/dev/null) "
     fi
@@ -66,9 +70,13 @@ remove_dirs() {
             rm -rf "${firmware:?}/$dir"
             note "removed $dir (${size:-?} MiB): $reason"
         fi
+        echo "path-exclude=/usr/lib/firmware/$dir/*" >> "$exclusions"
     done
     return 0
 }
+
+mkdir -p "$(dirname "$exclusions")"
+echo "# Written by spaced-firmware-prune: no such hardware in this PC (issue #545)." > "$exclusions"
 
 # 0x10de is NVIDIA and 0x1002 is AMD. The Intel tree also carries Bluetooth
 # (USB 0x8087), Wi-Fi and audio firmware, so it survives unless no Intel device

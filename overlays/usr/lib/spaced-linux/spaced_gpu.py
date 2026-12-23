@@ -181,9 +181,11 @@ def discover(sysroot=Path('/sys'), runner=command):
         # behind a PCIe bridge (bus 01 and up) is an add-in or offload card.
         # A 3D controller (class 0x0302) has no display engine at all: discrete.
         # A Ryzen's built-in Radeon sits behind the CPU's "Internal GPP Bridge"
+        # ("Internal PCIe GPP Bridge" on Raven to Cezanne, Van Gogh and Krackan, #528)
         # on a bus of its own (10:00.0 on a 7800X3D), not on the root bus.
         parent = device.resolve().parent.name
-        integrated = vendor in ONBOARD_VENDORS or 'Internal GPP Bridge' in names.get(parent, '') or (
+        integrated = vendor in ONBOARD_VENDORS or bool(
+            re.search(r'Internal (PCIe )?GPP Bridge', names.get(parent, ''))) or (
             int(device.name.split(':')[1], 16) == 0 and not class_code.startswith('0x0302'))
         driver = (device / 'driver').resolve().name if (device / 'driver').exists() else 'Not bound'
         connectors = []
@@ -327,12 +329,17 @@ def session_environment(gpus, roles):
             f"{g['name']} ({g['pci']}) is not NVIDIA; CUDA does not apply to it. "
             "ROCm and OpenCL pick their own device.")
 
+    # A card whose driver is still loading has no UUID yet. The caller must not
+    # keep such an answer for the whole boot (issue #533).
+    env['_incomplete'] = any(g.get('vendor') == 'NVIDIA' and g.get('driver') == 'Not bound'
+                             for g in non_nvidia_ai)
     uuids = []
     for g in nvidia_ai:
         uuid = g.get('uuid') or ''
         if valid_uuid(uuid):
             uuids.append(uuid)
         else:
+            env['_incomplete'] = True
             reasons.append(
                 f"{g['name']} ({g['pci']}) has no valid GPU UUID; "
                 "it is hidden from CUDA programs until the driver is repaired.")

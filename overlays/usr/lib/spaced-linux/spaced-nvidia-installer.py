@@ -81,7 +81,7 @@ class Installer(Gtk.Window):
         self.gpu = self.detect_gpu()
         self.has_nvidia = bool(self.gpu and any(name in self.gpu.lower() for name in ("nvidia", "[10de:")))
         self.working_nvidia = self.detect_working_nvidia()
-        self.has_amd = bool(self.gpu and any(name in self.gpu.lower() for name in ("amd", "ati", "[1002:")))
+        self.has_amd = bool(self.gpu and "[1002:" in self.gpu)
         frame = Gtk.Frame(label="Detected hardware")
         root.pack_start(frame, False, False, 0)
         gpu_label = Gtk.Label(label=self.gpu or "No graphics device was detected.")
@@ -167,6 +167,8 @@ class Installer(Gtk.Window):
             self.progress.set_text("NVIDIA driver verified after reboot")
         elif PENDING_FILE.exists():
             self.progress.set_text("NVIDIA startup verification is pending — review the startup report")
+        elif self.has_nvidia and self.working_nvidia is None:
+            self.progress.set_text("The NVIDIA driver does not respond — reinstall it or restore the graphics")
         elif not self.gpu:
             self.progress.set_text("No graphics device detected")
 
@@ -184,13 +186,18 @@ class Installer(Gtk.Window):
         return "\n".join(devices) or None
 
     @staticmethod
-    def detect_working_nvidia() -> bool:
+    def detect_working_nvidia() -> Optional[bool]:
+        """True or False, or None when the driver does not answer (issue #566)."""
         try:
-            result = subprocess.run(["nvidia-smi", "-L"], check=False,
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            process = subprocess.Popen(["nvidia-smi", "-L"], stdout=subprocess.DEVNULL,
+                                       stderr=subprocess.DEVNULL)
         except OSError:
             return False
-        return result.returncode == 0
+        try:
+            return process.wait(timeout=8) == 0
+        except subprocess.TimeoutExpired:
+            process.kill()  # not awaited: it can be stuck inside the driver
+            return None
 
     def on_delete(self, *_args) -> bool:
         if not self.running:

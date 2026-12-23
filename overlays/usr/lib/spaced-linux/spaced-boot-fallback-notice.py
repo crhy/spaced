@@ -25,6 +25,20 @@ UNTRIED_ACTION = (
     'and does not list the new Spaced kernel yet. Start that system, run '
     '"sudo update-grub" in a terminal there, then start Spaced again.')
 
+MANUAL_HEADLINE = 'A new Linux kernel is installed. Please choose it once yourself.'
+MANUAL_ACTION = (
+    'This PC keeps its start files on a disk where the start menu cannot remember a first '
+    'try. At the next start, open "Advanced options" in the start menu and choose the newest '
+    'kernel. Spaced makes it the default when it has worked. Until then the old kernel is used.')
+REJECTED_HEADLINE = 'Spaced went back to the previous Linux kernel.'
+REJECTED = {
+    'nvidia': 'The NVIDIA graphics driver could not be built for the new kernel. Your PC works '
+              'as before with the old one. Install a newer driver in the GPU Manager, or wait '
+              'for the next update.',
+    'display': 'The new kernel started, but no picture appeared on the screen. Your PC works as '
+               'before with the old one. You can undo the update in Spaced Update.',
+}
+
 
 def load_gtk():
     """Import GTK only when a notice is really pending, like the other helpers."""
@@ -35,13 +49,13 @@ def load_gtk():
     return Gtk
 
 
-def show_untried(Gtk):
+def show_text(Gtk, headline, text):
     dialog = Gtk.MessageDialog(
         message_type=Gtk.MessageType.INFO,
         buttons=Gtk.ButtonsType.CLOSE,
-        text=UNTRIED_HEADLINE,
+        text=headline,
     )
-    dialog.format_secondary_text(UNTRIED_ACTION)
+    dialog.format_secondary_text(text)
     dialog.run()
     dialog.destroy()
 
@@ -58,6 +72,13 @@ def show_notice(Gtk):
     dialog.destroy()
     if response == Gtk.ResponseType.OK:
         subprocess.Popen(['spaced-update'], start_new_session=True)
+
+
+def rejected_kernel():
+    try:
+        return (STATE / 'rejected').read_text().strip()
+    except OSError:
+        return ''
 
 
 def notice_pending():
@@ -83,9 +104,18 @@ def main():
     if not notice_pending():
         return 0
     Gtk = load_gtk()
-    show = show_untried if NOTICE.read_text().strip() == 'untried' else show_notice
+    kind = NOTICE.read_text().strip()
+    if kind in REJECTED and os.uname().release == rejected_kernel():
+        return 0  # still on the kernel without a working screen: tell after the restart
     try:
-        show(Gtk)
+        if kind == 'untried':
+            show_text(Gtk, UNTRIED_HEADLINE, UNTRIED_ACTION)
+        elif kind == 'manual':
+            show_text(Gtk, MANUAL_HEADLINE, MANUAL_ACTION)
+        elif kind in REJECTED:
+            show_text(Gtk, REJECTED_HEADLINE, REJECTED[kind])
+        else:
+            show_notice(Gtk)
     finally:
         consume_notice()
     return 0

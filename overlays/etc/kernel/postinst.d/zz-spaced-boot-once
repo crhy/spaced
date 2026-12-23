@@ -47,8 +47,20 @@ if [ "$next" = "$previous" ]; then
     exit 0
 fi
 
-grub-set-default "$previous"
-grub-reboot "$next"
 mkdir -p "$STATE"
+rm -f "$STATE/manual"
+grub-set-default "$previous"
+# GRUB clears the one-time choice itself while starting. On btrfs, ZFS, LVM and
+# RAID it can only read its environment file, and the "one-time" entry would stay
+# the default for ever (issue #555). There the old kernel stays the default, the
+# desktop explains it, and the new kernel is confirmed once it was chosen.
+filesystem=$(grub-probe --target=fs /boot/grub 2>/dev/null || true)
+abstraction=$(grub-probe --target=abstraction /boot/grub 2>/dev/null || true)
+case "$filesystem" in btrfs|zfs) abstraction=readonly ;; esac
+if [ -n "$abstraction" ]; then
+    echo untold > "$STATE/manual"
+else
+    grub-reboot "$next"
+fi
 printf '%s\n' "$previous" > "$STATE/previous"
 printf '%s\n' "$new" > "$STATE/pending"

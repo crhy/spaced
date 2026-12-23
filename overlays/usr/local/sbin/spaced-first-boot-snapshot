@@ -22,10 +22,10 @@ mkdir -p "$STATE_DIR"
 [ -e "$STATE_DIR/pending" ] || exit 0
 [ ! -e "$STATE_DIR/complete" ] || exit 0
 
-if ! mkdir "$STATE_DIR/lock" 2>/dev/null; then
-    exit 0
-fi
-trap 'rmdir "$STATE_DIR/lock" 2>/dev/null || true' EXIT HUP INT TERM
+# /run is empty after every start, so a power cut cannot leave the lock behind (#574).
+exec 9>"${SPACED_SNAPSHOT_LOCK:-/run/spaced-first-boot-snapshot.lock}"
+flock -n 9 || exit 0
+rmdir "$STATE_DIR/lock" 2>/dev/null || true
 
 attempts=0
 [ ! -r "$STATE_DIR/attempts" ] || read -r attempts < "$STATE_DIR/attempts"
