@@ -64,12 +64,12 @@ COMPONENTS = {
                     "compiz_0.8.18-9+spaced12.26.1.debian.tar.xz"),
     },
     "SPACED_COMPIZ_PLUGINS_MAIN_ARTIFACT_DIR": {
-        "version": "2:0.8.18-8+spaced12.26",
-        "file_version": "0.8.18-8+spaced12.26",
+        "version": "2:0.8.18-8+spaced12.26.4",
+        "file_version": "0.8.18-8+spaced12.26.4",
         "debs": [("compiz-plugins-main", "amd64")],
-        "sources": ("compiz-plugins-main_0.8.18-8+spaced12.26.dsc",
+        "sources": ("compiz-plugins-main_0.8.18-8+spaced12.26.4.dsc",
                     "compiz-plugins-main_0.8.18.orig.tar.gz",
-                    "compiz-plugins-main_0.8.18-8+spaced12.26.debian.tar.xz"),
+                    "compiz-plugins-main_0.8.18-8+spaced12.26.4.debian.tar.xz"),
     },
     "SPACED_CAJA_ARTIFACT_DIR": {
         "version": "1.26.4-3+spaced12.26.1",
@@ -95,12 +95,12 @@ COMPONENTS = {
                     "brisk-menu_0.6.2-2+spaced12.26.debian.tar.xz"),
     },
     "SPACED_MATE_CONTROL_CENTER_ARTIFACT_DIR": {
-        "version": "1.28.1-2+spaced12.26.2",
+        "version": "1.28.1-3+spaced12.26.4",
         "debs": [("mate-control-center", "amd64"),
                  ("mate-control-center-common", "all")],
-        "sources": ("mate-control-center_1.28.1-2+spaced12.26.2.dsc",
+        "sources": ("mate-control-center_1.28.1-3+spaced12.26.4.dsc",
                     "mate-control-center_1.28.1.orig.tar.gz",
-                    "mate-control-center_1.28.1-2+spaced12.26.2.debian.tar.xz"),
+                    "mate-control-center_1.28.1-3+spaced12.26.4.debian.tar.xz"),
     },
     "SPACED_MATE_PANEL_ARTIFACT_DIR": {
         "version": "1.27.1-6+spaced12.26.4",
@@ -335,6 +335,20 @@ class PublishAtomicCommitTests(unittest.TestCase):
         for name in ("Release", "Release.gpg", "InRelease"):
             self.assertTrue(os.path.isfile(os.path.join(repo, "dists", "spaced", name)),
                             name)
+
+
+class FixtureVersionTests(unittest.TestCase):
+    """Never skipped: the build test below is, wherever its key or cache is missing, which hid stale versions."""
+
+    def test_fixture_versions_match_the_stage_scripts(self):
+        for variable, component in COMPONENTS.items():
+            if "{release}" in component["version"]:
+                continue
+            name = {"xorg": "xorg-server"}.get(
+                variable[len("SPACED_"):-len("_ARTIFACT_DIR")].lower().replace("_", "-"),
+                variable[len("SPACED_"):-len("_ARTIFACT_DIR")].lower().replace("_", "-"))
+            script = (REPO_ROOT / f"scripts/iso/stage-{name}.sh").read_text(encoding="utf-8")
+            self.assertIn(f"\nVERSION={component['version']}\n", script, name)
 
 
 class BuildAtomicCommitTests(unittest.TestCase):
