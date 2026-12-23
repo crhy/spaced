@@ -11,7 +11,7 @@ OUTPUT=${2:-$ROOT/build/brisk-menu}
 mkdir -p "$OUTPUT"
 OUTPUT=$(cd "$OUTPUT" && pwd)
 PATCHES="$ROOT/patches/brisk-menu"
-VERSION=0.6.2-2+spaced12.26
+VERSION=0.6.2-2+spaced12.26.4
 for tool in curl sha256sum dpkg-source patch; do
     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
 done
@@ -47,6 +47,7 @@ brisk-menu ($VERSION) unstable; urgency=medium
   * Correct the desktop-action application-info reference ownership.
   * Prefer the shipped Mozo editor in Edit Menus (Spaced #391).
   * Add a persistent main menu icon chooser and default reset (Spaced #379).
+  * Keep each Menu its own application list when the panel has more than one (Spaced #595).
 
  -- Spaced Linux Developers <dev@spacedlinux.com>  Fri, 30 Oct 2026 00:00:00 +0000
 

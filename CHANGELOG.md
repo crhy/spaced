@@ -20,6 +20,7 @@
 - Shift+Super keyboard shortcuts work (#542): the zoom plug-in no longer takes the keyboard. This is a rebuilt `compiz-plugins-main` (`0.8.18-8+spaced12.26.4`).
 - Printing: paper jams and empty trays are reported (#544), printers with accents in their name or an IPv6 address are found (#543), and a slow printer gets up to three minutes (#591).
 - `flatpak install flathub <app>` no longer asks which installation to use (#521). Built-in apps such as Pluma or Eye of MATE can be removed, and the menu says what happened (#525).
+- A panel holding two Menu buttons keeps both menus filled instead of leaving the first one empty (#595). This is a rebuilt `mate-applet-brisk-menu` (`0.6.2-2+spaced12.26.4`).
 - Spaced Workspaces 1.6.0, by Logansfury: a new window in the look of the GPU and Sound Managers, light or dark like your theme.
   Turning it off waits until every desktop file is back (#548). A theme or wallpaper you choose while it runs is kept at logout.
   Widgets for every workspace keep running when you switch, and Conkys you started yourself are left alone. A damaged settings
