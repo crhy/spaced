@@ -192,6 +192,20 @@ if [[ -n $run_ns && -n $leaks ]]; then
     leaks=${confirmed%$'\n'}
 fi
 
+# A service of the private bus (gvfsd-metadata) ends by itself when the bus
+# closes, a moment after the suite: on a busy machine the snapshot can still
+# see it. Only what stays alive is a leak, so each candidate gets ten seconds.
+for ((i = 0; i < 100; i++)); do
+    [[ -n $leaks ]] || break
+    alive=
+    while read -r key ppid uid comm; do
+        stat=$(cat "/proc/${key%%:*}/stat" 2>/dev/null) || continue
+        [[ ${stat##*) } == Z* ]] || alive+="${key} ${ppid} ${uid} ${comm}"$'\n'
+    done <<<"$leaks"
+    leaks=${alive%$'\n'}
+    [[ -z $leaks ]] || sleep 0.1
+done
+
 if [[ -n $leaks ]]; then
     echo "the hermetic test run left new process(es) alive:" >&2
     while read -r key ppid uid comm; do
