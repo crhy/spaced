@@ -425,3 +425,4 @@ stage_meta
 "$ROOT/scripts/iso/stage-elogind.sh"
 "$ROOT/scripts/iso/stage-brisk-menu.sh"
 "$ROOT/scripts/iso/stage-mate-control-center.sh"
+"$ROOT/scripts/iso/stage-mate-panel.sh"

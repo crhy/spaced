@@ -2058,6 +2058,30 @@ for mcc_script, needle in (("scripts/iso/build-marco-chroot.sh", "build-mate-con
     assert needle in Path(mcc_script).read_text(encoding="utf-8"), \
         f"{mcc_script} does not build, stage or publish rebuilt MATE Control Center (issue #351)"
 
+mp_panel_patch = Path("patches/mate-panel/0001-retry-applet-load-when-factory-goes-away.patch").read_text(encoding="utf-8")
+assert "applet_load_retry_delays_ms" in mp_panel_patch \
+    and "{ 200, 400, 800, 1600, 2000 }" in mp_panel_patch, \
+    "the mate-panel patch lost its bounded, growing applet-load retry (issue #594)"
+assert all(code in mp_panel_patch for code in
+           ("G_DBUS_ERROR_UNKNOWN_METHOD", "G_DBUS_ERROR_UNKNOWN_OBJECT",
+            "G_DBUS_ERROR_NO_REPLY", "G_DBUS_ERROR_SERVICE_UNKNOWN")), \
+    "the mate-panel patch does not retry every factory-gone D-Bus error (issue #594)"
+assert "applet_load_retry_free" in mp_panel_patch, \
+    "the mate-panel patch does not release the retry's references (issue #594)"
+mp_build = Path("scripts/iso/build-mate-panel.sh").read_text(encoding="utf-8")
+mp_stage = Path("scripts/iso/stage-mate-panel.sh").read_text(encoding="utf-8")
+assert "VERSION=1.27.1-6+spaced12.26.4" in mp_build \
+    and "VERSION=1.27.1-6+spaced12.26.4" in mp_stage, \
+    "the mate-panel rebuilds must carry a consistent version (issue #594)"
+assert len(Path("patches/mate-panel/sources.sha256").read_text(encoding="utf-8").split()) == 6, \
+    "the mate-panel source archives are not pinned by SHA-256"
+for mp_script, needle in (("scripts/iso/build-marco-chroot.sh", "build-mate-panel.sh"),
+                          ("scripts/iso/build-local-packages.sh", "stage-mate-panel.sh"),
+                          ("scripts/build-apt-repo.sh", "mate_panel_artifacts"),
+                          ("Makefile", "stage-mate-panel.sh --check")):
+    assert needle in Path(mp_script).read_text(encoding="utf-8"), \
+        f"{mp_script} does not build, stage or publish rebuilt mate-panel (issue #594)"
+
 xorg_sources = Path("patches/xorg-server/sources.sha256").read_text(encoding="utf-8")
 assert "21.1.26-1devuan1" in xorg_sources and "21.1.25-1devuan1" not in xorg_sources, \
     "the Xorg build still references the removed Devuan -1 source (issue #401)"

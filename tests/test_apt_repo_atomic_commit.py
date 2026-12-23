@@ -102,6 +102,15 @@ COMPONENTS = {
                     "mate-control-center_1.28.1.orig.tar.gz",
                     "mate-control-center_1.28.1-2+spaced12.26.2.debian.tar.xz"),
     },
+    "SPACED_MATE_PANEL_ARTIFACT_DIR": {
+        "version": "1.27.1-6+spaced12.26.4",
+        "debs": [("mate-panel", "amd64"), ("mate-panel-common", "all"),
+                 ("libmate-panel-applet-4-1", "amd64"),
+                 ("gir1.2-matepanelapplet-4.0", "amd64")],
+        "sources": ("mate-panel_1.27.1-6+spaced12.26.4.dsc",
+                    "mate-panel_1.27.1.orig.tar.xz",
+                    "mate-panel_1.27.1-6+spaced12.26.4.debian.tar.xz"),
+    },
     "SPACED_XORG_ARTIFACT_DIR": {
         "version": "2:21.1.26-1devuan1+spaced12.26",
         "file_version": "21.1.26-1devuan1+spaced12.26",
