@@ -196,7 +196,10 @@ class StorageTests(Harness):
         packages = (ROOT / 'config/packages.yaml').read_text()
         self.assertIn('  - logrotate\n', packages)
         self.assertIn('  - libnotify-bin\n', packages)
-        self.assertNotIn('logrotate', (ROOT / 'live-build/auto/config').read_text())
+        # The package list installs it. debootstrap must leave it out: it needs cron, whose own dependency on
+        # sysusers is not configured yet at that point, and the ISO build stops (12.26.4).
+        excluded = (ROOT / 'live-build/auto/config').read_text().split('--exclude=', 1)[1].split('"', 1)[0].split(',')
+        self.assertLessEqual({'logrotate', 'cron', 'cron-daemon-common'}, set(excluded))
 
 
 class LoginTests(Harness):
