@@ -30,6 +30,7 @@ while read -r digest filename; do
 done < "$PATCHES/sources.sha256"
 
 build_dir=$(mktemp -d "$OUTPUT/source.XXXXXXXX")
+trap '[ "$MODE" = --build ] && rm -rf "$build_dir"' EXIT
 cp "$OUTPUT/downloads/brisk-menu_0.6.2.orig.tar.xz" "$build_dir/"
 dpkg-source --no-check -x "$OUTPUT/downloads/brisk-menu_0.6.2-2.dsc" "$build_dir/brisk-menu-0.6.2"
 source_dir="$build_dir/brisk-menu-0.6.2"
@@ -42,11 +43,11 @@ dpkg-source --before-build "$source_dir"
 cat > "$build_dir/changelog" <<EOF
 brisk-menu ($VERSION) unstable; urgency=medium
 
+  * Keep each Menu its own application list when the panel has more than one (Spaced #595).
   * Add Properties, Uninstall, Check for Updates and Change Icon menu actions.
   * Correct the desktop-action application-info reference ownership.
   * Prefer the shipped Mozo editor in Edit Menus (Spaced #391).
   * Add a persistent main menu icon chooser and default reset (Spaced #379).
-  * Keep each Menu its own application list when the panel has more than one (Spaced #595).
 
  -- Spaced Linux Developers <dev@spacedlinux.com>  Fri, 30 Oct 2026 00:00:00 +0000
 
