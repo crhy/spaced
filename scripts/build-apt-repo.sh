@@ -157,10 +157,9 @@ for source in "$mate_panel_artifacts"/mate-panel_*.dsc \
               "$mate_panel_artifacts"/mate-panel_*.orig.tar.* \
               "$mate_panel_artifacts"/mate-panel_*.debian.tar.*; do
     [[ -f "$source" ]] || { echo "Missing corresponding mate-panel source: $source" >&2; exit 1; }
-    destination="$source_stage/${source##*/}"
-    published="$source_dir/${source##*/}"
-    if [[ -e "$published" ]] && ! cmp -s "$source" "$published"; then
-        echo "Refusing to replace published source bytes: $published" >&2; exit 1
+    destination="$source_dir/${source##*/}"
+    if [[ -e "$destination" ]] && ! cmp -s "$source" "$destination"; then
+        echo "Refusing to replace published source bytes: $destination" >&2; exit 1
     fi
     cp "$source" "$destination"
 done
