@@ -724,6 +724,11 @@ case_g() {
         record "g ipp-usb" FAIL "the ipp-usb init script is not shipped or not started at boot"
         return
     fi
+    # The script must really start a daemon, not only exist (issue #510).
+    if ! (cd "$REPO/tests" && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest test_ipp_usb_init) >/dev/null 2>&1; then
+        record "g ipp-usb" FAIL "the init script does not start the daemon"
+        return
+    fi
     if ! dpkg-query -W -f='${Status}' ipp-usb 2>/dev/null | grep -q 'install ok installed'; then
         record "g ipp-usb" SKIP "image wiring asserted; ipp-usb is not installed here (apt install ipp-usb runs the runtime check)"
         return

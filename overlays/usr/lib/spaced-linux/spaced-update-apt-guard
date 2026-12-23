@@ -13,6 +13,10 @@ while IFS= read -r line; do
     if [ -z "$line" ]; then complete=1; break; fi
     [[ $line == *=* ]] || fail 'Malformed APT configuration record.'
 done
+protected=$(dirname "$0")/protected-packages
+[ -r "$protected" ] || fail 'The list of protected packages is missing. Reinstall spaced-mate-default-settings.'
+removed=() installed=' '
+
 [ "$complete" -eq 1 ] || fail 'Incomplete APT transaction configuration.'
 
 while IFS= read -r line || [ -n "$line" ]; do
@@ -26,14 +30,7 @@ while IFS= read -r line || [ -n "$line" ]; do
         *) fail 'Malformed APT package action.' ;;
     esac
     package=${package%%:*}
-    case "$action:$package" in
-        '**REMOVE**':sysvinit-core|'**REMOVE**':sysvinit-utils|'**REMOVE**':initscripts|\
-        '**REMOVE**':spaced-meta|'**REMOVE**':spaced-mate-default-settings|\
-        '**REMOVE**':mate-session-manager|'**REMOVE**':mate-panel|'**REMOVE**':caja|'**REMOVE**':compiz|\
-        '**REMOVE**':lightdm|'**REMOVE**':network-manager|'**REMOVE**':apt|\
-        '**REMOVE**':dpkg|'**REMOVE**':flatpak)
-            fail "Refusing removal of a core Spaced Linux package: $package" ;;
-    esac
+    if [ "$action" = '**REMOVE**' ]; then removed+=("$package"); else installed+="$package "; fi
     if [ "$action" != '**REMOVE**' ]; then
         case "$package" in
             # The image's sysusers and tmpfiles providers are systemd-named but
@@ -49,3 +46,15 @@ while IFS= read -r line || [ -n "$line" ]; do
         fi
     fi
 done
+
+while read -r pattern replacements; do
+    [[ -n $pattern && $pattern != '#'* ]] || continue
+    for package in "${removed[@]}"; do
+        # shellcheck disable=SC2053  # the list holds patterns
+        [[ $package == $pattern ]] || continue
+        for replacement in $replacements; do
+            [[ $installed == *" $replacement "* ]] && continue 2
+        done
+        fail "Refusing removal of a core Spaced Linux package: $package"
+    done
+done < "$protected"

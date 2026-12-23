@@ -283,7 +283,7 @@ class SpacedClearDefaultProfileTests(unittest.TestCase):
         (self.state / "current-wallpaper").write_text(f"'{WALLPAPERS[0]}'\n")
         result = self._run()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self._lines("switch-calls"), ["spaced-clear"])
+        self.assertEqual(self._lines("switch-calls"), ["spaced-clear --login"])
         self.assertEqual(self._lines("settings-writes"), [])
 
     def test_an_existing_profile_keeps_its_theme_and_wallpaper(self):
@@ -307,7 +307,7 @@ class SpacedClearDefaultProfileTests(unittest.TestCase):
             "set org.mate.Marco.general theme 'Spaced-HyprSpaced'",
             f"set org.mate.background picture-filename {saved['wallpaper']}",
         ])
-        self.assertEqual(self._lines("switch-calls"), ["hyprspaced"])
+        self.assertEqual(self._lines("switch-calls"), ["hyprspaced --login"])
 
 
 class SpacedClearGlassTests(unittest.TestCase):

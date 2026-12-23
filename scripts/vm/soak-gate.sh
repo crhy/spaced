@@ -117,7 +117,6 @@ done
     exit 2
 }
 mkdir -p "$WORK_DIR/isos" "$WORK_DIR/cache" "$WORK_DIR/spool"
-CACHE_DIR=$WORK_DIR/cache/$SPACED_VERSION
 RUN_DIR=$WORK_DIR/run
 
 # --- the release ISO ----------------------------------------------------------
@@ -147,6 +146,14 @@ if [ -f "$ISO.sha256" ]; then
     }
     echo "== ISO verified against its published sha256"
 fi
+# The installed disk belongs to exactly this ISO: a rebuild under the same version
+# must be installed again (issue #512). Disks of earlier builds are dropped.
+CACHE_DIR=$WORK_DIR/cache/$SPACED_VERSION-${ISO_SHA256:0:16}
+for stale in "$WORK_DIR/cache/$SPACED_VERSION" "$WORK_DIR/cache/$SPACED_VERSION"-*; do
+    if [ -d "$stale" ] && [ "$stale" != "$CACHE_DIR" ]; then
+        rm -rf -- "$stale"
+    fi
+done
 echo "RIG: iso=$ISO sha256=$ISO_SHA256 minutes=$SOAK_MINUTES work=$WORK_DIR"
 
 # --- the live guest and the host printer are torn down on every exit ----------

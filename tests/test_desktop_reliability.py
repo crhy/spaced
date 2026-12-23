@@ -1129,7 +1129,7 @@ class ThemeMonitorSupervisionTests(unittest.TestCase):
         self.assertTrue(self._wait_until(
             lambda: len(self._lines('monitor-calls')) >= 8, 5),
             'the restarted monitor never re-armed its gsettings watchers')
-        self.assertEqual(self._lines('switch-calls'), ['spaced-dark'],
+        self.assertEqual(self._lines('switch-calls'), ['spaced-dark --login'],
                          'a restarted monitor re-ran the full theme switch')
         self.assertEqual(len(self._lines('palette-calls')), 1,
                          'a restarted monitor re-published the palette')

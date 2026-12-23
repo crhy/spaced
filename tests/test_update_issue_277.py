@@ -66,7 +66,7 @@ class RefreshHelperTests(unittest.TestCase):
         # The real lock lives in /run/lock, which a test user may not own.
         self.script = state / 'spaced-update-refresh'
         self.script.write_text(REFRESH.read_text().replace(
-            '/run/lock/spaced-update.lock', str(state / 'lock')))
+            '/run/spaced-update.lock', str(state / 'lock')))
         self.env = dict(os.environ, FAKE_APT_LOG=str(self.log),
                         PATH=str(state / 'bin') + os.pathsep + os.environ['PATH'])
 
@@ -292,7 +292,8 @@ class OsUpdateFlatpakTests(unittest.TestCase):
         def run_cmd(command, *_, stdin=None):
             calls.append(command)
             return 1 if command[0] == 'flatpak' else 0
-        app = types.SimpleNamespace(os_tab=tab, run_cmd=run_cmd, _set_busy=lambda *_: None)
+        app = types.SimpleNamespace(os_tab=tab, run_cmd=run_cmd, _set_busy=lambda *_: None,
+                                    _allowed_removals=(), _handle_stop=lambda *_: False)
         patches = {'flatpak_available': lambda: True, 'enumerate_apt': lambda: [],
                    'read_installed_version': lambda: '10.26.3'}
         originals = {}

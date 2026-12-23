@@ -106,6 +106,7 @@ SETTINGS_PATHS=(
     usr/local/bin
     usr/local/sbin
     usr/local/share/applications/mate-about.desktop
+    usr/local/share/dbus-1/services/org.mate.panel.applet.NotificationAreaAppletFactory.service
     usr/local/share/applications/mate-system-info.desktop
     usr/local/share/applications/mate-window-properties.desktop
     usr/local/share/applications/spaced-help.desktop

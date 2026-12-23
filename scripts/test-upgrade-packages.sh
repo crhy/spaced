@@ -73,7 +73,9 @@ for status in "$@"; do
         echo "Upgrade plan did not install the target metapackage from: ${installed:-absent}." >&2
         exit 1
     fi
-    if grep -Eq '^(Remv (sysvinit-core|sysvinit-utils|initscripts|spaced-meta|spaced-mate-default-settings|spaced-themes|spaced-wallpapers|mate-session-manager|mate-panel|caja|compiz|lightdm|network-manager|apt|dpkg|flatpak)(:[^ ]+)? |Inst (systemd|systemd-sysv|runit-init|openrc)(:[^ ]+)? )' "$workspace/plan"; then
+    protected=$(sed -e '/^#/d;/^$/d;s/ .*//' -e 's/[.+]/\\&/g;s/\*/[^ ]*/g' \
+        "$(dirname "$0")/../overlays/usr/lib/spaced-linux/protected-packages" | paste -sd'|')
+    if grep -Eq "^(Remv ($protected)(:[^ ]+)? |Inst (systemd|systemd-sysv|runit-init|openrc)(:[^ ]+)? )" "$workspace/plan"; then
         echo 'Upgrade plan removes the supported desktop or changes init systems.' >&2
         exit 1
     fi

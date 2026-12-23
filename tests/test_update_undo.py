@@ -171,8 +171,11 @@ exit 0
     def test_apply_reports_a_failed_restore(self):
         result = self.run_helper('undo-apply', '2026-12-01_10-00-00',
                                  RESTORE_STATUS='42')
-        self.assertEqual(result.returncode, 42, result.stdout + result.stderr)
-        self.assertIn('The update could not be undone (status 42)', result.stdout)
+        # issue #519: never claim that nothing changed after Timeshift had started.
+        self.assertEqual(result.returncode, spaced_update.UNDO_PARTIAL_STATUS,
+                         result.stdout + result.stderr)
+        self.assertIn('(status 42)', result.stdout)
+        self.assertIn('may be part-way restored', result.stdout)
         self.assertNotIn('SPACED_STEP:100', result.stdout)
 
     def test_apply_never_touches_apt(self):
@@ -259,7 +262,15 @@ class UndoTextTests(unittest.TestCase):
         self.assertIn('2026-12-01', text)
         self.assertIn('5 packages', text)
         self.assertIn('home folders', kept.lower())
-        self.assertIn('never', kept.lower())
+        self.assertIn('unless you chose in timeshift', kept.lower())
+
+    def test_confirm_text_warns_when_the_snapshot_holds_home_folders(self):
+        # issue #520: the undo deletes newer personal files in that case.
+        _, kept = spaced_update.undo_confirm_text({'date': '2026-12-01', 'home': 'yes'})
+        self.assertIn('WARNING', kept)
+        self.assertNotIn('not touched', kept)
+        _, kept = spaced_update.undo_confirm_text({'date': '2026-12-01', 'home': 'no'})
+        self.assertIn('are not touched', kept)
 
     def test_the_dialog_warns_that_the_pc_restarts_by_itself(self):
         # crhy/spaced#506: Timeshift ends the restore with `reboot -f`, but the

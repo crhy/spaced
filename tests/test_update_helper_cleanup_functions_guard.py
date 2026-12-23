@@ -63,8 +63,10 @@ if [[ " $* " == *" -s "* && " $* " == *" autoremove"* ]]; then
     printf 'Building dependency tree... Done\\n'
     printf 'The following packages will be REMOVED:\\n'
     if [[ -n "${FAKE_APT_REMOVE:-}" ]]; then
-        # shellcheck disable=SC2086
-        printf '  %s\\n' ${FAKE_APT_REMOVE}
+        # Like apt, "NAME+" keeps that package.
+        for word in ${FAKE_APT_REMOVE}; do
+            [[ " $* " == *" $word+ "* ]] || printf '  %s\\n' "$word"
+        done
     fi
     printf '0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\\n'
 fi
@@ -129,6 +131,7 @@ class HelperCleanupFunctionsGuardTests(unittest.TestCase):
         cls.env = dict(os.environ,
                        PATH=str(cls.fakebin) + os.pathsep + os.environ['PATH'],
                        SPACED_UPDATE_TEST='1',
+                       SPACED_UPDATE_TEST_PROTECTED=str(HELPER.parent / 'protected-packages'),
                        SPACED_UPDATE_TEST_CACHE_DIR=str(cls.cache),
                        FAKE_APT_LOG=str(cls.log),
                        FAKE_UNAME_R=RUNNING_KERNEL)
@@ -169,9 +172,8 @@ class HelperCleanupFunctionsGuardTests(unittest.TestCase):
 
     def test_cleanup_protected_reason_prefix_match_prints_without_newline(self):
         for package, pattern in (('spaced-meta', 'spaced-meta'),
-                                 ('spaced-mate-default-settings-extras',
-                                  'spaced-mate-default-settings'),
-                                 ('caja-something', 'caja')):
+                                 ('compiz-core', 'compiz*'),
+                                 ('sudo', 'sudo')):
             result = self.bash('cleanup_protected_reason %s' % package)
             self.assertEqual(result.returncode, 0)
             self.assertEqual(result.stdout,
@@ -187,7 +189,7 @@ class HelperCleanupFunctionsGuardTests(unittest.TestCase):
                 'running kernel %s; refusing' % RUNNING_KERNEL)
 
     def test_cleanup_protected_reason_succeeds_silently_for_other_packages(self):
-        for package in ('linux-image-6.1.0-old', 'vim'):
+        for package in ('linux-image-6.1.0-old', 'vim', 'caja-something'):
             result = self.bash(
                 'cleanup_protected_reason %s || printf "RC=%%s"$?' % package,
                 stdin='')
@@ -266,7 +268,8 @@ class HelperCleanupFunctionsGuardTests(unittest.TestCase):
         self.assertIn('BLOCKED{spaced-meta|matches protected pattern '
                       'spaced-meta}\n', out)
         self.assertEqual(self.apt_invocations(),
-                         ['%s -s autoremove' % APT_OPTIONS])
+                         ['%s -s autoremove' % APT_OPTIONS,
+                          '%s -s autoremove spaced-meta+' % APT_OPTIONS])
 
     def test_cleanup_compute_plan_refuses_more_than_50_removals(self):
         remove = ' '.join('pkg%s' % i for i in range(1, 52))

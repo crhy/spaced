@@ -17,7 +17,7 @@ trap update_failed ERR
 
 # Serialize privileged operations across windows and the native/Flatpak app.
 # APT also takes its own locks, including against unrelated package managers.
-exec 9>/run/lock/spaced-update.lock
+exec 9>/run/spaced-update.lock
 if ! flock -n 9; then
   log 'Another Spaced Update transaction is running. Wait for it to finish and retry.'
   exit 75

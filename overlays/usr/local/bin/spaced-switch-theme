@@ -10,7 +10,7 @@ THEMES_JSON=/usr/share/spaced-themes/themes.json
 THEME_ID=${1:-}
 
 if [ -z "$THEME_ID" ]; then
-    echo "Usage: $0 <theme-id>" >&2
+    echo "Usage: $0 <theme-id> [--login]" >&2
     exit 2
 fi
 
@@ -57,15 +57,31 @@ PY
 }
 eval "$assignments"
 
-# MATE owns painting. Setting the standard key once is enough and still lets a
-# user choose another background afterwards without a watcher fighting them.
-if [ -f "$wallpaper" ]; then
-    gsettings set org.mate.background picture-filename "$wallpaper" 2>/dev/null || true
-    # A picture mode the user chose in the Background preference survives the
-    # switch; only the schema default (zoom) is re-asserted (finding a03-10).
-    picture_options=$(gsettings get org.mate.background picture-options 2>/dev/null | tr -d "'")
-    if [ -z "$picture_options" ] || [ "$picture_options" = zoom ]; then
-        gsettings set org.mate.background picture-options 'zoom' 2>/dev/null || true
+# Issue #509: the theme monitor calls this at every login. The panel, terminal,
+# wallpaper and window buttons belong to the user once a theme has been applied,
+# so --login leaves them alone unless the theme is a new one. Systems from before
+# applied-theme existed count the theme saved at the last session as applied.
+STATE_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/spaced
+KEEP_USER_CHANGES=false
+if [ "${2:-}" = --login ]; then
+    if [ -e "$STATE_DIR/applied-theme" ]; then
+        [ "$(cat "$STATE_DIR/applied-theme" 2>/dev/null)" = "$THEME_ID" ] && KEEP_USER_CHANGES=true
+    elif [ "$(tr -d "'" 2>/dev/null <"$STATE_DIR/gtk-theme")" = "$gtk_theme" ]; then
+        KEEP_USER_CHANGES=true
+    fi
+fi
+
+if [ "$KEEP_USER_CHANGES" = false ]; then
+    # MATE owns painting. Setting the standard key once is enough and still lets a
+    # user choose another background afterwards without a watcher fighting them.
+    if [ -f "$wallpaper" ]; then
+        gsettings set org.mate.background picture-filename "$wallpaper" 2>/dev/null || true
+        # A picture mode the user chose in the Background preference survives the
+        # switch; only the schema default (zoom) is re-asserted (finding a03-10).
+        picture_options=$(gsettings get org.mate.background picture-options 2>/dev/null | tr -d "'")
+        if [ -z "$picture_options" ] || [ "$picture_options" = zoom ]; then
+            gsettings set org.mate.background picture-options 'zoom' 2>/dev/null || true
+        fi
     fi
 fi
 
@@ -87,112 +103,116 @@ if gsettings writable org.gnome.desktop.interface color-scheme >/dev/null 2>&1; 
     fi
 fi
 
-# MATE Terminal does not reliably follow a metatheme's text colors. Keep its
-# default profile explicitly readable whenever the user changes a Spaced theme.
-# The Windows 7 presets, Hyprland, HyprSpaced and the clear Spaced theme use
-# Aero-like 50% glass. Spaced Light and Dark use restrained 25% transparency;
-# every other preset resets to solid.
-terminal_profile='org.mate.terminal.profile:/org/mate/terminal/profiles/default/'
-if [ "$dark" = True ]; then
-    terminal_background='#101010'
-    terminal_foreground='#d0d0d0'
-else
-    terminal_background='#ffffff'
-    terminal_foreground='#000000'
-fi
-case "$THEME_ID" in
-    win7|win7-aero-dark|hyprland|hyprspaced|spaced-clear)
-        terminal_background_type='transparent'
-        terminal_background_darkness=0.5
-        ;;
-    linux-light|linux-dark)
-        terminal_background_type='transparent'
-        terminal_background_darkness=0.75
-        ;;
-    *)
-        terminal_background_type='solid'
-        terminal_background_darkness=''
-        ;;
-esac
-if gsettings writable "$terminal_profile" foreground-color >/dev/null 2>&1; then
-    gsettings set "$terminal_profile" use-theme-colors false 2>/dev/null || true
-    gsettings set "$terminal_profile" background-color "$terminal_background" 2>/dev/null || true
-    gsettings set "$terminal_profile" foreground-color "$terminal_foreground" 2>/dev/null || true
-    gsettings set "$terminal_profile" background-type "$terminal_background_type" 2>/dev/null || true
-    if [ -n "$terminal_background_darkness" ]; then
-        gsettings set "$terminal_profile" background-darkness "$terminal_background_darkness" 2>/dev/null || true
-    fi
-fi
-
-# All layouts use one stable panel. Move and resize that panel in place; never
-# replace mate-panel, which can lose the notification-area X selection.
-# The session's own toplevel list decides which panels exist: every shipped
-# layout defines only "bottom", so a session that added a second panel used to
-# have it forced onto the theme's edge too (finding a03-4). Reposition only
-# the session's main toplevel - the first entry, as spaced-panel-arrange reads
-# it - and leave any additional panel with its own settings.
-gsettings set org.mate.panel default-layout "$panel_layout" 2>/dev/null || true
-main_toplevel=$(gsettings get org.mate.panel toplevel-id-list 2>/dev/null |
-    tr -d "[]'" | tr ',' ' ' | awk '{print $1}')
-[ -n "$main_toplevel" ] || main_toplevel=bottom
-for id in $main_toplevel; do
-    schema="org.mate.panel.toplevel:/org/mate/panel/toplevels/$id/"
-    gsettings list-keys "$schema" >/dev/null 2>&1 || continue
-    gsettings set "$schema" orientation "$panel_position" 2>/dev/null || true
-    gsettings set "$schema" size "$panel_size" 2>/dev/null || true
-    background_schema="org.mate.panel.toplevel.background:/org/mate/panel/toplevels/$id/background/"
-    if [ -n "$panel_color" ]; then
-        gsettings set "$background_schema" type 'color' 2>/dev/null || true
-        gsettings set "$background_schema" color "$panel_color" 2>/dev/null || true
-        gsettings set "$background_schema" opacity "${panel_opacity:-65535}" 2>/dev/null || true
+if [ "$KEEP_USER_CHANGES" = false ]; then
+    # MATE Terminal does not reliably follow a metatheme's text colors. Keep its
+    # default profile explicitly readable whenever the user changes a Spaced theme.
+    # The Windows 7 presets, Hyprland, HyprSpaced and the clear Spaced theme use
+    # Aero-like 50% glass. Spaced Light and Dark use restrained 25% transparency;
+    # every other preset resets to solid.
+    terminal_profile='org.mate.terminal.profile:/org/mate/terminal/profiles/default/'
+    if [ "$dark" = True ]; then
+        terminal_background='#101010'
+        terminal_foreground='#d0d0d0'
     else
-        gsettings set "$background_schema" type 'none' 2>/dev/null || true
+        terminal_background='#ffffff'
+        terminal_foreground='#000000'
     fi
-    case "$panel_position" in
-        top)
-            gsettings set "$schema" x 0 2>/dev/null || true
-            gsettings set "$schema" x-right -1 2>/dev/null || true
-            gsettings set "$schema" y 0 2>/dev/null || true
-            gsettings set "$schema" y-bottom -1 2>/dev/null || true
+    case "$THEME_ID" in
+        win7|win7-aero-dark|hyprland|hyprspaced|spaced-clear)
+            terminal_background_type='transparent'
+            terminal_background_darkness=0.5
             ;;
-        bottom)
-            gsettings set "$schema" x 0 2>/dev/null || true
-            gsettings set "$schema" x-right -1 2>/dev/null || true
-            gsettings set "$schema" y -1 2>/dev/null || true
-            gsettings set "$schema" y-bottom 0 2>/dev/null || true
+        linux-light|linux-dark)
+            terminal_background_type='transparent'
+            terminal_background_darkness=0.75
             ;;
-        left)
-            gsettings set "$schema" x 0 2>/dev/null || true
-            gsettings set "$schema" x-right -1 2>/dev/null || true
-            gsettings set "$schema" y 0 2>/dev/null || true
-            gsettings set "$schema" y-bottom -1 2>/dev/null || true
-            ;;
-        right)
-            gsettings set "$schema" x -1 2>/dev/null || true
-            gsettings set "$schema" x-right 0 2>/dev/null || true
-            gsettings set "$schema" y 0 2>/dev/null || true
-            gsettings set "$schema" y-bottom -1 2>/dev/null || true
+        *)
+            terminal_background_type='solid'
+            terminal_background_darkness=''
             ;;
     esac
-done
-
-# Hyprland centres the clock on its own small panel and hands the window list
-# to the dock; every other theme puts the saved applets back (issue #445).
-/usr/local/bin/spaced-panel-arrange "$THEME_ID" "$panel_size" "$panel_color" "${panel_opacity:-}" 2>/dev/null || true
-
-# A theme can put the window buttons on the left (macOS). Only the shipped
-# layout and the ones Spaced itself sets are ever replaced: a layout the user
-# chose survives every switch.
-current_layout=$(gsettings get org.mate.Marco.general button-layout 2>/dev/null | tr -d "'")
-case "$current_layout" in
-    menu:minimize,maximize,close|close,minimize,maximize:)
-        if [ -z "${button_layout:-}" ]; then
-            gsettings reset org.mate.Marco.general button-layout 2>/dev/null || true
-        elif [ "$current_layout" != "$button_layout" ]; then
-            gsettings set org.mate.Marco.general button-layout "$button_layout" 2>/dev/null || true
+    if gsettings writable "$terminal_profile" foreground-color >/dev/null 2>&1; then
+        gsettings set "$terminal_profile" use-theme-colors false 2>/dev/null || true
+        gsettings set "$terminal_profile" background-color "$terminal_background" 2>/dev/null || true
+        gsettings set "$terminal_profile" foreground-color "$terminal_foreground" 2>/dev/null || true
+        gsettings set "$terminal_profile" background-type "$terminal_background_type" 2>/dev/null || true
+        if [ -n "$terminal_background_darkness" ]; then
+            gsettings set "$terminal_profile" background-darkness "$terminal_background_darkness" 2>/dev/null || true
         fi
-        ;;
-esac
+    fi
+
+    # All layouts use one stable panel. Move and resize that panel in place; never
+    # replace mate-panel, which can lose the notification-area X selection.
+    # The session's own toplevel list decides which panels exist: every shipped
+    # layout defines only "bottom", so a session that added a second panel used to
+    # have it forced onto the theme's edge too (finding a03-4). Reposition only
+    # the session's main toplevel - the first entry, as spaced-panel-arrange reads
+    # it - and leave any additional panel with its own settings.
+    gsettings set org.mate.panel default-layout "$panel_layout" 2>/dev/null || true
+    main_toplevel=$(gsettings get org.mate.panel toplevel-id-list 2>/dev/null |
+        tr -d "[]'" | tr ',' ' ' | awk '{print $1}')
+    [ -n "$main_toplevel" ] || main_toplevel=bottom
+    for id in $main_toplevel; do
+        schema="org.mate.panel.toplevel:/org/mate/panel/toplevels/$id/"
+        gsettings list-keys "$schema" >/dev/null 2>&1 || continue
+        gsettings set "$schema" orientation "$panel_position" 2>/dev/null || true
+        gsettings set "$schema" size "$panel_size" 2>/dev/null || true
+        background_schema="org.mate.panel.toplevel.background:/org/mate/panel/toplevels/$id/background/"
+        if [ -n "$panel_color" ]; then
+            gsettings set "$background_schema" type 'color' 2>/dev/null || true
+            gsettings set "$background_schema" color "$panel_color" 2>/dev/null || true
+            gsettings set "$background_schema" opacity "${panel_opacity:-65535}" 2>/dev/null || true
+        else
+            gsettings set "$background_schema" type 'none' 2>/dev/null || true
+        fi
+        case "$panel_position" in
+            top)
+                gsettings set "$schema" x 0 2>/dev/null || true
+                gsettings set "$schema" x-right -1 2>/dev/null || true
+                gsettings set "$schema" y 0 2>/dev/null || true
+                gsettings set "$schema" y-bottom -1 2>/dev/null || true
+                ;;
+            bottom)
+                gsettings set "$schema" x 0 2>/dev/null || true
+                gsettings set "$schema" x-right -1 2>/dev/null || true
+                gsettings set "$schema" y -1 2>/dev/null || true
+                gsettings set "$schema" y-bottom 0 2>/dev/null || true
+                ;;
+            left)
+                gsettings set "$schema" x 0 2>/dev/null || true
+                gsettings set "$schema" x-right -1 2>/dev/null || true
+                gsettings set "$schema" y 0 2>/dev/null || true
+                gsettings set "$schema" y-bottom -1 2>/dev/null || true
+                ;;
+            right)
+                gsettings set "$schema" x -1 2>/dev/null || true
+                gsettings set "$schema" x-right 0 2>/dev/null || true
+                gsettings set "$schema" y 0 2>/dev/null || true
+                gsettings set "$schema" y-bottom -1 2>/dev/null || true
+                ;;
+        esac
+    done
+
+    # Hyprland centres the clock on its own small panel and hands the window list
+    # to the dock; every other theme puts the saved applets back (issue #445).
+    /usr/local/bin/spaced-panel-arrange "$THEME_ID" "$panel_size" "$panel_color" "${panel_opacity:-}" 2>/dev/null || true
+
+    # A theme can put the window buttons on the left (macOS). Only the shipped
+    # layout and the ones Spaced itself sets are ever replaced: a layout the user
+    # chose survives every switch.
+    current_layout=$(gsettings get org.mate.Marco.general button-layout 2>/dev/null | tr -d "'")
+    case "$current_layout" in
+        menu:minimize,maximize,close|close,minimize,maximize:)
+            if [ -z "${button_layout:-}" ]; then
+                gsettings reset org.mate.Marco.general button-layout 2>/dev/null || true
+            elif [ "$current_layout" != "$button_layout" ]; then
+                gsettings set org.mate.Marco.general button-layout "$button_layout" 2>/dev/null || true
+            fi
+            ;;
+    esac
+fi
+
+mkdir -p "$STATE_DIR" 2>/dev/null && printf '%s\n' "$THEME_ID" >"$STATE_DIR/applied-theme" || true
 
 # GTK 4 / libadwaita ignores these metathemes and only follows color-scheme, so
 # publish the same palette as CSS the Flatpak apps can load themselves. It must

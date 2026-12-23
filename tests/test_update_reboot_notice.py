@@ -101,32 +101,17 @@ class ElogindAnnouncementTests(unittest.TestCase):
     announced while the user can still save their work.
     """
 
-    def setUp(self):
-        self.namespace = top_level("ELOGIND_PACKAGES", "elogind_in_update")
-
-    def test_only_the_coordinated_elogind_set_counts(self):
-        detect = self.namespace["elogind_in_update"]
-        for name in ("elogind", "libelogind0", "libelogind-compat", "libpam-elogind"):
-            with self.subTest(name=name):
-                self.assertTrue(detect([{"name": name, "package": f"{name}:amd64"}]))
-        self.assertFalse(detect([{"name": "firefox-esr", "package": "firefox-esr"}]))
-        self.assertFalse(detect([]))
-
-    def test_the_set_matches_the_one_the_root_helper_installs(self):
-        # issue #419 publishes the four as one coordinated set; Spaced Update
-        # must announce the same four or the two drift apart.
+    def test_the_helper_announces_it_from_the_plan_before_the_download(self):
+        # issue #559: the lists the window saw last may be older than the plan.
         helper = HELPER.read_text()
-        match = re.search(r"(?m)^ *for PACKAGE in (elogind[^;\n]*); do$", helper)
-        self.assertIsNotNone(match, "the helper no longer names the elogind set")
-        self.assertEqual(tuple(match.group(1).split()),
-                         tuple(self.namespace["ELOGIND_PACKAGES"]))
+        announce = helper.index("log 'SPACED_NOTICE:elogind:'")
+        self.assertLess(helper.index("step 15 'Checking the upgrade plan'"), announce)
+        self.assertLess(announce, helper.index("step 20 'Downloading package upgrades'"))
 
-    def test_the_worker_announces_it_before_the_transaction_starts(self):
-        source = ast.unparse(method_of("App", "_os_update_worker"))
-        self.assertIn("elogind_in_update(enumerate_apt())", source)
-        announce = source.index("elogind_in_update")
-        self.assertLess(announce, source.index("plan_command()"),
-                        "the restart is announced after the update has started")
+    def test_the_window_shows_it_when_the_line_arrives(self):
+        source = ast.unparse(method_of("App", "run_cmd"))
+        self.assertIn("self._elogind_notice", source)
+        self.assertIn("ELOGIND_REBOOT_NOTICE", ast.unparse(method_of("App", "_elogind_notice")))
 
 
 if __name__ == "__main__":

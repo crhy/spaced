@@ -1,0 +1,37 @@
+# Packages an update, an APT transaction or Clean Up must never remove (#518).
+# One shell pattern per line. Names after it are replacements: the removal is
+# allowed when one of them is installed in the same transaction.
+# Read by spaced-update-helper, spaced-update-apt-guard and scripts/test-upgrade-packages.sh.
+sysvinit-core
+sysvinit-utils
+initscripts
+elogind
+libpam-elogind
+libelogind0
+libelogind-compat
+spaced-meta
+spaced-mate-default-settings
+spaced-themes
+spaced-wallpapers
+mate-session-manager
+mate-settings-daemon
+mate-panel
+caja
+compiz*
+libcompizconfig*
+marco
+lightdm
+network-manager
+xserver-xorg xserver-xlibre
+xserver-xorg-core xserver-xlibre-core
+polkitd
+pkexec
+sudo
+apt
+dpkg
+flatpak
+linux-image-amd64
+grub-common
+grub-pc grub-efi-amd64
+grub-efi-amd64 grub-pc
+grub2-common

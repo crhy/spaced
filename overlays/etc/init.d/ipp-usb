@@ -20,14 +20,12 @@ PIDFILE=/run/ipp-usb.pid
 LOCKFILE=/run/lock/ipp-usb.lock
 [ -x "$DAEMON" ] || exit 0
 
+# Never ask pgrep for "ipp-usb": this script has the same name and would find
+# itself, so the daemon was never started (issue #510).
 ipp_usb_running() {
-    if [ -s "$PIDFILE" ]; then
-        pid=$(cat "$PIDFILE" 2>/dev/null)
-        if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-            return 0
-        fi
-    fi
-    pgrep -x ipp-usb >/dev/null 2>&1
+    start-stop-daemon --status --pidfile "$PIDFILE" --exec "$DAEMON" && return 0
+    # A daemon that was started without this script has no pidfile.
+    start-stop-daemon --status --exec "$DAEMON"
 }
 
 case "${1:-}" in

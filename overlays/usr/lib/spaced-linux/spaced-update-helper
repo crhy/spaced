@@ -162,25 +162,55 @@ repair_grub_theme() {
   return 0
 }
 
-# Optional cleanup safety list (issue #217). The privileged helper never
-# cleans up during updates; cleanup only runs through the explicit
-# cleanup-plan/cleanup-apply modes below. Any candidate matching one of
-# these prefixes blocks autoremove entirely.
-CLEANUP_PROTECTED_PATTERNS=(
-  spaced-meta spaced-mate-default-settings spaced-themes spaced-wallpapers spaced-welcome
-  mate- caja compiz libcompiz marco libmarco lightdm
-  network-manager sysvinit elogind libpam-elogind xserver-xorg-core flatpak apt dpkg
-)
+# The packages nothing here may remove: one list for updates, the APT guard,
+# Clean Up and the release test (issue #518). Unreadable means stop, not "none".
+PROTECTED_PACKAGES_FILE=$(dirname "${BASH_SOURCE[0]}")/protected-packages
+if [[ ${SPACED_UPDATE_TEST:-} == 1 ]]; then
+  PROTECTED_PACKAGES_FILE=${SPACED_UPDATE_TEST_PROTECTED:-$PROTECTED_PACKAGES_FILE}
+fi
+PROTECTED_PACKAGES=()
+load_protected_packages() {
+  local line
+  (( ${#PROTECTED_PACKAGES[@]} == 0 )) || return 0
+  if [[ -r $PROTECTED_PACKAGES_FILE ]]; then
+    while IFS= read -r line; do
+      [[ -z $line || $line == '#'* ]] || PROTECTED_PACKAGES+=("$line")
+    done < "$PROTECTED_PACKAGES_FILE"
+  fi
+  if (( ${#PROTECTED_PACKAGES[@]} == 0 )); then
+    log 'The list of protected packages is missing. Reinstall spaced-mate-default-settings.'
+    return 1
+  fi
+}
+
+# Succeeds and prints the pattern when removing $1 is refused. $2 holds the
+# packages the same transaction installs (" a b "); a listed replacement among
+# them makes the removal a harmless swap.
+protected_removal() {
+  local package=$1 installed=${2:- } entry pattern replacement
+  local -a words=()
+  load_protected_packages || return 0
+  for entry in "${PROTECTED_PACKAGES[@]}"; do
+    read -ra words <<< "$entry"
+    pattern=${words[0]}
+    # shellcheck disable=SC2053  # the list holds patterns
+    [[ $package == $pattern ]] || continue
+    for replacement in "${words[@]:1}"; do
+      [[ $installed == *" $replacement "* ]] && return 1
+    done
+    printf '%s' "$pattern"
+    return 0
+  done
+  return 1
+}
 
 # Prints why a package must not be autoremoved; succeeds only when blocked.
 cleanup_protected_reason() {
   local package=$1 pattern running
-  for pattern in "${CLEANUP_PROTECTED_PATTERNS[@]}"; do
-    if [[ $package == "$pattern"* ]]; then
-      printf 'matches protected pattern %s' "$pattern"
-      return 0
-    fi
-  done
+  if pattern=$(protected_removal "$package"); then
+    printf 'matches protected pattern %s' "$pattern"
+    return 0
+  fi
   running=$(uname -r)
   if [[ $package == "linux-image-$running" || $package == "linux-headers-$running" ]]; then
     printf 'running kernel %s; refusing' "$running"
@@ -237,10 +267,12 @@ cleanup_parse_simulation() {
 # CLEANUP_CACHE_BYTES.
 cleanup_compute_plan() {
   local simulation cache_dir package reason
+  load_protected_packages
   simulation=$(apt_run -s autoremove)
   mapfile -t CLEANUP_PKGS < <(cleanup_parse_simulation <<< "$simulation")
   CLEANUP_SAFE=()
   CLEANUP_BLOCKED=()
+  CLEANUP_KEEP=()
   if (( ${#CLEANUP_PKGS[@]} > 50 )); then
     reason="unusually large removal set; refusing (${#CLEANUP_PKGS[@]} packages)"
     for package in "${CLEANUP_PKGS[@]}"; do
@@ -254,6 +286,17 @@ cleanup_compute_plan() {
         CLEANUP_SAFE+=("$package")
       fi
     done
+    # One protected package must not keep all the others (#562). Ask APT again
+    # with the protected ones kept: what they need stays, the rest may go.
+    CLEANUP_KEEP=()
+    if (( ${#CLEANUP_BLOCKED[@]} > 0 && ${#CLEANUP_SAFE[@]} > 0 )); then
+      for package in "${CLEANUP_BLOCKED[@]}"; do CLEANUP_KEEP+=("${package%%|*}+"); done
+      simulation=$(apt_run -s autoremove "${CLEANUP_KEEP[@]}")
+      mapfile -t CLEANUP_SAFE < <(cleanup_parse_simulation <<< "$simulation")
+      for package in "${CLEANUP_SAFE[@]}"; do
+        if cleanup_protected_reason "$package" >/dev/null; then CLEANUP_SAFE=(); break; fi
+      done
+    fi
   fi
   cache_dir=/var/cache/apt/archives
   if [[ ${SPACED_UPDATE_TEST:-} == 1 && -n ${SPACED_UPDATE_TEST_CACHE_DIR:-} ]]; then
@@ -306,7 +349,7 @@ SPACED_APT_COMPONENT=main
 # so the production path is never redirected).
 spaced_source_status() {
   local sources_dir keyring_default file line field value stanza types suites
-  local enabled signed_by type first second third suite active_flag cand_keyring
+  local enabled signed_by options suite active_flag cand_keyring
   local state=missing seen_file=0 active_count=0 keyring_present=0 index
   local -a candidates=() blocks=()
   sources_dir=${SPACED_UPDATE_TEST_SOURCES_DIR:-$SPACED_APT_SOURCE_DIR}
@@ -336,7 +379,8 @@ spaced_source_status() {
           esac
         done <<< "$stanza"
         [[ $types == *deb* && $suites == *spaced* ]] || continue
-        if [[ $enabled == no ]]; then
+        # APT's own words for "off".
+        if [[ ${enabled,,} =~ ^[[:space:]]*(no|false|without|off|disable|0)[[:space:]]*$ ]]; then
           candidates+=("0 ${signed_by:-$keyring_default}")
         else
           candidates+=("1 ${signed_by:-$keyring_default}")
@@ -347,16 +391,12 @@ spaced_source_status() {
       while IFS= read -r line || [[ -n $line ]]; do
         line=${line#"${line%%[![:space:]]*}"}
         [[ -n $line && ${line:0:1} != '#' ]] || continue
-        read -r type first second third _ <<< "$line"
-        [[ $type == deb || $type == deb-src ]] || continue
+        # The options are everything between [ and ], and may hold spaces.
+        [[ $line =~ ^deb(-src)?[[:space:]]+(\[([^]]*)\][[:space:]]*)?[^[:space:]]+[[:space:]]+([^[:space:]]+) ]] || continue
+        options=${BASH_REMATCH[3]}
+        suite=${BASH_REMATCH[4]}
         signed_by=''
-        if [[ $first == "["* ]]; then
-          if [[ $first =~ signed-by=([^]]+) ]]; then signed_by=${BASH_REMATCH[1]}; fi
-          signed_by=${signed_by%%,*}
-          suite=$third
-        else
-          suite=$second
-        fi
+        if [[ $options =~ (^|[[:space:]])signed-by=([^[:space:],]+) ]]; then signed_by=${BASH_REMATCH[2]}; fi
         [[ $suite == spaced ]] || continue
         candidates+=("1 ${signed_by:-$keyring_default}")
       done < "$file"
@@ -432,6 +472,10 @@ restore_spaced_source() {
     # line; the test hook only redirects it in an isolated run.
     line="deb [signed-by=$keyring] $SPACED_APT_SOURCE_URI $SPACED_APT_SUITE $SPACED_APT_COMPONENT"
     install -d -m 0755 "$sources_dir"
+    if [[ -e $sources_dir/spaced-apt.list ]]; then
+      cp -a "$sources_dir/spaced-apt.list" "$sources_dir/spaced-apt.list.save"
+      log "Your previous source file was kept as $sources_dir/spaced-apt.list.save."
+    fi
     printf '%s\n' "$line" > "$sources_dir/spaced-apt.list"
     log 'Restored the Spaced package source.'
   fi
@@ -446,6 +490,7 @@ restore_spaced_source() {
 }
 
 SCOPE=''
+REMOVALS_OPTION='^--allow-removals=[a-z0-9.+,-]+$'
 FLATPAK_REFS=()
 
 # Validate a mode and its arguments against the allow-list, setting SCOPE for
@@ -471,12 +516,12 @@ validate_mode_args() {
       # crhy/spaced#449: the only extra argument is the user's explicit
       # choice to update without a restore point.
       for arg in "$@"; do
-        [[ $arg == --no-restore-point ]] || { log 'Unexpected update arguments.'; return 2; }
+        [[ $arg == --no-restore-point || $arg =~ $REMOVALS_OPTION ]] || { log 'Unexpected update arguments.'; return 2; }
       done ;;
     apt-install)
       local -a packages=()
       for arg in "$@"; do
-        [[ $arg == --no-restore-point ]] || packages+=("$arg")
+        [[ $arg == --no-restore-point || $arg =~ $REMOVALS_OPTION ]] || packages+=("$arg")
       done
       [ "${#packages[@]}" -gt 0 ] || { log 'No APT packages were selected.'; return 2; }
       for package in "${packages[@]}"; do
@@ -573,11 +618,15 @@ if [ "$#" -gt 0 ]; then shift; fi
 # without a restore point. Strip it here so package selection, the transaction
 # and every mode below only ever see their own arguments.
 NO_RESTORE_POINT=0
+# Issue #518: --allow-removals=a,b names the removals the user has agreed to.
+ALLOWED_REMOVALS=''
 if [ "$#" -gt 0 ]; then
   ARGS=()
   for arg in "$@"; do
     if [[ $arg == --no-restore-point ]]; then
       NO_RESTORE_POINT=1
+    elif [[ $arg =~ $REMOVALS_OPTION ]]; then
+      ALLOWED_REMOVALS=${arg#*=}
     else
       ARGS+=("$arg")
     fi
@@ -638,7 +687,8 @@ fi
 # releases it. A stray daemon can never keep it, nothing is ever killed and no
 # stale-lock cleanup exists. The re-run checks the lock is really held, so the
 # marker variable alone can never skip it.
-SPACED_UPDATE_LOCK=/run/lock/spaced-update.lock
+# /run, not /run/lock: anyone may create a file there, and root cannot open it then (#516).
+SPACED_UPDATE_LOCK=/run/spaced-update.lock
 if [[ ${SPACED_UPDATE_TEST:-} == 1 ]]; then
   # Tests run without the system lock unless they name a scratch lock file.
   SPACED_UPDATE_LOCK=${SPACED_UPDATE_TEST_LOCK:-}
@@ -652,6 +702,7 @@ if [[ $MODE != cleanup-plan && $MODE != undo-plan && -n $SPACED_UPDATE_LOCK ]]; 
   else
     RELOCK_ARGS=("$MODE")
     (( NO_RESTORE_POINT )) && RELOCK_ARGS+=(--no-restore-point)
+    [[ -n $ALLOWED_REMOVALS ]] && RELOCK_ARGS+=("--allow-removals=$ALLOWED_REMOVALS")
     STATUS=0
     SPACED_UPDATE_LOCK_HELD=1 flock --nonblock --close --conflict-exit-code 75 \
       "$SPACED_UPDATE_LOCK" bash "$0" "${RELOCK_ARGS[@]}" "$@" || STATUS=$?
@@ -801,7 +852,7 @@ take_restore_point() {
   if timeout --signal=TERM --kill-after=30 7200 \
       timeshift --create --comments "$comment" --tags O \
       --snapshot-device "$device" --rsync --yes --scripted --quiet 2>&1 |
-      tr '\r' '\n' | restore_point_filter; then
+      stdbuf -oL tr '\r' '\n' | restore_point_filter; then
     log 'A restore point was taken before the update.'
   else
     status=${PIPESTATUS[0]}
@@ -886,13 +937,25 @@ undo_plan() {
   # The row's description after the marker, trailing whitespace trimmed.
   desc=${rest%"${rest##*[![:space:]]}"}
   log "UNDO_COMMENT $SNAPSHOT_MARKER$desc"
+  # Timeshift stores its include rules in the snapshot and uses them again for
+  # the restore, so home folders are untouched only when none names them (#520).
+  local excludes=${SPACED_UPDATE_TEST_SNAPSHOTS:-/timeshift/snapshots}/$best/exclude.list
+  if [[ ! -r $excludes ]]; then
+    log 'UNDO_HOME unknown'
+  elif grep -qE '^\+ /(home|root)(/|$)' "$excludes"; then
+    log 'UNDO_HOME yes'
+  else
+    log 'UNDO_HOME no'
+  fi
 }
+
+# Timeshift restores file by file. When it stops in between, the system is half
+# old and half new; the window must say so and offer another try (issue #519).
+UNDO_PARTIAL_STATUS=7
 
 # Undo one update by restoring its Timeshift snapshot. Refuses any snapshot
 # that does not carry the marker, so a "Fresh install" or user-made snapshot
-# can never be restored through this path. Home folders are never part of a
-# marked snapshot (Timeshift's rsync defaults exclude them), so restoring one
-# cannot touch the user's files.
+# can never be restored through this path.
 undo_apply() {
   local name=$1 device line
   device=$(undo_device) || return 1
@@ -909,11 +972,9 @@ undo_apply() {
       --snapshot-device "$device" --rsync --scripted --yes --quiet; then
     :
   else
-    # Inside else, $? is the failed restore's own status, as in
-    # take_restore_point. It is returned so the GUI can report it.
     local status=$?
-    log "The update could not be undone (status $status); the system was left as it is."
-    return "$status"
+    log "The undo stopped before it was finished (status $status). The system may be part-way restored. Do not restart yet: run the undo again, or restore the snapshot in Timeshift."
+    return "$UNDO_PARTIAL_STATUS"
   fi
   step 100 'Update undone'
   log 'The update was undone. Restart the computer to use the restored system.'
@@ -981,7 +1042,7 @@ fi
 if [[ $MODE == cleanup-apply ]]; then
   step 5 'Checking the cleanup plan'
   cleanup_compute_plan
-  if (( ${#CLEANUP_BLOCKED[@]} > 0 )); then
+  if (( ${#CLEANUP_BLOCKED[@]} > 0 && ${#CLEANUP_SAFE[@]} == 0 )); then
     log 'Cleanup refused automatic removal for safety; cleaning the package cache only.'
     for ENTRY in "${CLEANUP_BLOCKED[@]}"; do
       log "Blocked package: ${ENTRY%%|*} (${ENTRY#*|})"
@@ -999,7 +1060,10 @@ if [[ $MODE == cleanup-apply ]]; then
   fi
   step 70 'Removing unused packages'
   ensure_session_guard
-  apt_run -y autoremove
+  apt_run -y autoremove "${CLEANUP_KEEP[@]}"
+  for ENTRY in "${CLEANUP_BLOCKED[@]}"; do
+    log "Kept: ${ENTRY%%|*} (${ENTRY#*|})"
+  done
   step 100 'Cleanup complete'
   exit 0
 fi
@@ -1051,6 +1115,51 @@ else
   TRANSACTION=(dist-upgrade spaced-meta)
 fi
 
+# Exit codes for a stop before anything was changed (#518, #523).
+REMOVALS_STATUS=5
+NO_SPACE_STATUS=6
+
+# "113 MB" as APT prints it, in kB.
+apt_size_kb() {
+  awk -v n="${1//,/}" -v u="$2" 'BEGIN {
+    f = u == "B" ? 0.001 : u == "kB" ? 1 : u == "MB" ? 1000 : u == "GB" ? 1000000 : 1000000000
+    printf "%.0f", n * f }'
+}
+
+# APT only prints a warning when the disk is too small and then fills it. Stop
+# here instead, before the restore point takes even more (issue #523).
+check_free_space() {
+  local summary download=0 grow=0 mount free path reserve need boot_need=0
+  (( PLAN_PACKAGES > 0 )) || return 0
+  summary=$(apt_run --assume-no "${TRANSACTION[@]}" 2>&1 || true)
+  if [[ $summary =~ Need\ to\ get\ ([0-9.,]+)\ ([kMGT]?B) ]]; then
+    download=$(apt_size_kb "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
+  fi
+  if [[ $summary =~ operation,\ ([0-9.,]+)\ ([kMGT]?B)\ of\ additional ]]; then
+    grow=$(apt_size_kb "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
+  fi
+  [[ $PLAN_INSTALLS == *' linux-image-'* ]] && boot_need=200000
+  local -A needs=() mounts=()
+  for path in / /var/cache/apt /boot; do
+    case $path in
+      /) need=$grow; reserve=1000000 ;;
+      /var/cache/apt) need=$download; reserve=0 ;;
+      /boot) need=$boot_need; reserve=0 ;;
+    esac
+    read -r mount free < <(df --output=target,avail -k "$path" 2>/dev/null | tail -n 1) || continue
+    [[ ${free:-} =~ ^[0-9]+$ ]] || continue
+    needs[$mount]=$(( ${needs[$mount]:-0} + need + reserve ))
+    mounts[$mount]=$free
+  done
+  for mount in "${!needs[@]}"; do
+    if (( needs[$mount] > mounts[$mount] )); then
+      log "SPACED_NOTICE:space:This update needs $(( needs[$mount] / 1000 )) MB free on $mount, and only $(( mounts[$mount] / 1000 )) MB are free."
+      log 'Nothing was changed. Free some space, for example with Clean Up, and try again.'
+      return 1
+    fi
+  done
+}
+
 step 15 'Checking the upgrade plan'
 PLAN_STATUS=0
 PLAN=$(apt_run --simulate "${TRANSACTION[@]}" 2>&1) || PLAN_STATUS=$?
@@ -1068,25 +1177,48 @@ fi
 if (( PLAN_STATUS != 0 )); then
   log "$PLAN"
   log 'APT could not produce a safe upgrade plan. No upgrade packages were installed by this attempt.'
+  if [[ $PLAN == *'Held packages were changed'* ]]; then
+    log "SPACED_WARNING:These packages are on hold: $(apt-mark showhold | tr '\n' ' ')"
+    log 'Leave them out of the selection, or release one with: sudo apt-mark unhold NAME'
+    exit "$PLAN_STATUS"
+  fi
   log 'The repositories may be between coordinated uploads. Do not force the upgrade from a terminal; wait for the mirrors to settle, refresh, and retry Spaced Update.'
   exit "$PLAN_STATUS"
 fi
 log "$PLAN"
 PLAN_PACKAGES=0
 declare -A PLAN_SEEN=()
+PLAN_INSTALLS=' '
+PLAN_REMOVALS=()
 while read -r ACTION PACKAGE _; do
   PACKAGE=${PACKAGE%%:*}
   case "$ACTION:$PACKAGE" in
     Inst:systemd-sysv|Inst:systemd|Inst:runit-init|Inst:openrc)
       log "Refusing an upgrade that changes the sysvinit system: $PACKAGE"; exit 1 ;;
-    Remv:sysvinit-core|Remv:sysvinit-utils|Remv:initscripts|Remv:spaced-meta|Remv:spaced-mate-default-settings|Remv:mate-session-manager|Remv:mate-panel|Remv:caja|Remv:compiz|Remv:lightdm|Remv:network-manager|Remv:apt|Remv:dpkg|Remv:flatpak)
-      log "Refusing removal of a core Spaced Linux package: $PACKAGE"; exit 1 ;;
+    Remv:*) PLAN_REMOVALS+=("$PACKAGE") ;;
   esac
   if [[ $ACTION == Inst && -z ${PLAN_SEEN[$PACKAGE]:-} ]]; then
     PLAN_SEEN[$PACKAGE]=1
     PLAN_PACKAGES=$((PLAN_PACKAGES + 1))
+    PLAN_INSTALLS+="$PACKAGE "
   fi
 done <<< "$PLAN"
+UNAPPROVED_REMOVALS=()
+load_protected_packages
+for PACKAGE in "${PLAN_REMOVALS[@]}"; do
+  if protected_removal "$PACKAGE" "$PLAN_INSTALLS" >/dev/null; then
+    log "Refusing removal of a core Spaced Linux package: $PACKAGE"; exit 1
+  fi
+  [[ ,$ALLOWED_REMOVALS, == *",$PACKAGE,"* ]] || UNAPPROVED_REMOVALS+=("$PACKAGE")
+done
+if (( ${#UNAPPROVED_REMOVALS[@]} > 0 )); then
+  log "SPACED_NOTICE:removals:${PLAN_REMOVALS[*]}"
+  log 'This update removes packages. Nothing was changed; it needs your agreement first.'
+  exit "$REMOVALS_STATUS"
+fi
+# The window warns about the restart from the exact plan, not from old lists (#559).
+[[ $PLAN_INSTALLS == *' elogind '* ]] && log 'SPACED_NOTICE:elogind:'
+check_free_space || exit "$NO_SPACE_STATUS"
 
 # crhy/spaced#449 item 1: the restore point belongs here, after the plan is
 # accepted (the package count is known) and before anything is downloaded.
@@ -1170,11 +1302,17 @@ fi
 
 if [[ $MODE == all ]] && command -v flatpak >/dev/null 2>&1; then
   step 80 'Updating system Flatpak apps and runtimes'
-  flatpak update --noninteractive -y --system
-  INSTALLATIONS=$(flatpak list --all --columns=installation)
+  # The APT part is complete. A Flatpak that cannot update is a warning, not a
+  # failed system update, and must not stop the other installations (#522).
+  flatpak update --noninteractive -y --system ||
+    log 'SPACED_WARNING:Some system Flatpak apps could not be updated. Technical details names them.'
+  INSTALLATIONS=$(flatpak list --all --columns=installation || true)
   while read -r INSTALLATION; do
+    # Flatpak lists an extra installation as "system (NAME)".
+    [[ $INSTALLATION =~ ^system\ \((.+)\)$ ]] && INSTALLATION=${BASH_REMATCH[1]}
     case "$INSTALLATION" in ''|user|system|default) continue ;; esac
-    flatpak update --noninteractive -y "--installation=$INSTALLATION"
+    flatpak update --noninteractive -y "--installation=$INSTALLATION" ||
+      log "SPACED_WARNING:Some Flatpak apps in the installation $INSTALLATION could not be updated."
   done < <(printf '%s\n' "$INSTALLATIONS" | sort -u)
 fi
 

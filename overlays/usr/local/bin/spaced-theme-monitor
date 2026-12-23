@@ -96,7 +96,7 @@ for t in themes:
 }
 
 apply_for_gtk() {
-    local gtk_theme="$1"
+    local gtk_theme="$1" mode="${2:-}"
     [ -n "$gtk_theme" ] || return 0
     local id="${THEME_IDS[$gtk_theme]:-}"
     if [ -z "$id" ]; then
@@ -115,7 +115,7 @@ apply_for_gtk() {
     fi
     # This never rewrites the metatheme keys, so Appearance keeps the selected
     # theme highlighted rather than falling back to "Custom".
-    /usr/local/bin/spaced-switch-theme "$id" 2>/dev/null || true
+    /usr/local/bin/spaced-switch-theme "$id" ${mode:+"$mode"} 2>/dev/null || true
 }
 
 # Clean up after an older version of this script. When a previous monitor died
@@ -227,11 +227,16 @@ else
     # background is not replaced by the metatheme's suggested image.
     kill_stale_gsettings_monitors
     load_theme_ids
+    before_restore="$(get_gtk)"
     restore_setting org.mate.interface gtk-theme gtk-theme || true
     restore_setting org.mate.interface icon-theme icon-theme || true
     restore_setting org.mate.Marco.general theme window-theme || true
     LAST="$(get_gtk)"
-    [ -n "$LAST" ] && apply_for_gtk "$LAST"
+    # An unchanged theme keeps the user's own panel and terminal settings (#509).
+    # A theme that had to be restored lost its panel settings too: apply it fully.
+    login_mode=--login
+    [ "$before_restore" = "$LAST" ] || login_mode=''
+    [ -n "$LAST" ] && apply_for_gtk "$LAST" "$login_mode"
 
     # GTK 4 / libadwaita apps ignore the GTK 3 metathemes, so publish the palette
     # once at login as well: the files must exist from the first boot, not only

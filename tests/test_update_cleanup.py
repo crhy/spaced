@@ -43,8 +43,10 @@ if [[ " $* " == *" -s "* && " $* " == *" autoremove"* ]]; then
     printf 'Building dependency tree... Done\\n'
     printf 'The following packages will be REMOVED:\\n'
     if [[ -n "${FAKE_APT_REMOVE:-}" ]]; then
-        # shellcheck disable=SC2086
-        printf '  %s\\n' ${FAKE_APT_REMOVE}
+        # Like apt, "NAME+" keeps that package.
+        for word in ${FAKE_APT_REMOVE}; do
+            [[ " $* " == *" $word+ "* ]] || printf '  %s\\n' "$word"
+        done
     fi
     printf '0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\\n'
 fi
@@ -206,8 +208,23 @@ class CleanupHelperTests(unittest.TestCase):
         self.assertEqual(self.plan_lines(after.stdout)[2], 0)
         self.assertTrue((self.cache / 'lock').exists())
 
-    def test_apply_with_blocked_plan_runs_only_clean(self):
+    def test_apply_removes_the_safe_packages_and_keeps_the_protected_one(self):
+        # issue #562: one protected name used to keep every other package too.
         result = self.run_helper('cleanup-apply', 'mate-panel libfoo1')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('Kept: mate-panel', result.stdout)
+        applied = [invocation for invocation in self.apt_invocations()
+                   if '-y' in invocation.split() and 'autoremove' in invocation]
+        self.assertEqual(len(applied), 1)
+        self.assertTrue(applied[0].endswith('autoremove mate-panel+'), applied)
+
+    def test_similar_names_are_not_protected(self):
+        result = self.run_helper('cleanup-plan', 'aptitude-common dpkg-dev mate-panel-dev')
+        self.assertEqual([name for name, _ in self.plan_lines(result.stdout)[0]],
+                         ['aptitude-common', 'dpkg-dev', 'mate-panel-dev'])
+
+    def test_apply_with_blocked_plan_runs_only_clean(self):
+        result = self.run_helper('cleanup-apply', 'mate-panel')
         self.assertEqual(result.returncode, 3, result.stderr)
         self.assertIn('mate-panel', result.stdout)
         self.assertIn('Package cache cleaned', result.stdout)
@@ -400,7 +417,7 @@ class InstallWarningTests(unittest.TestCase):
     def test_selected_install_reports_helper_warnings(self):
         statuses, logged, calls = [], [], []
         app = types.SimpleNamespace(
-            _update_warnings=[],
+            _update_warnings=[], _allowed_removals=(), _handle_stop=lambda *_: False,
             setstep=lambda *args: None,
             logline=lambda line: logged.append(line),
             show_error=lambda *args: None,

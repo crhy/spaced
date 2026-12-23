@@ -31,7 +31,6 @@ ELOGIND_REBOOT_NOTICE = (
 )
 # The login/session service is published as one coordinated set (issue #419),
 # so an update carrying any member replaces it and drops the running session.
-ELOGIND_PACKAGES = ("elogind", "libelogind0", "libelogind-compat", "libpam-elogind")
 APT_RE = re.compile(
     r"^(\S+?)/\S+\s+(\S+)\s+(\S+)\s+\[upgradable from:\s+(.+)\]$"
 )
@@ -197,6 +196,9 @@ INSTALL_STEP_TITLES = (
     "Update Flatpak applications",
     "Finish and clean up",
 )
+# Where each step starts on the bar. The helper's own steps (download at 20 %) are
+# mapped into 10 to 88, and the user's Flatpaks follow at 88.
+INSTALL_STEP_STARTS = (0, 26, 88, 94)
 
 # issue #449 item 2: the progress page reuses these titles when an update is
 # undone, so the step list always matches what is actually running.
@@ -205,6 +207,10 @@ UNDO_STEP_TITLES = (
     "Restoring the system",
     "Update undone",
 )
+UNDO_STEP_STARTS = (0, 27, 95)
+# APT counts every phase from 0 to 100; it gets the part of the helper's bar
+# from the current step to the next one.
+APT_PHASE_END = {20: 35, 35: 50, 45: 50}
 
 
 def version_key(version):
@@ -358,19 +364,13 @@ def _spaced_source_candidates(sources_dir):
                     line = line.strip()
                     if not line or line.startswith("#"):
                         continue
-                    parts = line.split()
-                    if parts[0] not in ("deb", "deb-src"):
+                    # The options are everything between [ and ], spaces included.
+                    match = re.match(
+                        r"deb(?:-src)?\s+(?:\[([^]]*)\]\s*)?\S+\s+(\S+)", line)
+                    if not match or match.group(2) != "spaced":
                         continue
-                    fields = parts[1:]
-                    signed_by = ""
-                    if fields and fields[0].startswith("["):
-                        match = re.search(r"signed-by=([^]]+)", fields[0])
-                        if match:
-                            signed_by = match.group(1).split(",", 1)[0]
-                        fields = fields[1:]
-                    if len(fields) < 2 or fields[1] != "spaced":
-                        continue
-                    candidates.append((True, signed_by))
+                    signed = re.search(r"(?:^|\s)signed-by=([^\s,]+)", match.group(1) or "")
+                    candidates.append((True, signed.group(1) if signed else ""))
         except OSError:
             pass
     sources_path = os.path.join(sources_dir, "spaced-apt.sources")
@@ -397,7 +397,8 @@ def _spaced_source_candidates(sources_dir):
                 continue
             if "spaced" not in stanza.get("Suites", ""):
                 continue
-            active = stanza.get("Enabled", "yes").strip() != "no"
+            active = stanza.get("Enabled", "yes").strip().lower() not in (
+                "no", "false", "without", "off", "disable", "0")  # APT's own list
             candidates.append((active, stanza.get("Signed-By", "")))
     return candidates
 
@@ -735,6 +736,12 @@ CLEANUP_CACHE_ONLY_STATUS = 3
 # point" instead of reporting a plain failure. Nothing was installed in that
 # case, so retrying is always safe.
 RESTORE_POINT_STATUS = 4
+# The helper's other stops before anything was changed: the update would remove
+# packages (#518), or the disk is too full (#523).
+REMOVALS_STATUS = 5
+NO_SPACE_STATUS = 6
+# Timeshift stopped in the middle of an undo (#519).
+UNDO_PARTIAL_STATUS = 7
 
 # issue #449 item 2: the root helper's undo-plan exit code meaning "there is
 # no Spaced update snapshot to undo". Must match UNDO_NO_SNAPSHOT_STATUS in
@@ -767,6 +774,8 @@ def parse_undo_plan(output):
                 pass
         elif key == "UNDO_COMMENT":
             plan["comment"] = value
+        elif key == "UNDO_HOME":
+            plan["home"] = value
     return plan or None
 
 
@@ -786,7 +795,16 @@ def undo_confirm_text(plan):
         f"This restores the system to the restore point taken before the "
         f"update of {date}, undoing {package_text}."
     )
-    kept = "Your home folders are never touched: update snapshots never contain them."
+    # A restore point holds home folders only if the user told Timeshift so (#520).
+    if plan.get("home") == "yes":
+        kept = ("WARNING: Timeshift is set to include home folders, so your personal files "
+                "go back to that date too. Newer files in them are deleted. Copy them to "
+                "another disk first.")
+    elif plan.get("home") == "no":
+        kept = "Your home folders are not touched: this restore point does not contain them."
+    else:
+        kept = ("Your home folders are not touched, unless you chose in Timeshift to "
+                "include them.")
     # Timeshift ends the restore of a running system with `reboot -f` (#506).
     restart = ("The computer restarts by itself when the undo is finished, without asking "
                "again. Save your work and close your programs first.")
@@ -830,8 +848,16 @@ def parse_apt_status(line):
     return (percent, text)
 
 
+def held_packages():
+    try:
+        return set(run_capture(["apt-mark", "showhold"]).split())
+    except (OSError, RuntimeError, subprocess.TimeoutExpired):
+        return set()
+
+
 def enumerate_apt():
     output = run_capture(["apt", "list", "--upgradable"])
+    held = held_packages() if output.strip() else set()
     items = []
     for line in output.splitlines():
         match = APT_RE.match(line.strip())
@@ -846,14 +872,10 @@ def enumerate_apt():
                     "package": package,
                     "cur": match.group(4),
                     "new": match.group(2),
+                    "held": match.group(1) in held or package in held,
                 }
             )
     return sorted(items, key=lambda item: item["name"].casefold())
-
-
-def elogind_in_update(items):
-    """True when an upgradable row carries the elogind package set."""
-    return any(item["name"] in ELOGIND_PACKAGES for item in items)
 
 
 def flatpak_available():
@@ -874,6 +896,10 @@ def flatpak_available():
 def flatpak_scope(scope):
     if scope in ("user", "system"):
         return f"--{scope}"
+    # Flatpak lists an installation from installations.d as "system (NAME)" (#522).
+    extra = re.fullmatch(r"system \((.+)\)", scope)
+    if extra:
+        scope = extra.group(1)
     if not re.fullmatch(r"[a-zA-Z0-9._-]+", scope):
         raise ValueError(f"Invalid Flatpak installation: {scope}")
     return f"--installation={scope}"
@@ -944,7 +970,7 @@ def ref_branch(ref):
     return parts[-1] if len(parts) >= 3 else ""
 
 
-def enumerate_flatpak(warnings=None, stats=None):
+def enumerate_flatpak(warnings=None, stats=None, cancel=None):
     """List Flatpak updates.
 
     Individual unreachable remotes are reported through ``warnings`` rather
@@ -963,6 +989,11 @@ def enumerate_flatpak(warnings=None, stats=None):
     )
     installed = [line.split("\t", 4) for line in listed.splitlines()]
     scopes = {row[1] for row in installed if len(row) >= 3}
+
+    def stop_if_cancelled():
+        if cancel is not None and cancel.is_set():
+            raise cancelled_operation_error()
+
     errors = []
     local_versions = {}
     newest = {}
@@ -970,7 +1001,7 @@ def enumerate_flatpak(warnings=None, stats=None):
     for scope in scopes:
         try:
             local_versions[scope] = installed_versions(scope)
-        except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
             errors.append(f"{scope}: {error}")
             continue
         try:
@@ -999,6 +1030,7 @@ def enumerate_flatpak(warnings=None, stats=None):
         responsive = []
         scope_newest = {}
         for remote in remotes:
+            stop_if_cancelled()
             if stats is not None and remote not in optional:
                 stats["remotes_total"] += 1
             # Installed systems otherwise keep the appstream data from when
@@ -1064,6 +1096,7 @@ def enumerate_flatpak(warnings=None, stats=None):
         # again. Restrict it to enabled repositories in mixed installations.
         refs = set()
         for remote in sources:
+            stop_if_cancelled()
             command = ["flatpak", "remote-ls", "--updates", "--all",
                        flatpak_scope(scope), "--columns=ref"]
             if remote:
@@ -1157,7 +1190,7 @@ def workarea_size():
     display = Gdk.Display.get_default()
     if display is None:
         return None
-    monitor = display.get_monitor(0)
+    monitor = display.get_primary_monitor() or display.get_monitor(0)
     if monitor is None:
         return None
     workarea = monitor.get_workarea()
@@ -1186,6 +1219,8 @@ class UpdateRow(Gtk.ListBoxRow):
         if item["kind"] == "apt":
             title = item["name"]
             detail = f'{item["cur"]}  →  {item["new"]}'
+            if item.get("held"):
+                detail += "  ·  on hold"
             kind = "SYSTEM PACKAGE"
         else:
             title = item["display"]
@@ -1204,12 +1239,18 @@ class UpdateRow(Gtk.ListBoxRow):
         row.pack_start(self.check, False, False, 0)
         row.pack_start(body, True, True, 0)
         self.add(row)
+        # A held package makes the whole selection fail (issue #514).
+        self.held = bool(item.get("held"))
+        if self.held:
+            row.set_sensitive(False)
+            self.set_tooltip_text(
+                f"On hold. To release it: sudo apt-mark unhold {item['name']}")
 
     def get_active(self):
         return self.check.get_active()
 
     def set_active(self, active):
-        self.check.set_active(active)
+        self.check.set_active(active and not self.held)
 
 
 class StepRow(Gtk.Box):
@@ -1302,22 +1343,23 @@ class App(Gtk.Window):
             min_height = min(min_height, limit[1])
         self.set_default_size(width, height)
         self.set_size_request(min_width, min_height)
-        if limit is not None:
-            # The client-side decorations (shadow plus header bar) are added
-            # on top of the default size, so a window capped only by its
-            # default size still overflows small workareas by that decoration
-            # height. The size hint caps the whole window allocation at the
-            # workarea under any window manager, at any scale (issue #494).
-            geo = Gdk.Geometry()
-            geo.max_width = limit[0]
-            geo.max_height = limit[1]
-            self.set_geometry_hints(None, geo, Gdk.WindowHints.MAX_SIZE)
+        # The decorations (shadow plus header bar) come on top of the default size,
+        # so the hint caps the whole window at the workarea (issue #494). It follows
+        # the window to another monitor (issue #558).
+        self._size_limit = None
+        self._limit_size(limit)
+        self.connect("configure-event", self._on_moved)
         self._apt_rows = []
         self._fp_rows = []
         self._busy = False
         # Set when the user chose "Update without a restore point" after a
         # failed restore point (issue #449 item 1); consumed by the next run.
         self._pending_no_restore_point = False
+        self._pending_allow_removals = ()
+        self._allowed_removals = ()
+        self._notices = {}
+        self._pulse_source = None
+        self._step_starts = INSTALL_STEP_STARTS
         self._update_warnings = []
         self._autocheck_scheduled = False
         self._release_check_ran = False
@@ -1566,19 +1608,30 @@ class App(Gtk.Window):
         self.details.append(text)
 
     def setpulse(self, message):
-        # A negative fraction makes the bar pulse: flatpak reports no
-        # machine-readable progress, only which app it is touching.
+        # Flatpak reports no machine-readable progress, only which app it is
+        # touching, so the bar moves back and forth until the next real step.
         self.pstatus.set_text(message)
-        self.pbar.set_fraction(-1)
         self.pbar.set_text("")
+        if self._pulse_source is None:
+            self._pulse_source = GLib.timeout_add(100, self._pulse)
 
-    def _set_progress_labels(self, heading, titles):
+    def _pulse(self):
+        self.pbar.pulse()
+        return True
+
+    def _stop_pulse(self):
+        if self._pulse_source is not None:
+            GLib.source_remove(self._pulse_source)
+            self._pulse_source = None
+
+    def _set_progress_labels(self, heading, titles, starts):
         """Point the progress page at one operation: its heading and step list.
 
         The install and undo flows share the page, so each run rebuilds the
         step list to match what is actually running (issue #449 item 2).
         """
         self.progress_heading.set_text(heading)
+        self._step_starts = starts
         for child in self.steps_box.get_children():
             self.steps_box.remove(child)
         self.steps = [StepRow(title) for title in titles]
@@ -1588,19 +1641,20 @@ class App(Gtk.Window):
         self.steps_box.show_all()
 
     def setstep(self, percent, message):
+        self._stop_pulse()
         percent = max(0, min(100, percent))
         self.pstatus.set_text(message)
         self.pbar.set_fraction(percent / 100)
         self.pbar.set_text(f"{percent}%")
 
         count = len(self.steps)
-        thresholds = tuple(100 * (index + 1) / (count + 1) for index in range(count - 1))
         if percent >= 100:
             states = ("done",) * count
         else:
+            # Each step starts at its own percentage (issue #563).
             active = max(
-                index for index, threshold in enumerate(thresholds) if percent >= threshold
-            ) if percent >= thresholds[0] else 0
+                (index for index, start in enumerate(self._step_starts) if percent >= start),
+                default=0)
             states = tuple(
                 "done" if index < active else "active" if index == active else "pending"
                 for index in range(count)
@@ -1609,6 +1663,7 @@ class App(Gtk.Window):
             step.set_state(state)
 
     def show_error(self, message):
+        self._stop_pulse()
         self.pstatus.set_text(message)
         for step in self.steps:
             if step.state == "active":
@@ -1694,7 +1749,8 @@ class App(Gtk.Window):
         self.header_refresh.set_sensitive(not busy)
         self.os_tab.checkbtn.set_sensitive(not busy)
         self.os_tab.updatebtn.set_sensitive(not busy)
-        self.selectall.set_sensitive(not busy and bool(self._apt_rows + self._fp_rows))
+        self.selectall.set_sensitive(
+            not busy and any(not row.held for row in self._apt_rows + self._fp_rows))
         self.runbtn.set_sensitive(not busy and bool(self.selected_items()))
         for row in self._apt_rows + self._fp_rows:
             row.check.set_sensitive(not busy)
@@ -1714,6 +1770,23 @@ class App(Gtk.Window):
         else:
             self._stop_elapsed_timer()
             self.cancelbtn.hide()
+
+    def _limit_size(self, limit):
+        if limit is None or limit == self._size_limit:
+            return
+        self._size_limit = limit
+        geo = Gdk.Geometry()
+        geo.max_width, geo.max_height = limit
+        self.set_geometry_hints(None, geo, Gdk.WindowHints.MAX_SIZE)
+
+    def _on_moved(self, *_):
+        window = self.get_window()
+        monitor = window and window.get_display().get_monitor_at_window(window)
+        if monitor:
+            area = monitor.get_workarea()
+            if area.width > 0 and area.height > 0:
+                self._limit_size((area.width, area.height))
+        return False
 
     def _start_elapsed_timer(self):
         if self._elapsed_source is None:
@@ -1880,10 +1953,13 @@ class App(Gtk.Window):
             apt_checked = True
         except Exception as error:
             errors.append(f"System packages: {error}")
+        if self._cancel.is_set():
+            GLib.idle_add(self._check_stopped)
+            return
         try:
             stage(self, "Checking Flatpak apps",
                   "Comparing installed apps with Flathub…")
-            flatpak = enumerate_flatpak(errors, stats)
+            flatpak = enumerate_flatpak(errors, stats, self._cancel)
             # A remote that never answered has told us nothing. Only count the
             # Flatpak side as checked when at least one remote responded, so an
             # entirely offline machine is never told it is up to date.
@@ -1893,10 +1969,26 @@ class App(Gtk.Window):
             )
         except Exception as error:
             errors.append(f"Flatpak: {error}")
+        if self._cancel.is_set():
+            GLib.idle_add(self._check_stopped)
+            return
         GLib.idle_add(
             self._check_done, apt, flatpak, "; ".join(errors) or None,
             apt_checked or flatpak_checked, stats.get("manual_apps", []),
         )
+
+    def _check_stopped(self):
+        """The user pressed Cancel: no half-finished result list (issue #561)."""
+        self._set_busy(False)
+        self.empty_spinner.stop()
+        self.empty_spinner.hide()
+        self.empty_icon.set_from_icon_name("dialog-information-symbolic", Gtk.IconSize.DIALOG)
+        self.empty_icon.show()
+        self.empty_title.set_text("Check stopped")
+        self.empty_detail.set_text("Check again whenever you like.")
+        self._set_status("dialog-information-symbolic", "Check stopped",
+                         "You can start the check again.")
+        self.content_stack.set_visible_child_name("empty")
 
     def _check_done(self, apt, flatpak, error, checked=True, manual_apps=()):
         if manual_apps:
@@ -1979,7 +2071,8 @@ class App(Gtk.Window):
             self._set_status(
                 "dialog-warning-symbolic", f"{total} updates found; check incomplete", str(error)
             )
-        self.selectall.set_sensitive(True)
+        self.selectall.set_sensitive(
+            any(not row.held for row in self._apt_rows + self._fp_rows))
         self.content_stack.set_visible_child_name("list")
 
     def on_select_all(self, *_):
@@ -1999,7 +2092,7 @@ class App(Gtk.Window):
         if self._syncing_selection:
             return
         count = len(self.selected_items())
-        total = len(self._apt_rows) + len(self._fp_rows)
+        total = sum(not row.held for row in self._apt_rows + self._fp_rows)
         self._syncing_selection = True
         try:
             self.selectall.set_inconsistent(0 < count < total)
@@ -2030,11 +2123,13 @@ class App(Gtk.Window):
         self.details.clear()
         self.details.set_expanded(False)
         self.back_button.hide()
-        self._set_progress_labels("Installing updates", INSTALL_STEP_TITLES)
+        self._set_progress_labels("Installing updates", INSTALL_STEP_TITLES, INSTALL_STEP_STARTS)
         self.setstep(0, "Preparing selected updates…")
         self.content_stack.set_visible_child_name("progress")
         no_restore_point = getattr(self, "_pending_no_restore_point", False)
         self._pending_no_restore_point = False
+        self._allowed_removals = self._pending_allow_removals
+        self._pending_allow_removals = ()
         threading.Thread(
             target=self._install_worker, args=(items, no_restore_point),
             daemon=True
@@ -2080,10 +2175,7 @@ class App(Gtk.Window):
                     (10, 88),
                     stdin=build_plan(steps),
                 )
-                if status == RESTORE_POINT_STATUS:
-                    # issue #449 item 1: nothing was installed; offer the
-                    # user's choice to update without a restore point.
-                    GLib.idle_add(self._restore_point_offer, "install")
+                if self._handle_stop(status, "install"):
                     return
                 check_status(status)
             if flatpaks.get("user"):
@@ -2145,6 +2237,76 @@ class App(Gtk.Window):
             GLib.idle_add(self.back_button.show)
             GLib.idle_add(self._set_busy, False)
 
+    def _elogind_notice(self):
+        """The accepted plan replaces the login service: warn before it starts (#559)."""
+        title = "Restart required after this update"
+        if self.tabs.get_visible_child_name() == "os":
+            self.os_tab.set_message("dialog-information-symbolic", title, ELOGIND_REBOOT_NOTICE)
+        else:
+            self._set_status("dialog-information-symbolic", title, ELOGIND_REBOOT_NOTICE)
+
+    def _handle_stop(self, status, kind):
+        """Turn the helper's stops before any change into a question; True when it was one."""
+        if status == RESTORE_POINT_STATUS:
+            GLib.idle_add(self._restore_point_offer, kind)
+        elif status == REMOVALS_STATUS and self._notices.get("removals"):
+            GLib.idle_add(self._removals_offer, kind, self._notices["removals"].split())
+        elif status == NO_SPACE_STATUS:
+            GLib.idle_add(self._space_offer, self._notices.get("space", "The disk is too full."))
+        else:
+            return False
+        return True
+
+    def _run_again(self, kind):
+        if kind == "system":
+            self.do_os_update()
+        else:
+            self.do_install()
+
+    def _removals_offer(self, kind, packages):
+        """Name what the update would remove and ask first (issue #518)."""
+        listing = "\n".join(packages[:25])
+        if len(packages) > 25:
+            listing += f"\n… and {len(packages) - 25} more"
+        dialog = Gtk.MessageDialog(
+            transient_for=self, flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.WARNING, buttons=Gtk.ButtonsType.NONE,
+            text="This update removes packages",
+        )
+        dialog.format_secondary_text(
+            f"Nothing was changed yet. To install the update, these are removed:\n{listing}")
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Remove them and update", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+
+        def respond(response_dialog, response):
+            response_dialog.destroy()
+            if response == Gtk.ResponseType.OK:
+                self._pending_allow_removals = tuple(packages)
+                self._run_again(kind)
+
+        dialog.connect("response", respond)
+        dialog.show_all()
+
+    def _space_offer(self, detail):
+        """Too little free disk space: say how much is missing, offer Clean Up (#523)."""
+        dialog = Gtk.MessageDialog(
+            transient_for=self, flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.WARNING, buttons=Gtk.ButtonsType.NONE,
+            text="Not enough free disk space",
+        )
+        dialog.format_secondary_text(f"{detail} Nothing was changed.")
+        dialog.add_button("Close", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Clean Up", Gtk.ResponseType.OK)
+
+        def respond(response_dialog, response):
+            response_dialog.destroy()
+            if response == Gtk.ResponseType.OK:
+                self.do_cleanup()
+
+        dialog.connect("response", respond)
+        dialog.show_all()
+
     def _restore_point_offer(self, kind):
         """Offer the user's choice after a failed restore point (#449 item 1).
 
@@ -2172,10 +2334,9 @@ class App(Gtk.Window):
             if response != Gtk.ResponseType.OK:
                 return
             self._pending_no_restore_point = True
-            if kind == "system":
-                self.do_os_update()
-            else:
-                self.do_install()
+            # Removals agreed to a moment ago stay agreed for the same update.
+            self._pending_allow_removals = self._allowed_removals
+            self._run_again(kind)
 
         dialog.connect("response", respond)
         dialog.show_all()
@@ -2232,20 +2393,33 @@ class App(Gtk.Window):
         if self._cancel.is_set():
             process.terminate()
         start, end = progress_range
+        phase = shown = 0
+        self._notices = {}
+
+        def report(percent, message):
+            # Never backwards: a later phase starts where the last one ended.
+            nonlocal shown
+            shown = max(shown, percent)
+            GLib.idle_add(step_callback, start + round((end - start) * shown / 100), message)
+
         for line in process.stdout:
             self._last_activity = time.monotonic()
             line = line.rstrip()
             match = re.match(r"SPACED_STEP:(\d+):(.*)", line)
             if match:
-                source_percent = int(match.group(1))
-                mapped = start + round((end - start) * source_percent / 100)
-                GLib.idle_add(step_callback, mapped, match.group(2))
+                phase = int(match.group(1))
+                report(phase, match.group(2))
             elif line.startswith("STATUS "):
                 status = parse_apt_status(line[len("STATUS "):])
                 if status:
                     percent, message = status
-                    mapped = start + round((end - start) * percent / 100)
-                    GLib.idle_add(step_callback, mapped, message)
+                    span = APT_PHASE_END.get(phase, phase) - phase
+                    report(phase + span * percent / 100, message)
+            elif line.startswith("SPACED_NOTICE:"):
+                kind, _, detail = line.split(":", 1)[1].partition(":")
+                self._notices[kind] = detail
+                if kind == "elogind":
+                    GLib.idle_add(self._elogind_notice)
             else:
                 if line.startswith("SPACED_WARNING:"):
                     self._update_warnings.append(line.split(":", 1)[1])
@@ -2352,7 +2526,7 @@ class App(Gtk.Window):
             dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
             dialog.add_button("Clean Package Cache", Gtk.ResponseType.APPLY)
             dialog.set_default_response(Gtk.ResponseType.CANCEL)
-        elif blocked:
+        elif not removes:
             listing = "\n".join(
                 f"{name} \u2014 {reason}" for name, reason in blocked[:25]
             )
@@ -2390,6 +2564,8 @@ class App(Gtk.Window):
                 "These unused packages will be removed:\n"
                 f"{listing}\n\nPackage cache to free: "
                 f"{self._format_cleanup_bytes(cache_bytes)}."
+                + ("\n\nKept for safety: "
+                   + ", ".join(name for name, _reason in blocked[:25]) if blocked else "")
             )
             dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
             dialog.add_button("Clean Up", Gtk.ResponseType.OK)
@@ -2543,7 +2719,7 @@ class App(Gtk.Window):
             output = run_capture(["pkexec", HELPER, "restore-source"], timeout=None, cancel=self._cancel)
             for line in output.splitlines():
                 if line.strip():
-                    tab.logline(line)
+                    GLib.idle_add(tab.logline, line)
             GLib.idle_add(self._restore_source_done, spaced_source_status())
         except Exception as error:
             GLib.idle_add(self._restore_source_failed, error)
@@ -2682,7 +2858,7 @@ class App(Gtk.Window):
         self.back_button.hide()
         # The step list is rebuilt on the main thread, like every other run
         # (workers only ever marshal their visible updates with idle_add).
-        self._set_progress_labels("Undoing the last update", UNDO_STEP_TITLES)
+        self._set_progress_labels("Undoing the last update", UNDO_STEP_TITLES, UNDO_STEP_STARTS)
         self.content_stack.set_visible_child_name("progress")
         threading.Thread(
             target=self._undo_apply_worker, args=(plan["name"],), daemon=True
@@ -2710,6 +2886,12 @@ class App(Gtk.Window):
             GLib.idle_add(self._undo_done, False,
                           "Authentication was cancelled. Nothing was restored.")
             return
+        if status == UNDO_PARTIAL_STATUS:
+            GLib.idle_add(self._undo_done, False,
+                          "The undo stopped before it was finished. The system may be "
+                          "part-way restored. Do not restart yet: try the undo again, or "
+                          "restore the snapshot in Timeshift.", True)
+            return
         if status:
             GLib.idle_add(self._undo_done, False,
                           "The update could not be undone. Review the technical "
@@ -2719,7 +2901,7 @@ class App(Gtk.Window):
                       "The update was undone. Restart the computer to use the "
                       "restored system.")
 
-    def _undo_done(self, succeeded, message):
+    def _undo_done(self, succeeded, message, retry=False):
         self._set_busy(False)
         self.back_button.show()
         notify_desktop(self, "Update undone" if succeeded else "Undo did not complete",
@@ -2755,7 +2937,15 @@ class App(Gtk.Window):
                 text="The update was not undone",
             )
             dialog.format_secondary_text(message)
-            dialog.connect("response", lambda response_dialog, _r: response_dialog.destroy())
+            if retry:
+                dialog.add_button("Try again", Gtk.ResponseType.OK)
+
+            def respond(response_dialog, response):
+                response_dialog.destroy()
+                if response == Gtk.ResponseType.OK:
+                    self.do_undo()
+
+            dialog.connect("response", respond)
             dialog.show_all()
 
     def _on_undo_restart_response(self, dialog, response):
@@ -2793,6 +2983,8 @@ class App(Gtk.Window):
         tab.setstep(2, "Preparing the full system update…")
         no_restore_point = getattr(self, "_pending_no_restore_point", False)
         self._pending_no_restore_point = False
+        self._allowed_removals = self._pending_allow_removals
+        self._pending_allow_removals = ()
         threading.Thread(
             target=self._os_update_worker, args=(no_restore_point,),
             daemon=True).start()
@@ -2801,13 +2993,6 @@ class App(Gtk.Window):
         tab = self.os_tab
         try:
             self._update_warnings = []
-            # An elogind update replaces the login service and the running
-            # desktop session does not survive it, so announce the restart
-            # before the transaction starts, while work can still be saved.
-            if elogind_in_update(enumerate_apt()):
-                GLib.idle_add(tab.set_message, "dialog-information-symbolic",
-                              "Restart required after this update",
-                              ELOGIND_REBOOT_NOTICE)
             stage(self, "Waiting for your password",
                   "Approve the update, then the system packages install.")
             # One pkexec of the root helper runs the whole system-update plan
@@ -2817,6 +3002,8 @@ class App(Gtk.Window):
             if no_restore_point:
                 # issue #449 item 1: the user chose to update without one.
                 step.append("--no-restore-point")
+            if self._allowed_removals:
+                step.append("--allow-removals=" + ",".join(self._allowed_removals))
             status = self.run_cmd(
                 plan_command(),
                 tab.logline,
@@ -2824,10 +3011,7 @@ class App(Gtk.Window):
                 (0, 85),
                 stdin=build_plan([step]),
             )
-            if status == RESTORE_POINT_STATUS:
-                # issue #449 item 1: nothing was installed; offer the
-                # user's choice to update without a restore point.
-                GLib.idle_add(self._restore_point_offer, "system")
+            if self._handle_stop(status, "system"):
                 return
             check_status(status)
             if flatpak_available():
