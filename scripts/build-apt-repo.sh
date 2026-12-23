@@ -151,6 +151,19 @@ for source in "$mate_control_center_artifacts"/mate-control-center_*.dsc \
     fi
     cp "$source" "$destination"
 done
+# Publish mate-panel's applet-retry source with its binaries.
+mate_panel_artifacts=${SPACED_MATE_PANEL_ARTIFACT_DIR:-$ROOT/build/mate-panel/artifacts}
+for source in "$mate_panel_artifacts"/mate-panel_*.dsc \
+              "$mate_panel_artifacts"/mate-panel_*.orig.tar.* \
+              "$mate_panel_artifacts"/mate-panel_*.debian.tar.*; do
+    [[ -f "$source" ]] || { echo "Missing corresponding mate-panel source: $source" >&2; exit 1; }
+    destination="$source_stage/${source##*/}"
+    published="$source_dir/${source##*/}"
+    if [[ -e "$published" ]] && ! cmp -s "$source" "$published"; then
+        echo "Refusing to replace published source bytes: $published" >&2; exit 1
+    fi
+    cp "$source" "$destination"
+done
 # The rebuilt X server (amdgpu ABI fix, issue #298) is a format 1.0 source.
 xorg_artifacts=${SPACED_XORG_ARTIFACT_DIR:-$ROOT/build/xorg-server/artifacts}
 for source in "$xorg_artifacts"/xorg-server_*.dsc "$xorg_artifacts"/xorg-server_*.orig.tar.* "$xorg_artifacts"/xorg-server_*.diff.gz; do

@@ -122,8 +122,15 @@ if ! "$ROOT/scripts/iso/stage-mate-control-center.sh" --check 2>/dev/null; then
     chroot "$CHROOT" /usr/bin/env DEB_BUILD_OPTIONS=parallel=2 \
         bash /workspace/scripts/iso/build-mate-control-center.sh --build /workspace/build/mate-control-center
 fi
+# An applet whose factory goes away mid-session is asked for again (#594).
+if ! "$ROOT/scripts/iso/stage-mate-panel.sh" --check 2>/dev/null; then
+    chroot "$CHROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive \
+        apt-get build-dep -y --no-install-recommends mate-panel
+    chroot "$CHROOT" /usr/bin/env DEB_BUILD_OPTIONS=parallel=2 \
+        bash /workspace/scripts/iso/build-mate-panel.sh --build /workspace/build/mate-panel
+fi
 if [ -n "${PKEXEC_UID:-}" ]; then
     chown -R "$PKEXEC_UID" "$ROOT/build/marco/artifacts" "$ROOT/build/nm-focus" "$ROOT/build/compiz" \
         "$ROOT/build/compiz-plugins-main" "$ROOT/build/xorg-server" "$ROOT/build/caja" "$ROOT/build/brisk-menu" \
-        "$ROOT/build/mate-control-center" "$ROOT/build/elogind"
+        "$ROOT/build/mate-control-center" "$ROOT/build/mate-panel" "$ROOT/build/elogind"
 fi
