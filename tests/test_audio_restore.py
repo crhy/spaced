@@ -38,7 +38,7 @@ case "$1" in
     get-default-sink) cat "$TEST_STATE/default" ;;
     get-sink-volume)
         [ "${FAIL_READ:-0}" = 0 ] || exit 1
-        printf 'Volume: front-left: 32768 / %s%% / -18.06 dB\\n' "${VOLUME:-50}" ;;
+        printf 'Volume: front-left: 32768 / %s%% / -18.06 dB%s\\n' "${VOLUME:-50}" "${RIGHT:+, front-right: 1 / $RIGHT% / x}" ;;
     get-sink-mute) printf 'Mute: %s\\n' "${MUTE:-no}" ;;
     set-default-sink)
         printf '%s\\n' "$*" >> "$TEST_STATE/commands"
@@ -229,6 +229,14 @@ esac
             'set-card-profile alsa_card.usb-PD6 output:iec958-stereo'), 2)
         self.assertIn('alsa_card.usb-PD6 output:iec958-stereo',
                       self.profiles.read_text())
+
+    def test_a_left_right_balance_is_saved_and_restored(self):
+        # issue #570
+        self.state.write_text('40 no speakers 40,60\n')
+        self.env.update(VOLUME='40', RIGHT='60')
+        subprocess.run(['bash', str(HELPER)], env=self.env, timeout=30, check=False)
+        self.assertIn('set-sink-volume speakers 40% 60%', self.commands.read_text())
+        self.assertEqual(self.state.read_text(), '40 no speakers 40,60\n')
 
 
 if __name__ == '__main__':

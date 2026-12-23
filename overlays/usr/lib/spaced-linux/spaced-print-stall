@@ -68,6 +68,8 @@ IPPTOOL_PROBE = '/usr/share/cups/ipptool/get-printer-attributes.test'
 POLL_INTERVAL = 5
 DEFAULT_TIMEOUT = 45
 CONFIRM_TIMEOUT = 30
+# A printer that is waking up or printing gets this long (issue #591).
+BUSY_TIMEOUT = 180
 
 
 def classify_job_state(state):
@@ -134,28 +136,27 @@ def parse_dnssd_uri(uri):
 
 def unescape_avahi_label(label):
     # Reverse avahi_escape_label (avahi domain.c): "\\." and "\\" are escaped
-    # characters, everything else outside [A-Za-z0-9_-] is \NNN decimal.
-    out = []
+    # characters, everything else outside [A-Za-z0-9_-] is \\NNN decimal. Each
+    # NNN is one byte: "\\195\\188" together is one letter, "\u00fc" (issue #543).
+    out = bytearray()
     idx = 0
     length = len(label)
     while idx < length:
         char = label[idx]
         if char == '\\' and idx + 1 < length:
             nxt = label[idx + 1]
+            digits = label[idx + 1:idx + 4]
             if nxt in ('\\', '.'):
-                out.append(nxt)
+                out += nxt.encode()
                 idx += 2
-            elif (nxt in '0123456789'
-                  and all(c in '0123456789' for c in label[idx + 1:idx + 4])):
-                out.append(chr(int(label[idx + 1:idx + 4])))
+                continue
+            if len(digits) == 3 and digits.isdecimal() and int(digits) < 256:
+                out.append(int(digits))
                 idx += 4
-            else:
-                out.append(char)
-                idx += 1
-        else:
-            out.append(char)
-            idx += 1
-    return ''.join(out)
+                continue
+        out += char.encode('utf-8', 'replace')
+        idx += 1
+    return out.decode('utf-8', 'replace')
 
 
 def parse_browse_line(line):
@@ -205,19 +206,30 @@ def fallback_uri(entry):
     elif not resource.startswith('/'):
         resource = '/' + resource
     host = address
+    if ':' in address:
+        # An IPv6 address needs brackets, a link-local one also the interface.
+        if address.lower().startswith('fe80:'):
+            host += '%25' + entry.get('interface', '')
+        host = '[%s]' % host
     port = entry.get('port')
     if scheme != 'lpd' and port is not None \
             and port != DEFAULT_PORT_BY_SCHEME.get(scheme):
-        host = '%s:%d' % (address, port)
+        host = '%s:%d' % (host, port)
     return '%s://%s%s' % (scheme, host, resource)
 
 
 def find_matching_service(entries, instance):
     # The DNS-SD service whose instance name matches the queue's dnssd:// URI.
-    for entry in entries:
-        if entry['event'] == '=' and entry['name'] == instance:
-            return entry
-    return None
+    # A printer often answers on several addresses: IPv4 works everywhere, a
+    # link-local IPv6 address only as the last resort (issue #543).
+    matches = [entry for entry in entries
+               if entry['event'] == '=' and entry['name'] == instance]
+
+    def rank(entry):
+        address = entry.get('address') or ''
+        return (0 if '.' in address else 1 if ':' in address and
+                not address.lower().startswith('fe80:') else 2)
+    return min(matches, key=rank, default=None)
 
 
 def record_path():
@@ -490,6 +502,22 @@ def confirm_repoint(conn, queue, uri):
         time.sleep(POLL_INTERVAL)
 
 
+def is_printing(conn, queue, attrs):
+    # Is the printer really at work on this job? A job that hangs because the
+    # printer cannot be found is "processing" too, so its message decides.
+    if attrs.get('job-state') != JOB_PROCESSING:
+        return False
+    try:
+        printer = conn.getPrinterAttributes(queue)
+    except Exception:
+        return False
+    message = '%s %s' % (job_error_message(attrs),
+                         printer.get('printer-state-message') or '')
+    return printer.get('printer-state') == 4 and not re.search(
+        r'unable|could not|cannot|not respond|offline|unreachable|locate|'
+        r'no route|refused|timed out', message, re.I)
+
+
 def cmd_watch(args):
     import cups
     if args.cups_host:
@@ -515,6 +543,15 @@ def cmd_watch(args):
             return 0
         outcome = classify_job_state(attrs.get('job-state'))
         if outcome == 'completed':
+            return 0
+        if outcome != 'ended' and time.time() >= deadline \
+                and is_printing(conn, args.queue, attrs):
+            if time.time() < deadline - args.timeout + BUSY_TIMEOUT:
+                time.sleep(POLL_INTERVAL)
+                continue
+            show_dialog('info', 'Test page',
+                        'The printer has not finished yet. The test page may '
+                        'still come out.')
             return 0
         if outcome == 'ended' or time.time() >= deadline:
             report_stall(conn, args.queue, attrs, args)

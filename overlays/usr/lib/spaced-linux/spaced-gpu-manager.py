@@ -1151,7 +1151,7 @@ class Manager(Gtk.Window):
             self.insensitive_if_preview(move)
             move.connect('clicked', lambda _, g=igpu: self.go_move(g['pci']))
             row.pack_start(move, False, False, 0)
-            row.pack_start(label('Spaced 11.26.4 cannot switch a graphics card off to '
+            row.pack_start(label('Spaced Linux cannot switch a graphics card off to '
                                  'save power.', 'muted'), False, False, 0)
             hint.pack_start(row, False, False, 0)
             self.roles_box.pack_start(hint, False, False, 0)

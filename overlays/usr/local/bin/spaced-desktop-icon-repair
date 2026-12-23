@@ -37,7 +37,8 @@ CARDINAL_PATTERN = re.compile(r"=\s*(-?\d+(?:\s*,\s*-?\d+)*)\s*$")
 def run(command, partial_output=False):
     try:
         result = subprocess.run(
-            command, capture_output=True, text=True, timeout=20, check=False)
+            command, capture_output=True, text=True, timeout=20, check=False,
+            env={**os.environ, "LC_ALL": "C"})  # gio translates "uri:" (#541)
     except (OSError, subprocess.SubprocessError):
         return None
     if result.returncode == 0:

@@ -22,6 +22,7 @@ Input page and the listening button was pressed (the microphone-listening guard)
 from __future__ import annotations
 
 import argparse
+import functools
 import os
 import shutil
 import subprocess
@@ -34,7 +35,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("Pango", "1.0")
-from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 
 _HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, "/usr/lib/spaced-linux")
@@ -210,8 +211,50 @@ combobox window, combobox row, combobox list {{ background-color: {p['card']};
 """
 
 
-def resolve_palette(name: str) -> Palette:
+def resolve_palette(name) -> Palette:
+    """"dark" or "light", or None to follow the desktop theme (issue #537)."""
+    if name is None:
+        found, bg = Gtk.Window().get_style_context().lookup_color("theme_bg_color")
+        dark = family.lightness((bg.red, bg.green, bg.blue)) < 0.5 if found else True
+        return family.palette_for(dark)
     return family.palette_for(name == "dark")
+
+
+def _sound_settings():
+    """MATE's own sound settings, or None where they are not installed."""
+    source = Gio.SettingsSchemaSource.get_default()
+    if source is None or source.lookup("org.mate.sound", True) is None:
+        return None
+    return Gio.Settings.new("org.mate.sound")
+
+
+def _sound_themes(root="/usr/share/sounds"):
+    """(id, name) of every installed sound theme."""
+    themes = []
+    try:
+        names = sorted(os.listdir(root))
+    except OSError:
+        return themes
+    for name in names:
+        index = GLib.KeyFile()
+        try:
+            index.load_from_file(os.path.join(root, name, "index.theme"), GLib.KeyFileFlags.NONE)
+            themes.append((name, index.get_locale_string("Sound Theme", "Name", None)))
+        except GLib.Error:
+            continue
+    return themes
+
+
+def _reports_failure(handler):
+    """A click while the sound server is gone says so in the status line (#538)."""
+    @functools.wraps(handler)
+    def wrapped(self, *args, **kwargs):
+        try:
+            return handler(self, *args, **kwargs)
+        except spaced_sound.BackendUnavailable as error:
+            self._set_status("The sound server does not answer: %s" % error, "warn")
+            return None
+    return wrapped
 
 
 # ------------------------------------------------------------------ widgets
@@ -356,10 +399,11 @@ def _value_pill(text):
 # ------------------------------------------------------------------ the app
 class SoundManager:
     def __init__(self, backend: Backend, pal: Palette, preview=False,
-                 launcher=None, which=None):
+                 launcher=None, which=None, sound_settings=None):
         self.backend = backend
         self.pal = pal
         self.preview = preview
+        self.sound_settings = sound_settings  # None: the Effects page cannot change anything
         # Injectable so the tests can capture the argv without spawning (#467).
         self._spawn = launcher or _detached_spawn
         self._which = which or shutil.which
@@ -369,7 +413,6 @@ class SoundManager:
         self._clipped_sources = set()
         self._calibration = None
         self._mic_undo = {}
-        self._tick_id = None
         self._visible = True
         # Issue #492: the app must track volume changed outside it. The
         # event subscription below drives a debounced page refresh; the
@@ -382,6 +425,7 @@ class SoundManager:
         self._refresh_pending = False
         self._refresh_id = None
         self._volume_pills = {}
+        self._server_was_down = False
         self.win = Gtk.Window(title="Spaced Sound Manager")
         # Issue #480: the launcher and window carry the app's own icon.
         self.win.set_icon_name("spaced-sound-manager")
@@ -393,6 +437,13 @@ class SoundManager:
         self.win.connect("destroy", self._stop_event_tracking)
         self.win.connect("window-state-event", self._on_state)
 
+        self._build()
+
+    def _build(self):
+        """(Re)build the whole window in the present colours."""
+        if self.win.get_child() is not None:
+            self._stop_microphone()
+            self.win.remove(self.win.get_child())
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.win.add(outer)
         outer.pack_start(self._header_band(), False, False, 0)
@@ -405,12 +456,65 @@ class SoundManager:
         outer.pack_start(body, True, True, 0)
         self.stack = Gtk.Stack()
         self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
-        for name in PAGES:
-            self.stack.add_titled(self._page(name), name, TAB_LABEL[name])
+        footer = self._footer()  # first: a page can fail and report in it
+        self._add_pages()
         body.pack_start(self.stack, True, True, 0)
-        outer.pack_start(self._footer(), False, False, 0)
+        outer.pack_start(footer, False, False, 0)
         if self.preview:
             self._insensitive(outer)
+
+    def set_palette(self, pal):
+        """The desktop theme changed between dark and light (issue #537)."""
+        self.pal = pal
+        self._volume_pills = {}
+        self._build()
+        self.win.get_child().show_all()
+        self.stack.set_visible_child_name(self.current_page)
+        self._set_active_tab(self.current_page)
+
+    def _add_pages(self):
+        # Without a sound server every page is the one that can start it (#538).
+        reason = None
+        for name in PAGES:
+            page = None
+            if reason is None or name == "effects":
+                try:
+                    page = self._page(name)
+                except spaced_sound.BackendUnavailable as error:
+                    reason = reason or str(error)
+            self.stack.add_titled(page or self._page_server_down(reason), name, TAB_LABEL[name])
+        if reason is not None:
+            self._set_status("The sound server is not running", "warn")
+        elif self._server_was_down:
+            self._set_status("Sound is working")
+            self._start_event_tracking()
+        self._server_was_down = reason is not None
+
+    def _page_server_down(self, reason):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box.pack_start(self._page_heading("No sound", "The sound server is not running"),
+                       False, False, 0)
+        card = self._card(primary=True)
+        card.pack_start(_lbl("Spaced can start it again. Programs that are open may need a "
+                             "restart before they play sound.", "detail", wrap=True), False, False, 0)
+        fix = Gtk.Button(label="Fix it for me")
+        fix.get_style_context().add_class("primary")
+        fix.set_halign(Gtk.Align.START)
+        fix.connect("clicked", self._start_server)
+        card.pack_start(fix, False, False, 0)
+        card.pack_start(_lbl(reason, "raw", wrap=True), False, False, 0)
+        box.pack_start(card, False, False, 0)
+        return box
+
+    def _start_server(self, _btn=None):
+        self._set_status("Starting the sound server…")
+        self._stop_event_tracking()
+        try:
+            self._spawn(["pulseaudio", "--start"])
+        except OSError as error:
+            self._set_status("The sound server cannot be started: %s" % error, "warn")
+            return
+        GLib.timeout_add(1500, self._reload)
 
     # ----- header band -----------------------------------------------------
     def _header_band(self):
@@ -495,7 +599,6 @@ class SoundManager:
         self.current_page = name
         self.stack.set_visible_child_name(name)
         self._set_active_tab(name)
-        self._update_meters()
 
     # ----- page heading ----------------------------------------------------
     def _page_heading(self, title, subtitle):
@@ -636,23 +739,42 @@ class SoundManager:
         card = self._card()
         card.pack_start(_lbl("Sounds when things happen", "dev-name-sm"),
                         False, False, 0)
-        card.pack_start(Gtk.CheckButton(label="Play sounds when things happen"),
+        settings = self.sound_settings
+
+        def check(text, key):
+            button = Gtk.CheckButton(label=text)
+            if settings is not None:
+                settings.bind(key, button, "active", Gio.SettingsBindFlags.DEFAULT)
+            else:
+                button.set_sensitive(False)
+            return button
+        # Issue #536: these are MATE's own settings, so the desktop follows them.
+        card.pack_start(check("Play sounds when things happen", "event-sounds"),
                         False, False, 0)
-        card.pack_start(Gtk.CheckButton(
-            label="Play sounds for typing and clicks"), False, False, 0)
+        card.pack_start(check("Play sounds for typing and clicks", "input-feedback-sounds"),
+                        False, False, 0)
         box.pack_start(card, False, False, 0)
         card = self._card()
         card.pack_start(_lbl("Alert sound", "dev-name-sm"), False, False, 0)
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         row.pack_start(_lbl("Sound theme:", "detail"), False, False, 0)
         combo = Gtk.ComboBoxText()
-        for t in ("freedesktop", "No sounds", "Custom"):
-            combo.append_text(t)
-        combo.set_active(0)
+        combo.append("__no_sounds", "No sounds")
+        for theme, title in _sound_themes():
+            combo.append(theme, title)
+        if settings is not None:
+            settings.bind("theme-name", combo, "active-id", Gio.SettingsBindFlags.DEFAULT)
+        else:
+            combo.set_active(0)
+            combo.set_sensitive(False)
         row.pack_start(combo, False, False, 0)
         card.pack_start(row, False, False, 0)
-        card.pack_start(Gtk.CheckButton(
-            label="Allow volume above 100 %"), False, False, 0)
+        box.pack_start(card, False, False, 0)
+        card = self._card()
+        card.pack_start(_lbl("Loudness", "dev-name-sm"), False, False, 0)
+        loud = check("Allow volume above 100 %", "volume-overamplifiable")
+        loud.connect("toggled", lambda *_: GLib.idle_add(self._reload))
+        card.pack_start(loud, False, False, 0)
         box.pack_start(card, False, False, 0)
         box.pack_start(_lbl("Event sounds are played by your desktop, not by "
                             "this app.", "detail"), False, False, 0)
@@ -673,25 +795,20 @@ class SoundManager:
             # the ONLY screen where raw PulseAudio/ALSA strings appear (§10)
             col.pack_start(_lbl(d.raw, "raw"), False, False, 0)
             row.pack_start(col, True, True, 0)
-            combo = Gtk.ComboBoxText()
-            # Issue #480: the combo was dead and invented its entries; it now
-            # lists the card's real profiles and switches on change. Without
-            # profile data from the server it keeps the previous display.
+            # The card's real profiles, or no list at all: made-up entries that do
+            # nothing help nobody (issues #480 and #539).
             try:
                 profiles = self.backend.profiles(d.raw)
             except Exception:
                 profiles = []
             if profiles:
+                combo = Gtk.ComboBoxText()
                 for _name, desc, _active in profiles:
                     combo.append_text(desc or _name)
                 combo.set_active(next((i for i, p in enumerate(profiles)
                                       if p[2]), 0))
                 combo.connect("changed", self._set_profile, d.raw)
-            else:
-                for p in (d.profile or "Analog Stereo", "Off"):
-                    combo.append_text(p)
-                combo.set_active(0)
-            row.pack_start(combo, False, False, 0)
+                row.pack_start(combo, False, False, 0)
             card.pack_start(row, False, False, 0)
         card.pack_start(_lbl("Changing this turns the sound off for a second "
                              "and moves sounds that are playing onto the new "
@@ -702,7 +819,7 @@ class SoundManager:
         old_btn = Gtk.Button(label="Open the old Sound Preferences")
         old_btn.connect("clicked", self._open_old_sound_preferences)
         card.pack_start(old_btn, False, False, 0)
-        card.pack_start(_lbl("Spaced 11.26.4 does not install an equaliser "
+        card.pack_start(_lbl("Spaced Linux does not install an equaliser "
                              "with the PulseAudio release.", "detail"), False,
                         False, 0)
         box.pack_start(card, False, False, 0)
@@ -745,7 +862,7 @@ class SoundManager:
         mid.pack_start(_lbl(detail, "detail"), False, False, 0)
         head.pack_start(mid, True, True, 0)
 
-        if not d.is_input:
+        if not d.is_input and d.levels:  # the server reports no level: no dead meter (#569)
             meter_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
             meter_col.set_valign(Gtk.Align.CENTER)
             meter_col.pack_start(_lbl("Audio activity", "small-label"), False,
@@ -768,7 +885,9 @@ class SoundManager:
         # reached the sound server. It writes the volume now. The button
         # handlers mark an active drag so the server events the write causes
         # do not rebuild the page under the pointer until the drag ends.
-        slider = _scale(d.volume, above100=d.is_input and d.volume > 100)
+        slider = _scale(d.volume, above100=d.volume > 100 or (
+            not d.is_input and self.sound_settings is not None
+            and self.sound_settings.get_boolean("volume-overamplifiable")))
         slider.connect("value-changed", self._set_volume, d.raw)
         slider.connect("button-press-event", self._on_slider_press)
         slider.connect("button-release-event", self._on_slider_release)
@@ -849,8 +968,9 @@ class SoundManager:
             row.pack_start(_status_pill("Muted", "warn"), False, False, 0)
         elif not d.available:
             row.pack_start(_status_pill("Disconnected", "off"), False, False, 0)
-        row.pack_start(Meter(self.pal, d.levels, d.peak_db, width=90), False,
-                       False, 0)
+        if d.levels:
+            row.pack_start(Meter(self.pal, d.levels, d.peak_db, width=90), False,
+                           False, 0)
         btn = Gtk.Button(label="Use input" if is_input else "Use output")
         if not d.available and not d.muted:
             btn.set_sensitive(False)
@@ -870,8 +990,9 @@ class SoundManager:
         col.pack_start(_lbl(s["name"], "dev-name-sm"), False, False, 0)
         col.pack_start(_lbl("→ " + s["route"], "detail"), False, False, 0)
         row.pack_start(col, True, True, 0)
-        row.pack_start(Meter(self.pal, s["levels"], None, width=90), False,
-                       False, 0)
+        if s["levels"]:
+            row.pack_start(Meter(self.pal, s["levels"], None, width=90), False,
+                           False, 0)
         # Issue #492: the per-app sliders did nothing. Each one now writes
         # its own stream's volume; the drag guard works as on the big card.
         slider = _scale(s["volume"])
@@ -1096,6 +1217,7 @@ class SoundManager:
         self._reload()
 
     # ----- issue #480: the dead controls of the big card and Advanced ------
+    @_reports_failure
     def _set_port(self, _combo, raw):
         # The connector combo switches the plugged connector (set-sink-port).
         d = next((x for x in self._devices() if x.raw == raw), None)
@@ -1139,6 +1261,7 @@ class SoundManager:
         self._set_status("Profile switched to %s." % (desc or name), "ok")
         GLib.idle_add(self._reload)
 
+    @_reports_failure
     def _device_settings(self, _btn, raw):
         # The "Device settings" button was dead (issue #480); it opens the
         # device's real settings: its connector and its card profiles.
@@ -1235,11 +1358,14 @@ class SoundManager:
             self._set_status("Device settings updated.", "ok")
             self._reload()
 
+    @_reports_failure
     def _move_stream(self, _btn, stream):
         # The "Move to…" button was dead (issue #480); it picks another
         # device and moves the stream there.
         targets = (self._inputs() if stream.get("kind") == "recording"
                    else self._outputs())
+        # Not the device it already plays on (issue #572).
+        targets = [d for d in targets if stream.get("route") not in (d.friendly, d.raw)]
         if not targets:
             self._set_status("There is no other device to move the sound "
                              "to.", "warn")
@@ -1480,6 +1606,7 @@ class SoundManager:
             return  # renders and tests never play sound
         self._play_test_sound(raw)
 
+    @_reports_failure
     def _play_test_sound(self, raw):
         # Issue #480: play on the sink itself — a ".monitor" source is a
         # capture, so the old command played nowhere — never block the UI,
@@ -1508,55 +1635,22 @@ class SoundManager:
             child = self.stack.get_child_by_name(name)
             if child is not None:
                 self.stack.remove(child)
-        for name in PAGES:
-            self.stack.add_titled(self._page(name), name, TAB_LABEL[name])
+        self._add_pages()
         self.stack.show_all()
         self.stack.set_visible_child_name(self.current_page)
         self._set_active_tab(self.current_page)
         return False  # GLib.idle_add runs this once; True would repeat it forever (#508)
 
-    # ----- meters / timers (all stop while hidden) -------------------------
-    def _start_timers(self):
-        if self._tick_id is None:
-            self._tick_id = GLib.timeout_add(2000, self._update_meters)
-
-    def _stop_timers(self):
-        if self._tick_id is not None:
-            GLib.source_remove(self._tick_id)
-            self._tick_id = None
-
+    # ----- the microphone meter stops while hidden ---------------------------
     def _on_state(self, _w, event):
-        # Stop every timer and meter while the window is minimized or hidden;
-        # 0 work when closed (there is no daemon).
+        # Stop listening while the window is minimized or hidden.
         new = event.new_window_state
         hidden = bool(new & Gdk.WindowState.ICONIFIED) or bool(
             new & Gdk.WindowState.WITHDRAWN)
+        self._visible = not hidden
         if hidden:
             self._stop_microphone()
-            self._visible = False
-            self._stop_timers()
-        else:
-            self._visible = True
-            self._start_timers()
         return False
-
-    def _update_meters(self):
-        # Meters only read while the Output/Input page is visible (FAMILY-LOOK).
-        if self.current_page in ("output", "input") and self._visible:
-            for area in self._meters():
-                area.queue_draw()
-        return True
-
-    def _meters(self):
-        found = []
-        stack = [self.stack]
-        while stack:
-            w = stack.pop()
-            if isinstance(w, Meter):
-                found.append(w)
-            if isinstance(w, Gtk.Container):
-                stack.extend(w.get_children())
-        return found
 
     def _insensitive(self, w):
         if isinstance(w, (Gtk.Button, Gtk.Scale, Gtk.ComboBoxText,
@@ -1568,7 +1662,6 @@ class SoundManager:
 
     def run(self):
         self.win.show_all()
-        self._start_timers()
         self._start_event_tracking()  # issue #492: follow the real volume
         Gtk.main()
 
@@ -1605,7 +1698,8 @@ def main(argv=None):
                     help="use the deterministic bigboy data (never real)")
     ap.add_argument("--preview", action="store_true",
                     help="read-only: every control is insensitive")
-    ap.add_argument("--palette", choices=["dark", "light"], default="dark")
+    ap.add_argument("--palette", choices=["dark", "light"],
+                    help="default: follow the desktop theme")
     ap.add_argument("--capture", choices=PAGES)
     ap.add_argument("--out")
     ap.add_argument("--first-paint", action="store_true",
@@ -1619,8 +1713,23 @@ def main(argv=None):
     Gtk.StyleContext.add_provider_for_screen(
         Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
 
-    backend = spaced_sound.make_backend(fake=args.fake)
-    app = SoundManager(backend, pal, preview=args.preview)
+    if args.fake:
+        backend = spaced_sound.make_backend(fake=True)
+    else:
+        # A missing pactl must not keep the window shut: the pages say so (#538).
+        backend = spaced_sound.PactlBackend(runner=spaced_sound.PactlBackend._pactl)
+    settings = None if args.fake or args.preview or args.capture else _sound_settings()
+    app = SoundManager(backend, pal, preview=args.preview, sound_settings=settings)
+
+    if args.palette is None:
+        def follow_theme(*_):
+            new = resolve_palette(None)
+            if new != app.pal:
+                provider.load_from_data(css(new).encode())
+                app.set_palette(new)
+            return False
+        Gtk.Settings.get_default().connect(
+            "notify::gtk-theme-name", lambda *_: GLib.idle_add(follow_theme))
 
     if args.first_paint:
         t0 = time.monotonic()

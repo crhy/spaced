@@ -65,22 +65,35 @@ _distrib = _load_diverted_module()
 StateReason = _distrib.StateReason
 
 
+# RFC 8011 5.4.12 reasons without their optional suffix (issue #544).
+_faults = set("""stopped shutdown offline timed-out media-jam media-empty
+    media-needed cover-open door-open interlock-open input-tray-missing
+    output-tray-missing output-area-full marker-supply-empty toner-empty
+    marker-waste-full developer-empty fuser-over-temp opc-life-over""".split())
+_harmless = set("""none other processing paused moving-to-paused stopping
+    connecting-to-device media-low toner-low marker-supply-low developer-low
+    marker-waste-almost-full output-area-almost-full warming-up""".split())
+
+
 def _spaced_get_level(self):
     # Spaced Linux (issue #440): the IPP printer-state-reasons registry
     # says what a level is - the '*-error' suffix marks real errors,
-    # '*-warning' marks warnings, and everything else ('*-report', or
-    # historically unsuffixed reasons like 'media-low' and the normal
-    # printing reason 'cups-waiting-for-job-completed') is a report.
-    # 'stopped' is the one unsuffixed reason that is an error.
+    # '*-warning' marks warnings, '*-report' reports. Without a suffix
+    # (issue #544) a word that names a real fault is an error, one that a
+    # printing queue reports normally is a report, and an unknown one is a
+    # warning: never silence, but no "Printer error" during a good print.
     if self.level is not None:
         return self.level
 
-    if self.reason.endswith ("-error") or self.reason == "stopped":
+    if self.reason.endswith ("-error") or self.reason in _faults:
         self.level = self.ERROR
     elif self.reason.endswith ("-warning"):
         self.level = self.WARNING
-    else:
+    elif (self.reason.endswith ("-report") or self.reason in _harmless
+          or self.reason.startswith ("cups-")):
         self.level = self.REPORT
+    else:
+        self.level = self.WARNING
 
     return self.level
 

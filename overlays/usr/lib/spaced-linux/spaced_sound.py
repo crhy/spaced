@@ -40,6 +40,8 @@ except ImportError:  # pragma: no cover - offline import fallback for tests
     from . import spaced_sound_names  # type: ignore
 
 PACTL = "pactl"
+# pactl translates its output; every parser here reads the English words (#541).
+C_LOCALE = {**os.environ, "LC_ALL": "C"}
 
 # ---------------------------------------------------------------------------
 # Device model
@@ -316,6 +318,7 @@ class PactlBackend(Backend):
         self._monitor = None
         self._device_types = {}
         self._event_proc = None  # issue #492: the "pactl subscribe" child
+        self._balance = {}  # last uneven channel levels per device (issue #570)
         if runner is None:
             if shutil.which(PACTL) is None:
                 raise BackendUnavailable("pactl is not installed")
@@ -327,7 +330,8 @@ class PactlBackend(Backend):
     def _pactl(args: list[str]) -> str:
         try:
             out = subprocess.run([PACTL, *args], check=True,
-                                 capture_output=True, text=True, timeout=5)
+                                 capture_output=True, text=True, timeout=5,
+                                 env=C_LOCALE)
         except (subprocess.SubprocessError, OSError) as exc:
             raise BackendUnavailable(str(exc)) from exc
         return out.stdout
@@ -552,12 +556,12 @@ class PactlBackend(Backend):
         for prefix in ("alsa_output.", "alsa_input."):
             if raw.startswith(prefix):
                 return "alsa_card." + raw[len(prefix):].rsplit(".", 1)[0]
-        return ""
+        # bluez_sink.AA_BB_CC_DD_EE_FF.a2dp_sink -> bluez_card.AA_BB_CC_DD_EE_FF (#539)
+        bluez = re.match(r"bluez_[a-z]+\.((?:[0-9A-Fa-f]{2}[_:]){5}[0-9A-Fa-f]{2})", raw)
+        return "bluez_card." + bluez.group(1).replace(":", "_") if bluez else ""
 
     def set_port(self, raw: str, port: str) -> None:
-        verb = ("set-source-port" if raw.startswith("alsa_input.")
-                else "set-sink-port")
-        self._run([verb, raw, port])
+        self._run([f"set-{self._device_type(raw)}-port", raw, port])
 
     def set_profile(self, raw: str, profile: str) -> None:
         card = self._card_for(raw)
@@ -645,7 +649,24 @@ class PactlBackend(Backend):
 
     def set_volume(self, raw: str, percent: int) -> None:
         percent = max(0, min(150, int(percent)))
-        self._run([f"set-{self._device_type(raw)}-volume", raw, f"{percent}%"])
+        kind = self._device_type(raw)
+        # Keep a left/right balance: scale every channel by the same factor (#570).
+        try:
+            text = self._run([f"get-{kind}-volume", raw])
+        except BackendUnavailable:
+            text = ""
+        levels = [int(v) for v in re.findall(r"(\d+)\s*/\s*\d+%", text)]
+        if len(set(levels)) > 1:
+            self._balance[raw] = levels
+        elif levels and max(levels) > 0:
+            self._balance.pop(raw, None)
+        shape = self._balance.get(raw)  # survives a slider dragged down to zero
+        if shape and len(shape) == len(levels):
+            factor = percent * NORMAL_VOLUME / 100 / max(shape)
+            values = [str(round(level * factor)) for level in shape]
+        else:
+            values = [f"{percent}%"]
+        self._run([f"set-{kind}-volume", raw, *values])
 
     def set_stream_volume(self, kind: str, stream_id: str, percent: int) -> None:
         # Issue #492: the per-app sliders were dead; each one writes its own
@@ -669,7 +690,7 @@ class PactlBackend(Backend):
         try:
             self._event_proc = subprocess.Popen(
                 [PACTL, "subscribe"], stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+                stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, env=C_LOCALE)
         except OSError:
             self._event_proc = None
             return None

@@ -136,7 +136,36 @@ Index: 1
             return ""
         b = spaced_sound.PactlBackend(runner=runner)
         b.set_volume(RAW_ONBOARD, 42)
-        self.assertEqual(seen, [["set-sink-volume", RAW_ONBOARD, "42%"]])
+        self.assertEqual([args for args in seen if args[0].startswith("set-")],
+                         [["set-sink-volume", RAW_ONBOARD, "42%"]])
+
+    def test_a_balance_survives_the_slider(self):
+        # issue #570: 40 % left and 80 % right stay one to two.
+        levels = [26214, 52429]
+
+        def runner(args):
+            if args[0] == "get-sink-volume":
+                return "Volume: front-left: %d /  40%% / x,   front-right: %d /  80%% / x" % tuple(levels)
+            if args[0] == "set-sink-volume":
+                levels[:] = [int(v) for v in args[2:]]
+            return ""
+        backend = spaced_sound.PactlBackend(runner=runner)
+        backend.set_volume(RAW_ONBOARD, 40)
+        self.assertEqual(levels, [13107, 26214])
+        backend.set_volume(RAW_ONBOARD, 0)
+        self.assertEqual(levels, [0, 0])
+        backend.set_volume(RAW_ONBOARD, 80)
+        self.assertEqual(levels, [26214, 52429])
+
+    def test_a_bluetooth_headset_finds_its_card(self):
+        # issue #539
+        for raw in ("bluez_sink.AA_BB_CC_DD_EE_FF.a2dp_sink", "bluez_source.AA_BB_CC_DD_EE_FF.headset",
+                    "bluez_output.AA_BB_CC_DD_EE_FF.1"):
+            self.assertEqual(spaced_sound.PactlBackend._card_for(raw),
+                             "bluez_card.AA_BB_CC_DD_EE_FF")
+
+    def test_pactl_always_answers_in_english(self):
+        self.assertEqual(spaced_sound.C_LOCALE["LC_ALL"], "C")  # issue #541
 
     def test_virtual_microphone_writes_only_target_the_source(self):
         writes = []

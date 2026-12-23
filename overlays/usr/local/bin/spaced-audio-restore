@@ -18,15 +18,19 @@ wait_for_pulse() {
 }
 
 read_current() {
-    local sink volume mute
+    local sink text volume mute channels
     sink=$(pactl get-default-sink 2>/dev/null || true)
     case "$sink" in ''|auto_null) return 1 ;; esac
-    volume=$(pactl get-sink-volume "$sink" 2>/dev/null |
-        awk 'match($0, /[0-9]+%/) {print substr($0, RSTART, RLENGTH-1); exit}')
+    text=$(pactl get-sink-volume "$sink" 2>/dev/null)
+    # Every channel, so a left/right balance comes back too (issue #570).
+    channels=$(grep -o '[0-9]\+%' <<< "$text" | tr -d '%' | paste -sd,)
+    volume=${channels%%,*}
     mute=$(pactl get-sink-mute "$sink" 2>/dev/null | awk '{print $2; exit}')
     [[ "$volume" =~ ^[0-9]+$ ]] || return 1
     case "$mute" in yes|no) ;; *) return 1 ;; esac
-    printf '%s %s %s\n' "$volume" "$mute" "$sink"
+    # The fourth field exists only for channels that differ.
+    [ "$(tr ',' '\n' <<< "$channels" | sort -u | wc -l)" -gt 1 ] || channels=''
+    printf '%s %s %s%s\n' "$volume" "$mute" "$sink" "${channels:+ $channels}"
 }
 
 valid_profile_token() {
@@ -86,9 +90,9 @@ save_profiles() {
 }
 
 save_current() {
-    local current temporary volume mute sink
+    local current temporary volume mute sink _
     current=$(read_current) || return 0
-    read -r volume mute sink <<< "$current"
+    read -r volume mute sink _ <<< "$current"
     if [ -n "$unavailable_default" ]; then
         [ "$sink" != "$unavailable_default" ] || return 0
         unavailable_default=''
@@ -113,12 +117,19 @@ wait_for_pulse || exit 0
 # card appears later in the session.
 restore_profiles
 
-if { read -r saved_volume saved_mute saved_sink < "$state_file"; } 2>/dev/null \
+if { read -r saved_volume saved_mute saved_sink saved_channels < "$state_file"; } 2>/dev/null \
     && [[ "$saved_volume" =~ ^[0-9]+$ ]] \
     && [[ "$saved_mute" =~ ^(yes|no)$ ]]; then
     if [ -z "$saved_sink" ] || pactl set-default-sink "$saved_sink" >/dev/null 2>&1; then
         target=${saved_sink:-@DEFAULT_SINK@}
-        pactl set-sink-volume "$target" "$saved_volume%" >/dev/null 2>&1 || true
+        levels=("$saved_volume%")
+        if [[ "$saved_channels" =~ ^[0-9]+(,[0-9]+)+$ ]]; then
+            IFS=, read -ra levels <<< "$saved_channels"
+            levels=("${levels[@]/%/%}")
+        fi
+        # A device that came back with another number of channels takes one value.
+        pactl set-sink-volume "$target" "${levels[@]}" >/dev/null 2>&1 ||
+            pactl set-sink-volume "$target" "$saved_volume%" >/dev/null 2>&1 || true
         if [ "$saved_mute" = yes ]; then mute=1; else mute=0; fi
         pactl set-sink-mute "$target" "$mute" >/dev/null 2>&1 || true
     else

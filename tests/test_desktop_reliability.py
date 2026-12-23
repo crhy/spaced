@@ -92,8 +92,7 @@ class MigrationTests(unittest.TestCase):
     def test_broken_configuration_is_preserved_and_retried(self):
         mime = self.config / 'mimeapps.list'
         mime.write_text('not an ini file\n')
-        with self.assertRaises(configparser.Error):
-            migration.migrate(self.config)
+        self.assertFalse(migration.migrate(self.config))
         self.assertEqual(mime.read_text(), 'not an ini file\n')
         self.assertFalse((self.config / 'spaced/desktop-migration-9.26-v1').exists())
 
