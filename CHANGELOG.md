@@ -22,7 +22,8 @@
 - Sound Manager: the Effects page works (#536), the window follows light themes (#537), it opens and offers a repair when the sound server is down (#538), Bluetooth headsets show their real profiles (#539), and left/right balance is kept (#570).
 - Icon repair, Ctrl+Alt+M and the Sound Manager work in every language (#541). Copying several files to the desktop repairs all their icons (#540).
 - Shift+Super keyboard shortcuts work (#542): the zoom plug-in no longer takes the keyboard. This is a rebuilt `compiz-plugins-main` (`0.8.18-8+spaced12.26.4`).
-- The Menu or another panel applet that fails to load in the middle of a session comes back in its place, instead of staying gone until the panel is restarted (#594, #479). This is a rebuilt `mate-panel` (`1.27.1-6+spaced12.26.4`).
+- The Menu or another panel applet that fails to load in the middle of a session comes back in its place, instead of staying gone until the panel is restarted (#594, #479). This is a rebuilt `mate-panel` (`1.27.1-6+spaced12.26.4.1`).
+- The Menu, Show Desktop or the window list no longer stay empty after login: the panel now notices when one of them has lost its width, and repairs it within seconds (#479).
 - Sound Manager's pages scroll: with several outputs its window no longer runs off a 1366x768 screen.
 - Printing: paper jams and empty trays are reported (#544), printers with accents in their name or an IPv6 address are found (#543), and a slow printer gets up to three minutes (#591).
 - `flatpak install flathub <app>` no longer asks which installation to use (#521). Built-in apps such as Pluma or Eye of MATE can be removed, and the menu says what happened (#525).
@@ -283,7 +284,7 @@
 
 Delivered to installed systems through the `12.26.3-2` APT packages (`spaced-meta`,
 `spaced-mate-default-settings`, `spaced-themes`, `spaced-nm-focus`), `mate-panel`
-`1.27.1-6+spaced12.26.4` and `mate-applet-brisk-menu` `0.6.2-2+spaced12.26.4`. This is a Debian
+`1.27.1-6+spaced12.26.4.1` and `mate-applet-brisk-menu` `0.6.2-2+spaced12.26.4`. This is a Debian
 package revision, not a new ISO. Log out and in once after the update.
 
 - The Menu, or another part of the panel, no longer vanishes during a session (#594). The panel asks

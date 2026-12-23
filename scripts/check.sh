@@ -2068,10 +2068,13 @@ assert all(code in mp_panel_patch for code in
     "the mate-panel patch does not retry every factory-gone D-Bus error (issue #594)"
 assert "applet_load_retry_free" in mp_panel_patch, \
     "the mate-panel patch does not release the retry's references (issue #594)"
+mp_size_patch = Path("patches/mate-panel/0002-resize-an-applet-window-that-lost-its-size.patch").read_text(encoding="utf-8")
+assert "gdk_window_get_geometry (plug_window" in mp_size_patch and '"size-allocate"' in mp_size_patch, \
+    "the mate-panel patch no longer checks an applet's real size (issue #479)"
 mp_build = Path("scripts/iso/build-mate-panel.sh").read_text(encoding="utf-8")
 mp_stage = Path("scripts/iso/stage-mate-panel.sh").read_text(encoding="utf-8")
-assert "VERSION=1.27.1-6+spaced12.26.4" in mp_build \
-    and "VERSION=1.27.1-6+spaced12.26.4" in mp_stage, \
+assert "VERSION=1.27.1-6+spaced12.26.4.1" in mp_build \
+    and "VERSION=1.27.1-6+spaced12.26.4.1" in mp_stage, \
     "the mate-panel rebuilds must carry a consistent version (issue #594)"
 assert len(Path("patches/mate-panel/sources.sha256").read_text(encoding="utf-8").split()) == 6, \
     "the mate-panel source archives are not pinned by SHA-256"

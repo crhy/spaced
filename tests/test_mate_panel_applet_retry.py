@@ -113,8 +113,8 @@ class MatePanelAppletRetryTests(unittest.TestCase):
     def test_build_and_stage_carry_the_same_version(self):
         build = BUILD.read_text(encoding="utf-8")
         stage = STAGE.read_text(encoding="utf-8")
-        self.assertIn("VERSION=1.27.1-6+spaced12.26.4", build)
-        self.assertIn("VERSION=1.27.1-6+spaced12.26.4", stage)
+        self.assertIn("VERSION=1.27.1-6+spaced12.26.4.1", build)
+        self.assertIn("VERSION=1.27.1-6+spaced12.26.4.1", stage)
         for package in ("mate-panel", "mate-panel-common",
                         "libmate-panel-applet-4-1", "gir1.2-matepanelapplet-4.0"):
             self.assertIn(package, stage)
@@ -131,6 +131,18 @@ class MatePanelAppletRetryTests(unittest.TestCase):
         # "while read" drops an unterminated last line: the build then missed one of the three source files.
         for pinned in (ROOT / "patches").glob("*/sources.sha256"):
             self.assertTrue(pinned.read_text(encoding="utf-8").endswith("\n"), str(pinned))
+
+    def test_an_applet_that_lost_its_width_is_resized_again(self):
+        # 2026-12-23: Menu, window list and Show Desktop were one pixel wide in the X server, 73 and 28 for the panel.
+        patch = next(ROOT_PATCH.glob("0002-*.patch")).read_text(encoding="utf-8")
+        check = patch.split("+panel_applet_container_check_plug_size (MatePanelAppletContainer *container)\n", 1)[1].split("\n+}\n", 1)[0]
+        # The real size comes from the X server, and the window that GTK may have destroyed is looked up each time.
+        self.assertIn("gdk_window_get_geometry (plug_window, NULL, NULL, &width, &height);", check)
+        self.assertIn("gtk_bin_get_child (GTK_BIN (container))", check)
+        self.assertIn("gdk_window_move_resize (plug_window, 0, 0, allocation.width, allocation.height);", check)
+        self.assertNotIn("+\tsocket = GTK_SOCKET (container->priv->socket)", patch)
+        for timer in ("size_check_soon", "size_check_regular"):
+            self.assertIn(f"+\t\tg_source_remove (container->priv->{timer});", patch)
 
     def test_changelog_names_the_user_visible_fix(self):
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")

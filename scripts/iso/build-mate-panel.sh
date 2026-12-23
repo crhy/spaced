@@ -11,7 +11,7 @@ OUTPUT=${2:-$ROOT/build/mate-panel}
 mkdir -p "$OUTPUT"
 OUTPUT=$(cd "$OUTPUT" && pwd)
 PATCHES="$ROOT/patches/mate-panel"
-VERSION=1.27.1-6+spaced12.26.4
+VERSION=1.27.1-6+spaced12.26.4.1
 for tool in curl sha256sum dpkg-source patch; do
     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
 done
@@ -47,6 +47,8 @@ mate-panel ($VERSION) unstable; urgency=medium
   * Retry GetApplet when an applet factory is going away, so an applet that
     fails to load mid-session comes back in its saved position instead of
     staying gone until the panel is restarted (Spaced #594, #479).
+  * Resize an applet's window again when the X server has another size for it
+    than the panel: the Menu stayed one pixel wide, so its place was empty.
 
  -- Spaced Linux Developers <dev@spacedlinux.com>  Tue, 22 Dec 2026 00:00:00 +0000
 

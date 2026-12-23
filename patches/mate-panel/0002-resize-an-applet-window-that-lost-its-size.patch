@@ -1,0 +1,139 @@
+Description: Notice when the X server has another size for an applet than the panel
+ The Menu, Show Desktop and the window list were empty although their programs
+ ran: each window was one pixel wide in the X server, while GtkSocket in the
+ panel and the applet itself both believed the right width. GtkSocket sends a
+ resize once and never asks whether it took effect, so the place stayed empty
+ until the panel was restarted (seen on a desktop computer on 2026-12-23; the
+ windows had been embedded while the login was still starting up).
+ .
+ Compare the real size with the panel's own one second after every allocation
+ and every ten seconds, send the resize again when they differ, and log both
+ sizes. What loses the resize in the first place is not known yet.
+Origin: other
+Bug: https://github.com/crhy/spaced/issues/479
+Forwarded: no
+---
+--- a/mate-panel/libmate-panel-applet-private/panel-applet-container.c
++++ b/mate-panel/libmate-panel-applet-private/panel-applet-container.c
+@@ -57,6 +57,9 @@
+ 	gboolean    retry_in_flight;
+ 	AppletLoadRetry *retry;
+ 
++	guint       size_check_soon;
++	guint       size_check_regular;
++
+ 	GHashTable *pending_ops;
+ };
+ 
+@@ -113,6 +116,83 @@
+ 							      (GDestroyNotify) g_object_unref);
+ }
+ 
++#ifdef HAVE_X11
++#define PLUG_SIZE_CHECK_REGULAR_SECONDS 10
++
++/* The size of an applet's window is known in three places: here (GtkSocket),
++ * in the applet, and in the X server. GtkSocket sends a resize once and never
++ * asks whether it took effect. When one is lost, the applet stays one pixel
++ * wide while the panel and the applet both believe the right size: its place
++ * is empty until the panel is restarted. Ask the X server, and send it again. */
++static void
++panel_applet_container_check_plug_size (MatePanelAppletContainer *container)
++{
++	GtkWidget     *socket;
++	GdkWindow     *plug_window;
++	GdkDisplay    *display;
++	GtkAllocation  allocation;
++	int            width = 0, height = 0;
++
++	/* Not priv->socket: GTK destroys the socket when its applet goes away. */
++	socket = gtk_bin_get_child (GTK_BIN (container));
++	if (!GTK_IS_SOCKET (socket) || !gtk_widget_get_mapped (socket))
++		return;
++
++	plug_window = gtk_socket_get_plug_window (GTK_SOCKET (socket));
++	if (!plug_window)
++		return;
++
++	gtk_widget_get_allocation (socket, &allocation);
++	display = gdk_window_get_display (plug_window);
++
++	gdk_x11_display_error_trap_push (display);
++	gdk_window_get_geometry (plug_window, NULL, NULL, &width, &height);
++	if (gdk_x11_display_error_trap_pop (display) || width < 1 || height < 1)
++		return; /* the applet is just going away */
++
++	if (width == MAX (allocation.width, 1) && height == MAX (allocation.height, 1))
++		return;
++
++	g_message ("%s: its window is %dx%d, its place in the panel is %dx%d; resizing it again",
++		   container->priv->iid, width, height, allocation.width, allocation.height);
++
++	gdk_x11_display_error_trap_push (display);
++	gdk_window_move_resize (plug_window, 0, 0, allocation.width, allocation.height);
++	gdk_x11_display_error_trap_pop_ignored (display);
++}
++
++static gboolean
++panel_applet_container_size_check_soon_cb (gpointer user_data)
++{
++	MatePanelAppletContainer *container = user_data;
++
++	container->priv->size_check_soon = 0;
++	panel_applet_container_check_plug_size (container);
++
++	return G_SOURCE_REMOVE;
++}
++
++static gboolean
++panel_applet_container_size_check_regular_cb (gpointer user_data)
++{
++	panel_applet_container_check_plug_size (user_data);
++
++	return G_SOURCE_CONTINUE;
++}
++
++static void
++panel_applet_container_socket_allocated (MatePanelAppletContainer *container)
++{
++	if (container->priv->size_check_soon == 0)
++		container->priv->size_check_soon =
++			g_timeout_add_seconds (1, panel_applet_container_size_check_soon_cb, container);
++	if (container->priv->size_check_regular == 0)
++		container->priv->size_check_regular =
++			g_timeout_add_seconds (PLUG_SIZE_CHECK_REGULAR_SECONDS,
++					       panel_applet_container_size_check_regular_cb, container);
++}
++#endif
++
+ static void
+ panel_applet_container_setup (MatePanelAppletContainer *container)
+ {
+@@ -125,6 +205,10 @@
+ 						"plug-removed",
+ 						G_CALLBACK (mate_panel_applet_container_plug_removed),
+ 						container);
++			g_signal_connect_object (container->priv->socket,
++						 "size-allocate",
++						 G_CALLBACK (panel_applet_container_socket_allocated),
++						 container, G_CONNECT_AFTER | G_CONNECT_SWAPPED);
+ 
+ 			gtk_container_add (GTK_CONTAINER (container), container->priv->socket);
+ 			gtk_widget_show (container->priv->socket);
+@@ -200,6 +284,16 @@
+ 		container->priv->retry_source = 0;
+ 	}
+ 
++	if (container->priv->size_check_soon > 0) {
++		g_source_remove (container->priv->size_check_soon);
++		container->priv->size_check_soon = 0;
++	}
++
++	if (container->priv->size_check_regular > 0) {
++		g_source_remove (container->priv->size_check_regular);
++		container->priv->size_check_regular = 0;
++	}
++
+ 	applet_load_retry_free (container);
+ 
+ 	g_clear_object (&container->priv->applet_proxy);
