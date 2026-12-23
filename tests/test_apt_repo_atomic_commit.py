@@ -141,6 +141,18 @@ def snapshot_tree(root):
     return snapshot
 
 
+def setUpModule():
+    # Looking for the archive key starts the gpg-agent of the caller's own key
+    # folder when none runs yet, as after a reboot. Stop only one we started.
+    probe = subprocess.run(
+        ["gpg-connect-agent", "--no-autostart", "/bye"],
+        capture_output=True, text=True, timeout=120, check=False,
+        env={**os.environ, "LC_ALL": "C"})
+    if "no gpg-agent running" in probe.stderr:
+        unittest.addModuleCleanup(
+            subprocess.run, ["gpgconf", "--kill", "gpg-agent"], timeout=120, check=False)
+
+
 def signing_key_available():
     """True when the pinned archive signing key's secret key is present."""
     result = subprocess.run(
