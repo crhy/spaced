@@ -32,7 +32,7 @@ grep -Eq '^ID="?spaced"?$' /etc/os-release || {
 printf '%s  %s\n' "$KEY_SHA256" "$KEY_SOURCE" | sha256sum --check --status || {
     echo 'Archive key differs from the key pinned by this testing entrypoint.' >&2; exit 1;
 }
-exec 9>/run/lock/spaced-update.lock
+exec 9>/run/spaced-update.lock
 flock -n 9 || { echo 'Another Spaced update is running; retry after it finishes.' >&2; exit 75; }
 
 WORK=$(mktemp -d)

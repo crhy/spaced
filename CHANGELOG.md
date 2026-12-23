@@ -1,5 +1,22 @@
 # Changelog
 
+## 12.26.3-2 - 2026-12-23
+
+Delivered to installed systems through the `12.26.3-2` APT packages (`spaced-meta`,
+`spaced-mate-default-settings`, `spaced-themes`, `spaced-nm-focus`), `mate-panel`
+`1.27.1-6+spaced12.26.4` and `mate-applet-brisk-menu` `0.6.2-2+spaced12.26.4`. This is a Debian
+package revision, not a new ISO. Log out and in once after the update.
+
+- The Menu, or another part of the panel, no longer vanishes during a session (#594). The panel asks
+  again when the program behind it is just restarting, instead of giving up at once.
+- The Menu is no longer empty when the panel has two of them (#595).
+- The tray no longer crashes and stays away after a program has used its own D-Bus session (#513).
+- A stray file can no longer block all updates (#516). If Spaced Update already stops with "status 66"
+  and "Permission denied", restart the computer once, or run
+  `sudo rm -f /run/lock/spaced-update.lock`, and update again.
+- Programs you install for yourself, such as Claude Code, work in every terminal (#597):
+  `~/.local/bin` is now always searched for commands.
+
 ## 12.26.3 - 2026-12-18
 
 Emergency release: a new ISO and the `12.26.3-1` APT packages (`spaced-meta`,

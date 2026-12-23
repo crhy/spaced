@@ -627,7 +627,8 @@ fi
 # releases it. A stray daemon can never keep it, nothing is ever killed and no
 # stale-lock cleanup exists. The re-run checks the lock is really held, so the
 # marker variable alone can never skip it.
-SPACED_UPDATE_LOCK=/run/lock/spaced-update.lock
+# /run, not /run/lock: anyone may create a file there, and root cannot open it then (#516).
+SPACED_UPDATE_LOCK=/run/spaced-update.lock
 if [[ ${SPACED_UPDATE_TEST:-} == 1 ]]; then
   # Tests run without the system lock unless they name a scratch lock file.
   SPACED_UPDATE_LOCK=${SPACED_UPDATE_TEST_LOCK:-}

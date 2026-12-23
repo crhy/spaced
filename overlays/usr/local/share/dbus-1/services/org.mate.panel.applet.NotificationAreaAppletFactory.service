@@ -1,0 +1,6 @@
+# The tray crashes on every start once the accessibility service is gone, because
+# at-spi2 leaves its hook for embedded icons active (#513). The icons stay
+# accessible through their own programs.
+[D-BUS Service]
+Name=org.mate.panel.applet.NotificationAreaAppletFactory
+Exec=/usr/bin/env NO_AT_BRIDGE=1 /usr/libexec/mate-panel/notification-area-applet

@@ -107,6 +107,9 @@ printf '%s\n' "$$" >"$lock_file" 2>/dev/null || true
 # already reparented at spawn (e.g. started from a helper that exec'd) must
 # not mistake its live session for a dead one.
 session_pid=$PPID
+# Parent 1 is init: the session is already gone. Asking with kill only works while init belongs to
+# somebody else, which is not so inside a private PID namespace.
+[ "$session_pid" -gt 1 ] || exit 0
 while :; do
     kill -0 "$session_pid" 2>/dev/null || exit 0
     if ! mount_healthy; then
