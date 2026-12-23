@@ -26,6 +26,7 @@
 - The Menu, Show Desktop or the window list no longer stay empty after login: the panel now notices when one of them has lost its width, and repairs it within seconds (#479).
 - Sound Manager's pages scroll: with several outputs its window no longer runs off a 1366x768 screen.
 - Printing: paper jams and empty trays are reported (#544), printers with accents in their name or an IPv6 address are found (#543), and a slow printer gets up to three minutes (#591).
+- Network printers are set up reliably. At some starts the printer service came up before the print server and was then refused every printer it found, until it was restarted (#600).
 - `flatpak install flathub <app>` no longer asks which installation to use (#521). Built-in apps such as Pluma or Eye of MATE can be removed, and the menu says what happened (#525).
 - Spaced Workspaces 1.6.0, by Logansfury: a new window in the look of the GPU and Sound Managers, light or dark like your theme.
   Turning it off waits until every desktop file is back (#548). A theme or wallpaper you choose while it runs is kept at logout.

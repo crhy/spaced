@@ -3,8 +3,8 @@
 # Provides:          cups-browsed
 # Required-Start:    $syslog $remote_fs $network $named $time
 # Required-Stop:     $syslog $remote_fs $network $named $time
-# Should-Start:      avahi-daemon
-# Should-Stop:       avahi-daemon
+# Should-Start:      avahi-daemon cups
+# Should-Stop:       avahi-daemon cups
 # Default-Start:     2 3 4 5
 # Default-Stop:      0 1 6
 # Short-Description: cups-browsed - Make remote CUPS printers available locally
@@ -33,5 +33,21 @@ fi
 
 MALLOC_ARENA_MAX=1
 export MALLOC_ARENA_MAX
+
+# Issue #600: when cups-browsed starts before cupsd has made its socket, it
+# talks to cupsd over TCP for as long as it runs. There cupsd does not know it
+# as root and refuses every queue as "Unauthorized", so network printers were
+# found and never set up. The order above lets cups go first; this covers a
+# start by hand and a cupsd that is still starting.
+CUPS_SOCKET=${SPACED_CUPS_SOCKET:-/run/cups/cups.sock}
+case "${1:-}" in
+    start|restart|force-reload)
+        tries=0
+        while [ ! -S "$CUPS_SOCKET" ] && [ -x /usr/sbin/cupsd ] && [ "$tries" -lt 50 ]; do
+            sleep 0.1
+            tries=$((tries + 1))
+        done
+        ;;
+esac
 
 exec "$REAL" "$@"
