@@ -6,7 +6,7 @@ if [ "${1:-}" = remove ] && [ -x /usr/local/bin/spaced-workspaces ]; then
     for home in /home/*; do
         [ -d "$home/.local/share/spaced-workspaces/desktops" ] || continue
         user=$(stat -c %U "$home")
-        [ "$user" != root ] && [ "$user" != UNKNOWN ] || continue
+        case "$user" in root|UNKNOWN) continue ;; esac
         for command in stop desktop-restore; do
             runuser -u "$user" -- env HOME="$home" \
                 /usr/local/bin/spaced-workspaces "$command" >/dev/null 2>&1 || true

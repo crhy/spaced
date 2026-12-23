@@ -11,7 +11,8 @@ new_conffiles=$(dirname "$0")/conffiles
 aside=${DPKG_ROOT:-}/var/lib/spaced-linux/conffile-takeover
 if [ "${1:-}" = upgrade ] && [ -r "$info.md5sums" ] && [ -r "$new_conffiles" ]; then
     while read -r file; do
-        [ -f "${DPKG_ROOT:-}$file" ] && [ ! -L "${DPKG_ROOT:-}$file" ] || continue
+        [ -f "${DPKG_ROOT:-}$file" ] || continue
+        [ ! -L "${DPKG_ROOT:-}$file" ] || continue
         ! grep -qxF "$file" "$info.conffiles" 2>/dev/null || continue
         recorded=$(awk -v name="${file#/}" '$2 == name {print $1; exit}' "$info.md5sums")
         current=$(md5sum < "${DPKG_ROOT:-}$file" | cut -d' ' -f1)

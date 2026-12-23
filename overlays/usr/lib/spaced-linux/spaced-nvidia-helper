@@ -266,7 +266,8 @@ rollback_step() {
 restore_previous_versions() {
     local source moved=() result=0
     for source in "${APT_SOURCES_DIR:-/etc/apt/sources.list.d}"/cuda-debian*-x86_64.list.spaced-legacy-disabled; do
-        [ -f "$source" ] && [ ! -e "${source%.spaced-legacy-disabled}" ] || continue
+        [ -f "$source" ] || continue
+        [ ! -e "${source%.spaced-legacy-disabled}" ] || continue
         mv -- "$source" "${source%.spaced-legacy-disabled}" && moved+=("$source")
     done
     if [ "${#moved[@]}" -gt 0 ]; then
