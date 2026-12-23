@@ -25,6 +25,7 @@
 - The Menu or another panel applet that fails to load in the middle of a session comes back in its place, instead of staying gone until the panel is restarted (#594, #479). This is a rebuilt `mate-panel` (`1.27.1-6+spaced12.26.4`).
 - Sound Manager's pages scroll: with several outputs its window no longer runs off a 1366x768 screen.
 - Printing: paper jams and empty trays are reported (#544), printers with accents in their name or an IPv6 address are found (#543), and a slow printer gets up to three minutes (#591).
+- Network printers are set up reliably. At some starts the printer service came up before the print server and was then refused every printer it found, until it was restarted (#600).
 - `flatpak install flathub <app>` no longer asks which installation to use (#521). Built-in apps such as Pluma or Eye of MATE can be removed, and the menu says what happened (#525).
 - Spaced Workspaces 1.6.0, by Logansfury: a new window in the look of the GPU and Sound Managers, light or dark like your theme.
   Turning it off waits until every desktop file is back (#548). A theme or wallpaper you choose while it runs is kept at logout.
