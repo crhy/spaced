@@ -184,11 +184,12 @@ QCheckBox#checkBoxRequireStrongPassword {
     color: transparent;
     font-size: 1px;
     spacing: 0;
-    margin-top: 40px;
+    /* The middle of the free space in the 800x580 window. */
+    margin-top: 88px;
 }
 QCheckBox#checkBoxRequireStrongPassword::indicator {
     width: 560px;
-    height: 170px;
+    height: 120px;
     subcontrol-position: center;
     image: url(/etc/calamares/branding/spaced/users-advice.png);
 }
