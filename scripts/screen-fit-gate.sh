@@ -1,18 +1,25 @@
 #!/bin/bash
-# Task rel3 gate: every Spaced GUI app (config/gui-apps.txt) must fit a
-# MATE-like desktop at 1366x768@1, 1920x1080@1 and 3840x2160@2: real Compiz
-# with gtk-window-decorator and a 30 px bottom mate-panel strut, per app per
-# size. Asserted: the main window inside the monitor workarea (issue #494),
-# primary action buttons inside the window and visible (issues #493/#478), and
-# the titlebar button size within 0.75-1.5x of the expected scale (the base is
-# the size measured on the first 1366x768@1 run, times the screen scale).
+# Task rel3 gate (repaired by rel3b): every Spaced GUI app (config/gui-apps.txt)
+# must fit a MATE-like desktop at 1366x768@1, 1920x1080@1 and 3840x2160@2: real
+# Compiz with gtk-window-decorator and a 30 px bottom mate-panel strut, per app
+# per size. Asserted: the main window inside the monitor workarea (issue #494),
+# the server-side frame inside the workarea too, primary action buttons inside
+# the window and visible (issues #493/#478), each app's always-visible labels
+# (config/gui-apps.txt field 5) existing, mapped, inside the window and not in a
+# scrolled area, and the titlebar button size within 0.75-1.5x of the expected
+# scale (the base is the size measured on the first 1366x768@1 run, times the
+# screen scale). A missing or full-screen _NET_WORKAREA, a missing bottom panel
+# and a headerbar app without titlebar button height are failures, not skips.
 # A screenshot per app per size lands in build/screen-fit/ for review.
 #
 # GTK apps are built in-process by scripts/tests/screen-fit-probe.py (same
 # construction as their __main__), which reports button allocations through
-# GTK introspection. Zenity apps run as real subprocesses. install-spaced-linux
-# needs calamares, which this machine does not have: it is reported as SKIP,
-# loudly, never silently dropped.
+# GTK introspection. Zenity apps run as real subprocesses with stub commands on
+# PATH where the real ones would start a service (install-spaced-linux's "already
+# running" dialog needs a stub pgrep; spaced-window-manager's notice needs a stub
+# glxinfo; spaced-print-stall needs a stub cups module). For zenity dialogs the
+# gate checks window in workarea, minimum size and the screenshot bottom row,
+# and says button positions are not checked.
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -30,14 +37,15 @@ for tool in Xvfb xdotool xwininfo xprop import python3 compiz gtk-window-decorat
     }
 done
 
-# measure <run dir> <id> <kind> <W> <H> <SCALE>: asserts on the collected
-# geometry, prints one line per check, exits non-zero when any fails. The
-# titlebar base is the size measured on the first (1366x768@1) run; later
-# sizes must scale it within 0.75-1.5x (#493/#478).
+# measure <run dir> <id> <kind> <W> <H> <SCALE> <labels>: asserts on the
+# collected geometry, prints one line per check, exits non-zero when any fails.
+# labels is the config's field 5 (';' separated). The titlebar base is the size
+# measured on the first (1366x768@1) run; later sizes must scale it within
+# 0.75-1.5x (#493/#478).
 measure() {
-    local run_dir=$1 id=$2 kind=$3 W=$4 H=$5 SCALE=$6
+    local run_dir=$1 id=$2 kind=$3 W=$4 H=$5 SCALE=$6 labels=$7
     local base_file="$EVID/$id-tb-base.txt"
-    python3 - "$run_dir" "$id" "$kind" "$W" "$H" "$SCALE" "$base_file" <<'PY'
+    python3 - "$run_dir" "$id" "$kind" "$W" "$H" "$SCALE" "$base_file" "$labels" <<'PY'
 import json
 import re
 import sys
@@ -47,6 +55,7 @@ run = Path(sys.argv[1])
 id_, kind = sys.argv[2], sys.argv[3]
 W, H, scale = int(sys.argv[4]), int(sys.argv[5]), int(sys.argv[6])
 base_file = Path(sys.argv[7])
+labels = [x for x in sys.argv[8].split(';') if x] if len(sys.argv) > 8 else []
 
 def parse_geo(text):
     x = re.search(r'Absolute upper-left X:\s+(-?\d+)', text)
@@ -68,18 +77,29 @@ if geo is None:
     sys.exit('no client geometry in geo.txt')
 cx, cy, cw, ch = geo
 
+# The workarea must be measured, not assumed: a missing property or one equal
+# to the full screen means the panel strut was never registered.
 wa = (run / 'workarea.txt').read_text()
 m = re.search(r'=\s*(-?\d+),\s*(-?\d+),\s*(\d+),\s*(\d+)', wa)
-workarea = (int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4))) if m else (0, 0, W, H)
+if not m:
+    check(False, '_NET_WORKAREA is missing from xprop -root output')
+    workarea = (0, 0, W, H)
+else:
+    workarea = (int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)))
+    if workarea[2] >= W and workarea[3] >= H:
+        check(False, f'_NET_WORKAREA {workarea[2]}x{workarea[3]} equals the full screen')
 
 # The panel strut: mate-panel's bottom window. Its top edge is the usable
 # bottom of the workarea even when the WM does not shrink _NET_WORKAREA.
+# No bottom panel in the tree is a failure: the session never came up.
 panel_y = None
 for line in (run / 'tree.txt').read_text().splitlines():
-    if '"bottom"' in line and 'mate-panel' in line:
+    # By its size, not its title: that is "bottom" or "Bottom Panel".
+    if '("mate-panel"' in line:
         pm = re.search(r'(\d+)x(\d+)\+(-?\d+)\+(-?\d+)', line)
-        if pm:
+        if pm and int(pm.group(1)) == W and int(pm.group(4)) > H // 2:
             panel_y = int(pm.group(4))
+check(panel_y is not None, 'bottom mate-panel panel found in the window tree')
 workarea_h = workarea[3]
 if panel_y is not None:
     workarea_h = min(workarea_h, panel_y)
@@ -89,6 +109,18 @@ check(cx >= workarea[0] and cy >= workarea[1]
       and cy + ch <= workarea[1] + workarea_h,
       f'window {cw}x{ch}+{cx}+{cy} inside workarea '
       f'{workarea[2]}x{workarea_h} (panel strut y={panel_y})')
+
+# Windows with a server-side frame: the frame (titlebar included), not only
+# the client, must be inside the workarea.
+frame = run / 'frame.txt'
+if frame.exists():
+    fg = parse_geo(frame.read_text())
+    if fg:
+        fx, fy, fw, fh = fg
+        check(fx >= workarea[0] and fy >= workarea[1]
+              and fx + fw <= workarea[0] + workarea[2]
+              and fy + fh <= workarea[1] + workarea_h,
+              f'frame {fw}x{fh}+{fx}+{fy} inside workarea (server-side decoration)')
 
 probe = {}
 if kind == 'gtk':
@@ -115,12 +147,27 @@ if kind == 'gtk':
               and b['w'] >= 8 and b['h'] >= 8,
               f"button '{name}' {b['w']}x{b['h']}+{b['x']}+{b['y']} "
               f'inside window {pw}x{ph}')
+    # The always-visible labels (config field 5): each must exist, be mapped,
+    # lie inside the window and not be in a scrolled area. A missing label
+    # fails: a window whose main buttons scroll out of sight must not pass.
+    for want in labels:
+        matches = [b for b in probe['buttons'] if b['label'] == want]
+        if not matches:
+            check(False, f"always-visible button '{want}' does not exist")
+            continue
+        b = max(matches, key=lambda x: x['w'] * x['h'])
+        check(b['visible'] and not b['scrolled'] and b['w'] >= 8 and b['h'] >= 8
+              and b['x'] >= 0 and b['y'] >= 0
+              and b['x'] + b['w'] <= pw and b['y'] + b['h'] <= ph,
+              f"always-visible button '{want}' mapped, inside window "
+              f'{pw}x{ph}, not in a scrolled area')
     # The probe reports logical pixels; the gate compares device pixels.
     tb_h = probe['titlebar_button_h'] * scale
     tb_src = 'headerbar button'
+    if probe.get('csd') and not tb_h:
+        check(False, 'GTK app has a headerbar but no titlebar button height')
 else:
     tb_h = None
-    frame = run / 'frame.txt'
     if frame.exists():
         fg = parse_geo(frame.read_text())
         gg = parse_geo((run / 'geo.txt').read_text())
@@ -132,6 +179,16 @@ else:
         # so the titlebar-button scaling check (#493/#478) does not apply.
         print('  SKIP no decoration frame (zenity dialog: titlebar scaling N/A)')
     check(cw >= 300 and ch >= 100, f'dialog {cw}x{ch} is a real dialog')
+    # Zenity dialogs: the probe does not introspect them, so button positions
+    # are not checked. What is checked: the window bottom and the screenshot's
+    # bottom row must be inside the screen.
+    print('  INFO zenity dialog: button positions are not checked')
+    from PIL import Image
+    with Image.open(run / 'shot.png') as img:
+        sw, sh = img.size
+    check(cy + ch <= H and sh <= H,
+          f'screenshot bottom row inside the screen (window bottom {cy + ch} <= '
+          f'{H}, shot {sw}x{sh})')
 
 if tb_h:
     base = None
@@ -177,7 +234,7 @@ TABLE="$EVID/table.txt"
 
 
 run_case() {
-    local id=$1 kind=$2 launch=$3 title=$4 W=$5 H=$6 SCALE=$7
+    local id=$1 kind=$2 launch=$3 title=$4 labels=$5 W=$6 H=$7 SCALE=$8
     local run="$EVID/$id-${W}x${H}-s${SCALE}"
     rm -rf "$run"
     mkdir -p "$run/home/.run" "$run/home/.config/gtk-3.0"
@@ -187,6 +244,9 @@ run_case() {
     export HOME="$home" XDG_RUNTIME_DIR="$home/.run"
     export XDG_DATA_DIRS="$ROOT/overlays/usr/share:/usr/local/share:/usr/share"
     export GSETTINGS_BACKEND=dconf LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11 NO_AT_BRIDGE=1
+    # The probe imports the app sources in-process; keep their bytecode out of
+    # the image tree (check.sh asserts no __pycache__ under overlays/).
+    export PYTHONDONTWRITEBYTECODE=1
     export XDG_CURRENT_DESKTOP=MATE DESKTOP_SESSION=mate
     export PULSE_CLIENTCONFIG="$home/pulse-client.conf"
     echo 'autospawn = no' >"$PULSE_CLIENTCONFIG"
@@ -222,9 +282,54 @@ sleep 2
 mate-panel >"$RUN/panel.log" 2>&1 &
 sleep 5
 
-if [[ "$KIND" == gtk ]]; then
-    SCREEN_FIT_PROBE_TIMEOUT=45 python3 "$ROOT/scripts/tests/screen-fit-probe.py" "$ID" \
-        >"$RUN/probe.txt" 2>"$RUN/probe.err" &
+    if [[ "$KIND" == zenity ]]; then
+        # Stub commands for zenity apps whose real path would start a service
+        # or probe the network: install-spaced-linux's "already running" dialog
+        # needs a stub pgrep, spaced-window-manager's no-Compiz notice needs a
+        # stub glxinfo, spaced-print-stall needs a stub cups module.
+        mkdir -p "$RUN/stub"
+        case "$ID" in
+            install-spaced-linux)
+                printf '#!/bin/bash\nexit 0\n' >"$RUN/stub/pgrep"
+                chmod +x "$RUN/stub/pgrep"
+                ;;
+            spaced-window-manager)
+                printf '#!/bin/bash\necho "direct rendering: No (screen-fit stub)"\n' >"$RUN/stub/glxinfo"
+                chmod +x "$RUN/stub/glxinfo"
+                ;;
+            spaced-print-stall)
+                cat >"$RUN/stub/cups.py" <<'STUB'
+def setServer(host):
+    pass
+
+
+def setPort(port):
+    pass
+
+
+def setPasswordCB(cb):
+    pass
+
+
+class Connection:
+    def getJobs(self, state='all'):
+        return {'7': {}}
+
+    def getJobAttributes(self, job_id):
+        return {'job-state': 6, 'job-state-message': 'Stopped',
+                'job-printer-uri': 'dnssd://stub.local/printers/testq',
+                'time-at-creation': 1}
+
+    def getPrinterAttributes(self, name):
+        return {'device-uri': 'dnssd://stub.local/testq'}
+STUB
+                ;;
+        esac
+    fi
+
+    if [[ "$KIND" == gtk ]]; then
+        SCREEN_FIT_PROBE_TIMEOUT=45 python3 "$ROOT/scripts/tests/screen-fit-probe.py" "$ID" \
+            >"$RUN/probe.txt" 2>"$RUN/probe.err" &
     for _ in $(seq 1 90); do
         grep -q PROBE_JSON "$RUN/probe.txt" && break
         sleep 0.5
@@ -267,13 +372,43 @@ if [[ -z "$win_id" ]]; then
     kill %1 %2 %3 %4 2>/dev/null || true
     exit 1
 fi
-xwininfo -id "$win_id" >"$RUN/geo.txt"
-parent=$(xwininfo -id "$win_id" | awk '/Parent window id:/{print $4}')
-if [[ "$parent" != "0x0" && -n "$parent" ]]; then
-    xwininfo -id "$parent" >"$RUN/frame.txt" 2>/dev/null || true
-fi
-xprop -root _NET_WORKAREA >"$RUN/workarea.txt" 2>&1 || true
-xwininfo -root -tree >"$RUN/tree.txt" 2>&1
+    xwininfo -id "$win_id" >"$RUN/geo.txt"
+    xprop -root _NET_WORKAREA >"$RUN/workarea.txt" 2>&1 || true
+    xwininfo -root -tree >"$RUN/tree.txt" 2>&1
+    # xwininfo -id does not report the parent; find the frame window above the
+    # client in the tree by indentation. A direct child of root has no frame.
+    parent=$(python3 - "$RUN/tree.txt" "$(printf '0x%x' "$win_id")" <<'PY'
+import sys
+
+lines = open(sys.argv[1]).read().splitlines()
+target = sys.argv[2]
+
+
+def indent(line):
+    return len(line) - len(line.lstrip(' '))
+
+
+pos = None
+for i, line in enumerate(lines):
+    if line.strip().split(None, 1)[:1] == [target]:
+        pos = i
+        break
+if pos is None:
+    sys.exit(0)
+depth = indent(lines[pos])
+for j in range(pos - 1, -1, -1):
+    line = lines[j]
+    if not line.strip() or indent(line) >= depth:
+        continue
+    tok = line.strip().split(None, 1)[0]
+    if tok.startswith('0x') and tok != target:
+        print(tok)
+    break
+PY
+)
+    if [[ -n "$parent" && "$parent" != "0x0" ]]; then
+        xwininfo -id "$parent" >"$RUN/frame.txt" 2>/dev/null || true
+    fi
 import -window "$win_id" "$RUN/shot.png" 2>"$RUN/import.log" || \
     import -window root "$RUN/shot.png" 2>>"$RUN/import.log" || true
 
@@ -291,7 +426,7 @@ INNER
         echo "  FAIL $id ${W}x${H}@${SCALE}: no screenshot" | tee -a "$TABLE"
         return 1
     fi
-    if measure "$run" "$id" "$kind" "$W" "$H" "$SCALE"; then
+    if measure "$run" "$id" "$kind" "$W" "$H" "$SCALE" "$labels"; then
         echo "  PASS $id ${W}x${H}@${SCALE} -> $run/shot.png" | tee -a "$TABLE"
         return 0
     fi
@@ -301,19 +436,17 @@ INNER
 
 failures=0
 skips=0
-while IFS='|' read -r id kind launch title || [[ -n "$id" ]]; do
+while IFS='|' read -r id kind launch title labels || [[ -n "$id" ]]; do
     [[ "$id" =~ ^[[:space:]]*# ]] && continue
     [[ -z "$id" ]] && continue
     if [[ "$kind" == skip ]]; then
-        reason="not installed on this machine"
-        [[ "$id" == install-spaced-linux ]] && reason="calamares is not installed here (live-ISO installer)"
-        echo "SKIP $id: $reason" | tee -a "$TABLE"
+        echo "SKIP $id: not installed on this machine" | tee -a "$TABLE"
         skips=$((skips + 1))
         continue
     fi
     for size in "${SIZES[@]}"; do
         read -r W H SCALE <<<"$size"
-        if ! run_case "$id" "$kind" "$launch" "$title" "$W" "$H" "$SCALE"; then
+        if ! run_case "$id" "$kind" "$launch" "$title" "$labels" "$W" "$H" "$SCALE"; then
             failures=$((failures + 1))
         fi
     done

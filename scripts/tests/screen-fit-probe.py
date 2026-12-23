@@ -79,9 +79,17 @@ def introspect(win):
     hb_h = None
     if csd:
         hb_h = titlebar.get_allocation().height
+        # Button allocations are relative to the whole client window, whose
+        # height includes the client-side titlebar; get_size() does not.
+        h += hb_h
     buttons = collect(win)
     tb_buttons = [b for b in buttons if b['in_headerbar'] and b['visible']]
     tb_h = max((b['h'] for b in tb_buttons), default=0)
+    if csd and not tb_h and hb_h:
+        # A close-button-only headerbar exposes no child buttons; the close
+        # button fills the headerbar, so its height is the titlebar button
+        # height the gate scales (#493/#478).
+        tb_h = hb_h
     return {
         'title': win.get_title(),
         'csd': csd,
@@ -157,6 +165,14 @@ def build(app_id, argv):
         mod = load('spaced_sound_manager', LIB / 'spaced-sound-manager.py')
         sys.argv = ['spaced-sound-manager', '--preview', '--fake']
         mod.main()
+    elif app_id == 'spaced-battery-settings':
+        mod = load('spaced_battery_settings', LIB / 'spaced-battery-settings.py')
+        win, _widgets = mod.build_window(
+            'Battery: BAT0\nBattery capacity: 80%\nBattery health: 91%\nBattery status: Discharging\n'
+            'Charge thresholds: available\nCharge limit end: 80\nCharge limit active: yes\n',
+            'Resume: missing\nSwap fit: yes\n')
+        win.show_all()
+        Gtk.main()
     elif app_id == 'spaced-system-info':
         mod = load('spaced_system_info', ROOT / 'overlays/usr/local/bin/spaced-system-info')
         win = mod.SystemInfo(details=False)
@@ -167,6 +183,11 @@ def build(app_id, argv):
         mod = load('spaced_workspaces_settings',
                    ROOT / 'packages/spaced-themer/usr/local/bin/spaced-workspaces-settings')
         mod.main()
+    elif app_id == 'spaced-nvidia-installer':
+        mod = load('spaced_nvidia_installer', LIB / 'spaced-nvidia-installer.py')
+        win = mod.Installer()
+        win.show_all()
+        Gtk.main()
     elif app_id == 'spaced-wallpaper-dialog':
         mod = load('spaced_wallpaper_dialog', LIB / 'spaced-wallpaper-dialog')
         image = str(ROOT / 'overlays/usr/share/backgrounds/spaced/sun.jpg')

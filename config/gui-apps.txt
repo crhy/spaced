@@ -1,17 +1,43 @@
-# Spaced GUI apps for scripts/screen-fit-gate.sh (task rel3).
-# Format: id|kind|launch|window title
-#   kind gtk    - built in-process by scripts/tests/screen-fit-probe.py
-#   kind zenity - launched as a subprocess (zenity dialog window)
-#   kind skip   - binary not present on this machine, reported loudly
+# Spaced GUI apps for scripts/screen-fit-gate.sh (task rel3, repaired by rel3b).
+# Format: id|kind|launch|window title|always-visible button labels (;-separated)
+#   kind gtk    - built in-process by scripts/tests/screen-fit-probe.py; every
+#                 listed label must exist, be mapped, lie inside the window and
+#                 NOT be in a scrolled area (a missing label fails the gate)
+#   kind zenity - launched as a subprocess (zenity dialog window); the gate
+#                 checks window in workarea, minimum size and the screenshot
+#                 bottom row, and says button positions are not checked
 # spaced-wine-run needs a .exe argument and a PATH without wine so its
 # "Install Wine?" prompt is the window (wine itself would own any window).
 # spaced-wallpaper-dialog needs an absolute image path.
-spaced-update|gtk|python3 overlays/usr/lib/spaced-linux/spaced-update.py|Spaced Update
-spaced-gpu-manager|gtk|python3 overlays/usr/lib/spaced-linux/spaced-gpu-manager.py|Spaced GPU Manager
-spaced-sound-manager|gtk|python3 overlays/usr/lib/spaced-linux/spaced-sound-manager.py|Spaced Sound Manager
-spaced-system-info|gtk|python3 overlays/usr/local/bin/spaced-system-info|About Spaced Linux
-spaced-workspaces-settings|gtk|python3 packages/spaced-themer/usr/local/bin/spaced-workspaces-settings|Spaced Workspaces
-spaced-wallpaper-dialog|gtk|python3 overlays/usr/lib/spaced-linux/spaced-wallpaper-dialog overlays/usr/share/backgrounds/spaced/sun.jpg|Set as Wallpaper
-spaced-sharing-password|zenity|bash overlays/usr/local/bin/spaced-sharing-password|Windows Sharing Password
-spaced-wine-run|zenity|bash overlays/usr/local/bin/spaced-wine-run|Install Wine?
-install-spaced-linux|skip|bash overlays/usr/local/bin/install-spaced-linux|Install Spaced Linux
+# install-spaced-linux is tested through its "already running" zenity dialog
+# with a stub pgrep on PATH (calamares itself is never started).
+spaced-update|gtk|python3 overlays/usr/lib/spaced-linux/spaced-update.py|Spaced Update|Check for Updates;Install Selected
+spaced-gpu-manager|gtk|python3 overlays/usr/lib/spaced-linux/spaced-gpu-manager.py|Spaced GPU Manager|Refresh
+spaced-nvidia-installer|gtk|python3 overlays/usr/lib/spaced-linux/spaced-nvidia-installer.py|Spaced GPU Manager — Drivers & Recovery|Check Graphics;Close
+spaced-sound-manager|gtk|python3 overlays/usr/lib/spaced-linux/spaced-sound-manager.py|Spaced Sound Manager|Manage app volumes
+spaced-battery-settings|gtk|python3 overlays/usr/lib/spaced-linux/spaced-battery-settings.py|Battery and Hibernation|Limit charge
+spaced-system-info|gtk|python3 overlays/usr/local/bin/spaced-system-info|About Spaced Linux|Close
+spaced-workspaces-settings|gtk|python3 packages/spaced-themer/usr/local/bin/spaced-workspaces-settings|Spaced Workspaces|Apply;Turn on
+spaced-wallpaper-dialog|gtk|python3 overlays/usr/lib/spaced-linux/spaced-wallpaper-dialog overlays/usr/share/backgrounds/spaced/sun.jpg|Set as Wallpaper|Cancel;Set Wallpaper
+spaced-sharing-password|zenity|bash overlays/usr/local/bin/spaced-sharing-password|Windows Sharing Password|
+spaced-wine-run|zenity|bash overlays/usr/local/bin/spaced-wine-run|Install Wine?|
+install-spaced-linux|zenity|PATH="$RUN/stub:$PATH" bash overlays/usr/local/bin/install-spaced-linux|Install Spaced Linux|
+spaced-app-action|zenity|printf '[Desktop Entry]\nName=Screen Fit Test\nExec=/bin/true\n' >"$RUN/screen-fit.desktop" && bash overlays/usr/local/bin/spaced-app-action properties "$RUN/screen-fit.desktop"|Screen Fit Test — Properties|
+spaced-hotkey-action|zenity|bash overlays/usr/local/bin/spaced-hotkey-action shortcuts|Spaced Linux keyboard shortcuts|
+spaced-suggest-app|zenity|bash overlays/usr/local/bin/spaced-suggest-app io.example.ScreenFit TestApp|Install TestApp|
+spaced-window-manager|zenity|PATH="$RUN/stub:$PATH" bash overlays/usr/local/bin/spaced-window-manager|Spaced Linux cannot start the desktop|
+spaced-print-stall|zenity|PYTHONPATH="$RUN/stub" python3 overlays/usr/lib/spaced-linux/spaced-print-stall watch testq --since 0 --timeout 2|Printer did not print|
+# Not tested, with the reason (tests/test_screen_fit_apps.py keeps this list
+# complete against every window opener under overlays/ and packages/):
+# overlays/usr/local/bin/spaced-reboot-after-install - a fullscreen POPUP that
+#   closes the live desktop and reboots the machine on any key press; testing
+#   it here would reboot the running machine and kill the live session.
+# overlays/usr/lib/spaced-linux/spaced-nvidia-postboot.py - message boxes after a
+#   failed driver installation; opening them needs that failure's marker files.
+# overlays/usr/share/system-config-printer/printerproperties.py - a vendored
+#   system-config-printer module; its window is opened by system-config-printer's
+#   GUI, not by a standalone entry point.
+# overlays/usr/share/spaced-linux/app-set.txt - a package manifest row listing
+#   zenity as an installable app; not a window-opening script.
+# packages/spaced-mate-default-settings/DEBIAN/control - a DEBIAN/control
+#   dependency list naming zenity; not a window-opening script.

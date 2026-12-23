@@ -458,7 +458,12 @@ class SoundManager:
         self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
         footer = self._footer()  # first: a page can fail and report in it
         self._add_pages()
-        body.pack_start(self.stack, True, True, 0)
+        # The more outputs, the taller the page: it scrolls, or the window would
+        # run off a 1366x768 screen (found by scripts/screen-fit-gate.sh).
+        scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        scroller.set_overlay_scrolling(False)
+        scroller.add(self.stack)
+        body.pack_start(scroller, True, True, 0)
         outer.pack_start(footer, False, False, 0)
         if self.preview:
             self._insensitive(outer)
