@@ -167,8 +167,8 @@ class GateWiringTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
 
     def test_release_step_and_make_target_exist(self):
-        release = (ROOT / "scripts" / "release.sh").read_text(encoding="utf-8")
-        self.assertIn('run_gate "idle-duplicates-gate"', release)
+        release = (ROOT / "scripts" / "release-gate.sh").read_text(encoding="utf-8")
+        self.assertIn('run_step "idle-duplicates-gate"', release)
         self.assertGreater(release.index("reboot-loop"),
                            0)  # sanity: the step the task says to follow exists
         self.assertGreater(release.index("idle-duplicates-gate"),

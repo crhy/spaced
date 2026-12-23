@@ -6,6 +6,8 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+# The check runs as the mapped root, which installs for the system (issue #521).
+SCOPE = '--system' if os.geteuid() == 0 else '--user'
 BIN = ROOT / 'overlays/usr/local/bin'
 APP = 'org.freecad.FreeCAD'
 RULE = 'qt.accessibility.atspi=false'
@@ -104,7 +106,7 @@ esac
         result = subprocess.run(['bash', str(wrapper), 'install', APP],
                                 env=self.env, capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.calls()[0], f'install --user {APP}')
+        self.assertEqual(self.calls()[0], f'install {SCOPE} {APP}')
         self.assertTrue(self.marker.exists())
 
     def test_existing_login_repair_marker_does_not_skip_migration(self):

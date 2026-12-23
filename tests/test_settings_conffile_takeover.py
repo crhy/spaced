@@ -38,7 +38,7 @@ class TakeoverTests(base.ConffileUpgradeBehaviourTests):
             (stage / 'DEBIAN/conffiles').write_text(''.join(f'{n}\n' for n in content))
             for name, start, end in (
                     ('preinst', '# --- conffile takeover', '# --- end of conffile takeover ---'),
-                    ('postinst', 'if [ -n "${2:-}" ]; then\n    find', '\nfi'),
+                    ('postinst', 'if [ -n "${2:-}" ]; then\n    rm -rf', '\nfi'),
                     ('postrm', 'if [ "${1:-}" = abort-upgrade ]', '\nfi')):
                 script = stage / 'DEBIAN' / name
                 script.write_text(block(name, start, end))
@@ -60,13 +60,33 @@ class TakeoverTests(base.ConffileUpgradeBehaviourTests):
         self.assertEqual((etc / 'unedited').read_text(), 'new\n')
         self.assertEqual((etc / 'edited').read_text(), 'mine\n')
         self.assertEqual((etc / 'same').read_text(), 'x\n')
-        self.assertEqual([p.name for p in etc.iterdir() if 'spaced-upgrade' in p.name], [])
+        self.assertFalse((Path(self.root) / 'var/lib/spaced-linux/conffile-takeover').exists())
+
+    def test_an_aborted_upgrade_puts_every_file_back(self):
+        old = self.package('1', FILES, False)
+        new = self.package('2', {n: t.replace('old', 'new') for n, t in FILES.items()}, True)
+        self.assertEqual(self._dpkg(['--install', old]).returncode, 0)
+        # A path that another package owns makes the unpack fail after the preinst.
+        blocker = self.package('9', {'/usr/share/taken': 'x'}, False)
+        control = Path(self.work) / 'stage-9/DEBIAN/control'
+        control.write_text(control.read_text().replace('spacedtakeover', 'blocker'))
+        base.subprocess.run(['dpkg-deb', '--root-owner-group', '--build',
+                             str(control.parents[1]), blocker], check=True, capture_output=True)
+        self.assertEqual(self._dpkg(['--install', blocker]).returncode, 0)
+        stage = Path(self.work) / 'stage-2'
+        (stage / 'usr/share').mkdir(parents=True)
+        (stage / 'usr/share/taken').write_text('y')
+        base.subprocess.run(['dpkg-deb', '--root-owner-group', '--build', str(stage), new],
+                            check=True, capture_output=True)
+        self.assertNotEqual(self._dpkg(['--install', '--force-script-chrootless', new]).returncode, 0)
+        for name, text in FILES.items():
+            self.assertEqual((Path(self.root) / name.lstrip('/')).read_text(), text)
 
     def test_the_build_declares_every_file_in_etc(self):
         build = base.read(base.BUILD_SCRIPT)
         self.assertIn('> "$stage/DEBIAN/conffiles"', build)
-        for wrapper in ('network-manager', 'cups-browsed'):
-            self.assertIn(f'! -path etc/init.d/{wrapper}', build)
+        for path in ('etc/init.d', 'etc/kernel', 'etc/apt/apt.conf.d', 'etc/apt/preferences.d'):
+            self.assertIn(f"! -path '{path}/*'", build)
 
 
 if __name__ == '__main__':

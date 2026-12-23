@@ -5,7 +5,7 @@ set -e
 
 # The preinst moved unedited files aside for their new versions (issue #526).
 if [ -n "${2:-}" ]; then
-    find "${DPKG_ROOT:-}/etc" -xdev -type f -name '*.spaced-upgrade' -delete || true
+    rm -rf "${DPKG_ROOT:-}/var/lib/spaced-linux/conffile-takeover"
 fi
 
 if ! getent passwd spaced-peers >/dev/null; then

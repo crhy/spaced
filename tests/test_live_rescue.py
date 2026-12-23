@@ -149,6 +149,10 @@ class RescueStaysOnTheLiveUsbTests(unittest.TestCase):
 
     def test_installer_removes_every_live_only_rescue_tool(self):
         removed = installer_removed_packages()
+        # lvm2 goes in its own step, unless the new system is on LVM (issue #576).
+        step = (ROOT / 'overlays/etc/calamares/modules/shellprocess@spaced-postinstall.conf').read_text()
+        if '/usr/lib/spaced-linux/spaced-remove-lvm2' in step:
+            removed = removed | {'lvm2'}
         missing = sorted(set(LIVE_ONLY_RESCUE) - removed)
         self.assertEqual(missing, [],
                          "the installed system keeps a live-only rescue tool: " + ", ".join(missing))

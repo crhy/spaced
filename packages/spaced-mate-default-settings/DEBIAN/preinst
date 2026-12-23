@@ -8,6 +8,7 @@ set -e
 # postinst drops the copies; an aborted upgrade puts them back (postrm).
 info=${DPKG_ROOT:-}/var/lib/dpkg/info/${DPKG_MAINTSCRIPT_PACKAGE:-spaced-mate-default-settings}
 new_conffiles=$(dirname "$0")/conffiles
+aside=${DPKG_ROOT:-}/var/lib/spaced-linux/conffile-takeover
 if [ "${1:-}" = upgrade ] && [ -r "$info.md5sums" ] && [ -r "$new_conffiles" ]; then
     while read -r file; do
         [ -f "${DPKG_ROOT:-}$file" ] && [ ! -L "${DPKG_ROOT:-}$file" ] || continue
@@ -15,7 +16,8 @@ if [ "${1:-}" = upgrade ] && [ -r "$info.md5sums" ] && [ -r "$new_conffiles" ]; 
         recorded=$(awk -v name="${file#/}" '$2 == name {print $1; exit}' "$info.md5sums")
         current=$(md5sum < "${DPKG_ROOT:-}$file" | cut -d' ' -f1)
         if [ -n "$recorded" ] && [ "$recorded" = "$current" ]; then
-            mv -- "${DPKG_ROOT:-}$file" "${DPKG_ROOT:-}$file.spaced-upgrade"
+            mkdir -p "$aside${file%/*}"
+            mv -- "${DPKG_ROOT:-}$file" "$aside$file"
         fi
     done < "$new_conffiles"
 fi

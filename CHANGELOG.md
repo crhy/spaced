@@ -8,7 +8,7 @@
 - Spaced Update asks before it removes anything, and never removes the login service, the X server, administrator rights, the kernel or the boot loader (#518). It stops before a full disk (#523), names packages on hold instead of blaming the mirrors (#514), leaves a customised package source alone (#517), and one Flatpak that cannot update no longer fails a good system update (#522).
 - Undo Last Update says so when a restore point contains home folders (#520) and when an undo stopped half-way (#519).
 - The progress of an update moves evenly and marks the right step (#515, #563, #564), Cancel stops the whole check (#561), Clean Up removes the unused packages even when one must stay (#562), and the window fits the monitor it is on (#558). A stray file can no longer block all updates (#516).
-- Files in `/etc` that you edited survive updates (#526). All of Spaced's own files there are now registered with dpkg.
+- Files in `/etc` that you edited survive updates (#526). Spaced's own settings there are now registered with dpkg; start scripts, the kernel hook and the APT protection are still replaced.
 - System logs are rotated (#527), and a program that crashes again and again keeps one crash file instead of filling the disk (#557).
 - A new kernel becomes the default only when the login screen appears and the NVIDIA module exists for it (#547). Where GRUB cannot remember a first try - btrfs, LVM, RAID - the old kernel stays the default until the new one was started once by hand (#555).
 - A graphics card of another brand added later gets its firmware automatically (#545). The installer asks for 20 GB instead of 5 (#546) and keeps `lvm2` for a system on an LVM volume (#576).

@@ -331,10 +331,13 @@ stage_desktop_defaults() {
     fix_perms "$stage"
 
     # Files in /etc belong to the administrator: declare all of them, so dpkg
-    # keeps an edited one (issue #526). Not the wrappers that divert a Debian
-    # start script, nor the templates for new home folders.
+    # keeps an edited one (issue #526). Not the templates for new home folders,
+    # and not what must never be missing or outdated: dpkg puts a conffile in
+    # place only when it configures the package, so start scripts, the kernel hook,
+    # the APT guard and the pins against another init system stay ordinary files.
     (cd "$stage" && find etc -type f ! -path 'etc/skel/*' \
-        ! -path etc/init.d/network-manager ! -path etc/init.d/cups-browsed \
+        ! -path 'etc/init.d/*' ! -path 'etc/kernel/*' \
+        ! -path 'etc/apt/apt.conf.d/*' ! -path 'etc/apt/preferences.d/*' \
         -printf '/%p\n' | LC_ALL=C sort) > "$stage/DEBIAN/conffiles"
 
     build spaced-mate-default-settings "$stage"

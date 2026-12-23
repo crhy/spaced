@@ -155,6 +155,7 @@ snapshot_procs "$AFTER"
 
 if [[ $rc -ne 0 ]]; then
     echo "the hermetic test run failed (exit $rc):" >&2
+    grep -E '^(FAIL|ERROR):' "$SUITE_LOG" >&2 || true  # every failure, not only the last
     tail -40 "$SUITE_LOG" >&2
     exit "$rc"
 fi
