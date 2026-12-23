@@ -1,0 +1,4 @@
+# /etc/X11/Xsession reads neither ~/.profile nor /etc/profile.d.
+if [ -r /etc/profile.d/spaced-user-bin.sh ]; then
+    . /etc/profile.d/spaced-user-bin.sh
+fi

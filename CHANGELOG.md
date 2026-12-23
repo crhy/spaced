@@ -2,6 +2,7 @@
 
 ## 12.26.4 - unreleased
 
+- Programs you install for yourself, such as Claude Code, work in every terminal right away: `~/.local/bin` is now always searched for commands. It used to end in "command not found", even after logging in again (#597).
 - If Compiz quits by itself in the middle of a session, it is started again instead of leaving the desktop without a window manager.
 - Your panel, terminal colours and window buttons stay the way you set them (#509). Every login used to put the theme's values back; now only choosing a theme does.
 - The tray no longer crashes and stays away after a program has used its own D-Bus session (#513).

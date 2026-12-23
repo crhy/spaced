@@ -37,6 +37,7 @@ SETTINGS_PATHS=(
     etc/X11/Xsession.d/05spaced-reset-session-env
     etc/X11/Xsession.d/10spaced-xdg-runtime
     etc/X11/Xsession.d/12spaced-compiz-imgjpeg
+    etc/X11/Xsession.d/24spaced-user-bin
     etc/X11/Xsession.d/25spaced-flatpak-exports
     etc/X11/Xsession.d/26spaced-portal-db-repair
     etc/X11/Xsession.d/28spaced-audacious-pipewire-fallback
@@ -77,6 +78,7 @@ SETTINGS_PATHS=(
     etc/NetworkManager/dispatcher.d/90-spaced-samba-ready
     etc/profile.d/spaced-application-theming.sh
     etc/profile.d/spaced-flatpak-exports.sh
+    etc/profile.d/spaced-user-bin.sh
     etc/profile.d/spaced-xdg-runtime.sh
     etc/profile.d/spaced-xdg-user-dirs.sh
     etc/security/limits.d/60-spaced-coredump.conf
