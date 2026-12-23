@@ -16,7 +16,7 @@ Description: Retry GetApplet when an applet factory is going away
  that is disposed during a retry does not use freed memory.
 Origin: other
 Bug: https://github.com/crhy/spaced/issues/594
-Forwarded: not-needed
+Forwarded: no
 ---
 --- a/mate-panel/libmate-panel-applet-private/panel-applet-container.c
 +++ b/mate-panel/libmate-panel-applet-private/panel-applet-container.c
@@ -81,7 +81,7 @@ Forwarded: not-needed
  	g_clear_object (&container->priv->applet_proxy);
  
  	G_OBJECT_CLASS (mate_panel_applet_container_parent_class)->dispose (object);
-@@ -388,6 +421,20 @@
+@@ -388,6 +421,22 @@
  	g_object_unref (container);
  }
  
@@ -91,10 +91,12 @@ Forwarded: not-needed
 +static gboolean
 +applet_load_error_is_retryable (const GError *error)
 +{
-+	return error->code == G_DBUS_ERROR_UNKNOWN_METHOD ||
-+	       error->code == G_DBUS_ERROR_UNKNOWN_OBJECT ||
-+	       error->code == G_DBUS_ERROR_NO_REPLY ||
-+	       error->code == G_DBUS_ERROR_SERVICE_UNKNOWN;
++	/* Match the domain too: G_IO_ERROR_CANCELLED has the same number as
++	 * G_DBUS_ERROR_UNKNOWN_METHOD, and a cancelled load must stay cancelled. */
++	return g_error_matches (error, G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_METHOD) ||
++	       g_error_matches (error, G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_OBJECT) ||
++	       g_error_matches (error, G_DBUS_ERROR, G_DBUS_ERROR_NO_REPLY) ||
++	       g_error_matches (error, G_DBUS_ERROR, G_DBUS_ERROR_SERVICE_UNKNOWN);
 +}
 +
 +static gboolean retry_get_applet_cb (gpointer user_data);
@@ -102,7 +104,7 @@ Forwarded: not-needed
  static void
  get_applet_cb (GObject      *source_object,
  	       GAsyncResult *res,
-@@ -400,15 +447,48 @@
+@@ -400,15 +449,48 @@
  	const gchar          *applet_path;
  	GError               *error = NULL;
  
@@ -152,7 +154,7 @@ Forwarded: not-needed
  	g_variant_get (retvals,
  	               "(&obuu)",
  	               &applet_path,
-@@ -442,12 +522,58 @@
+@@ -442,12 +524,61 @@
  applet_factory_data_free (AppletFactoryData *data)
  {
  	g_free (data->factory_id);
@@ -176,11 +178,14 @@ Forwarded: not-needed
 +
 +	data = g_task_get_task_data (retry->task);
 +	if (!data || (data->cancellable && g_cancellable_is_cancelled (data->cancellable))) {
-+		g_object_unref (retry->task);
-+		g_object_unref (retry->container);
-+		g_object_unref (retry->connection);
-+		g_free (retry);
-+		container->priv->retry = NULL;
++		GTask *task = retry->task;
++
++		/* Cancelled while waiting: report it, as a cancelled call does. */
++		container->priv->retry_in_flight = FALSE;
++		g_task_return_new_error (task, G_IO_ERROR, G_IO_ERROR_CANCELLED,
++					 "Loading the applet was cancelled");
++		applet_load_retry_free (container);
++		g_object_unref (task);
 +		return G_SOURCE_REMOVE;
 +	}
 +
@@ -211,7 +216,7 @@ Forwarded: not-needed
  static void
  on_factory_appeared (GDBusConnection   *connection,
  		     const gchar       *name,
-@@ -460,6 +586,10 @@
+@@ -460,6 +591,10 @@
  
  	data = g_task_get_task_data (task);
  	container = MATE_PANEL_APPLET_CONTAINER (g_async_result_get_source_object (G_ASYNC_RESULT (task)));
@@ -222,7 +227,7 @@ Forwarded: not-needed
  	container->priv->bus_name = g_strdup (name_owner);
  	object_path = g_strdup_printf (MATE_PANEL_APPLET_FACTORY_OBJECT_PATH, data->factory_id);
  	g_dbus_connection_call (connection,
-@@ -524,12 +654,15 @@
+@@ -524,12 +659,15 @@
  
  	data = g_new (AppletFactoryData, 1);
  	data->factory_id = factory_id;
