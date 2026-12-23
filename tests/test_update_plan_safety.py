@@ -7,6 +7,7 @@ service notice). Fake commands only: no root, no real APT or Timeshift.
 """
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -46,7 +47,7 @@ class HelperHarness(unittest.TestCase):
 printf 'apt-get %s\\n' "$*" >> "$TEST_STATE/log"
 case " $* " in
   *" --simulate "*) printf '%s\\n' "$PLAN"; exit "${FAKE_PLAN_STATUS:-0}" ;;
-  *" --assume-no "*) printf '%s\\n' "$SUMMARY"; exit 1 ;;
+  *" --print-uris "*) printf '%s\\n' "$SUMMARY"; exit 0 ;;
 esac
 exit 0
 """)
@@ -83,7 +84,13 @@ printf 'h\\n/ %s\\n' "${ROOT_FREE:-90000000}"
                               capture_output=True, text=True, timeout=60)
 
     def installed(self):
-        return any('--download-only' in line for line in self.log.read_text().splitlines())
+        return any(self.changes(line) for line in self.log.read_text().splitlines())
+
+    @staticmethod
+    def changes(line):
+        """True for an apt-get call that downloads or installs the update."""
+        return bool(re.search(r' (install|dist-upgrade)( |$)', line)) and not (
+            '--simulate' in line or '--print-uris' in line)
 
 
 class PlanTests(HelperHarness):
@@ -91,6 +98,16 @@ class PlanTests(HelperHarness):
         result = self.run_helper('all')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue(self.installed())
+
+    def test_nothing_is_installed_before_the_download_step(self):
+        """--assume-no installed a single chosen package while its size was looked up (12.26.4)."""
+        for args in (('all',), ('apt-install', 'curl')):
+            with self.subTest(args=args):
+                self.log.unlink(missing_ok=True)
+                result = self.run_helper(*args)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                first = next(line for line in self.log.read_text().splitlines() if self.changes(line))
+                self.assertIn('--download-only', first)
 
     def test_core_packages_are_never_removed(self):
         for name in ('elogind', 'xserver-xorg-core', 'sudo', 'pkexec', 'polkitd',

@@ -1131,7 +1131,9 @@ apt_size_kb() {
 check_free_space() {
   local summary download=0 grow=0 mount free path reserve need boot_need=0
   (( PLAN_PACKAGES > 0 )) || return 0
-  summary=$(apt_run --assume-no "${TRANSACTION[@]}" 2>&1 || true)
+  # --print-uris can only list. Not --assume-no: APT asks nothing when just the
+  # named packages change, so it installed them here, before the restore point.
+  summary=$(apt_run -y --print-uris "${TRANSACTION[@]}" 2>&1 || true)
   if [[ $summary =~ Need\ to\ get\ ([0-9.,]+)\ ([kMGT]?B) ]]; then
     download=$(apt_size_kb "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
   fi
