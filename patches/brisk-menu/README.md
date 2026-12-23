@@ -16,7 +16,11 @@ The chooser supports Cancel, and the per-user setting survives panel restarts
 (#379). Reset lives outside the chooser because desktop file-picker portals
 do not expose custom dialog buttons.
 
+`0004-per-instance-apps-backend.patch` keeps each application backend's own
+list of menus so a panel holding two Menu buttons no longer leaves the first
+one empty (#595).
+
 `sources.sha256` pins the Devuan source archives. Build with `make marco`, or
 prepare the patched source without compiling with
 `scripts/iso/build-brisk-menu.sh --prepare-only`. The package version is
-`0.6.2-2+spaced12.26`.
+`0.6.2-2+spaced12.26.4`.
