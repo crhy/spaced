@@ -176,7 +176,7 @@ prepare: marco ## Stage authored live-build configuration
 lb-config: prepare ## Generate the complete live-build tree
 
 lb-build: prepare ## Build the live ISO (requires sudo)
-	$(ROOT_RUN) sh -lc 'cd "$(abspath $(LB_DIR))" && exec env MKSQUASHFS_OPTIONS="$(MKSQUASHFS_OPTIONS)" SOURCE_DATE_EPOCH="$(SOURCE_DATE_EPOCH)" lb build'
+	$(ROOT_RUN) $(abspath scripts/iso/with-one-devuan-mirror.sh) sh -lc 'cd "$(abspath $(LB_DIR))" && exec env MKSQUASHFS_OPTIONS="$(MKSQUASHFS_OPTIONS)" SOURCE_DATE_EPOCH="$(SOURCE_DATE_EPOCH)" lb build'
 	iso=$$(find $(LB_DIR) -maxdepth 1 -type f -name '*.iso' -print -quit)
 	test -n "$$iso"
 	rm -f $(ISO_DIR)/$(ISO_NAME) $(ISO_DIR)/$(ISO_NAME).sha256
