@@ -4,7 +4,7 @@
 # reboot, it had not reused it for /home as stated."
 #
 # This test drives the REAL installer in a VM and checks the result on disk:
-#   * a 20G virtio disk is prepared with a fake previous installation
+#   * a 40G virtio disk is prepared with a fake previous installation
 #     (/dev/vda1 = "oldroot", /dev/vda2 = "oldhome" holding keep.txt files),
 #   * Calamares is started exactly like the live desktop starts it and walked
 #     through the pages with screenshots + OCR + xdotool (scripts/vm/qemu/gui.sh),
@@ -22,7 +22,7 @@ usage() {
     cat >&2 <<'USAGE'
 Usage: install-reuse-home.sh ISO
 
-Boot the live ISO headless in QEMU (KVM, BIOS, -boot order=d) with a fresh 20G
+Boot the live ISO headless in QEMU (KVM, BIOS, -boot order=d) with a fresh 40G
 virtio disk that contains a previous Linux installation, drive Calamares over
 the VM screen (QMP screenshots, tesseract OCR, xdotool over SSH) using
 "Replace a partition" + "Reuse <partition> as home partition", then verify on
@@ -60,7 +60,7 @@ DESKTOP_TIMEOUT=${SPACED_DESKTOP_TIMEOUT:-180}
 INSTALL_TIMEOUT=${SPACED_INSTALL_TIMEOUT:-2400}
 POLL=${SPACED_VM_POLL:-5}
 GUI_SCALE=${SPACED_GUI_SCALE:-2}
-DISK_SIZE=${SPACED_V2_DISK_SIZE:-20G}
+DISK_SIZE=${SPACED_V2_DISK_SIZE:-40G}
 WALK_TRIES=${SPACED_V2_WALK_TRIES:-3}
 # Diagnostic hook: one shell command run as root in the live session before the
 # installer starts. 11.26 has no smartmontools in its live image, and Calamares
@@ -221,8 +221,8 @@ for part in /dev/vda1 /dev/vda2 /dev/vda; do
 done
 wipefs -a /dev/vda >/dev/null 2>&1 || true
 parted -s /dev/vda mklabel msdos
-parted -s /dev/vda mkpart primary ext4 1MiB 12GiB
-parted -s /dev/vda mkpart primary ext4 12GiB 100%
+parted -s /dev/vda mkpart primary ext4 1MiB 25GiB
+parted -s /dev/vda mkpart primary ext4 25GiB 100%
 partprobe /dev/vda >/dev/null 2>&1 || true
 udevadm settle >/dev/null 2>&1 || true
 mkfs.ext4 -F -L oldroot /dev/vda1 >/dev/null

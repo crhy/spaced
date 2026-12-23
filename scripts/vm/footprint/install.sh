@@ -217,21 +217,27 @@ cp "$TARGET/boot/efi/EFI/Spaced_Linux/grubx64.efi" "$TARGET/boot/efi/EFI/boot/bo
 chroot_target "DEBIAN_FRONTEND=noninteractive apt-get remove -y \
     live-boot live-config live-config-sysvinit openssh-server \
     calamares calamares-settings-debian squashfs-tools \
-    gddrescue exfatprogs lvm2 smartmontools testdisk photorec gparted"
+    gddrescue exfatprogs smartmontools testdisk photorec gparted"
+
+# --- firmware prune hook (verbatim) -------------------------------------------
+chroot_target '/usr/lib/spaced-linux/spaced-firmware-prune || true'
 
 # --- postinstall hook (verbatim) ---------------------------------------------
 chroot_target 'find /etc/skel -type d -exec chmod 0755 {} +
 find /etc/skel -type f -exec chmod u+rw,go+r {} +
+/usr/lib/spaced-linux/spaced-remove-lvm2 || true
+update-rc.d spaced-peers defaults
 update-rc.d chrony defaults || true
 update-rc.d chrony enable || true
 /usr/local/sbin/spaced-finalize-timezone
 /usr/lib/spaced-linux/spaced-home-traverse
 /usr/lib/spaced-linux/spaced-testpage-select || true
-update-grub || true
-update-initramfs -u -k all || true'
+update-initramfs -c -k all || true
+update-grub || true'
 
 # --- cleanup hook (verbatim) --------------------------------------------------
 chroot_target 'rm -f /etc/sudoers.d/spaced-live /etc/polkit-1/rules.d/49-spaced-live-gparted.rules /etc/lightdm/lightdm.conf.d/50-spaced.conf /etc/ssh/sshd_config.d/10-spaced.conf
+rm -f /etc/modprobe.d/spaced-live-nvidia.conf
 rm -f /etc/ssh/ssh_host_*
 rm -f /etc/xdg/autostart/spaced-live-session.desktop
 rm -f /etc/skel/Desktop/install-spaced-linux.desktop /home/*/Desktop/install-spaced-linux.desktop

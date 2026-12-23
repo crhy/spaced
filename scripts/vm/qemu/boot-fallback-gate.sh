@@ -37,7 +37,7 @@ usage() {
     cat >&2 <<'USAGE'
 Usage: boot-fallback-gate.sh ISO
 
-Install the release ISO into a fresh 20G virtio disk with the real Calamares
+Install the release ISO into a fresh 25G virtio disk with the real Calamares
 installer, boot the installed disk alone, and check the #449 boot fallback:
 
   (c) a good "new" kernel entry is armed through the kernel postinst hook,
@@ -111,7 +111,7 @@ QMP_SOCKET="$OUT/qmp.sock"
 rm -rf "$DISK" "$QMP_SOCKET" "$OUT/qemu-live.log" "$OUT/qemu-disk.log" \
        "$OUT/session-failed.log" "$OUT/grub-"*.txt "$OUT/serial-"*.log
 mkdir -p "$PAGES" "$OUT/screens"
-if ! qemu-img create -f qcow2 "$DISK" 20G > "$OUT/qemu-img.log" 2>&1; then
+if ! qemu-img create -f qcow2 "$DISK" 25G > "$OUT/qemu-img.log" 2>&1; then
     echo "Could not create the guest disk; see $OUT/qemu-img.log" >&2
     exit 2
 fi
