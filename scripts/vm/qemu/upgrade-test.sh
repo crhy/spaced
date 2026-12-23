@@ -211,18 +211,23 @@ entries=$(ls -A "$runtime" 2>/dev/null | wc -l)
 test "$sessions" -gt 0
 test "$entries" -gt 0
 printf 'sessions=%s\n' "$sessions"
-printf 'entries=%s\n' "$entries"
 printf 'boot=%s\n' "$(cat /proc/sys/kernel/random/boot_id)"
+printf 'runtime=%s\n' "$(stat -c %d:%i "$runtime")"
+ls -A "$runtime" | sort | sed 's/^/entry=/'
 SESSION
 }
 
+# The same sessions, boot and runtime directory, and nothing in it is gone. More
+# files may appear: programs that start later add theirs, and a count that had to
+# stay equal called that a lost session.
 session_survived() {
-    local before=$1 after=$2 key
-    for key in sessions entries boot; do
+    local before=$1 after=$2 key line
+    for key in sessions boot runtime entry; do
         grep -qE "^$key=.+$" "$before" || return 1
-        grep -qE "^$key=.+$" "$after" || return 1
     done
-    cmp -s "$before" "$after"
+    while IFS= read -r line; do
+        grep -qFx -- "$line" "$after" || return 1
+    done < "$before"
 }
 
 # Run a python3 program in the guest (stdin) with shell-quoted arguments.

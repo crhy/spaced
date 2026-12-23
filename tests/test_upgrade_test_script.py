@@ -78,11 +78,14 @@ class UpgradeTestScriptTests(unittest.TestCase):
         source = SCRIPT.read_text()
         function = re.search(r'^session_survived\(\) \{\n.*?^\}', source,
                              re.MULTILINE | re.DOTALL).group(0)
-        baseline = 'sessions=1\nentries=3\nboot=uuid\n'
-        cases = [(baseline, baseline, 0), ('', '', 1),
-                 (baseline, '', 1),
-                 (baseline, baseline.replace('sessions=1', 'sessions=0'), 1),
-                 (baseline, baseline.replace('entries=3', 'entries=4'), 1),
+        baseline = 'sessions=2\nboot=uuid\nruntime=0:44\nentry=bus\nentry=pulse\n'
+        cases = [(baseline, baseline, 0), ('', '', 1), (baseline, '', 1),
+                 # A program that starts later adds its own files (12.26.4).
+                 (baseline, baseline + 'entry=gvfs\n', 0),
+                 (baseline, baseline.replace('entry=pulse\n', ''), 1),
+                 (baseline, baseline.replace('entry=pulse\n', 'entry=gvfs\n'), 1),
+                 (baseline, baseline.replace('sessions=2', 'sessions=1'), 1),
+                 (baseline, baseline.replace('runtime=0:44', 'runtime=0:45'), 1),
                  (baseline, baseline.replace('boot=uuid', 'boot=new'), 1)]
         with tempfile.TemporaryDirectory() as directory:
             before = Path(directory) / 'before'
