@@ -112,27 +112,34 @@ for wid, w, h, ax, ay in PANELS:
     elif h != sh:
         fail('panel-not-full-length', f'{wid} vertical {h}px vs screen {sh}px')
 
-inside = [(wid, cls, w, h, ax, ay) for wid, cls, w, h, ax, ay in APPLETS
-          if any(px <= ax < px + pw and py <= ay < py + ph for _, pw, ph, px, py in PANELS)]
-missing = sorted(set(APPLET_CLASSES) - {cls for _, cls, *_ in inside})
-if missing:
-    fail('applet-missing', 'no window for ' + ', '.join(missing))
-
-for wid, cls, w, h, ax, ay in inside:
+# An applet's own window lives inside its GtkSocket plug in the panel; a
+# popup or a hidden toplevel of the same class hangs off the root window and
+# is not what the panel measures. On the top and left panel themes the hidden
+# toplevels sit inside the panel rectangle, so parent, not coordinates, tells
+# the embedded windows apart.
+inside = []
+for wid, cls, w, h, ax, ay in APPLETS:
     parent = ctypes.c_ulong()
     kids = ctypes.c_void_p()
     n = ctypes.c_uint()
     x.XQueryTree(d, ctypes.c_ulong(int(wid, 16)), ctypes.byref(ctypes.c_ulong()),
                  ctypes.byref(parent), ctypes.byref(kids), ctypes.byref(n))
-    a, p = attrs(int(wid, 16)), attrs(parent.value)
-    if a.w != p.w and parent.value != root:
+    if parent.value != root:
+        inside.append((wid, cls, w, h, ax, ay, parent.value))
+missing = sorted(set(APPLET_CLASSES) - {cls for _, cls, *_ in inside})
+if missing:
+    fail('applet-missing', 'no window for ' + ', '.join(missing))
+
+for wid, cls, w, h, ax, ay, parent in inside:
+    a, p = attrs(int(wid, 16)), attrs(parent)
+    if a.w != p.w:
         fail('applet-slot-mismatch', f'{cls} {wid} window {a.w}px vs slot {p.w}px')
     if cls in MIN_WIDTH and a.w < MIN_WIDTH[cls]:
         fail('applet-too-narrow', f'{cls} {wid} {a.w}px < {MIN_WIDTH[cls]}px')
 
 # Show Desktop is the right-hand wnck-applet window; the window list is the
 # stretchy one and mate-panel lays its slot out at 1 px in every dummy login.
-wnck = [(ax, ay, wid, w) for wid, cls, w, h, ax, ay in inside if cls == 'wnck-applet']
+wnck = [(ax, ay, wid, w) for wid, cls, w, h, ax, ay, _ in inside if cls == 'wnck-applet']
 if wnck:
     _, _, wid, w = max(wnck)  # right-hand on a horizontal panel, bottom on a vertical one
     if w < 16:
@@ -140,8 +147,8 @@ if wnck:
 
 for i in range(len(inside)):
     for j in range(i + 1, len(inside)):
-        _, c1, w1, h1, x1, y1 = inside[i]
-        _, c2, w2, h2, x2, y2 = inside[j]
+        _, c1, w1, h1, x1, y1, _ = inside[i]
+        _, c2, w2, h2, x2, y2, _ = inside[j]
         if x1 < x2 + w2 and x2 < x1 + w1 and y1 < y2 + h2 and y2 < y1 + h1:
             fail('applet-overlap', f'{c1} {w1}x{h1}+{x1}+{y1} over {c2} {w2}x{h2}+{x2}+{y2}')
 

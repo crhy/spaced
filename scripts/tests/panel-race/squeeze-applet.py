@@ -4,16 +4,14 @@ Usage: squeeze-applet.py [APPLET_CLASS]   (default brisk-menu)
 
 Finds the applet's own window inside the panel (the one whose parent is its
 GtkSocket plug, not the root window), takes it out of the compositor's hands
-with override_redirect=1, resizes it to width 1, puts override_redirect back
-and syncs - the state #601 leaves behind when Compiz's synthetic
-ConfigureNotify wins the race. Compiz then re-applies its managed geometry
-within a millisecond, so after a short wait the window is squeezed to 1 px
-again and left there: 1 px inside its plug, while the applet itself believes
-the synthetic notify's size. Exits 2 when no such window exists.
+with override_redirect=1, resizes it to width 1 and syncs - the state #601
+leaves behind when Compiz's synthetic ConfigureNotify wins the race.
+override_redirect stays 1 (Compiz then ignores the window) and the gate
+freezes mate-panel, so the GtkSocket does not re-layout the window back: the
+1 px persists until the check. Exits 2 when no such window exists.
 """
 import ctypes
 import sys
-import time
 
 x = ctypes.CDLL('libX11.so.6')
 x.XOpenDisplay.restype = ctypes.c_void_p
@@ -86,13 +84,6 @@ a = Attributes()
 x.XGetWindowAttributes(d, ctypes.c_ulong(win), ctypes.byref(a))
 attrs = SetWindowAttributes(override_redirect=1)
 x.XChangeWindowAttributes(d, ctypes.c_ulong(win), CW_OVERRIDE_REDIRECT, ctypes.byref(attrs))
-x.XResizeWindow(d, ctypes.c_ulong(win), 1, a.h)
-attrs = SetWindowAttributes(override_redirect=0)
-x.XChangeWindowAttributes(d, ctypes.c_ulong(win), CW_OVERRIDE_REDIRECT, ctypes.byref(attrs))
-x.XSync(d, 0)
-# Compiz re-applies its managed geometry as soon as override_redirect goes
-# back to 0; squeeze again after that, and the 1 px stays.
-time.sleep(0.3)
 x.XResizeWindow(d, ctypes.c_ulong(win), 1, a.h)
 x.XSync(d, 0)
 print(f'squeezed {target} window 0x{win:x} to 1x{a.h} inside plug 0x{parent:x}')

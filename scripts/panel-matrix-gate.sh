@@ -235,7 +235,14 @@ run_login() {
             waited=$((waited + 1))
         done
         sleep "${SETTLE:-6}"
+        local applet_pid=0
         if [ "${SQUEEZE:-}" = 1 ]; then
+            # freeze the panel and the applet itself: the GtkSocket does not
+            # re-layout and the applet does not reconfigure its own size back;
+            # Compiz ignores an override_redirect window
+            applet_pid=$(alive_pid brisk-menu "$N" || echo 0)
+            [ "${PANEL_PID:-0}" != 0 ] && kill -STOP "$PANEL_PID"
+            [ "$applet_pid" != 0 ] && kill -STOP "$applet_pid"
             python3 "$RACE/squeeze-applet.py" brisk-menu > "$L/squeeze.log" 2>&1
         fi
         if [ "${ABRT:-}" = 1 ]; then
@@ -249,6 +256,10 @@ run_login() {
         if [ ! -s "$L/panel.png" ] && command -v xwd >/dev/null 2>&1; then
             xwd -root -out "$L/panel.xwd" 2>/dev/null && convert "$L/panel.xwd" "$L/panel.png" 2>/dev/null
         fi
+        # the panel and applet stayed frozen so the squeezed geometry survived
+        # to wtree and the screenshot; let them run again
+        [ "${PANEL_PID:-0}" != 0 ] && kill -CONT "$PANEL_PID"
+        [ "${applet_pid:-0}" != 0 ] && kill -CONT "$applet_pid"
         printf 'compiz %s\nmsd %s\npanel %s\ndecorator %s\n' \
             "${COMPIZ_PID:-0}" "${MSD_PID:-0}" "${PANEL_PID:-0}" "${DEC_PID:-0}" > "$L/pids.txt"
         python3 "$RACE/matrix-check.py" "$L" "$START" | tee "$L/check.txt"
