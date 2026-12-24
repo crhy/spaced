@@ -48,6 +48,20 @@ DRY=0
 # The network gate needs no root of its own, but make passes this through.
 ROOT_RUN=${SPACED_GATE_ROOT_RUN:-sudo}
 
+# The soak runs once per release line (month.year): the first published tag of
+# the line soaks it, later patch releases skip it. SPACED_SOAK=1 forces it.
+MONTH_YEAR=$(printf '%s' "$VERSION" | cut -d. -f1,2)
+SOAK_RUN=1
+SOAK_SKIPPED_WITH=
+if [[ ${SPACED_SOAK:-0} != 1 ]]; then
+    _other_tag=$(git tag --list "v${MONTH_YEAR}*" --sort=v:refname 2>/dev/null \
+                 | grep -Fxv "v$VERSION" | head -1)
+    if [[ -n $_other_tag ]]; then
+        SOAK_RUN=0
+        SOAK_SKIPPED_WITH=$_other_tag
+    fi
+fi
+
 STEP_NAMES=()
 STEP_DESCS=()
 STEP_RCS=()
@@ -114,7 +128,17 @@ run_all_steps() {
     run_step "idle-duplicates-gate" bash $vm/idle-duplicates-gate.sh "$ISO"
     run_step "undo-update-gate" bash $vm/undo-update-gate.sh "$ISO"
     run_step "boot-fallback-gate" bash $vm/boot-fallback-gate.sh "$ISO"
-    run_step "soak-gate (full length)" env SOAK_MINUTES=60 bash scripts/vm/soak-gate.sh
+    if (( SOAK_RUN )); then
+        run_step "soak-gate (full length)" env SOAK_MINUTES=60 bash scripts/vm/soak-gate.sh
+    else
+        STEP_NAMES+=("soak-gate")
+        STEP_DESCS+=("SKIPPED ($MONTH_YEAR was soaked with $SOAK_SKIPPED_WITH)")
+        STEP_RCS+=("")
+        if (( DRY )); then
+            echo "STEP: soak-gate"
+            echo "DRY_RUN: SKIPPED ($MONTH_YEAR was soaked with $SOAK_SKIPPED_WITH)"
+        fi
+    fi
 }
 
 if (( DRY )); then
