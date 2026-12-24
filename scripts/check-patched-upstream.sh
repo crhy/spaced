@@ -24,7 +24,7 @@ RELEASE_CHECK=0
 UPDATE_STATE=0
 STATE="$ROOT/config/patched-upstream-divergence.txt"
 ACCEPTED="$ROOT/config/patched-upstream-accepted.txt"
-DEVDIST="http://deb.devuan.org/merged/dists/ceres/main/source"
+DEVDIST=${SPACED_DEVUAN_SOURCES:-http://deb.devuan.org/merged/dists/ceres/main/source}
 
 usage() {
     sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
@@ -54,7 +54,16 @@ if [ -n "$SOURCES" ]; then
     esac
 else
     tmp_index=$(mktemp)
-    curl -fsL "$DEVDIST/Sources.xz" | xz -dc > "$tmp_index"
+    # Devuan's mirrors answer with an error page now and then: that is no news
+    # about any version, so it gets three tries and its own exit code.
+    for try in 1 2 3; do
+        if curl -fsL --max-time 120 "$DEVDIST/Sources.xz" | xz -dc > "$tmp_index" 2>/dev/null &&
+            grep -q '^Package:' "$tmp_index"; then
+            break
+        fi
+        [ "$try" != 3 ] || { echo "cannot read $DEVDIST/Sources.xz" >&2; exit 3; }
+        sleep 10
+    done
     index_file=$tmp_index
 fi
 trap '[ -n "$tmp_index" ] && rm -f "$tmp_index"' EXIT
