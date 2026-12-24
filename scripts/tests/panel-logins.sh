@@ -33,6 +33,22 @@ index_version() { # <index-file> <package> <field>
         $1 == field ":" && pkg == want { print $2; exit }' "$1"
 }
 
+newest_file() { # <index-file> <package>: a repository keeps older versions too
+    local best='' file='' version path
+    while read -r version path; do
+        if [[ -z $best ]] || dpkg --compare-versions "$version" gt "$best"; then
+            best=$version file=$path
+        fi
+    done < <(awk -v want="$2" '
+        function flush() { if (pkg == want) print ver, name; pkg = ver = name = "" }
+        /^$/ { flush() }
+        $1 == "Package:" { pkg = $2 }
+        $1 == "Version:" { ver = $2 }
+        $1 == "Filename:" { name = $2 }
+        END { flush() }' "$1")
+    printf '%s\n' "$file"
+}
+
 # The dummy driver from Devuan ceres (the host may not have it).
 ceres_index=$W/log/ceres-Packages
 if [[ -f $REPO/../devuan-Packages ]]; then
@@ -59,9 +75,9 @@ case $index in
 esac
 "${index_cmd[@]}" > "$W/log/candidate-Packages"
 candidate=$W/log/candidate-Packages
-for pkg in compiz-core libdecoration0t64 compiz-plugins mate-panel mate-panel-common \
+for pkg in compiz-core compiz-gnome compiz-mate libdecoration0t64 compiz-plugins compiz-plugins-main mate-panel mate-panel-common \
          libmate-panel-applet-4-1 gir1.2-matepanelapplet-4.0; do
-    file=$(index_version "$candidate" "$pkg" Filename)
+    file=$(newest_file "$candidate" "$pkg")
     [[ -n $file ]] || { echo "candidate repository has no $pkg" >&2; exit 2; }
     fetch_deb "$file" "$W/log/$pkg.deb"
     dpkg-deb -x "$W/log/$pkg.deb" "$W/root"
