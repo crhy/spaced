@@ -1,0 +1,149 @@
+From 2f9e0192b2c19a7974422a5241a871a30c5318bf Mon Sep 17 00:00:00 2001
+From: rhY Thornton <21183395+crhy@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 15:51:32 -0800
+Subject: [PATCH] core: Do not manage or configure windows that left the root
+ window
+
+We learn about windows from events that can be old by the time we
+handle them.  When we are busy at login, a panel or a system tray has
+often reparented an XEMBED plug into its socket and mapped it before we
+get to the plug's CreateNotify.  addWindow() then saw a viewable window
+and managed it as a top-level window, and handling the plug's stale
+ConfigureRequest sent it a synthetic ConfigureNotify with
+StructureNotifyMask, which reached the embedder too.  GTK's GtkSocket
+took that out-of-date size for the real one and never resized the plug:
+MATE panel applets stayed 1 pixel wide inside their slots.
+
+Treat a window that is no longer a child of the root window like a
+destroyed one in addWindow(): keep it in the list until its
+ReparentNotify arrives, but do not manage, map, grab or select input on
+it.  Never send a synthetic ConfigureNotify to a window that is not a
+top-level window any more.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/window.c | 70 ++++++++++++++++++++++++++++++++++++++++++++++------
+ 1 file changed, 62 insertions(+), 8 deletions(-)
+
+diff --git a/src/window.c b/src/window.c
+index 8a379a0..429f1d5 100644
+--- a/src/window.c
++++ b/src/window.c
+@@ -2042,6 +2042,28 @@ updateWindowStruts (CompWindow *w)
+     return FALSE;
+ }
+ 
++/* Whether the window is still a child of the root window.  We learn about
++   windows from events that can be old by the time we handle them: a window
++   that was top-level when its CreateNotify or ConfigureRequest was sent may
++   have been reparented since, for example an XEMBED plug that a panel or a
++   system tray took into its socket while we were busy. */
++static Bool
++isTopLevelWindow (CompScreen *screen,
++		  Window     id)
++{
++    Window       root, parent, *children = NULL;
++    unsigned int nchildren;
++
++    if (!XQueryTree (screen->display->display, id, &root, &parent,
++		     &children, &nchildren))
++	return FALSE;
++
++    if (children)
++	XFree (children);
++
++    return parent == screen->root;
++}
++
+ static void
+ setDefaultWindowAttributes (XWindowAttributes *wa)
+ {
+@@ -2078,6 +2100,7 @@ addWindow (CompScreen *screen,
+     CompWindow  *w;
+     CompPrivate	*privates;
+     CompDisplay *d = screen->display;
++    Bool        topLevel = TRUE;
+ 
+     w = (CompWindow *) malloc (sizeof (CompWindow));
+     if (!w)
+@@ -2231,6 +2254,22 @@ addWindow (CompScreen *screen,
+        values if this is the case. */
+     if (!XGetWindowAttributes (d->display, id, &w->attrib))
+ 	setDefaultWindowAttributes (&w->attrib);
++    else if (!isTopLevelWindow (screen, id))
++    {
++	/* The window was reparented away from the root window before we got
++	   to the event that made us add it.  It is not a top-level window any
++	   more, so treat it like a destroyed one: keep it in the list until
++	   its ReparentNotify arrives, but never manage, map, grab or resize
++	   it.  Managing it made us send it synthetic ConfigureNotify events,
++	   which also reach its new parent's client: GTK's GtkSocket took our
++	   out-of-date size for the real one and never resized the plug, so
++	   MATE panel applets stayed 1 pixel wide after login. */
++	compLogMessage ("core", CompLogLevelInfo,
++			"window 0x%lx is not a top-level window any more; "
++			"not managing it", id);
++	setDefaultWindowAttributes (&w->attrib);
++	topLevel = FALSE;
++    }
+ 
+     w->serverWidth	 = w->attrib.width;
+     w->serverHeight	 = w->attrib.height;
+@@ -2259,16 +2298,18 @@ addWindow (CompScreen *screen,
+     w->saveMask = 0;
+     w->savedFF = 0;
+ 
+-    XSelectInput (d->display, id,
+-		  PropertyChangeMask |
+-		  EnterWindowMask    |
+-		  FocusChangeMask);
++    if (topLevel)
++	XSelectInput (d->display, id,
++		      PropertyChangeMask |
++		      EnterWindowMask    |
++		      FocusChangeMask);
+ 
+     w->id = id;
+ 
+-    XGrabButton (d->display, AnyButton, AnyModifier, w->id, TRUE,
+-		 ButtonPressMask | ButtonReleaseMask | ButtonMotionMask,
+-		 GrabModeSync, GrabModeSync, None, None);
++    if (topLevel)
++	XGrabButton (d->display, AnyButton, AnyModifier, w->id, TRUE,
++		     ButtonPressMask | ButtonReleaseMask | ButtonMotionMask,
++		     GrabModeSync, GrabModeSync, None, None);
+ 
+     w->inputHint = TRUE;
+     w->alpha     = (w->attrib.depth == 32);
+@@ -2279,7 +2320,7 @@ addWindow (CompScreen *screen,
+     w->type      = CompWindowTypeUnknownMask;
+     w->lastPong  = d->lastPing;
+ 
+-    if (d->shapeExtension)
++    if (d->shapeExtension && topLevel)
+ 	XShapeSelectInput (d->display, id, ShapeNotifyMask);
+ 
+     insertWindowIntoScreen (screen, w, aboveId);
+@@ -2536,6 +2577,19 @@ sendConfigureNotify (CompWindow *w)
+ {
+     XConfigureEvent xev;
+ 
++    /* This event tells a top-level window where we placed it (ICCCM 4.1.5)
++       and goes to every client that selected StructureNotify on it.  If the
++       window has been reparented into another client's window since (an
++       XEMBED socket, for example), that client would take our out-of-date
++       geometry for the real one, so do not send it. */
++    if (!isTopLevelWindow (w->screen, w->id))
++    {
++	compLogMessage ("core", CompLogLevelInfo,
++			"not sending a ConfigureNotify to window 0x%lx: it "
++			"is not a top-level window any more", w->id);
++	return;
++    }
++
+     xev.type   = ConfigureNotify;
+     xev.event  = w->id;
+     xev.window = w->id;
+-- 
+2.55.0
+
