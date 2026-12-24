@@ -238,6 +238,8 @@ def main():
     parser.add_argument('--password', default='spaced')
     parser.add_argument('--script', required=True)
     parser.add_argument('--sampler', required=True)
+    parser.add_argument('--busy', default='')
+    parser.add_argument('--applet-widths', default='')
     parser.add_argument('--minutes', required=True)
     parser.add_argument('--out', required=True)
     parser.add_argument('--printer-host', default='10.0.2.2')
@@ -257,6 +259,10 @@ def main():
         print('SERIAL: shell is up', flush=True)
         guest.push(args.sampler, '/usr/local/sbin/spaced-soak-sampler.sh')
         guest.push(args.script, '/tmp/spaced-soak.sh')
+        if args.busy:
+            guest.push(args.busy, '/usr/local/sbin/spaced-soak-busy.sh')
+        if args.applet_widths:
+            guest.push(args.applet_widths, '/usr/local/bin/spaced-applet-widths.py')
         print('SERIAL: guest-side scripts are in place', flush=True)
 
         guest.run("/tmp/spaced-soak.sh prepare %s %s %s %s"

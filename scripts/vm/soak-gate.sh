@@ -61,6 +61,8 @@ LIFECYCLE=$PROJECT_ROOT/config/soak-service-lifecycle.txt
 SESSION=$SOAK/serial-session.py
 GUEST_SOAK=$SOAK/guest-soak.sh
 GUEST_SAMPLER=$SOAK/guest-sampler.sh
+GUEST_BUSY=$SOAK/guest-busy.sh
+APPLET_WIDTHS=$ROOT/scripts/tests/panel-race/applet-widths.py
 ANALYZE=$SOAK/analyze-soak.py
 REPORT_ROOT=$PROJECT_ROOT/build/soak
 
@@ -84,8 +86,8 @@ case "$SOAK_MINUTES" in (''|*[!0-9]*) echo "REFUSED: SOAK_MINUTES must be a numb
 (( SOAK_MINUTES >= 1 )) || { echo "REFUSED: SOAK_MINUTES must be at least 1" >&2; exit 2; }
 
 for path in "$QMP_TYPE" "$INSTALL_SH" "$SINGLETONS" "$BUDGETS" "$LIFECYCLE" \
-            "$SESSION" "$GUEST_SOAK" "$GUEST_SAMPLER" "$ANALYZE" \
-            "$OVMF_CODE" "$OVMF_VARS"; do
+            "$SESSION" "$GUEST_SOAK" "$GUEST_SAMPLER" "$GUEST_BUSY" "$APPLET_WIDTHS" \
+            "$ANALYZE" "$OVMF_CODE" "$OVMF_VARS"; do
     [ -f "$path" ] || { echo "REFUSED: missing rig file: $path" >&2; exit 2; }
 done
 command -v qemu-system-x86_64 >/dev/null || { echo "REFUSED: no qemu-system-x86_64" >&2; exit 2; }
@@ -314,7 +316,8 @@ set +e
 python3 "$SESSION" \
     --serial "$RUN_DIR/serial.sock" \
     --user "$GUEST_USER" --password "$GUEST_PASSWORD" \
-    --script "$GUEST_SOAK" --sampler "$GUEST_SAMPLER" \
+    --script "$GUEST_SOAK" --sampler "$GUEST_SAMPLER" --busy "$GUEST_BUSY" \
+    --applet-widths "$APPLET_WIDTHS" \
     --minutes "$SOAK_MINUTES" \
     --printer-host 10.0.2.2 --printer-port "$PRINTER_PORT" --printer-name "$PRINTER_NAME" \
     --boot-timeout 420 --prepare-timeout 420 \
