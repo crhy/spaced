@@ -122,9 +122,13 @@ Still to run: 40 logins with the Compiz packages from the 12.26.4 build itself, 
 
 ## Errors that are still swallowed
 
-- Compiz ignores every X error unless built with `DEBUG` (`errorHandler()` in `src/display.c`).
-- GtkSocket has 13 more `gdk_x11_display_error_trap_pop_ignored()` calls. Logging them costs one round trip each, so the
-  upstream commit only changes the plug resize. A Spaced-only patch could log the rest.
+- Compiz ignored every X error unless built with `DEBUG` (`errorHandler()` in `src/display.c`). Fixed by
+  `patches/compiz/0009-core-log-x-errors.patch` (branch `compiz/faster-start-logged-errors`): each kind of error is logged
+  once with the request and the resource, then again at 10, 100, 1000, ... errors of that kind. 3000 windows created and
+  destroyed as fast as possible cause about 33,000 errors, which make 10 log lines.
+- GtkSocket has 13 more `gdk_x11_display_error_trap_pop_ignored()` calls, all on plug windows that may already be gone
+  (expected XEMBED races). Logging them would cost an X round trip each and a GTK built by Spaced, which Spaced does not
+  ship, so they stay as they are. The upstream commit logs the one that mattered, the plug resize.
 - mate-screensaver logs `gdk_pixbuf_calculate_rowstride: assertion 'width > 0'` at every TV HDMI event (it builds a
   background for a monitor of width 0). Not investigated further.
 
@@ -140,8 +144,13 @@ PROFILE=bigboy COMPIZ_PROFILE_DIR=scripts/tests/panel-race/compiz-profile \
   bash scripts/tests/panel-race/login-trial.sh 97 3
 ```
 
-`COMPIZ_BIN` picks another Compiz binary, `PANEL_LIBS` puts a GTK build in front of mate-panel only, `FREEZE=2` stops Compiz
-for two seconds while the panel starts (as its busy start-up does). Expect about one broken login in nine with stock Compiz.
+`COMPIZ_BIN` picks another Compiz binary and `PANEL_LIBS` puts a GTK build in front of mate-panel only. Expect about one
+broken login in ten with stock Compiz (4 of 40 with 12.26.1 in the last runs). `FREEZE=2` stops Compiz for two seconds
+while the panel starts, but that does not reproduce the fault: 0 of 120 logins broke with 12.26.1, because the stale event
+has to land between an applet's creation and its first resize, and a long stop moves it past that.
+
+The 12.26.4 Compiz packages broke 0 of 40 logins in the release check (4 of 40 with 12.26.1 beside them), and the
+12.26.5 build (start-up and X error patches) 0 of 80.
 
 ## Upstream
 
@@ -161,4 +170,5 @@ for two seconds while the panel starts (as its busy start-up does). Expect about
   2560x1440 (scale 1 and 2) and 3840x2160 (scale 1 and 2), several logins each with Compiz's busy start induced, with crashes
   (core files and backtraces), process deaths, criticals and X errors collected into a report.
 - Fleet task `s601c`: the same checks inside real Spaced VMs (lightdm, mate-session, every autostart).
-- A full profile of Compiz start-up and its inefficiencies (requested 2026-12-23).
+- Compiz start-up: done. `docs/dev/COMPIZ-PERFORMANCE.md` on branch `compiz/faster-start-logged-errors` has the
+  breakdown; patch 0008 halves the start-up work.
