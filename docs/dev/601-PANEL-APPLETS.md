@@ -144,8 +144,13 @@ PROFILE=bigboy COMPIZ_PROFILE_DIR=scripts/tests/panel-race/compiz-profile \
   bash scripts/tests/panel-race/login-trial.sh 97 3
 ```
 
-`COMPIZ_BIN` picks another Compiz binary, `PANEL_LIBS` puts a GTK build in front of mate-panel only, `FREEZE=2` stops Compiz
-for two seconds while the panel starts (as its busy start-up does). Expect about one broken login in nine with stock Compiz.
+`COMPIZ_BIN` picks another Compiz binary and `PANEL_LIBS` puts a GTK build in front of mate-panel only. Expect about one
+broken login in ten with stock Compiz (4 of 40 with 12.26.1 in the last runs). `FREEZE=2` stops Compiz for two seconds
+while the panel starts, but that does not reproduce the fault: 0 of 120 logins broke with 12.26.1, because the stale event
+has to land between an applet's creation and its first resize, and a long stop moves it past that.
+
+The 12.26.4 Compiz packages broke 0 of 40 logins in the release check (4 of 40 with 12.26.1 beside them), and the
+12.26.5 build (start-up and X error patches) 0 of 80.
 
 ## Upstream
 
