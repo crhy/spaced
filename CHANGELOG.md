@@ -1,6 +1,6 @@
 # Changelog
 
-## 12.26.4 - unreleased
+## 12.26.4 - 2026-12-23
 
 - `apt autoremove` works again: the package `grub-common`, empty since GRUB 2.14, may be removed (#599).
 - The Menu is no longer empty when the panel has two of them (#595).
