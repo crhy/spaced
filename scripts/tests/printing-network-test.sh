@@ -42,9 +42,9 @@ report_printing_state() {
     local pid
     pid=$(pgrep -o -x cups-browsed || true)
     if [ -n "$pid" ]; then
-        echo "--- cups-browsed $pid: started $(ps -o lstart= -p "$pid"), $(ls "/proc/$pid/task" | wc -l) threads"
+        echo "--- cups-browsed $pid: started $(ps -o lstart= -p "$pid"), $(find "/proc/$pid/task" -mindepth 1 -maxdepth 1 | wc -l) threads"
         for host in /proc/"$pid"/task/*; do echo "$(cat "$host/wchan") $(cat "$host/syscall")"; done
-        ls -l "/proc/$pid/fd" | awk '{print $9, $10, $11}'
+        find "/proc/$pid/fd" -type l -printf '%f -> %l\n'
         ss -xp 2>/dev/null | grep "pid=$pid," || true
         ss -tnp 2>/dev/null | grep "pid=$pid," || true
     fi
