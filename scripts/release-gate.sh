@@ -157,6 +157,31 @@ if [[ -n $(git status --porcelain 2>/dev/null) ]]; then
     exit 2
 fi
 
+# The soak needs 20 GB of free disk for its VM rig. Check it at the very start,
+# before two hours of other gates run, so a full disk fails fast (23 December
+# the disk filled up and the soak never started).
+if (( SOAK_RUN )); then
+    FREE_MIN_GB=${SOAK_FREE_MIN_GB:-20}
+    work_candidates=()
+    [ -n "${SOAK_WORK_DIR:-}" ] && work_candidates+=("$SOAK_WORK_DIR")
+    work_candidates+=(/media/rhy/data/spaced-soak-gate "$ROOT/build/soak/work")
+    disk_ok=0
+    for candidate in "${work_candidates[@]}"; do
+        mkdir -p "$candidate" 2>/dev/null || continue
+        available_gb=$(df -BG --output=avail "$candidate" 2>/dev/null | tail -n 1 | tr -dc '0-9')
+        if [ -n "$available_gb" ] && (( available_gb >= FREE_MIN_GB )); then
+            disk_ok=1
+            break
+        fi
+    done
+    if (( ! disk_ok )); then
+        echo "release gate: the soak will run but no work directory has ${FREE_MIN_GB} GB free" >&2
+        echo "  tried: ${work_candidates[*]}" >&2
+        echo "  free space for the soak VM rig; clear disk or set SOAK_WORK_DIR" >&2
+        exit 2
+    fi
+fi
+
 # The previous release is the newest v* tag that is not the candidate itself:
 # tagging the candidate first would otherwise compare the release with itself.
 PREV=$(git tag --list 'v*' --sort=-v:refname 2>/dev/null | grep -Fxv "v$VERSION" | head -1)

@@ -361,4 +361,11 @@ if [ ! -s "$OUT_DIR/summary.txt" ]; then
     } > "$OUT_DIR/summary.txt"
 fi
 echo "== soak gate verdict: $(if [ "$verdict" -eq 0 ]; then echo PASS; else echo FAIL; fi); records in $OUT_DIR"
+# A finished gate deletes its own big VM disk when it passed, so the next
+# release starts with the space back (23 December the disk filled up and the
+# soak never started). KEEP_DISK=1 keeps it for inspection.
+if [ "$verdict" -eq 0 ] && [ "$KEEP_DISK" != 1 ]; then
+    rm -rf "$CACHE_DIR"
+    echo "== deleted the cached installed image at $CACHE_DIR (PASS)"
+fi
 exit "$verdict"
