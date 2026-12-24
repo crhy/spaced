@@ -1,0 +1,71 @@
+From 972438ce3d0f150c911553718cdb9cd01a442e7b Mon Sep 17 00:00:00 2001
+From: rhY Thornton <21183395+crhy@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 15:53:47 -0800
+Subject: [PATCH] gtk-window-decorator: Do not use a NULL D-Bus connection
+
+When dbus_bus_get() failed, init_settings() still passed the NULL
+connection to dbus_connection_send_with_reply_and_block(), and libdbus
+aborted the decorator.  Log why the session bus is unavailable and use
+the default shadow settings instead; also report a failed match rule
+and free the errors that were silently dropped.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ gtk-window-decorator/gtk-window-decorator.c | 25 ++++++++++++++++++++-
+ 1 file changed, 24 insertions(+), 1 deletion(-)
+
+diff --git a/gtk-window-decorator/gtk-window-decorator.c b/gtk-window-decorator/gtk-window-decorator.c
+index 671fd7a..c8f2b6a 100644
+--- a/gtk-window-decorator/gtk-window-decorator.c
++++ b/gtk-window-decorator/gtk-window-decorator.c
+@@ -7172,6 +7172,9 @@ send_and_block_for_shadow_option_reply (DBusConnection *connection,
+ {
+     DBusMessage *message;
+ 
++    if (!connection)	/* no session bus: init_settings () said why */
++	return NULL;
++
+     message = dbus_message_new_method_call (NULL,
+ 					    path,
+ 					    DBUS_INTERFACE,
+@@ -7191,6 +7194,11 @@ send_and_block_for_shadow_option_reply (DBusConnection *connection,
+ 
+ 	if (!dbus_error_is_set (&error))
+ 	    return reply;
++
++	/* Compiz without its dbus plugin has no such option; the default
++	   shadow is used then. */
++	g_debug ("gtk-window-decorator: cannot read %s: %s", path, error.message);
++	dbus_error_free (&error);
+     }
+ 
+     return NULL;
+@@ -7246,9 +7254,24 @@ init_settings (WnckScreen *screen)
+     dbus_error_init (&error);
+ 
+     connection = dbus_bus_get (DBUS_BUS_SESSION, &error);
+-    if (!dbus_error_is_set (&error))
++    if (dbus_error_is_set (&error))
++    {
++	/* libdbus aborts the whole decorator on a NULL connection, so do not
++	   use one: draw with the default shadow settings instead. */
++	g_warning ("gtk-window-decorator: cannot connect to the session bus "
++		   "(%s); using the default shadow settings", error.message);
++	dbus_error_free (&error);
++	connection = NULL;
++    }
++    else
+     {
+ 	dbus_bus_add_match (connection, "type='signal'", &error);
++	if (dbus_error_is_set (&error))
++	{
++	    g_warning ("gtk-window-decorator: cannot follow changes to the "
++		       "shadow settings: %s", error.message);
++	    dbus_error_free (&error);
++	}
+ 
+ 	dbus_connection_add_filter (connection,
+ 				    dbus_handle_message,
+-- 
+2.55.0
+

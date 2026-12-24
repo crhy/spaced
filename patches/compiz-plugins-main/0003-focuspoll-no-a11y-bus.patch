@@ -1,0 +1,85 @@
+From 87d2b8e6ae0b151f19d7c1a16191599ef70d496a Mon Sep 17 00:00:00 2001
+From: rhY Thornton <21183395+crhy@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 16:03:49 -0800
+Subject: [PATCH] focuspoll: Do not abort when the accessibility bus is
+ unreachable
+
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/focuspoll/accessibilitywatcher.cpp | 35 ++++++++++++++++++++------
+ 1 file changed, 28 insertions(+), 7 deletions(-)
+
+diff --git a/src/focuspoll/accessibilitywatcher.cpp b/src/focuspoll/accessibilitywatcher.cpp
+index 840763e..77232db 100644
+--- a/src/focuspoll/accessibilitywatcher.cpp
++++ b/src/focuspoll/accessibilitywatcher.cpp
+@@ -356,10 +356,25 @@ AccessibilityWatcher::AccessibilityWatcher () :
+     readingListener (NULL)
+ {
+     atspi_init ();
++
++    /* Without the accessibility bus, at-spi cannot tell us about focus
++       changes, and libdbus aborts the whole window manager on the NULL
++       connection that atspi_set_main_context and
++       dbus_connection_register_object_path would get.  atspi_init ()
++       reports a failure only the first time it is called, so ask for the
++       bus itself. */
++    DBusConnection *dbus = atspi_get_a11y_bus ();
++    if (!dbus)
++    {
++	std::cerr << "compiz (focuspoll) - Warn: cannot connect to the "
++		     "accessibility bus; following the keyboard focus is off"
++		  << std::endl;
++	return;
++    }
++
+     atspi_set_main_context (g_main_context_default ());
+     enableA11y ();
+ 
+-    DBusConnection *dbus = atspi_get_a11y_bus ();
+     dbus_connection_register_object_path (dbus, "/org/a11y/atspi/accessible/root", &root_vtable, NULL);
+ 
+     focusListener = atspi_event_listener_new (reinterpret_cast <AtspiEventListenerCB> (onFocus), this, NULL);
+@@ -373,12 +388,12 @@ AccessibilityWatcher::AccessibilityWatcher () :
+ AccessibilityWatcher::~AccessibilityWatcher ()
+ {
+     removeWatches ();
+-    g_object_unref (focusListener);
+-    g_object_unref (caretMoveListener);
+-    g_object_unref (selectedListener);
+-    g_object_unref (windowCreateListener);
+-    g_object_unref (descendantChangedListener);
+-    g_object_unref (readingListener);
++    g_clear_object (&focusListener);
++    g_clear_object (&caretMoveListener);
++    g_clear_object (&selectedListener);
++    g_clear_object (&windowCreateListener);
++    g_clear_object (&descendantChangedListener);
++    g_clear_object (&readingListener);
+ };
+ 
+ static gchar *
+@@ -968,6 +983,9 @@ AccessibilityWatcher::readingEvent (const AtspiEvent *event, const gchar *type)
+ void
+ AccessibilityWatcher::addWatches ()
+ {
++    if (!focusListener)	/* no accessibility bus */
++	return;
++
+     atspi_event_listener_register (focusListener, "object:state-changed:focused", NULL);
+     atspi_event_listener_register (caretMoveListener, "object:text-caret-moved", NULL);
+     atspi_event_listener_register (caretMoveListener, "object:text-changed:inserted", NULL);
+@@ -982,6 +1000,9 @@ AccessibilityWatcher::addWatches ()
+ void
+ AccessibilityWatcher::removeWatches ()
+ {
++    if (!focusListener)	/* no accessibility bus */
++	return;
++
+     atspi_event_listener_deregister (focusListener, "object:state-changed:focused", NULL);
+     atspi_event_listener_deregister (caretMoveListener, "object:text-caret-moved", NULL);
+     atspi_event_listener_deregister (caretMoveListener, "object:text-changed:inserted", NULL);
+-- 
+2.55.0
+
