@@ -1217,8 +1217,8 @@ class SoundManager:
             self._set_status("Could not switch to %s: %s" % (name, exc),
                              "warn")
             return
-        where = "record from" if is_input else "go to"
-        self._set_status("Sound now %s the %s." % (where, name), "ok")
+        text = "Now recording from the %s." if is_input else "Sound now goes to the %s."
+        self._set_status(text % name, "ok")
         self._reload()
 
     # ----- issue #480: the dead controls of the big card and Advanced ------
