@@ -9,6 +9,8 @@
 # script, and publishing reads its report (issue #553). In order:
 #   - scripts/check.sh three times: any single failure is a FAIL (catches flakes);
 #   - the host gates: printing (every case, none skipped) and screen-fit;
+#   - the panel logins: 40 logins with the candidate Compiz and mate-panel on
+#     private dummy displays, six applets each, none broken (#601);
 #   - the live image: BIOS and UEFI boot to the desktop, live-checks (#496),
 #     two live systems sharing files and a printer, duplicate daemons (#424);
 #   - the upgrade from the previous published release (the newest v* tag);
@@ -91,6 +93,9 @@ run_all_steps() {
     run_step "check.sh (run 3)" bash scripts/check.sh
     run_step "printing-gate" env REQUIRE_ALL=1 bash scripts/printing-gate.sh
     run_step "screen-fit-gate" env PYTHONDONTWRITEBYTECODE=1 bash scripts/screen-fit-gate.sh
+    # The candidate desktop packages as a user sees them: 40 logins on private
+    # dummy displays, six applets each, none broken, candidate Compiz proven (#601).
+    run_step "panel-logins" bash scripts/tests/panel-logins.sh "$REPO_DIR"
     run_step "iso-smoke-kvm" make iso-smoke-kvm ROOT_RUN="$ROOT_RUN"
     run_step "iso-smoke-kvm-efi" make iso-smoke-kvm-efi ROOT_RUN="$ROOT_RUN"
     # The live image as the desktop user sees it. A release once shipped with
