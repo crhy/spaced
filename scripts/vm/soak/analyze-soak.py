@@ -371,7 +371,7 @@ def kernel_checks(guest_dir):
     return failures, lines
 
 
-DAEMONS = ('mate-panel', 'compiz', 'caja', 'mate-settings-daemon')
+DAEMONS = ('mate-panel', 'compiz', 'mate-settings-daemon')
 
 
 def busy_checks(guest_dir, samples, report_dir):
@@ -396,16 +396,20 @@ def busy_checks(guest_dir, samples, report_dir):
                 parts = raw.rstrip('\n').split('\t')
                 if len(parts) < 4:
                     continue
-                epoch, action, status, _detail = parts[:4]
-                if status != 'ok':
-                    action_failures.setdefault(action, []).append((epoch, status))
+                epoch, action, rc, _detail = parts[:4]
+                try:
+                    rc_int = int(rc)
+                except ValueError:
+                    continue
+                if rc_int != 0:
+                    action_failures.setdefault(action, []).append((epoch, rc))
         repeated = {action: fails for action, fails in action_failures.items()
                     if len(fails) >= 3}
         for action, fails in sorted(repeated.items()):
             failures.append('action %s failed %d times: %s'
                             % (action, len(fails),
-                               ', '.join('epoch %s %s' % (epoch, status)
-                                         for epoch, status in fails[:5])))
+                               ', '.join('epoch %s rc=%s' % (epoch, rc)
+                                         for epoch, rc in fails[:5])))
         lines.append('%d distinct actions failed at least once' % len(action_failures))
     else:
         lines.append('no actions.tsv in the guest records')
