@@ -39,6 +39,9 @@ report_printing_state() {
         echo "$host: $(timeout 10 getent ahosts "$host" | tr '\n' ' ')"
         timeout 15 ipptool -tv "ipp://$host:$PRINT_PORT/ipp/print" get-printer-attributes.test 2>&1 | head -n 12 || true
     done
+    echo "--- what cups-browsed says about it"
+    /etc/init.d/cups-browsed stop >/dev/null 2>&1 || true
+    timeout 20 cups-browsed --debug 2>&1 | grep -vE 'THREAD|^$' | tail -n 150 || true
     tail -n 60 /var/log/cups/cups-browsed_log /var/log/cups/error_log 2>/dev/null || true
 }
 
