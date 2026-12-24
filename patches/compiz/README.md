@@ -95,7 +95,9 @@ settings from there, in the same order as before, so the results are the same:
 all 1069 options, values and metadata, compared byte for byte. Start-up work
 went from 2,767 to 1,295 million instructions, and on a Ryzen 7 7800X3D Compiz
 goes idle after 160 ms of CPU time instead of 260 ms (more saved on slower
-machines). The measurements are in
+machines). Because #601 depended on Compiz's start-up timing, the 12.26.5
+packages went through 80 logins with `scripts/tests/panel-race`: none broken,
+against 4 of 40 with the 12.26.1 Compiz beside them. The measurements are in
 [Compiz performance](../../docs/dev/COMPIZ-PERFORMANCE.md). Drop it when
 upstream compiz-core has it.
 
