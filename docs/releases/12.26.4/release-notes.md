@@ -12,6 +12,8 @@ Spaced Linux 12.26.4 lets you undo an update, gives every theme its own window f
 
 **Hibernation is new and has not been tested on a real laptop yet.** Battery settings can set it up on computers that support it. Secure Boot must be off, and you need free disk space of at least the size of your memory. Save your work before you try it for the first time, and please tell us how it went.
 
+**Measured.** Three starts of each live image on the same virtual machine (4 processors, 8 GB): 12.26.4 reaches the desktop in 29.7 seconds, 12.26.3 needed 31.8. Five minutes later it uses 1,011 MB of memory instead of 970: the live system now has compressed swap as well, and protection against running out of memory.
+
 The [changelog](https://github.com/crhy/spaced/blob/main/CHANGELOG.md) lists every change.
 
 **Upgrading.** Spaced Update → OS Release installs 12.26.4 like any other update. Or run:
