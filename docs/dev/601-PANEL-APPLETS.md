@@ -82,7 +82,7 @@ GTK 3.24:
 
 | Where | Change | State |
 | --- | --- | --- |
-| Compiz core, `patches/compiz/0006-core-unmanaged-reparented-windows.patch` | `addWindow()` treats a window that is no longer a child of the root like a destroyed one (kept in the list until its ReparentNotify, never managed, mapped, grabbed or given an input selection). `sendConfigureNotify()` does nothing for a window that is not top-level. Both cases are logged. | On release/12.26.4, Compiz `2:0.8.18-9+spaced12.26.4` |
+| Compiz core, `patches/compiz/0006-core-unmanaged-reparented-windows.patch` | `addWindow()` treats a window that is no longer a child of the root like a destroyed one (kept in the list until its ReparentNotify, never managed, mapped, grabbed or given an input selection). `sendConfigureNotify()` does nothing for a window that is not top-level. Both cases are logged. | On release/12.26.4, Compiz `2:0.8.18-9+spaced12.26.4`. Upstream: [compiz-core!186](https://gitlab.com/compiz/compiz-core/-/merge_requests/186) |
 | GTK 3.24, two commits | GDK ignores synthetic ConfigureNotify events for embedded foreign windows and keeps their position relative to their parent. GtkSocket always sends the plug's new size itself and reports X errors from configuring the plug instead of dropping them. | Prepared for upstream (gitlab.gnome.org), not shipped by Spaced |
 
 Either fix alone prevents the failure. The Compiz fix removes the trigger, the GTK fix makes GTK robust against any window
@@ -114,8 +114,8 @@ Still to run: 40 logins with the Compiz packages from the 12.26.4 build itself, 
 
 | Program | What happened | Fix |
 | --- | --- | --- |
-| Compiz (focuspoll plugin) | Aborted when the accessibility bus could not be reached (a stale `AT_SPI_BUS` root window property after at-spi-bus-launcher died): `AccessibilityWatcher()` passed the NULL connection to `atspi_set_main_context()` and libdbus aborted. | `patches/compiz-plugins-main/0003-focuspoll-no-a11y-bus.patch` (logs that focus following is off and carries on). The NULL check also belongs in at-spi2-core's `atspi_set_main_context()`, still unfixed upstream. Prepared. |
-| gtk-window-decorator | Aborted when the session bus was unavailable: `init_settings()` used the NULL connection. | `patches/compiz/0007-gwd-null-dbus-connection.patch` (logs the reason, default shadow settings). |
+| Compiz (focuspoll plugin) | Aborted when the accessibility bus could not be reached (a stale `AT_SPI_BUS` root window property after at-spi-bus-launcher died): `AccessibilityWatcher()` passed the NULL connection to `atspi_set_main_context()` and libdbus aborted. | `patches/compiz-plugins-main/0003-focuspoll-no-a11y-bus.patch` (logs that focus following is off and carries on), [compiz-plugins-main!94](https://gitlab.com/compiz/compiz-plugins-main/-/merge_requests/94). The NULL check also belongs in at-spi2-core's `atspi_set_main_context()`, still unfixed upstream. Prepared. |
+| gtk-window-decorator | Aborted when the session bus was unavailable: `init_settings()` used the NULL connection. | `patches/compiz/0007-gwd-null-dbus-connection.patch` (logs the reason, default shadow settings), [compiz-core!187](https://gitlab.com/compiz/compiz-core/-/merge_requests/187). |
 | mate-settings-daemon | Crashed on exit, and logged two `G_IS_OBJECT` criticals at every logout: the housekeeping plugin is stopped twice (deactivate and finalize) and released its objects without clearing them. | [mate-settings-daemon#458](https://github.com/mate-desktop/mate-settings-daemon/pull/458). Tested: stock crashed once and logged the criticals every time, patched exited cleanly 3 of 3. |
 | mate-panel | Leaked one reference per applet property read and logged `g_variant_ref: assertion 'value != NULL'` plus "Operation was cancelled" whenever a read was cancelled (this is what bigboy logged at 04:16:37). | [mate-panel#1632](https://github.com/mate-desktop/mate-panel/pull/1632) |
 | GDK | Foreign child windows are tracked in root coordinates, and a window-scale change moves every GtkSocket plug out of its socket with them. | Part of the first GTK commit. |
@@ -147,8 +147,9 @@ for two seconds while the panel starts (as its busy start-up does). Expect about
 
 | Project | Change | State |
 | --- | --- | --- |
-| compiz-core (gitlab.com) | the 0006 fix, and the 0007 fix as a second merge request | waiting for rhY's fork on gitlab.com |
-| compiz-plugins-main (gitlab.com) | the focuspoll fix | waiting for rhY's fork on gitlab.com |
+| compiz-core (gitlab.com) | the 0006 fix | [!186](https://gitlab.com/compiz/compiz-core/-/merge_requests/186) opened 2026-12-23 |
+| compiz-core (gitlab.com) | the 0007 gtk-window-decorator fix | [!187](https://gitlab.com/compiz/compiz-core/-/merge_requests/187) opened 2026-12-23 |
+| compiz-plugins-main (gitlab.com) | the focuspoll fix | [!94](https://gitlab.com/compiz/compiz-plugins-main/-/merge_requests/94) opened 2026-12-23 |
 | GTK 3.24 (gitlab.gnome.org) | the two GTK commits | needs a GNOME GitLab account |
 | at-spi2-core (gitlab.gnome.org) | NULL bus check in `atspi_set_main_context()` | needs a GNOME GitLab account |
 | mate-panel (GitHub) | applet property reference | [#1632](https://github.com/mate-desktop/mate-panel/pull/1632) opened 2026-12-23 |
