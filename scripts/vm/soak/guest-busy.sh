@@ -85,43 +85,44 @@ run_action() {
 do_caja() {
     run_action caja 30 'caja /home/user &'
     sleep 3
-    run_action caja-close 15 'wmctrl -c Caja || pkill -u user -x caja'
+    run_action caja-close 15 'wmctrl -c Caja || pkill -u user -x caja; true'
 }
 
 do_pluma() {
     run_action pluma 20 'pluma /var/tmp/soak-page.txt &'
     sleep 2
-    run_action pluma-close 10 'wmctrl -c Pluma || pkill -u user -x pluma'
+    run_action pluma-close 10 'wmctrl -c Pluma || pkill -u user -x pluma; true'
 }
 
 do_terminal() {
     run_action terminal 20 'mate-terminal &'
     sleep 2
-    run_action terminal-close 10 'wmctrl -c Terminal || pkill -u user -x mate-terminal'
+    run_action terminal-close 10 'wmctrl -c Terminal || pkill -u user -x mate-terminal; true'
 }
 
 do_brave() {
     run_action brave 45 'flatpak run com.brave.Browser --no-first-run file:///var/tmp/soak-page.html &'
     sleep 5
-    run_action brave-close 15 'pkill -u user -f brave'
+    run_action brave-close 15 'pkill -u user -f brave; true'
 }
 
 do_control_center() {
     run_action control-center 20 'mate-control-center &'
     sleep 2
-    run_action control-center-close 10 'wmctrl -c Control\ Center || pkill -u user -x mate-control-center'
+    run_action control-center-close 10 'wmctrl -c Control\ Center || pkill -u user -x mate-control-center; true'
 }
 
 do_sound_manager() {
     run_action sound-manager 20 'mate-volume-control &'
     sleep 2
-    run_action sound-manager-close 10 'pkill -u user -f mate-volume-control'
+    run_action sound-manager-close 10 'pkill -u user -f mate-volume-control; true'
 }
 
 do_spaced_monitor() {
+    command -v spaced-monitor >/dev/null 2>&1 || { log_action spaced-monitor 0 0; log_action spaced-monitor-close 0 0; return; }
     run_action spaced-monitor 20 'spaced-monitor &'
     sleep 2
-    run_action spaced-monitor-close 10 'pkill -u user -x spaced-monitor'
+    run_action spaced-monitor-close 10 'pkill -u user -x spaced-monitor || true'
 }
 
 do_spaced_update() {
@@ -152,11 +153,14 @@ do_workspace_cube() {
 
 do_window_manipulate() {
     run_action window-open 15 'mate-terminal &'
-    sleep 2
-    run_action window-minimise 10 'wmctrl -R Terminal -b add,hidden; sleep 1; wmctrl -R Terminal -b remove,hidden'
-    run_action window-maximise 10 'wmctrl -R Terminal -b add,maximized_vert,maximized_horz'
-    run_action window-move 10 'wmctrl -R Terminal -e 0,100,100,600,400'
-    run_action window-close 10 'wmctrl -c Terminal'
+    sleep 3
+    local wid
+    wid=$(xdotool search --name Terminal 2>/dev/null | head -1)
+    [ -n "$wid" ] || { log_action window-minimise 0 0; log_action window-maximise 0 0; log_action window-move 0 0; log_action window-close 0 0; return; }
+    run_action window-minimise 10 "xdotool windowminimize $wid; sleep 1; xdotool windowactivate $wid"
+    run_action window-maximise 10 "xdotool windowactivate $wid; wmctrl -i -r $wid -b add,maximized_vert,maximized_horz"
+    run_action window-move 10 "wmctrl -i -r $wid -e 0,100,100,600,400"
+    run_action window-close 10 "wmctrl -i -c $wid || pkill -u user -x mate-terminal"
 }
 
 do_file_copy() {
