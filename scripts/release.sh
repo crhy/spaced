@@ -117,6 +117,12 @@ main() {
         die "VERSION '$requested' does not match the VERSION file ('$file_version'); bump the release files first"
     VERSION=$requested
 
+    # Issue #601: do not release while a patched source sits behind Devuan
+    # ceres for more than 14 days without a recorded reason.
+    say "checking patched sources against Devuan ceres (issue #601)"
+    scripts/check-patched-upstream.sh --release-check ||
+        die "a patched source has been behind Devuan ceres for more than 14 days; move the patches over, or record a reason in config/patched-upstream-accepted.txt"
+
     { [ -n "$dry_run" ] && [ "$dry_run" != 0 ]; } && DRY=1
 
     ISO="$ROOT/build/iso/spaced-linux-$VERSION-amd64.iso"

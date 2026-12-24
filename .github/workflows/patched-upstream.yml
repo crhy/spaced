@@ -1,0 +1,65 @@
+name: Patched upstream check
+
+# Issue #601: notice when Devuan ceres publishes a newer version of a source we
+# carry patches for, so the patches get moved over before the repairs are lost.
+on:
+  schedule:
+    - cron: '31 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: patched-upstream
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Compare patches with Devuan ceres
+        run: |
+          mkdir -p build
+          bash scripts/check-patched-upstream.sh --update-state | tee build/upstream-check.txt
+      - name: Record first-seen divergence dates
+        run: |
+          if ! git diff --quiet -- config/patched-upstream-divergence.txt; then
+            git config user.name "spaced-upstream-check"
+            git config user.email "spaced-upstream-check@users.noreply.github.com"
+            git add config/patched-upstream-divergence.txt
+            git commit -m "Record patched-source divergence dates (#601)"
+            git push
+          fi
+      - name: Open or update one issue per newer source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          newer=$(awk -F': ' '/— Devuan newer/ {print $1}' build/upstream-check.txt)
+          [ -n "$newer" ] || exit 0
+          for name in $newer; do
+            title="Devuan has a newer $name: move our patches over"
+            body=$(awk -v n="$name" '
+                index($0, n ": ") == 1 { inblock = 1; print; next }
+                inblock && /^  / { print; next }
+                inblock { exit }' build/upstream-check.txt)
+            body="$body
+
+The patches in patches/$name/ must move onto the newer upstream source.
+Tracked by issue #601; make release refuses to start once the difference is
+older than 14 days unless a reason is recorded in
+config/patched-upstream-accepted.txt."
+            number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+              --search "\"$title\" in:title" --json number,title \
+              --jq ".[] | select(.title == \"$title\") | .number" | head -1)
+            if [ -n "$number" ]; then
+              gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+            fi
+          done

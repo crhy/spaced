@@ -1,0 +1,8 @@
+# config/patched-upstream-accepted.txt - issue #601 divergences we keep on purpose
+
+One `<source>|<reason>` per line. `#` starts a comment line. scripts/release.sh
+refuses to start while a patches/ source is behind Devuan ceres for more than
+14 days (config/patched-upstream-divergence.txt records when each divergence
+was first seen) unless the source has a reason here. Record a reason when the
+repairs were retested against the newer upstream or the move is deliberately
+waiting on something (an upstream review, a packaging change).

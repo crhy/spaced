@@ -1,0 +1,6 @@
+# config/patched-upstream-divergence.txt - issue #601, written by the daily workflow
+
+One `<source> <YYYY-MM-DD>` per line: the date the source was first seen behind
+Devuan ceres. scripts/check-patched-upstream.sh --update-state appends new
+divergences and keeps existing dates; the workflow commits this file. Do not
+edit dates by hand.
