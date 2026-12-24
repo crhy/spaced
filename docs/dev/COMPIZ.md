@@ -300,3 +300,13 @@ can commit named maintainers, release/security ownership, driver CI and
 plugin ABI support. A cosmetic rename or an old version number is not that
 case. Assess MATE independently: our use of its schemas and libmarco does
 not establish a need to fork the whole desktop.
+
+## Keeping the Compiz fixes alive
+
+The rebuilt Compiz packages are pinned at 990 from the Spaced origin, so Devuan's
+newer compiz cannot silently replace the repairs in `patches/compiz/` and
+`patches/compiz-plugins-main/`. The daily upstream check files an issue when Devuan
+moves ahead, and a release older than 14 days behind is refused unless a reason is
+recorded; `tests/test_patch_guards.py` and the `panel-logins` gate step keep the
+patches and the desktop verified on every candidate. See
+`docs/dev/601-PANEL-APPLETS.md` for the full mechanism.

@@ -172,3 +172,15 @@ The 12.26.4 Compiz packages broke 0 of 40 logins in the release check (4 of 40 w
 - Fleet task `s601c`: the same checks inside real Spaced VMs (lightdm, mate-session, every autostart).
 - Compiz start-up: done. `docs/dev/COMPIZ-PERFORMANCE.md` on branch `compiz/faster-start-logged-errors` has the
   breakdown; patch 0008 halves the start-up work.
+
+## How these fixes stay alive over releases
+
+- Every rebuilt package is pinned at 990 from the Spaced origin
+  (`scripts/gen-patched-pins.sh` -> `/etc/apt/preferences.d/spaced-patched-packages`,
+  a conffile), so a Devuan update of the same package cannot replace the repair.
+- `scripts/check-patched-upstream.sh` runs daily: when Devuan ships a newer version
+  of a patched source it files "Devuan has a newer <name>: move our patches over".
+- `make release` refuses to start on a divergence older than 14 days unless a reason
+  is recorded in `config/patched-upstream-accepted.txt`.
+- `tests/test_patch_guards.py` proves every patch is live in its pinned source, and
+  the `panel-logins` release-gate step replays 40 logins with the candidate packages.
