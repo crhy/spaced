@@ -3,7 +3,7 @@
 See [Compiz architecture and upstream strategy](../../docs/dev/COMPIZ.md) for
 the rendering/lifetime model, internal Marco fallback, diagnostic commands,
 verification matrix and recommendation to submit these as independent
-upstream fixes after rebasing and validation. All five patches remain downstream;
+upstream fixes after rebasing and validation. All seven patches remain downstream;
 this documentation does not claim an upstream submission.
 
 Spaced 10.26.7 rebuilds Debian/Ceres `compiz 2:0.8.18-9` as
@@ -68,3 +68,20 @@ X connection makes the call now. A frame is held back for at most 100 ms, frames
 are painted without the signal while one is overdue, and a new helper starts
 after one second, at most eight times per session. It covers every driver and is
 a candidate for upstream.
+
+The sixth patch keeps Compiz away from windows that have left the root window
+(issue [#601](https://github.com/crhy/spaced/issues/601)): the Menu, the window
+list and Show Desktop could be blank after login. Compiz is busy loading its
+plugins then and handles the CreateNotify of a panel applet after mate-panel has
+already taken the applet's window into the panel. It managed the window as a
+top-level one and answered an old size request with a synthetic ConfigureNotify.
+GTK in the panel took that size for the real one, skipped the resize that was
+due, and the applet stayed one pixel wide. `addWindow` now treats such a window
+like a destroyed one, and `sendConfigureNotify` asks the X server first whether
+the window is still a top-level one. 40 logins with the tools in
+`scripts/tests/panel-race`: 2 to 5 broken before, none after. Drop it when
+upstream compiz-core has an equivalent fix.
+
+The seventh patch lets the window decorator run without a session bus: it used
+the NULL connection and libdbus ended the program. It now logs the reason and
+draws the default shadow. Drop it when upstream compiz-core has it.

@@ -9,7 +9,7 @@ aborted the decorator.  Log why the session bus is unavailable and use
 the default shadow settings instead; also report a failed match rule
 and free the errors that were silently dropped.
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-Authored-By: Claude Code <noreply@anthropic.com>
 ---
  gtk-window-decorator/gtk-window-decorator.c | 25 ++++++++++++++++++++-
  1 file changed, 24 insertions(+), 1 deletion(-)

@@ -11,7 +11,7 @@ OUTPUT=${2:-$ROOT/build/compiz-plugins-main}
 mkdir -p "$OUTPUT"
 OUTPUT=$(cd "$OUTPUT" && pwd)
 PATCHES="$ROOT/patches/compiz-plugins-main"
-VERSION=2:0.8.18-8+spaced12.26.4
+VERSION=2:0.8.18-8+spaced12.26.4.1
 for tool in curl sha256sum dpkg-source patch; do
     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
 done
@@ -44,6 +44,8 @@ dpkg-source --before-build "$source_dir"
 cat > "$build_dir/changelog" <<EOF
 compiz-plugins-main ($VERSION) unstable; urgency=medium
 
+  * focuspoll: do not abort Compiz when the accessibility bus is unreachable
+    (Spaced #601).
   * ezoom: consume high-resolution scrolling while the configured zoom wheel
     modifiers are held, so Qt clients do not scroll as well (Spaced #371).
   * ezoom: release that wheel grab while a button other than the configured

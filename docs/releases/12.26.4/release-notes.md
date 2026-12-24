@@ -4,7 +4,7 @@ Spaced Linux 12.26.4 lets you undo an update, gives every theme its own window f
 
 **Looks.** Every theme has its own window frame and buttons (#502), the default theme is one clear pane of glass (#499), and Appearance Preferences is sharp on 4K screens (#476). Your panel, terminal colours and window buttons stay the way you set them (#509).
 
-**Panel.** The Menu, or another part of the panel, no longer vanishes during a session (#594), the Menu is not empty when there are two of them (#595), and the tray no longer crashes and stays away (#513). If Compiz ever quits by itself, it is started again.
+**Panel.** The Menu, or another part of the panel, no longer vanishes during a session (#594) or comes up blank after login (#601), the Menu is not empty when there are two of them (#595), and the tray no longer crashes and stays away (#513). If Compiz ever quits by itself, it is started again.
 
 **Graphics, sound and printing.** The GPU Driver Manager installs the driver for GTX 10-series cards (#507) and brings back the driver you replaced (#531). The Sound Manager's Effects page works (#536) and Bluetooth headsets show their real profiles (#539). Modern USB printers work without a driver again (#510).
 

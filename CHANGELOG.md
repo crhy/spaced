@@ -21,8 +21,10 @@
 - AI programs find the graphics card also when its driver was slow at the start (#533).
 - Sound Manager: the Effects page works (#536), the window follows light themes (#537), it opens and offers a repair when the sound server is down (#538), Bluetooth headsets show their real profiles (#539), and left/right balance is kept (#570).
 - Icon repair, Ctrl+Alt+M and the Sound Manager work in every language (#541). Copying several files to the desktop repairs all their icons (#540).
-- Shift+Super keyboard shortcuts work (#542): the zoom plug-in no longer takes the keyboard. This is a rebuilt `compiz-plugins-main` (`0.8.18-8+spaced12.26.4`).
+- Shift+Super keyboard shortcuts work (#542): the zoom plug-in no longer takes the keyboard. This is a rebuilt `compiz-plugins-main` (`0.8.18-8+spaced12.26.4.1`).
 - The Menu or another panel applet that fails to load in the middle of a session comes back in its place, instead of staying gone until the panel is restarted (#594, #479). This is a rebuilt `mate-panel` (`1.27.1-6+spaced12.26.4`).
+- The Menu, the window list and Show Desktop no longer come up blank after login: Compiz leaves panel applets alone once the panel has taken them (#601, #479). This is a rebuilt `compiz` (`0.8.18-9+spaced12.26.4`).
+- Compiz and its window decorator no longer crash when the accessibility or session bus is missing (#601).
 - Sound Manager's pages scroll: with several outputs its window no longer runs off a 1366x768 screen.
 - Printing: paper jams and empty trays are reported (#544), printers with accents in their name or an IPv6 address are found (#543), and a slow printer gets up to three minutes (#591).
 - Network printers are set up reliably. At some starts the printer service came up before the print server and was then refused every printer it found, until it was restarted (#600).

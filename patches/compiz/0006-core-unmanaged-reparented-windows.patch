@@ -20,7 +20,7 @@ ReparentNotify arrives, but do not manage, map, grab or select input on
 it.  Never send a synthetic ConfigureNotify to a window that is not a
 top-level window any more.
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-Authored-By: Claude Code <noreply@anthropic.com>
 ---
  src/window.c | 70 ++++++++++++++++++++++++++++++++++++++++++++++------
  1 file changed, 62 insertions(+), 8 deletions(-)

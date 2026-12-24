@@ -23,6 +23,12 @@ and is taken again when that button comes back up while the chord is still held
 and no other plug-in holds a grab. Wheel suppression is unchanged; see
 [the Compiz notes](../../docs/dev/COMPIZ.md).
 
+`0003-focuspoll-no-a11y-bus.patch` keeps Compiz alive when the accessibility
+bus cannot be reached (issue [#601](https://github.com/crhy/spaced/issues/601)).
+focuspoll handed the missing connection to at-spi and libdbus, which end the whole
+window manager on it. Following the keyboard focus is off then, with a line in
+the log. Drop it when upstream compiz-plugins-main has an equivalent fix.
+
 Build with `make marco`; stage with `scripts/iso/stage-compiz-plugins-main.sh`.
 See [the manual regression probe](../../tests/manual/ezoom/README.md).
 The test must check both application event suppression and visible desktop

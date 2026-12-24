@@ -11,7 +11,7 @@ OUTPUT=${2:-$ROOT/build/compiz}
 mkdir -p "$OUTPUT"
 OUTPUT=$(cd "$OUTPUT" && pwd)
 PATCHES="$ROOT/patches/compiz"
-VERSION=2:0.8.18-9+spaced12.26.1
+VERSION=2:0.8.18-9+spaced12.26.4
 for tool in curl sha256sum dpkg-source patch; do
     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
 done
@@ -43,6 +43,11 @@ dpkg-source --before-build "$source_dir"
 cat > "$build_dir/changelog" <<EOF
 compiz ($VERSION) unstable; urgency=medium
 
+  * core: never manage, grab or configure a window that has left the root
+    window, and never send it a synthetic ConfigureNotify; panel applets
+    stayed 1 pixel wide after login (Spaced #601).
+  * gtk-window-decorator: do not abort when the session bus is unavailable
+    (Spaced #601).
   * decoration: protect decorator pixmaps while creating GLX/Damage references
     so a concurrent theme change cannot trigger the fallback window manager.
   * gtk-window-decorator: put the title-bar button click areas where the

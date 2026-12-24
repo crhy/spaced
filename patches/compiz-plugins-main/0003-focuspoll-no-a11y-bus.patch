@@ -5,7 +5,7 @@ Subject: [PATCH] focuspoll: Do not abort when the accessibility bus is
  unreachable
 
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-Authored-By: Claude Code <noreply@anthropic.com>
 ---
  src/focuspoll/accessibilitywatcher.cpp | 35 ++++++++++++++++++++------
  1 file changed, 28 insertions(+), 7 deletions(-)
