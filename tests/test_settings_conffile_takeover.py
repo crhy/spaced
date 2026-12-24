@@ -85,8 +85,13 @@ class TakeoverTests(base.ConffileUpgradeBehaviourTests):
     def test_the_build_declares_every_file_in_etc(self):
         build = base.read(base.BUILD_SCRIPT)
         self.assertIn('> "$stage/DEBIAN/conffiles"', build)
-        for path in ('etc/init.d', 'etc/kernel', 'etc/apt/apt.conf.d', 'etc/apt/preferences.d'):
+        for path in ('etc/init.d', 'etc/kernel', 'etc/apt/apt.conf.d'):
             self.assertIn(f"! -path '{path}/*'", build)
+        # The patched-package pin (issue #601) is a conffile; the init-system
+        # pins stay ordinary files, so only those two are excluded.
+        for path in ('etc/apt/preferences.d/spaced-init',
+                     'etc/apt/preferences.d/spaced-xorg-abi'):
+            self.assertIn(f"! -path '{path}'", build)
 
 
 if __name__ == '__main__':

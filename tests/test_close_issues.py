@@ -40,6 +40,7 @@ GATE_STEPS = (
     'scripts/check.sh',
     'scripts/printing-gate.sh',
     'scripts/screen-fit-gate.sh',
+    'scripts/tests/panel-logins.sh',
     'scripts/vm/soak-gate.sh',
     'scripts/vm/qemu/install-encrypted.sh',
     'scripts/vm/qemu/published-upgrade-network-gate.sh',
