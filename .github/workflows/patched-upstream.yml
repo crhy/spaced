@@ -48,12 +48,7 @@ jobs:
                 index($0, n ": ") == 1 { inblock = 1; print; next }
                 inblock && /^  / { print; next }
                 inblock { exit }' build/upstream-check.txt)
-            body="$body
-
-The patches in patches/$name/ must move onto the newer upstream source.
-Tracked by issue #601; make release refuses to start once the difference is
-older than 14 days unless a reason is recorded in
-config/patched-upstream-accepted.txt."
+            body=$(printf '%s\n\n%s\n' "$body" "The patches in patches/$name/ must move onto the newer upstream source. Tracked by issue #601; make release refuses to start once the difference is older than 14 days unless a reason is recorded in config/patched-upstream-accepted.txt.")
             number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
               --search "\"$title\" in:title" --json number,title \
               --jq ".[] | select(.title == \"$title\") | .number" | head -1)
