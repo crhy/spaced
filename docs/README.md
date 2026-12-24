@@ -50,6 +50,8 @@ file in those groups.
   backgrounds and Cairo Dock.
 - [COMPIZ.md](dev/COMPIZ.md) — Compiz architecture, runtime behaviour, patches and
   upstream strategy.
+- [COMPIZ-PERFORMANCE.md](dev/COMPIZ-PERFORMANCE.md) — where Compiz spends its start-up
+  and running time, the metadata fix that halved its start-up work, and what is left.
 - [XLIBRE-OPT-IN-TEST-IMAGE.md](dev/XLIBRE-OPT-IN-TEST-IMAGE.md) — the opt-in Xlibre
   test image (#314): its pinned-input guard, the hardware matrix still to fill,
   and the Xorg fallback the #298 ABI guard still protects.
