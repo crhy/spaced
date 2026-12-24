@@ -289,6 +289,10 @@ apt-repo: marco ## Rebuild the update repository into ./spaced-apt (from crhy/sp
 	$(HOST_RUN) scripts/prune-apt-repo.sh --keep $(SPACED_APT_KEEP) \
 		$(foreach protect,$(NEW_PACKAGE_PROTECTS),--protect $(protect)) \
 		--apply "$(abspath $(APT_REPO_DIR))"
+	# The pin file ships inside spaced-mate-default-settings: regenerate it
+	# from the repository being published, so a binary of a patched source is
+	# pinned in the same update that first ships it (issue #601).
+	scripts/gen-patched-pins.sh
 	$(HOST_RUN) scripts/build-apt-repo.sh "$(abspath $(APT_REPO_DIR))"
 	$(HOST_RUN) scripts/tests/test-release-package-payload.sh "$(abspath $(APT_REPO_DIR))"
 	$(HOST_RUN) scripts/tests/test-apt-trust.sh "$(abspath $(APT_REPO_DIR))"

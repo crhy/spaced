@@ -338,9 +338,14 @@ stage_desktop_defaults() {
     # and not what must never be missing or outdated: dpkg puts a conffile in
     # place only when it configures the package, so start scripts, the kernel hook,
     # the APT guard and the pins against another init system stay ordinary files.
+    # The patched-package pin (issue #601) is the exception: it arrives with an
+    # update and an administrator's edit of it must survive that update, so it
+    # is declared as a conffile while the init-system pins stay ordinary files.
     (cd "$stage" && find etc -type f ! -path 'etc/skel/*' \
         ! -path 'etc/init.d/*' ! -path 'etc/kernel/*' \
-        ! -path 'etc/apt/apt.conf.d/*' ! -path 'etc/apt/preferences.d/*' \
+        ! -path 'etc/apt/apt.conf.d/*' \
+        ! -path 'etc/apt/preferences.d/spaced-init' \
+        ! -path 'etc/apt/preferences.d/spaced-xorg-abi' \
         -printf '/%p\n' | LC_ALL=C sort) > "$stage/DEBIAN/conffiles"
 
     build spaced-mate-default-settings "$stage"

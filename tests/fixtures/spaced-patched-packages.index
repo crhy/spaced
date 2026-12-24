@@ -1,0 +1,206 @@
+# Fixture for tests/test_patched_pin_coverage.py (issue #601).
+# Package stanzas of the published Spaced Linux repository
+# (https://crhy.github.io/spaced-apt, dists/spaced/main/binary-amd64/Packages),
+# latest version per binary of every source in patches/, plus two unpatched
+# packages (amdgpu-top, spaced-meta) that must stay out of the pin file.
+
+Package: caja
+Version: 1.26.4-3+spaced12.26.1
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/caja_1.26.4-3+spaced12.26.1_amd64.deb
+
+Package: caja-common
+Version: 1.26.4-3+spaced12.26.1
+Source: caja
+Architecture: all
+Filename: dists/spaced/main/binary-amd64/caja-common_1.26.4-3+spaced12.26.1_all.deb
+
+Package: compiz
+Version: 2:0.8.18-9+spaced12.26.1
+Architecture: all
+Filename: dists/spaced/main/binary-amd64/compiz_0.8.18-9+spaced12.26.1_all.deb
+
+Package: compiz-core
+Version: 2:0.8.18-9+spaced12.26.1
+Source: compiz
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/compiz-core_0.8.18-9+spaced12.26.1_amd64.deb
+
+Package: compiz-gnome
+Version: 2:0.8.18-9+spaced12.26.1
+Source: compiz
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/compiz-gnome_0.8.18-9+spaced12.26.1_amd64.deb
+
+Package: compiz-mate
+Version: 2:0.8.18-9+spaced12.26.1
+Source: compiz
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/compiz-mate_0.8.18-9+spaced12.26.1_amd64.deb
+
+Package: compiz-plugins
+Version: 2:0.8.18-9+spaced12.26.1
+Source: compiz
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/compiz-plugins_0.8.18-9+spaced12.26.1_amd64.deb
+
+Package: compiz-plugins-main
+Version: 2:0.8.18-8+spaced11.26.3
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/compiz-plugins-main_0.8.18-8+spaced11.26.3_amd64.deb
+
+Package: elogind
+Version: 257.13-1+spaced12.26.2
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/elogind_257.13-1+spaced12.26.2_amd64.deb
+
+Package: gir1.2-caja-2.0
+Version: 1.26.4-3+spaced12.26.1
+Source: caja
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/gir1.2-caja-2.0_1.26.4-3+spaced12.26.1_amd64.deb
+
+Package: gir1.2-matepanelapplet-4.0
+Version: 1.27.1-6+spaced12.26.4
+Source: mate-panel
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/gir1.2-matepanelapplet-4.0_1.27.1-6+spaced12.26.4_amd64.deb
+
+Package: libcaja-extension1
+Version: 1.26.4-3+spaced12.26.1
+Source: caja
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/libcaja-extension1_1.26.4-3+spaced12.26.1_amd64.deb
+
+Package: libdecoration0t64
+Version: 2:0.8.18-9+spaced12.26.1
+Source: compiz
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/libdecoration0t64_0.8.18-9+spaced12.26.1_amd64.deb
+
+Package: libelogind-compat
+Version: 257.13-1+spaced12.26.2
+Source: elogind
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/libelogind-compat_257.13-1+spaced12.26.2_amd64.deb
+
+Package: libelogind0
+Version: 257.13-1+spaced12.26.2
+Source: elogind
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/libelogind0_257.13-1+spaced12.26.2_amd64.deb
+
+Package: libmarco-private2
+Version: 1.26.2-6+spaced12.26
+Source: marco
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/libmarco-private2_1.26.2-6+spaced12.26_amd64.deb
+
+Package: libmate-panel-applet-4-1
+Version: 1.27.1-6+spaced12.26.4
+Source: mate-panel
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/libmate-panel-applet-4-1_1.27.1-6+spaced12.26.4_amd64.deb
+
+Package: libpam-elogind
+Version: 257.13-1+spaced12.26.2
+Source: elogind
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/libpam-elogind_257.13-1+spaced12.26.2_amd64.deb
+
+Package: marco
+Version: 1.26.2-6+spaced12.26
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/marco_1.26.2-6+spaced12.26_amd64.deb
+
+Package: marco-common
+Version: 1.26.2-6+spaced12.26
+Source: marco
+Architecture: all
+Filename: dists/spaced/main/binary-amd64/marco-common_1.26.2-6+spaced12.26_all.deb
+
+Package: mate-applet-brisk-menu
+Version: 0.6.2-2+spaced12.26.4
+Source: brisk-menu
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/mate-applet-brisk-menu_0.6.2-2+spaced12.26.4_amd64.deb
+
+Package: mate-control-center
+Version: 1.28.1-1+spaced12.26.2
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/mate-control-center_1.28.1-1+spaced12.26.2_amd64.deb
+
+Package: mate-control-center-common
+Version: 1.28.1-1+spaced12.26.2
+Source: mate-control-center
+Architecture: all
+Filename: dists/spaced/main/binary-amd64/mate-control-center-common_1.28.1-1+spaced12.26.2_all.deb
+
+Package: mate-panel
+Version: 1.27.1-6+spaced12.26.4
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/mate-panel_1.27.1-6+spaced12.26.4_amd64.deb
+
+Package: mate-panel-common
+Version: 1.27.1-6+spaced12.26.4
+Source: mate-panel
+Architecture: all
+Filename: dists/spaced/main/binary-amd64/mate-panel-common_1.27.1-6+spaced12.26.4_all.deb
+
+Package: xnest
+Version: 2:21.1.25-2devuan1+spaced11.26
+Source: xorg-server
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/xnest_21.1.25-2devuan1+spaced11.26_amd64.deb
+
+Package: xorg-server-source
+Version: 2:21.1.25-2devuan1+spaced11.26
+Source: xorg-server
+Architecture: all
+Filename: dists/spaced/main/binary-amd64/xorg-server-source_21.1.25-2devuan1+spaced11.26_all.deb
+
+Package: xserver-common
+Version: 2:21.1.25-2devuan1+spaced11.26
+Source: xorg-server
+Architecture: all
+Filename: dists/spaced/main/binary-amd64/xserver-common_21.1.25-2devuan1+spaced11.26_all.deb
+
+Package: xserver-xephyr
+Version: 2:21.1.25-2devuan1+spaced11.26
+Source: xorg-server
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/xserver-xephyr_21.1.25-2devuan1+spaced11.26_amd64.deb
+
+Package: xserver-xorg-core
+Version: 2:21.1.25-2devuan1+spaced11.26
+Source: xorg-server
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/xserver-xorg-core_21.1.25-2devuan1+spaced11.26_amd64.deb
+
+Package: xserver-xorg-dev
+Version: 2:21.1.25-2devuan1+spaced11.26
+Source: xorg-server
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/xserver-xorg-dev_21.1.25-2devuan1+spaced11.26_amd64.deb
+
+Package: xserver-xorg-legacy
+Version: 2:21.1.25-2devuan1+spaced11.26
+Source: xorg-server
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/xserver-xorg-legacy_21.1.25-2devuan1+spaced11.26_amd64.deb
+
+Package: xvfb
+Version: 2:21.1.25-2devuan1+spaced11.26
+Source: xorg-server
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/xvfb_21.1.25-2devuan1+spaced11.26_amd64.deb
+
+Package: amdgpu-top
+Version: 0.11.5-1
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/amdgpu-top_0.11.5-1_amd64.deb
+
+Package: spaced-meta
+Version: 12.26.3-1
+Architecture: all
+Filename: dists/spaced/main/binary-amd64/spaced-meta_12.26.3-1_all.deb
