@@ -957,18 +957,20 @@ class DesktopIconRepairLoginCostTests(unittest.TestCase):
         target = self.desktop / 'watched-stranded.txt'
         watcher = self.run_watcher()
         try:
-            # Touch until the directory monitors are armed and the event
-            # lands; each attempt waits out the settle debounce so a landed
-            # event is not pushed back by the next touch.
-            deadline = time.time() + 25
-            while time.time() < deadline and not (self.state / 'gio-calls').exists():
-                target.unlink(missing_ok=True)
-                target.write_text('')
-                time.sleep(3)
-            self.assertTrue((self.state / 'gio-calls').exists(),
-                            'the watcher never reacted to a desktop file change')
+            # Wait for the events themselves, with generous limits: a loaded
+            # test run can take long to start Xvfb and Python, and a quick
+            # event ends each wait at once. Change the file only once the
+            # directory monitors are armed, and only once, so no later change
+            # pushes back the watcher's settle timer.
             self.assertTrue(self._wait_until(
-                lambda: (self.state / 'gio-writes').exists(), 10),
+                lambda: self._watching(watcher, self.desktop), 120),
+                'the watcher never started watching the desktop')
+            target.write_text('')
+            self.assertTrue(self._wait_until(
+                lambda: (self.state / 'gio-calls').exists(), 120),
+                'the watcher never reacted to a desktop file change')
+            self.assertTrue(self._wait_until(
+                lambda: (self.state / 'gio-writes').exists(), 120),
                 'the named stranded file was never repaired')
             # Give the write's own re-trigger a chance to fire before asserting.
             time.sleep(3)
@@ -994,6 +996,28 @@ class DesktopIconRepairLoginCostTests(unittest.TestCase):
             if predicate():
                 return True
             time.sleep(0.2)
+        return False
+
+    @staticmethod
+    def _watching(watcher, directory):
+        """True once the watcher's Python process holds an inotify watch on
+        directory, which GLib adds while the directory monitor is created."""
+        st = os.stat(directory)
+        # fdinfo prints the kernel's device number: major << 20 | minor.
+        mark = f' ino:{st.st_ino:x} sdev:{os.major(st.st_dev) << 20 | os.minor(st.st_dev):x} '
+        for proc in Path('/proc').iterdir():
+            if not proc.name.isdigit():
+                continue
+            try:
+                # After the command name: state, ppid, pgrp, session, ...
+                if int((proc / 'stat').read_text().rsplit(')', 1)[1].split()[3]) != watcher.pid:
+                    continue
+                if b'spaced-desktop-icon-repair' not in (proc / 'cmdline').read_bytes():
+                    continue
+                if any(mark in info.read_text() for info in (proc / 'fdinfo').iterdir()):
+                    return True
+            except (OSError, ValueError, IndexError):
+                continue
         return False
 
 
