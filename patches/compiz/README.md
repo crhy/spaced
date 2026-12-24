@@ -98,3 +98,13 @@ goes idle after 160 ms of CPU time instead of 260 ms (more saved on slower
 machines). The measurements are in
 [Compiz performance](../../docs/dev/COMPIZ-PERFORMANCE.md). Drop it when
 upstream compiz-core has it.
+
+The ninth patch logs X errors instead of dropping them. Compiz counted them
+for its own checks and printed them only when built with `DEBUG`, so nothing in
+`~/.xsession-errors` showed a request failing. Most are harmless races (a window
+destroyed while Compiz still works on it), so each kind of error is logged once
+with the request and the resource, then again at 10, 100, 1000, ... errors of
+that kind. 3000 windows created and destroyed as fast as possible cause about
+33,000 errors, which make 10 log lines; a quiet start logs one. Reproduce with
+`scripts/tests/compiz-errors/x-errors.sh`. Drop it when upstream compiz-core has
+it.

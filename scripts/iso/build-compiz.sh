@@ -51,6 +51,8 @@ compiz ($VERSION) unstable; urgency=medium
   * core: find each option in the metadata once instead of searching the
     whole translated metadata file for every setting; start-up takes 100 ms
     less CPU time.
+  * core: log X errors instead of dropping them: each kind once, then at 10,
+    100, 1000, ... errors of that kind.
   * decoration: protect decorator pixmaps while creating GLX/Damage references
     so a concurrent theme change cannot trigger the fallback window manager.
   * gtk-window-decorator: put the title-bar button click areas where the

@@ -1,0 +1,238 @@
+From d7c1c494b1367b0f8f4882f7620066ff2cfe6e45 Mon Sep 17 00:00:00 2001
+From: rhY Thornton <21183395+crhy@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 21:48:32 -0800
+Subject: [PATCH] core: Log X errors instead of dropping them
+
+errorHandler () counted X errors for compCheckForError () and dropped
+them unless Compiz was built with DEBUG, so nothing in the log showed a
+request failing.  Most X errors in a compositing window manager are
+harmless races, such as a client destroying a window that Compiz is
+still working on, so logging each one would flood the log.
+
+Record each error by kind (error code, request and minor code) in the
+handler, and write the log from the main loop, where X requests are
+allowed: the first error of each kind with the name of the request and
+the resource, and a line each time that kind reaches 10, 100, 1000, ...
+errors.  Extension requests are named after their extension, which is
+looked up the first time one fails.  Errors of more than 64 kinds, and
+errors on X connections that are not Compiz's displays, are counted
+together.
+
+3000 windows created and destroyed as fast as possible caused about
+33,000 errors, which now make 10 lines in the log.  A quiet start logs
+one line, for a window that went away while Compiz was starting.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/display.c | 181 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 181 insertions(+)
+
+diff --git a/src/display.c b/src/display.c
+index 6196f22..5139c91 100644
+--- a/src/display.c
++++ b/src/display.c
+@@ -1777,6 +1777,182 @@ translateXiEvent (CompDisplay *d, XEvent *event, XIDeviceEvent *xiDevEv)
+ }
+ #endif /* USE_XI2_EVENTS */
+ 
++/* X errors are recorded by errorHandler () and logged from the main loop,
++   because an error handler must not make X requests.  Most of them are
++   harmless races, a client destroying a window that Compiz still works on,
++   so the first error of each kind is logged with its details, and after
++   that a line at 10, 100, 1000, ... errors of that kind. */
++typedef struct _CompXErrorKind {
++    unsigned char error;
++    unsigned char request;
++    unsigned char minor;
++    XID		  resource; /* of the first one */
++    unsigned long count;
++    unsigned long next;	    /* log again at this count */
++} CompXErrorKind;
++
++#define MAX_X_ERROR_KINDS 64
++
++static CompXErrorKind xErrorKinds[MAX_X_ERROR_KINDS];
++static int	      nXErrorKinds = 0;
++
++/* Errors of more kinds than that, or on other X connections (which may
++   belong to other threads), are only counted. */
++static unsigned long otherXErrors = 0;
++static unsigned long otherXErrorsNext = 1;
++
++static Bool xErrorsToLog = FALSE;
++
++static void
++recordXError (Display	  *dpy,
++	      XErrorEvent *e)
++{
++    CompXErrorKind *k;
++    CompDisplay	   *d;
++    int		   i;
++
++    for (d = core.displays; d; d = d->next)
++	if (d->display == dpy)
++	    break;
++
++    /* While the first display is set up, nothing else runs yet. */
++    if (!d && core.displays)
++    {
++	if (++otherXErrors >= otherXErrorsNext)
++	    xErrorsToLog = TRUE;
++
++	return;
++    }
++
++    for (i = 0; i < nXErrorKinds; i++)
++    {
++	k = &xErrorKinds[i];
++
++	if (k->error   == e->error_code   &&
++	    k->request == e->request_code &&
++	    k->minor   == e->minor_code)
++	    break;
++    }
++
++    if (i == nXErrorKinds)
++    {
++	if (nXErrorKinds == MAX_X_ERROR_KINDS)
++	{
++	    if (++otherXErrors >= otherXErrorsNext)
++		xErrorsToLog = TRUE;
++
++	    return;
++	}
++
++	k = &xErrorKinds[nXErrorKinds++];
++
++	k->error    = e->error_code;
++	k->request  = e->request_code;
++	k->minor    = e->minor_code;
++	k->resource = e->resourceid;
++	k->count    = 0;
++	k->next	    = 1;
++    }
++
++    if (++xErrorKinds[i].count >= xErrorKinds[i].next)
++	xErrorsToLog = TRUE;
++}
++
++static void
++getXRequestName (Display *dpy,
++		 int	 major,
++		 int	 minor,
++		 char	 *name,
++		 int	 size)
++{
++    static char *extensionNames[128]; /* by major opcode - 128 */
++    static Bool haveExtensionNames = FALSE;
++
++    if (major < 128)
++    {
++	char number[16];
++
++	snprintf (number, sizeof (number), "%d", major);
++	XGetErrorDatabaseText (dpy, "XRequest", number, "", name, size);
++	if (!*name)
++	    snprintf (name, size, "request %d", major);
++
++	return;
++    }
++
++    if (!haveExtensionNames)
++    {
++	char **list;
++	int  n, i, opcode, event, error;
++
++	list = XListExtensions (dpy, &n);
++	for (i = 0; list && i < n; i++)
++	    if (XQueryExtension (dpy, list[i], &opcode, &event, &error) &&
++		opcode >= 128 && opcode < 256)
++		extensionNames[opcode - 128] = strdup (list[i]);
++
++	if (list)
++	    XFreeExtensionList (list);
++
++	haveExtensionNames = TRUE;
++    }
++
++    if (extensionNames[major - 128])
++	snprintf (name, size, "%s request %d",
++		  extensionNames[major - 128], minor);
++    else
++	snprintf (name, size, "extension request %d.%d", major, minor);
++}
++
++static void
++logXErrors (Display *dpy)
++{
++    char error[256], request[256];
++    int	 i;
++
++    xErrorsToLog = FALSE;
++
++    for (i = 0; i < nXErrorKinds; i++)
++    {
++	CompXErrorKind *k = &xErrorKinds[i];
++
++	if (k->count < k->next)
++	    continue;
++
++	XGetErrorText (dpy, k->error, error, sizeof (error));
++	getXRequestName (dpy, k->request, k->minor, request, sizeof (request));
++
++	if (k->next == 1)
++	{
++	    compLogMessage ("core", CompLogLevelWarn,
++			    "X error %d (%s) from %s on resource 0x%lx, "
++			    "%lu so far; logged again at 10, 100, 1000, ... "
++			    "errors like it",
++			    k->error, error, request, k->resource, k->count);
++	    k->next = 10;
++	}
++	else
++	{
++	    compLogMessage ("core", CompLogLevelWarn,
++			    "X error %d (%s) from %s: %lu so far",
++			    k->error, error, request, k->count);
++	}
++
++	while (k->next <= k->count)
++	    k->next *= 10;
++    }
++
++    if (otherXErrors >= otherXErrorsNext)
++    {
++	compLogMessage ("core", CompLogLevelWarn,
++			"%lu X errors of other kinds or on other connections",
++			otherXErrors);
++
++	while (otherXErrorsNext <= otherXErrors)
++	    otherXErrorsNext *= 10;
++    }
++}
++
+ void
+ eventLoop (void)
+ {
+@@ -1799,6 +1975,9 @@ eventLoop (void)
+ 	if (restartSignal || shutDown)
+ 	    break;
+ 
++	if (xErrorsToLog)
++	    logXErrors (core.displays->display);
++
+ 	for (d = core.displays; d; d = d->next)
+ 	{
+ 	    if (d->dirtyPluginList)
+@@ -2253,6 +2432,8 @@ errorHandler (Display     *dpy,
+ 
+     errors++;
+ 
++    recordXError (dpy, e);
++
+ #ifdef DEBUG
+     XGetErrorDatabaseText (dpy, "XlibMessage", "XError", "", str, 128);
+     fprintf (stderr, "%s", str);
+-- 
+2.55.0
+
