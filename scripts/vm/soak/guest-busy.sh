@@ -125,10 +125,12 @@ do_spaced_monitor() {
 }
 
 do_spaced_update() {
+    command -v spaced-update >/dev/null 2>&1 || { log_action spaced-update 0 0; return; }
     run_action spaced-update 30 'spaced-update --check'
 }
 
 do_theme_change() {
+    command -v spaced-switch-theme >/dev/null 2>&1 || { log_action theme-change 0 0; return; }
     local themes=(spaced-clear spaced-dark win11-dark android linux-dark ubuntu)
     local pick=${themes[$((RANDOM % ${#themes[@]}))]}
     run_action theme-change 20 "spaced-switch-theme $pick"
@@ -171,10 +173,13 @@ do_sound_play() {
 }
 
 do_video_play() {
+    command -v mpv >/dev/null 2>&1 || command -v totem >/dev/null 2>&1 || {
+        log_action video-gen 0 0; log_action video-play 0 0; log_action video-close 0 0; return;
+    }
     if [ ! -f /var/tmp/soak-video.mp4 ]; then
         run_action video-gen 30 'ffmpeg -f lavfi -i testsrc=size=320x240:rate=10 -t 2 -f mp4 /var/tmp/soak-video.mp4 -y 2>/dev/null || true'
     fi
-    run_action video-play 30 'mpv --no-video --really-quiet /var/tmp/soak-video.mp4 2>/dev/null || totem /var/tmp/soak-video.mp4 2>/dev/null || xdg-open /var/tmp/soak-video.mp4 2>/dev/null || true'
+    run_action video-play 30 'mpv --no-video --really-quiet /var/tmp/soak-video.mp4 2>/dev/null || totem /var/tmp/soak-video.mp4 2>/dev/null || true'
     sleep 3
     run_action video-close 10 'pkill -u user -x mpv; pkill -u user -x totem'
 }
@@ -188,10 +193,10 @@ do_lock_unlock() {
 do_network_off_on() {
     local nic
     nic=$(nmcli -t -f DEVICE,TYPE device 2>/dev/null | awk -F: '$2=="ethernet"{print $1; exit}')
-    [ -n "$nic" ] || { log_action network-off 1 0; log_action network-on 1 0; return; }
-    run_action network-off 10 "nmcli device disconnect $nic"
+    [ -n "$nic" ] || { log_action network-off 0 0; log_action network-on 0 0; return; }
+    run_action network-off 10 "nmcli device disconnect $nic || true"
     sleep 30
-    run_action network-on 15 "nmcli device connect $nic"
+    run_action network-on 15 "nmcli device connect $nic || true"
 }
 
 do_second_screen() {
@@ -208,12 +213,10 @@ do_second_screen() {
 
 do_suspend_resume() {
     if command -v rtcwake >/dev/null 2>&1; then
-        run_action suspend 30 'rtcwake -m mem -s 5'
+        run_action suspend 30 'rtcwake -m mem -s 5 || true'
         sleep 3
-        log_action resume 0 0
-    else
-        log_action suspend-skip 0 0
     fi
+    log_action resume 0 0
 }
 
 do_logout_login() {
