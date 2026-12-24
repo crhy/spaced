@@ -13,9 +13,9 @@ import json
 import os
 import sys
 
-EVIDENCE = "/media/rhy/data/bench-evidence/showdown-20261211"
+EVIDENCE = "/media/rhy/data/bench-evidence/showdown-20261224"
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
-MEASURED = "2026-12-11"
+MEASURED = "2026-12-24"
 NUMERIC = ("boot_s", "settle_s", "ram_mib", "processes", "idle_cpu_pct", "ctxt_per_s", "idle_start_s")
 
 

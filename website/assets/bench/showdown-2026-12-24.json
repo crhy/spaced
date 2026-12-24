@@ -1,17 +1,6 @@
 {
-  "measured": "2026-12-11",
+  "measured": "2026-12-24",
   "distros": [
-    {
-      "distro": "Spaced 12.26.1",
-      "status": "Measured",
-      "boot_s": 27,
-      "settle_s": 27.4,
-      "ram_mib": 270.7,
-      "processes": 128,
-      "idle_cpu_pct": 0.03,
-      "ctxt_per_s": 98.4,
-      "idle_start_s": 300
-    },
     {
       "distro": "Spaced 11.26.3",
       "status": "Measured",
@@ -19,8 +8,8 @@
       "settle_s": 24.6,
       "ram_mib": 236.6,
       "processes": 131,
-      "idle_cpu_pct": 0.24,
-      "ctxt_per_s": 165,
+      "idle_cpu_pct": 0.02,
+      "ctxt_per_s": 78.8,
       "idle_start_s": 300.4
     },
     {
@@ -102,33 +91,6 @@
     }
   ],
   "phoronix": [
-    {
-      "distro": "Spaced 12.26.1",
-      "bench": "zstd compression",
-      "value": 1335.7,
-      "unit": "MB/s",
-      "better": "higher",
-      "test": "pts/compress-zstd",
-      "metric": "compression-level-3-compression-speed"
-    },
-    {
-      "distro": "Spaced 12.26.1",
-      "bench": "zstd decompression",
-      "value": 1697.2,
-      "unit": "MB/s",
-      "better": "higher",
-      "test": "pts/compress-zstd",
-      "metric": "compression-level-3-decompression-speed"
-    },
-    {
-      "distro": "Spaced 12.26.1",
-      "bench": "SQLite speed test",
-      "value": 64.263,
-      "unit": "Seconds",
-      "better": "lower",
-      "test": "pts/sqlite-speedtest",
-      "metric": "timed-time-size-1-000"
-    },
     {
       "distro": "Spaced 11.26.3",
       "bench": "zstd compression",

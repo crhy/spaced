@@ -1,9 +1,9 @@
-/* Benchmarks section: draws inline SVG charts from assets/bench/showdown-2026-12-11.json.
+/* Benchmarks section: draws inline SVG charts from assets/bench/showdown-2026-12-24.json.
    No external libraries; charts resize with the window. */
 (function () {
   'use strict';
   var SVG_NS = 'http://www.w3.org/2000/svg';
-  var DATA_URL = 'assets/bench/showdown-2026-12-11.json';
+  var DATA_URL = 'assets/bench/showdown-2026-12-24.json';
 
   var IDLE_METRICS = [
     { key: 'boot_s', title: 'Boot to desktop', unit: ' s' },
