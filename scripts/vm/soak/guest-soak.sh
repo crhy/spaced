@@ -113,6 +113,22 @@ prepare() {
             >> "$DIR/busy.log" 2>&1 < /dev/null &
         log "soak prepare: busy loop started for $minutes minutes (pid $!)"
     fi
+
+    # --- the test leak (only when LEAK_MB is set) ----------------------------
+    # A deliberate memory leak for the FAIL proof run. Allocates MB per minute.
+    if [ -n "${LEAK_MB:-}" ]; then
+        setsid nohup python3 -c "
+import sys, time
+mb = int(sys.argv[1])
+end = time.time() + 3600
+chunks = []
+while time.time() < end:
+    chunks.append(bytearray(1024 * 1024))
+    time.sleep(60.0 / mb)
+" "$LEAK_MB" >> "$DIR/leak.log" 2>&1 < /dev/null &
+        log "soak prepare: test leak started at $LEAK_MB MB/min (pid $!)"
+    fi
+
     sleep 5
     if [ -d "$DIR/samples" ]; then
         echo SOAK-PREP-OK
