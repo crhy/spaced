@@ -46,6 +46,12 @@ exit 0
     'meson': """#!/bin/sh
 exit 0
 """,
+    'ninja': """#!/bin/sh
+if [ "${SPACED_TEST_FAIL_BUILD:-0}" = 1 ]; then
+    exit 1
+fi
+exit 0
+""",
     'dpkg-source': """#!/bin/sh
 case "$1" in
     --no-check)
@@ -105,7 +111,10 @@ def make_repo(temp, name):
     (root / 'scripts/iso').mkdir(parents=True)
     shutil.copy(ROOT / f'scripts/iso/build-{name}.sh', root / 'scripts/iso')
     shutil.copy(ROOT / 'VERSION', root / 'VERSION')
-    shutil.copytree(ROOT / 'patches' / name, root / 'patches' / name)
+    # brisk-menu builds from the fork, not from patches/.
+    patches = ROOT / 'patches' / name
+    if patches.is_dir():
+        shutil.copytree(patches, root / 'patches' / name)
     return root
 
 
@@ -128,6 +137,11 @@ def source_trees(output):
     return sorted(p.name for p in Path(output).glob('source.*'))
 
 
+def brisk_deb_name():
+    release = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
+    return f'mate-applet-brisk-menu_0.7.0-1+spaced{release}_amd64.deb'
+
+
 class BuildScriptCleanupTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -140,7 +154,10 @@ class BuildScriptCleanupTests(unittest.TestCase):
                 output = Path(self._tmp.name) / f'out-{name}'
                 result = run_build(root, name, '--build', output)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertTrue((output / 'artifacts/dummy.deb').exists())
+                artifact = (brisk_deb_name() if name == 'brisk-menu'
+                            else 'dummy.deb')
+                self.assertTrue((output / 'artifacts' / artifact).exists(),
+                                f'{name} produced no {artifact}')
                 self.assertEqual(source_trees(output), [],
                                  f'{name} left its source tree behind')
                 self.assertFalse(list(Path(output).glob('check.*')),
@@ -153,8 +170,14 @@ class BuildScriptCleanupTests(unittest.TestCase):
                 output = Path(self._tmp.name) / f'prep-{name}'
                 result = run_build(root, name, '--prepare-only', output)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(len(source_trees(output)), 1,
-                                 f'{name} --prepare-only must keep its tree')
+                if name == 'brisk-menu':
+                    # The fork build keeps its fixed source tree and names the
+                    # prepared tree in prepared-source instead of source.*.
+                    self.assertTrue((output / 'prepared-source').is_file(),
+                                    f'{name} --prepare-only must keep its tree')
+                else:
+                    self.assertEqual(len(source_trees(output)), 1,
+                                     f'{name} --prepare-only must keep its tree')
 
     def test_a_failed_build_removes_its_source_tree(self):
         for name in SCRIPTS:
