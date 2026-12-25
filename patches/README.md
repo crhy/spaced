@@ -56,3 +56,20 @@ files an issue), the APT pin from `scripts/gen-patched-pins.sh` (issue #601)
 keeps the rebuilt packages ahead of Devuan's, and `make release` refuses to
 start on a divergence older than 14 days without a reason in
 `config/patched-upstream-accepted.txt`.
+## Before a patch goes upstream
+
+Every project has its own rules; read its contribution guide first and follow it.
+
+**MATE Desktop** (<https://github.com/mate-desktop/.github/blob/master/CONTRIBUTING.md>, read 2026-12-25):
+
+- AI help is welcome and gets no special treatment. Whoever sends the patch is
+  responsible for every line and must be able to explain and defend it, so the
+  sender gets a plain explanation of the patch before it is sent.
+- Build and test it against the current upstream source first.
+- One small, focused problem per commit. No reformatting, no side changes.
+- AI help is named with `Assisted-by: Claude Code`. `Co-Authored-By` with an AI
+  account is not allowed there.
+- Short commit messages: the problem and the fix, written for people.
+
+A question from a maintainer to the sender ("did you review this?") is answered
+by the sender in person. A patch upstream declines can still stay in Spaced.
