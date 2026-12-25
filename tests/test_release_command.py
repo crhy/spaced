@@ -60,7 +60,7 @@ def run_release(**env_overrides):
 
 class ReleaseCommandTest(unittest.TestCase):
     def test_dry_run_lists_every_gate_in_order(self):
-        proc = run_release(VERSION=VERSION, DRY_RUN="1")
+        proc = run_release(VERSION=VERSION, DRY_RUN="1", SPACED_SOAK="1")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn(f"release {VERSION}: 0 failed", proc.stdout)
         positions = []

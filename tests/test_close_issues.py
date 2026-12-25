@@ -306,7 +306,9 @@ class ReleaseGateTests(unittest.TestCase):
             Path(name).write_text(commit)
         for keep, last in (('0', 'not run'), ('1', 'PASS')):
             result = subprocess.run(('bash', 'scripts/release-gate.sh'), cwd=self.repo, text=True,
-                                    capture_output=True, env={**os.environ, 'KEEP_GOING': keep})
+                                    capture_output=True,
+                                    env={**os.environ, 'KEEP_GOING': keep, 'SPACED_SOAK': '1',
+                                         'SOAK_FREE_MIN_GB': '1'})
             self.assertEqual(result.returncode, 1)
             report = (self.repo / 'build/release-gate/12.26.4/report.md').read_text()
             self.assertIn('| live-checks | FAIL (exit 3) |', report)
