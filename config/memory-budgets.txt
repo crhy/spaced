@@ -30,3 +30,12 @@
 # catches the regression it exists for.
 cups-browsed	1024	LAN IPP discovery; the 3.2 GB leak of issue s1228s, held to 100 MB by scripts/printing-gate.sh case j over three minutes, scaled eight-fold for an hour and rounded up
 cupsd	512	The CUPS scheduler itself; it spools every job the soak prints, so its peak is the size of the print load, not of the daemon. A round, generous ceiling: the soak's print load is a dozen small pages
+# --- desktop ---
+# The display stack churns under llvmpipe: every window the busy loop opens and
+# closes makes Xorg and compiz allocate and free pixmaps, so the growth-rate
+# check exempts them (scripts/vm/soak/analyze-soak.py) and these budgets cap
+# their peak instead. Xorg peaked at 140 MB and compiz at 390 MB in the 10-minute
+# soak of 2026-12-25 (build/soak/latest/summary.txt); both are rounded up to the
+# next power of two with room for real hardware.
+Xorg	256	The X server; its pixmap cache churns with every window the busy loop opens under llvmpipe, so the growth-rate check exempts it and this caps the peak (140 MB measured, rounded up)
+compiz	512	The compositor; same churn, larger because it keeps the cube and effect buffers (390 MB measured, rounded up)

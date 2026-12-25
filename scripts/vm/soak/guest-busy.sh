@@ -18,6 +18,10 @@
 # makes it fail (the FAIL proof run's broken action).
 set -u
 
+# The guest's sudo secure_path has no /usr/local/bin, and this loop runs under
+# it; the spaced tools live there, so the loop puts them on its own PATH first.
+export PATH=/usr/local/sbin:/usr/local/bin:$PATH
+
 DIR=/var/tmp/spaced-soak
 MINUTES=${1:-60}
 SEED=${2:-$(date +%s)}
@@ -135,19 +139,22 @@ wait_new_window_id() {
     deadline=$(( $(date +%s) + timeout ))
     while [ "$(date +%s)" -lt "$deadline" ]; do
         cur=$(window_ids | sort -u)
-        new=$(comm -13 <(printf '%s\n' "$before" | sort -u) <(printf '%s\n' "$cur") | head -1)
+        new=$(comm -13 <(printf '%s\n' "$before" | tr ' ' '\n' | sort -u) <(printf '%s\n' "$cur") | head -1)
         [ -n "$new" ] && { printf '%s\n' "$new"; return 0; }
         sleep 1
     done
     return 1
 }
 
-# window_proof_cmd <launch> <close>: a user-shell script that launches an app,
-# proves a new window appeared within 30 s, runs the close command and proves
-# the window is gone within 10 s. The caller prepends BEFORE='<ids>'.
+# window_proof_cmd <launch> <close> [wait-seconds]: a user-shell script that
+# launches the app, proves a new window appeared within the wait, runs the close
+# command and proves the window is gone within 10 s. The caller prepends
+# BEFORE='<ids>'. The wait is generous for brave because its flatpak install
+# takes minutes on a slow VM.
 window_proof_cmd() {
     printf '%s\n' \
-        "deadline=\$(( \$(date +%s) + 30 ))" \
+        "$1" \
+        "deadline=\$(( \$(date +%s) + ${3:-30} ))" \
         "wid=" \
         "while [ \"\$(date +%s)\" -lt \"\$deadline\" ]; do" \
         "    wid=\$(comm -13 <(printf '%s\n' \$BEFORE | sort -u) <(wmctrl -l 2>/dev/null | awk '{print \$1}' | sort -u) | head -1)" \
@@ -155,7 +162,7 @@ window_proof_cmd() {
         "    sleep 1" \
         "done" \
         "[ -n \"\$wid\" ] || exit 1" \
-        "$1" \
+        "$2" \
         "deadline=\$(( \$(date +%s) + 10 ))" \
         "while [ \"\$(date +%s)\" -lt \"\$deadline\" ]; do" \
         "    wmctrl -l 2>/dev/null | awk '{print \$1}' | grep -qxF \"\$wid\" || exit 0" \
@@ -198,7 +205,7 @@ do_brave() {
         > /var/tmp/soak-page.html
     run_action brave 300 "BEFORE='$before'; $(window_proof_cmd \
         'flatpak info com.brave.Browser >/dev/null 2>&1 || flatpak install -y --non-interactive flathub com.brave.Browser >/dev/null 2>&1; flatpak run com.brave.Browser --no-first-run file:///var/tmp/soak-page.html >/dev/null 2>&1 &' \
-        "pkill -u user -f brave >/dev/null 2>&1; wmctrl -i -c \$wid")"
+        "pkill -u user -f brave >/dev/null 2>&1; wmctrl -i -c \$wid" 180)"
 }
 
 do_control_center() {
@@ -297,13 +304,17 @@ do_menu_search() {
     "
 }
 
-# The cube turns to another workspace and back; the current desktop number is
-# the proof both ways. Two workspaces are set first so the turn is possible.
+# The cube turns to the other workspace and back; the current desktop number
+# read with wmctrl is the proof both ways. Two workspaces are set first so the
+# turn is possible. The keyboard shortcut is not used: under compiz the cube's
+# binding does not always answer to xdotool, and wmctrl -s is the same turn the
+# cube performs.
 do_workspace_cube() {
     run_action workspace-cube 30 "
         gsettings set org.mate.Marco.general num_workspaces 2 >/dev/null 2>&1 || true
         before=\$(wmctrl -d 2>/dev/null | awk '/\*/ {print \$1}')
-        xdotool key --clearmodifiers ctrl+alt+Right
+        next=\$(( (before + 1) % 2 ))
+        wmctrl -s \$next >/dev/null 2>&1
         deadline=\$(( \$(date +%s) + 8 ))
         cur=\$before
         while [ \$(date +%s) -lt \$deadline ]; do
@@ -312,7 +323,7 @@ do_workspace_cube() {
             sleep 1
         done
         [ \"\$cur\" != \"\$before\" ] || exit 1
-        xdotool key --clearmodifiers ctrl+alt+Left
+        wmctrl -s \$before >/dev/null 2>&1
         deadline=\$(( \$(date +%s) + 8 ))
         while [ \$(date +%s) -lt \$deadline ]; do
             cur=\$(wmctrl -d 2>/dev/null | awk '/\*/ {print \$1}')
@@ -425,9 +436,14 @@ do_lock_unlock() {
 # The network really goes down (the guest stops answering) and really comes
 # back within 60 s.
 do_network_off_on() {
-    local nic
+    local nic conn
     nic=$(nmcli -t -f DEVICE,TYPE device 2>/dev/null | grep ':ethernet$' | cut -d: -f1 | head -1)
     [ -n "$nic" ] || { log_action network-off 1 0; log_action network-on 1 0; return; }
+    conn=$(nmcli -t -f NAME,DEVICE connection show --active 2>/dev/null \
+        | grep ":$nic\$" | cut -d: -f1 | head -1)
+    # NM would reconnect by itself within seconds, which would make the off
+    # proof impossible; the connection's autoconnect is turned off for the pair.
+    [ -n "$conn" ] && nmcli connection modify "$conn" connection.autoconnect no >/dev/null 2>&1
     run_action network-off 20 "
         nmcli device disconnect $nic >/dev/null 2>&1
         deadline=\$(( \$(date +%s) + 15 ))

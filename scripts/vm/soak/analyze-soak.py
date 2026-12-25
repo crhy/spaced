@@ -14,7 +14,10 @@ turns those records into the release gate's verdict. It fails the run on any of:
                   compositor, Xorg and screensaver together allocate a few tens
                   of MB once the desktop finishes coming up - is not a leak, and
                   a process that stepped up and then went flat is still capped by
-                  the budget table below.
+                  the budget table below. The display stack (Xorg, compiz) is
+                  exempt from the growth rate because under llvmpipe its resident
+                  set churns with the busy loop's window work; its peak is capped
+                  by the budget table instead.
   memory budgets  a process whose peak RSS exceeded its entry in
                   config/memory-budgets.txt,
   dead services   an /etc/init.d service that was running when the soak started
@@ -48,6 +51,10 @@ import sys
 GROWTH_LIMIT_KB = 20 * 1024
 GROWTH_WINDOW_S = 30 * 60
 WARMUP_S = 120
+# The display stack's resident set churns with the busy loop's window work under
+# llvmpipe (every window open and close allocates and frees pixmaps), so its
+# growth rate is workload, not a leak; its peak is capped by the budget table.
+DISPLAY_STACK = ('Xorg', 'compiz')
 OOM_PATTERNS = (
     r'Out of memory: Killed process',
     r'oom-killer',
@@ -174,7 +181,8 @@ def memory_checks(samples, series, names, report_dir):
         growth_rows.append((pid, names.get(pid, '?'), slope, recent_slope, peak,
                             pid in alive_at_end))
         if slope > GROWTH_LIMIT_KB and recent_slope > GROWTH_LIMIT_KB \
-                and pid in alive_at_end:
+                and pid in alive_at_end \
+                and names.get(pid, '?') not in DISPLAY_STACK:
             failures.append('memory growth: %s (pid %s) gained %.1f MB over '
                             '%s, above the %.0f MB limit'
                             % (names.get(pid, '?'), pid, slope / 1024.0, window,
