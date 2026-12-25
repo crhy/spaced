@@ -47,7 +47,9 @@
 # guest need room the repository's own filesystem does not have),
 # SOAK_REUSE_DISK (0 forces a fresh install even when the cache is warm),
 # SOAK_KEEP_DISK (1 keeps the soak guest's overlay for inspection),
-# SOAK_FREE_MIN_GB (20), SOAK_INSTALL_TIMEOUT (1500), SOAK_VNC_PORT (127).
+# SOAK_FREE_MIN_GB (20), SOAK_INSTALL_TIMEOUT (1500), SOAK_VNC_PORT (127),
+# LEAK_MB (the test leak's MB per minute), SOAK_BREAK_ACTION (forces one busy
+# action to fail every iteration, for the FAIL proof run).
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -62,7 +64,7 @@ SESSION=$SOAK/serial-session.py
 GUEST_SOAK=$SOAK/guest-soak.sh
 GUEST_SAMPLER=$SOAK/guest-sampler.sh
 GUEST_BUSY=$SOAK/guest-busy.sh
-APPLET_WIDTHS=$ROOT/scripts/tests/panel-race/applet-widths.py
+APPLET_WIDTHS=$PROJECT_ROOT/scripts/tests/panel-race/applet-widths.py
 ANALYZE=$SOAK/analyze-soak.py
 REPORT_ROOT=$PROJECT_ROOT/build/soak
 
@@ -320,6 +322,7 @@ qemu-system-x86_64 \
     -drive "file=$RUN_DIR/overlay.qcow2,if=virtio,format=qcow2" \
     -rtc base=utc \
     -netdev "user,id=n0" -device "e1000,netdev=n0" \
+    -audiodev "none,id=snd0" -device intel-hda -device "hda-duplex,audiodev=snd0" \
     -serial "unix:$RUN_DIR/serial.sock,server=on,wait=off" \
     -boot order=c \
     > "$RUN_DIR/qemu.log" 2>&1 &
@@ -337,6 +340,7 @@ python3 "$SESSION" \
     --user "$GUEST_USER" --password "$GUEST_PASSWORD" \
     --script "$GUEST_SOAK" --sampler "$GUEST_SAMPLER" --busy "$GUEST_BUSY" \
     --applet-widths "$APPLET_WIDTHS" ${LEAK_MB:+--leak "$LEAK_MB"} \
+    ${SOAK_BREAK_ACTION:+--break "$SOAK_BREAK_ACTION"} \
     --minutes "$SOAK_MINUTES" \
     --printer-host 10.0.2.2 --printer-port "$PRINTER_PORT" --printer-name "$PRINTER_NAME" \
     --boot-timeout 420 --prepare-timeout 420 \

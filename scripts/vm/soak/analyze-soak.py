@@ -23,7 +23,11 @@ turns those records into the release gate's verdict. It fails the run on any of:
   duplicates      a singleton from config/singleton-processes.txt running more
                   than once in any sample, judged by scripts/vm/qemu/
                   duplicates-check.py itself, unmodified,
-  kernel trouble  an oops or an OOM kill in the guest's dmesg.
+  kernel trouble  an oops or an OOM kill in the guest's dmesg,
+  busy setup      a command the busy loop needs missing from the guest image
+                  (setup.txt), a test-setup failure listed at the start,
+  busy actions    an action that failed more than twice in a row or in more
+                  than 5% of its attempts.
 
 Every sample is also recorded under --report so a FAIL can be read back: the
 growth and budget series, the service table, and duplicates-check.py's own
@@ -376,10 +380,25 @@ DAEMONS = ('mate-panel', 'compiz', 'mate-settings-daemon')
 
 
 def busy_checks(guest_dir, samples, report_dir):
-    """The busy loop verdict: seed, action failures, daemon restarts, applet
-    widths, crash files. Returns (failures, lines)."""
+    """The busy loop verdict: setup, seed, action failures, daemon restarts,
+    applet widths, crash files. Returns (failures, lines)."""
     failures = []
     lines = ['== busy loop']
+
+    setup_path = os.path.join(guest_dir, 'setup.txt')
+    setup_missing = []
+    if os.path.isfile(setup_path):
+        with open(setup_path, encoding='utf-8', errors='replace') as handle:
+            for raw in handle:
+                line = raw.strip()
+                if line.startswith('missing:'):
+                    setup_missing.append(line[len('missing:'):].strip())
+    if setup_missing:
+        failures.append('test setup: the guest image is missing commands the '
+                        'busy loop needs: %s' % ', '.join(setup_missing))
+        lines.append('setup: missing commands: %s' % ', '.join(setup_missing))
+    else:
+        lines.append('setup: every command the busy loop needs is in the image')
 
     seed_path = os.path.join(guest_dir, 'seed.txt')
     if os.path.isfile(seed_path):
@@ -390,7 +409,7 @@ def busy_checks(guest_dir, samples, report_dir):
         lines.append('seed: <missing>')
 
     actions_path = os.path.join(guest_dir, 'actions.tsv')
-    action_failures = {}
+    attempts = {}
     if os.path.isfile(actions_path):
         with open(actions_path, encoding='utf-8', errors='replace') as handle:
             for raw in handle:
@@ -402,18 +421,37 @@ def busy_checks(guest_dir, samples, report_dir):
                     rc_int = int(rc)
                 except ValueError:
                     continue
-                if rc_int != 0:
-                    action_failures.setdefault(action, []).append((epoch, rc))
-        repeated = {action: fails for action, fails in action_failures.items()
-                    if len(fails) >= 3}
-        for action, fails in sorted(repeated.items()):
-            failures.append('action %s failed %d times: %s'
-                            % (action, len(fails),
-                               ', '.join('epoch %s rc=%s' % (epoch, rc)
-                                         for epoch, rc in fails[:5])))
-        lines.append('%d distinct actions failed at least once' % len(action_failures))
+                attempts.setdefault(action, []).append((epoch, rc_int))
     else:
         lines.append('no actions.tsv in the guest records')
+
+    total_attempts = sum(len(rows) for rows in attempts.values())
+    total_failures = sum(1 for rows in attempts.values()
+                         for _epoch, rc in rows if rc != 0)
+    lines.append('%d action attempts, %d failed' % (total_attempts, total_failures))
+    failing_actions = 0
+    for action, rows in sorted(attempts.items()):
+        fails = [(epoch, rc) for epoch, rc in rows if rc != 0]
+        if not fails:
+            continue
+        failing_actions += 1
+        # The rule: an action fails the run when it fails more than twice in a
+        # row, or in more than 5% of its attempts. Exactly two in a row and
+        # exactly 5% pass.
+        max_run = run = 0
+        for _epoch, rc in rows:
+            run = run + 1 if rc != 0 else 0
+            max_run = max(max_run, run)
+        rate = len(fails) / len(rows)
+        if max_run > 2 or rate > 0.05:
+            failures.append('action %s failed in %d of %d attempts (longest run '
+                            '%d): %s'
+                            % (action, len(fails), len(rows), max_run,
+                               ', '.join('epoch %s rc=%s' % (epoch, rc)
+                                         for epoch, rc in fails[:5])))
+    lines.append('%d distinct actions failed at least once' % failing_actions)
+    if 'suspend-not-tested' in attempts:
+        lines.append('suspend: not tested (the VM cannot suspend)')
 
     daemon_restarts = []
     for daemon in DAEMONS:
@@ -549,8 +587,9 @@ def main():
     else:
         lines.append('PASS: no memory growth, no budget overrun, no dead '
                      'service, no duplicate singleton, no kernel oops or OOM, '
-                     'no repeated action failure, no daemon restart, no thin '
-                     'applet, no crash file or xsession segfault')
+                     'no setup gap, no action failure beyond the rules, no '
+                     'daemon restart, no thin applet, no crash file or '
+                     'xsession segfault')
     summary = '\n'.join(lines) + '\n'
     with open(args.out, 'w', encoding='utf-8') as handle:
         handle.write(summary)
