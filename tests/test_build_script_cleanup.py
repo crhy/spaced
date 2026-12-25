@@ -37,6 +37,30 @@ done
     'sha256sum': """#!/bin/sh
 exit 0
 """,
+    # The Brisk Menu build fetches its MATE development packages with
+    # apt-get download when they are not system-installed. The hermetic user
+    # namespace cannot run apt's http method (the _apt privilege drop fails),
+    # so the stub lays down real minimal debs the script can unpack.
+    'apt-get': """#!/bin/sh
+case "$1" in
+    download)
+        shift
+        ma=$(dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null || echo x86_64-linux-gnu)
+        for pkg in "$@"; do
+            d=$(mktemp -d)
+            mkdir -p "$d/DEBIAN" "$d/usr/lib/$ma/pkgconfig"
+            printf 'Package: %s\\nVersion: 0\\nArchitecture: amd64\\nMaintainer: stub\\nDescription: stub\\n' "$pkg" > "$d/DEBIAN/control"
+            printf '2.0\\n' > "$d/debian-binary"
+            printf 'prefix=/usr\\nName: %s\\nDescription: stub\\n' "$pkg" > "$d/usr/lib/$ma/pkgconfig/$pkg.pc"
+            ( cd "$d/DEBIAN" && tar -czf ../control.tar.gz . )
+            ( cd "$d" && tar -czf data.tar.gz usr && ar r "$pkg.deb" debian-binary control.tar.gz data.tar.gz )
+            mv "$d/$pkg.deb" .
+            rm -rf "$d"
+        done
+        ;;
+esac
+exit 0
+""",
     'dpkg-checkbuilddeps': """#!/bin/sh
 exit 0
 """,
