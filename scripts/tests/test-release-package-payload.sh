@@ -44,7 +44,8 @@ themes = work / 'themes'
 wallpapers = work / 'wallpapers'
 for path in ('usr/local/bin/install-spaced-linux', 'usr/local/bin/spaced-live-session',
              'etc/skel/Desktop/install-spaced-linux.desktop',
-             'usr/share/spaced-themes/cairo-dock/launchers/04-install.desktop'):
+             'usr/share/spaced-themes/cairo-dock/launchers/04-install.desktop',
+             'usr/local/bin/spaced-app-action'):
     assert not (payload / path).exists(), f'Live-only entrypoint delivered by upgrade: {path}'
     assert not (themes / path).exists(), f'Live-only entrypoint delivered by upgrade: {path}'
     assert not (wallpapers / path).exists(), f'Live-only entrypoint delivered by upgrade: {path}'
@@ -56,7 +57,6 @@ for path in ('usr/lib/spaced-linux/spaced-update.py', 'usr/lib/spaced-linux/spac
              'usr/lib/spaced-linux/spaced-nvidia-helper',
              'usr/lib/spaced-linux/spaced-nvidia-installer.py',
              'usr/local/bin/gnome-software', 'usr/local/bin/spaced-suggest-app',
-             'usr/local/bin/spaced-app-action',
              'usr/local/bin/spaced-hotkey-action',
              'usr/local/bin/spaced-first-login-repair',
              'etc/apt/apt.conf.d/60spaced-transaction-guard',

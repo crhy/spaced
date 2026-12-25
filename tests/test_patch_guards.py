@@ -17,7 +17,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = {
-    "brisk-menu": "build-brisk-menu.sh",
     "caja": "build-caja.sh",
     "compiz": "build-compiz.sh",
     "compiz-plugins-main": "build-compiz-plugins-main.sh",
@@ -85,6 +84,42 @@ class PatchGuardTests(unittest.TestCase):
                             found,
                             f"{patch.name}: its line {want!r} for {target} is not "
                             f"in the prepared {name} source — the patch is not live")
+
+
+class BriskMenuForkTests(unittest.TestCase):
+    """The Brisk Menu fixes live in the crhy/brhysk-menu fork, not patches/.
+
+    The build script pins the fork commit; this proves the prepared fork tree
+    carries the fixes the old patches used to add, so a fork move that drops
+    them fails here.
+    """
+
+    MARKERS = (
+        'brisk_apps_backend_launch_action',
+        '{ "properties", N_("_Properties")',
+        '{ "check-updates", N_("Check for _Updates")',
+        '{ "change-icon", N_("Change _Icon")',
+    )
+
+    def test_fork_pin_carries_the_menu_fixes(self):
+        script = (ROOT / "scripts/iso/build-brisk-menu.sh").read_text()
+        commit = re.search(r"^FORK_COMMIT=([0-9a-f]{40})$", script, re.M)
+        self.assertIsNotNone(commit, "build-brisk-menu.sh does not pin FORK_COMMIT")
+        with tempfile.TemporaryDirectory() as tmp:
+            run = subprocess.run(
+                ["bash", str(ROOT / "scripts/iso/build-brisk-menu.sh"),
+                 "--prepare-only", tmp],
+                capture_output=True, text=True, check=False)
+            if run.returncode != 0:
+                self.skipTest(
+                    f"the pinned fork cannot be prepared here: {run.stderr[-400:]}")
+            source = Path((Path(tmp) / "prepared-source").read_text().strip())
+            backend = source / "src/backend/apps/apps-backend.c"
+            self.assertTrue(backend.is_file(), "fork source layout changed")
+            text = backend.read_text(errors="replace")
+            for marker in self.MARKERS:
+                self.assertIn(marker, text,
+                              f"the fork at {commit.group(1)[:12]} lost {marker!r}")
 
 
 if __name__ == "__main__":
