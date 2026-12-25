@@ -210,7 +210,7 @@ echo "Prepared fork source: $SRCTREE"
     -cJf "${SOURCE}_0.7.0.orig.tar.xz" -C "$SRC" . )
 ( cd "$OUTPUT" && dpkg-source -b "$SRCTREE" >/dev/null )
 ( cd "$STAGE" && dpkg-deb --build . "$OUTPUT/artifacts/${PACKAGE}_${VERSION}_${ARCH}.deb" >/dev/null )
-for artifact in "$OUTPUT"/${SOURCE}_*.dsc "$OUTPUT"/${SOURCE}_*.orig.tar.* "$OUTPUT"/${SOURCE}_*.debian.tar.*; do
+for artifact in "$OUTPUT"/"$SOURCE"_*.dsc "$OUTPUT"/"$SOURCE"_*.orig.tar.* "$OUTPUT"/"$SOURCE"_*.debian.tar.*; do
     [[ -f $artifact ]] && mv "$artifact" "$OUTPUT/artifacts/"
 done
 echo "Brhysk Menu package and source: $OUTPUT/artifacts"
