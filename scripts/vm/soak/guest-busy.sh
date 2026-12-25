@@ -204,7 +204,7 @@ do_brave() {
         printf '<html><head><title>soak page</title></head><body>soak</body></html>\n' \
         > /var/tmp/soak-page.html
     run_action brave 300 "BEFORE='$before'; $(window_proof_cmd \
-        'flatpak info com.brave.Browser >/dev/null 2>&1 || flatpak install -y --non-interactive flathub com.brave.Browser >/dev/null 2>&1; flatpak run com.brave.Browser --no-first-run file:///var/tmp/soak-page.html >/dev/null 2>&1 &' \
+        'flatpak info com.brave.Browser >/dev/null 2>&1 || flatpak install -y flathub com.brave.Browser >/dev/null 2>&1; flatpak run com.brave.Browser --no-first-run file:///var/tmp/soak-page.html >/dev/null 2>&1 &' \
         "pkill -u user -f brave >/dev/null 2>&1; wmctrl -i -c \$wid" 180)"
 }
 
@@ -304,30 +304,34 @@ do_menu_search() {
     "
 }
 
-# The cube turns to the other workspace and back; the current desktop number
-# read with wmctrl is the proof both ways. Two workspaces are set first so the
-# turn is possible. The keyboard shortcut is not used: under compiz the cube's
-# binding does not always answer to xdotool, and wmctrl -s is the same turn the
-# cube performs.
-do_workspace_cube() {
-    run_action workspace-cube 30 "
-        gsettings set org.mate.Marco.general num_workspaces 2 >/dev/null 2>&1 || true
-        before=\$(wmctrl -d 2>/dev/null | awk '/\*/ {print \$1}')
-        next=\$(( (before + 1) % 2 ))
-        wmctrl -s \$next >/dev/null 2>&1
+# The image's compiz has no workspace plugin (no libworkspace.so), so there is
+# only one desktop and wmctrl -s cannot turn a cube. The action proves a real
+# window switch instead: another window is activated and _NET_ACTIVE_WINDOW is
+# proved to follow, then the original window is proved to come back.
+do_window_switch() {
+    find_session_env
+    run_action window-switch 45 "
+        list=\$(wmctrl -l 2>/dev/null | grep -v 'Bottom Panel\|Desktop')
+        n=\$(printf '%s\n' \"\$list\" | grep -c .)
+        if [ \"\$n\" -lt 2 ]; then
+            mate-terminal >/dev/null 2>&1 &
+            sleep 5
+            list=\$(wmctrl -l 2>/dev/null | grep -v 'Bottom Panel\|Desktop')
+        fi
+        cur=\$(printf '0x%08x' \$(xdotool getactivewindow 2>/dev/null))
+        other=\$(printf '%s\n' \"\$list\" | awk -v c=\"\$cur\" 'NF && \$1 != c {print \$1; exit}')
+        [ -n \"\$other\" ] || exit 1
+        wmctrl -i -a \$other
         deadline=\$(( \$(date +%s) + 8 ))
-        cur=\$before
         while [ \$(date +%s) -lt \$deadline ]; do
-            cur=\$(wmctrl -d 2>/dev/null | awk '/\*/ {print \$1}')
-            [ \"\$cur\" != \"\$before\" ] && break
+            [ \"\$(printf '0x%08x' \$(xdotool getactivewindow 2>/dev/null))\" = \$other ] && break
             sleep 1
         done
-        [ \"\$cur\" != \"\$before\" ] || exit 1
-        wmctrl -s \$before >/dev/null 2>&1
+        [ \"\$(printf '0x%08x' \$(xdotool getactivewindow 2>/dev/null))\" = \$other ] || exit 1
+        wmctrl -i -a \$cur
         deadline=\$(( \$(date +%s) + 8 ))
         while [ \$(date +%s) -lt \$deadline ]; do
-            cur=\$(wmctrl -d 2>/dev/null | awk '/\*/ {print \$1}')
-            [ \"\$cur\" = \"\$before\" ] && exit 0
+            [ \"\$(printf '0x%08x' \$(xdotool getactivewindow 2>/dev/null))\" = \$cur ] && exit 0
             sleep 1
         done
         exit 1
@@ -369,10 +373,11 @@ do_window_manipulate() {
         exit 1
     "
     run_action window-move 15 "
+        wmctrl -i -r $wid -b remove,maximized_vert,maximized_horz
         wmctrl -i -r $wid -e 0,100,100,600,400
         deadline=\$(( \$(date +%s) + 8 ))
         while [ \$(date +%s) -lt \$deadline ]; do
-            wmctrl -l -G 2>/dev/null | grep -q \" \$wid .* 100,100,600,400 \" && exit 0
+            wmctrl -l -G 2>/dev/null | awk -v id=$wid '\$1 == id {print \$3}' | grep -qx '100,100,600,400' && exit 0
             sleep 1
         done
         exit 1
@@ -443,8 +448,11 @@ do_network_off_on() {
         | grep ":$nic\$" | cut -d: -f1 | head -1)
     # NM would reconnect by itself within seconds, which would make the off
     # proof impossible; the connection's autoconnect is turned off for the pair.
+    # The disconnect and the connect run as root: as the desktop user nmcli's
+    # device disconnect is refused by polkit and the proof would never see a
+    # dead network.
     [ -n "$conn" ] && nmcli connection modify "$conn" connection.autoconnect no >/dev/null 2>&1
-    run_action network-off 20 "
+    run_root_action network-off 20 "
         nmcli device disconnect $nic >/dev/null 2>&1
         deadline=\$(( \$(date +%s) + 15 ))
         while [ \$(date +%s) -lt \$deadline ]; do
@@ -454,7 +462,7 @@ do_network_off_on() {
         exit 1
     "
     sleep 30
-    run_action network-on 90 "
+    run_root_action network-on 90 "
         nmcli device connect $nic >/dev/null 2>&1
         deadline=\$(( \$(date +%s) + 60 ))
         while [ \$(date +%s) -lt \$deadline ]; do
@@ -535,7 +543,7 @@ do_logout_login() {
 # --- the action list ----------------------------------------------------------
 ACTIONS_LIST=(
     caja pluma terminal brave control-center sound-manager spaced-monitor
-    spaced-update theme-change wallpaper-change menu-search workspace-cube
+    spaced-update theme-change wallpaper-change menu-search window-switch
     window-manipulate file-copy sound-play lock-unlock
     network-off-on second-screen suspend-resume
 )
@@ -585,7 +593,7 @@ while :; do
         theme-change) do_theme_change ;;
         wallpaper-change) do_wallpaper_change ;;
         menu-search) do_menu_search ;;
-        workspace-cube) do_workspace_cube ;;
+        window-switch) do_window_switch ;;
         window-manipulate) do_window_manipulate ;;
         file-copy) do_file_copy ;;
         sound-play) do_sound_play ;;
