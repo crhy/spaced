@@ -1786,8 +1786,9 @@ assert "org.mate.panel.toplevel.background:/org/mate/panel/toplevels/$id/backgro
 assert 'case "$panel_position"' in switcher and "left)" in switcher \
     and "x-right" in switcher, \
     "theme switcher does not place vertical panels"
-assert 'brisk_dark=${panel_dark:-$dark}' in switcher, \
-    "theme switcher cannot keep a light application theme readable on a dark panel"
+assert "com.solus-project.brisk-menu dark-theme" not in switcher, \
+    "the theme switcher must not push the menu dark theme; Brhysk Menu's " \
+    "dark-theme is auto and follows the desktop theme itself"
 assert '/usr/local/bin/spaced-theme-opacity "$THEME_ID"' in switcher, \
     "theme switching does not apply theme-owned compositor opacity"
 assert opacity_helper_path.stat().st_mode & 0o111, \
@@ -2018,14 +2019,12 @@ assert "as_zoom_in_button = <Shift><Super>Button4" in compiz_text \
     and "as_zoom_out_button = <Shift><Super>Button5" in compiz_text, \
     "the ezoom wheel chord that takes the grab has moved"
 
-brisk_patch = Path("patches/brisk-menu/0001-add-spaced-context-actions.patch").read_text(encoding="utf-8")
-assert all(action in brisk_patch for action in
-           ("_Properties", "_Uninstall", "Check for _Updates", "Change _Icon")), \
-    "the Brisk patch is missing an application context action (issue #354)"
-assert "g_object_ref(info)" in brisk_patch and "g_object_unref(info)" in brisk_patch, \
-    "the Brisk patch does not preserve application-info ownership (issue #354)"
-assert len(Path("patches/brisk-menu/sources.sha256").read_text(encoding="utf-8").split()) == 6, \
-    "the Brisk Menu source archives are not pinned by SHA-256"
+brisk_build = Path("scripts/iso/build-brisk-menu.sh").read_text(encoding="utf-8")
+assert "FORK_REPO=https://github.com/crhy/brhysk-menu" in brisk_build and \
+       "FORK_COMMIT=93892ed091256c8f84d3af6d68264924693cfb82" in brisk_build, \
+    "the Brisk Menu build does not pin the crhy/brhysk-menu fork (issue #354)"
+assert not Path("patches/brisk-menu").exists(), \
+    "the Brisk Menu fixes live in the fork, not in patches/brisk-menu"
 for brisk_script, needle in (("scripts/iso/build-marco-chroot.sh", "build-brisk-menu.sh"),
                              ("scripts/iso/build-local-packages.sh", "stage-brisk-menu.sh"),
                              ("scripts/build-apt-repo.sh", "brisk_artifacts"),
