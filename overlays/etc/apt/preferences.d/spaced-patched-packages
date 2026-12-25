@@ -1,4 +1,4 @@
-Explanation: Rebuilt from patches/brisk-menu; the Spaced build survives
+Explanation: Rebuilt from the crhy fork of brisk-menu; the Spaced build survives
 Explanation: a Devuan update of the same package (issue #601).
 Explanation: 990 beats Devuan's 500 and stays below 1000: nothing is
 Explanation: downgraded and an administrator's own pin can still win.

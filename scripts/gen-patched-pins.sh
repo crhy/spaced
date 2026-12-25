@@ -44,6 +44,14 @@ for dir in "$ROOT"/patches/*/; do
     patched[${source##*/}]=1
 done
 
+# Sources built from a fork rather than from patches/ still need the pin:
+# their binaries come from the Spaced repository too, and a Devuan update of
+# the same source must not replace them.
+FORK_SOURCES=(brisk-menu)
+for source in "${FORK_SOURCES[@]}"; do
+    patched[$source]=1
+done
+
 declare -A group
 cur_package=
 cur_source=
@@ -76,7 +84,12 @@ flush
     for source in $(printf '%s\n' "${!group[@]}" | LC_ALL=C sort); do
         # shellcheck disable=SC2086  # word splitting is wanted: one name per line
         names=$(printf '%s\n' ${group[$source]} | LC_ALL=C sort -u | paste -sd' ')
-        echo "Explanation: Rebuilt from patches/$source; the Spaced build survives"
+        if [[ -d "$ROOT/patches/$source" ]]; then
+            from="patches/$source"
+        else
+            from="the crhy fork of $source"
+        fi
+        echo "Explanation: Rebuilt from $from; the Spaced build survives"
         echo "Explanation: a Devuan update of the same package (issue #601)."
         echo "Explanation: 990 beats Devuan's 500 and stays below 1000: nothing is"
         echo "Explanation: downgraded and an administrator's own pin can still win."
