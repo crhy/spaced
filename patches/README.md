@@ -20,7 +20,7 @@ automated runtime test, the table says so and relies on the source guard.
 | brisk-menu/0003 | The panel menu button icon can be changed and restored per user | #379 | in our fork https://github.com/crhy/brhysk-menu (Brisk Menu itself is archived) | guard test |
 | brisk-menu/0004 | Two Menu buttons on one panel left the first empty; each backend keeps its own state | #595 | in our fork https://github.com/crhy/brhysk-menu (Brisk Menu itself is archived) | guard test |
 | caja/0001 | A move falling back to copy+delete lost the chosen conflict destination | mate-desktop/caja#1888, PR merged upstream | backport; remove when the distro package carries it | guard test |
-| caja/0002 | View menu and Ctrl+H did not persist the hidden-files preference | #379 | https://github.com/mate-desktop/caja/pull/1957, open (2026-12-24); drop when the distro package carries it | guard test |
+| caja/0002 | View menu and Ctrl+H did not persist the hidden-files preference | #379 | https://github.com/mate-desktop/caja/pull/1957, open (2026-12-25); Spaced keeps it even if MATE prefers the old behaviour | guard test |
 | caja/0003 | Newly mounted volumes were clamped behind the panel instead of wrapped | mate-desktop/caja#85, commit 333e272 merged upstream | backport; remove when the distro package carries it | guard test |
 | caja/0004 | The desktop wallpaper was stretched, not rendered at device resolution, on scaled screens | #460 | upstream reworked this code; a new version for master is being prepared | guard test |
 | compiz/0001 | Title-bar button click areas sat offset from the drawn buttons | #279 | https://gitlab.com/compiz/compiz-core/-/merge_requests/190, open (2026-12-24); drop when the distro package carries it | scripts/tests/titlebar-hit-test.sh; guard test |
