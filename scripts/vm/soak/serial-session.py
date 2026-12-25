@@ -238,6 +238,9 @@ def main():
     parser.add_argument('--password', default='spaced')
     parser.add_argument('--script', required=True)
     parser.add_argument('--sampler', required=True)
+    parser.add_argument('--busy', default='')
+    parser.add_argument('--applet-widths', default='')
+    parser.add_argument('--leak', default='')
     parser.add_argument('--minutes', required=True)
     parser.add_argument('--out', required=True)
     parser.add_argument('--printer-host', default='10.0.2.2')
@@ -257,10 +260,15 @@ def main():
         print('SERIAL: shell is up', flush=True)
         guest.push(args.sampler, '/usr/local/sbin/spaced-soak-sampler.sh')
         guest.push(args.script, '/tmp/spaced-soak.sh')
+        if args.busy:
+            guest.push(args.busy, '/usr/local/sbin/spaced-soak-busy.sh')
+        if args.applet_widths:
+            guest.push(args.applet_widths, '/usr/local/bin/spaced-applet-widths.py')
         print('SERIAL: guest-side scripts are in place', flush=True)
 
-        guest.run("/tmp/spaced-soak.sh prepare %s %s %s %s"
-                  % (args.minutes, args.printer_host, args.printer_port,
+        leak_env = "export LEAK_MB=%s; " % args.leak if args.leak else ""
+        guest.run("%s/tmp/spaced-soak.sh prepare %s %s %s %s"
+                  % (leak_env, args.minutes, args.printer_host, args.printer_port,
                      args.printer_name),
                   rb'SOAK-PREP-(OK|FAIL)', args.prepare_timeout, 'the prepare step')
         print('SERIAL: services are up, the sampler is running', flush=True)

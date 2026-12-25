@@ -48,6 +48,20 @@ DRY=0
 # The network gate needs no root of its own, but make passes this through.
 ROOT_RUN=${SPACED_GATE_ROOT_RUN:-sudo}
 
+# The soak runs once per release line (month.year): the first published tag of
+# the line soaks it, later patch releases skip it. SPACED_SOAK=1 forces it.
+MONTH_YEAR=$(printf '%s' "$VERSION" | cut -d. -f1,2)
+SOAK_RUN=1
+SOAK_SKIPPED_WITH=
+if [[ ${SPACED_SOAK:-0} != 1 ]]; then
+    _other_tag=$(git tag --list "v${MONTH_YEAR}*" --sort=v:refname 2>/dev/null \
+                 | grep -Fxv "v$VERSION" | head -1)
+    if [[ -n $_other_tag ]]; then
+        SOAK_RUN=0
+        SOAK_SKIPPED_WITH=$_other_tag
+    fi
+fi
+
 STEP_NAMES=()
 STEP_DESCS=()
 STEP_RCS=()
@@ -114,7 +128,17 @@ run_all_steps() {
     run_step "idle-duplicates-gate" bash $vm/idle-duplicates-gate.sh "$ISO"
     run_step "undo-update-gate" bash $vm/undo-update-gate.sh "$ISO"
     run_step "boot-fallback-gate" bash $vm/boot-fallback-gate.sh "$ISO"
-    run_step "soak-gate (full length)" env SOAK_MINUTES=60 bash scripts/vm/soak-gate.sh
+    if (( SOAK_RUN )); then
+        run_step "soak-gate (full length)" env SOAK_MINUTES=60 bash scripts/vm/soak-gate.sh
+    else
+        STEP_NAMES+=("soak-gate")
+        STEP_DESCS+=("SKIPPED ($MONTH_YEAR was soaked with $SOAK_SKIPPED_WITH)")
+        STEP_RCS+=("")
+        if (( DRY )); then
+            echo "STEP: soak-gate"
+            echo "DRY_RUN: SKIPPED ($MONTH_YEAR was soaked with $SOAK_SKIPPED_WITH)"
+        fi
+    fi
 }
 
 if (( DRY )); then
@@ -131,6 +155,31 @@ if [[ -n $(git status --porcelain 2>/dev/null) ]]; then
     echo "release gate: the working tree is not clean; commit or stash first" >&2
     git status --porcelain | head -20 >&2
     exit 2
+fi
+
+# The soak needs 20 GB of free disk for its VM rig. Check it at the very start,
+# before two hours of other gates run, so a full disk fails fast (23 December
+# the disk filled up and the soak never started).
+if (( SOAK_RUN )); then
+    FREE_MIN_GB=${SOAK_FREE_MIN_GB:-20}
+    work_candidates=()
+    [ -n "${SOAK_WORK_DIR:-}" ] && work_candidates+=("$SOAK_WORK_DIR")
+    work_candidates+=(/media/rhy/data/spaced-soak-gate "$ROOT/build/soak/work")
+    disk_ok=0
+    for candidate in "${work_candidates[@]}"; do
+        mkdir -p "$candidate" 2>/dev/null || continue
+        available_gb=$(df -BG --output=avail "$candidate" 2>/dev/null | tail -n 1 | tr -dc '0-9')
+        if [ -n "$available_gb" ] && (( available_gb >= FREE_MIN_GB )); then
+            disk_ok=1
+            break
+        fi
+    done
+    if (( ! disk_ok )); then
+        echo "release gate: the soak will run but no work directory has ${FREE_MIN_GB} GB free" >&2
+        echo "  tried: ${work_candidates[*]}" >&2
+        echo "  free space for the soak VM rig; clear disk or set SOAK_WORK_DIR" >&2
+        exit 2
+    fi
 fi
 
 # The previous release is the newest v* tag that is not the candidate itself:

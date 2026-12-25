@@ -101,6 +101,34 @@ prepare() {
     setsid nohup /usr/local/sbin/spaced-soak-sampler.sh "$minutes" \
         >> "$DIR/sampler.log" 2>&1 < /dev/null &
     log "soak prepare: sampler started for $minutes minutes (pid $!)"
+
+    # --- the busy loop ------------------------------------------------------
+    # Drives the desktop user's real session: opens and closes apps, changes
+    # theme and wallpaper, manipulates windows, copies files, plays sound and
+    # video, locks and unlocks, logs out and back in every 15 minutes, toggles
+    # the network, and suspends/resumes if the VM supports it. Random seeded
+    # order; the seed is printed in the summary.
+    if [ -x /usr/local/sbin/spaced-soak-busy.sh ]; then
+        setsid nohup /usr/local/sbin/spaced-soak-busy.sh "$minutes" \
+            >> "$DIR/busy.log" 2>&1 < /dev/null &
+        log "soak prepare: busy loop started for $minutes minutes (pid $!)"
+    fi
+
+    # --- the test leak (only when LEAK_MB is set) ----------------------------
+    # A deliberate memory leak for the FAIL proof run. Allocates MB per minute.
+    if [ -n "${LEAK_MB:-}" ]; then
+        setsid nohup python3 -c "
+import sys, time
+mb = int(sys.argv[1])
+end = time.time() + 3600
+chunks = []
+while time.time() < end:
+    chunks.append(bytearray(1024 * 1024))
+    time.sleep(60.0 / mb)
+" "$LEAK_MB" >> "$DIR/leak.log" 2>&1 < /dev/null &
+        log "soak prepare: test leak started at $LEAK_MB MB/min (pid $!)"
+    fi
+
     sleep 5
     if [ -d "$DIR/samples" ]; then
         echo SOAK-PREP-OK
@@ -116,6 +144,16 @@ finish() {
     ps -eo pid=,ppid=,user=,comm=,args= > "$DIR/final.ps" 2>&1
     ls -l /etc/rc5.d/ /etc/init.d/ > "$DIR/services-enabled.tsv" 2>&1
     { free -m; df -m; cat /proc/meminfo; } >> "$DIR/meminfo.txt" 2>&1
+
+    # Crash files and xsession errors: the guest user's segfaults land here.
+    mkdir -p "$DIR/crash"
+    cp -a /var/crash/* "$DIR/crash/" 2>/dev/null || true
+    su - user -c 'cat ~/.xsession-errors' > "$DIR/xsession-errors.txt" 2>&1
+
+    # Applet widths after the last login: any applet 1 px wide is a panel bug.
+    su - user -c 'DISPLAY=:0 XAUTHORITY=/run/user/1000/lightdm-0 \
+        python3 /usr/local/bin/spaced-applet-widths.py' > "$DIR/applet-widths.txt" 2>&1
+
     echo SOAK-FIN-OK
 }
 

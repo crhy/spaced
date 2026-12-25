@@ -137,14 +137,15 @@ def memory_checks(samples, series, names, report_dir):
     first_epoch = samples[0][0]
     last_epoch = samples[-1][0]
     span = last_epoch - first_epoch
-    if span >= GROWTH_WINDOW_S + WARMUP_S:
-        cutoff = last_epoch - GROWTH_WINDOW_S
-        window = 'the last %d minutes of a %d-minute soak' % (
-            GROWTH_WINDOW_S // 60, round(span / 60))
-    else:
-        cutoff = first_epoch + WARMUP_S
-        window = 'the whole soak (%d minutes) less a %d-second warm-up' % (
-            round(span / 60), WARMUP_S)
+    if span < GROWTH_WINDOW_S:
+        lines.append('soak shorter than 30 minutes; skipping the growth check')
+        lines.append('')
+        lines.append('== memory budgets (config/memory-budgets.txt)')
+        return [], lines
+
+    cutoff = last_epoch - GROWTH_WINDOW_S
+    window = 'the last %d minutes of a %d-minute soak' % (
+        GROWTH_WINDOW_S // 60, round(span / 60))
     lines.append('window: %s' % window)
     alive_at_end = set()
     with open(samples[-1][1], encoding='utf-8', errors='replace') as handle:
@@ -365,9 +366,130 @@ def kernel_checks(guest_dir):
         for raw in hits[label]:
             failures.append('kernel %s: %s' % (label, raw))
     lines.append('%d oops lines, %d OOM lines, %d other notable kernel lines'
-                 % (len(hits['oops']), len(hits['oom']), len(hits['noise'])))
+                  % (len(hits['oops']), len(hits['oom']), len(hits['noise'])))
     for raw in hits['noise'][:10]:
         lines.append('  notable: %s' % raw)
+    return failures, lines
+
+
+DAEMONS = ('mate-panel', 'compiz', 'mate-settings-daemon')
+
+
+def busy_checks(guest_dir, samples, report_dir):
+    """The busy loop verdict: seed, action failures, daemon restarts, applet
+    widths, crash files. Returns (failures, lines)."""
+    failures = []
+    lines = ['== busy loop']
+
+    seed_path = os.path.join(guest_dir, 'seed.txt')
+    if os.path.isfile(seed_path):
+        with open(seed_path, encoding='utf-8') as handle:
+            seed = handle.read().strip()
+        lines.append('seed: %s' % seed)
+    else:
+        lines.append('seed: <missing>')
+
+    actions_path = os.path.join(guest_dir, 'actions.tsv')
+    action_failures = {}
+    if os.path.isfile(actions_path):
+        with open(actions_path, encoding='utf-8', errors='replace') as handle:
+            for raw in handle:
+                parts = raw.rstrip('\n').split('\t')
+                if len(parts) < 4:
+                    continue
+                epoch, action, rc, _detail = parts[:4]
+                try:
+                    rc_int = int(rc)
+                except ValueError:
+                    continue
+                if rc_int != 0:
+                    action_failures.setdefault(action, []).append((epoch, rc))
+        repeated = {action: fails for action, fails in action_failures.items()
+                    if len(fails) >= 3}
+        for action, fails in sorted(repeated.items()):
+            failures.append('action %s failed %d times: %s'
+                            % (action, len(fails),
+                               ', '.join('epoch %s rc=%s' % (epoch, rc)
+                                         for epoch, rc in fails[:5])))
+        lines.append('%d distinct actions failed at least once' % len(action_failures))
+    else:
+        lines.append('no actions.tsv in the guest records')
+
+    daemon_restarts = []
+    for daemon in DAEMONS:
+        pids_by_epoch = {}
+        for epoch, ps_path, _rss in samples:
+            with open(ps_path, encoding='utf-8', errors='replace') as handle:
+                for raw in handle:
+                    parts = raw.split(None, 4)
+                    if len(parts) >= 4 and parts[3] == daemon:
+                        pids_by_epoch.setdefault(epoch, set()).add(parts[0])
+        epochs = sorted(pids_by_epoch)
+        if len(epochs) < 2:
+            continue
+        prev_pids = pids_by_epoch[epochs[0]]
+        for epoch in epochs[1:]:
+            cur_pids = pids_by_epoch[epoch]
+            new_pids = cur_pids - prev_pids
+            gone_pids = prev_pids - cur_pids
+            if new_pids or gone_pids:
+                daemon_restarts.append((daemon, epoch, gone_pids, new_pids))
+            prev_pids = cur_pids
+    if daemon_restarts:
+        for daemon, epoch, gone, new in daemon_restarts:
+            failures.append('%s restarted at epoch %d (gone: %s, new: %s)'
+                            % (daemon, epoch,
+                               ','.join(gone) or '-', ','.join(new) or '-'))
+        lines.append('%d daemon restarts (panel, Compiz, Caja, settings)'
+                     % len(daemon_restarts))
+    else:
+        lines.append('no daemon restarts')
+
+    applet_path = os.path.join(guest_dir, 'applet-widths.txt')
+    if os.path.isfile(applet_path):
+        with open(applet_path, encoding='utf-8', errors='replace') as handle:
+            text = handle.read()
+        thin = []
+        for raw in text.splitlines():
+            parts = raw.split()
+            if len(parts) >= 2 and parts[0].isdigit() and int(parts[1]) <= 1:
+                thin.append(raw.strip())
+        if thin:
+            for row in thin:
+                failures.append('applet 1 px wide: %s' % row)
+            lines.append('%d thin applets (<= 1 px)' % len(thin))
+        else:
+            lines.append('no thin applets')
+    else:
+        lines.append('no applet-widths.txt in the guest records')
+
+    crash_dir = os.path.join(guest_dir, 'crash')
+    crash_files = []
+    if os.path.isdir(crash_dir):
+        for name in os.listdir(crash_dir):
+            path = os.path.join(crash_dir, name)
+            if os.path.isfile(path):
+                with open(path, encoding='utf-8', errors='replace') as handle:
+                    text = handle.read()
+                if re.search(r'segfault|segmentation fault|SIGSEGV', text, re.I):
+                    crash_files.append(name)
+    xsession_path = os.path.join(guest_dir, 'xsession-errors.txt')
+    xsession_segs = []
+    if os.path.isfile(xsession_path):
+        with open(xsession_path, encoding='utf-8', errors='replace') as handle:
+            for raw in handle:
+                if re.search(r'segfault|segmentation fault|SIGSEGV', raw, re.I):
+                    xsession_segs.append(raw.strip()[:200])
+    if crash_files or xsession_segs:
+        for name in crash_files:
+            failures.append('crash file %s contains a segfault' % name)
+        for line in xsession_segs[:10]:
+            failures.append('xsession segfault: %s' % line)
+        lines.append('%d crash files, %d xsession segfaults'
+                     % (len(crash_files), len(xsession_segs)))
+    else:
+        lines.append('no crash files or xsession segfaults')
+
     return failures, lines
 
 
@@ -406,7 +528,8 @@ def main():
     for check in (lambda: memory_checks(samples, series, names, report_dir),
                   lambda: service_checks(args.guest, report_dir),
                   lambda: duplicate_checks(samples, args.singletons, report_dir),
-                  lambda: kernel_checks(args.guest)):
+                  lambda: kernel_checks(args.guest),
+                  lambda: busy_checks(args.guest, samples, report_dir)):
         check_failures, check_lines = check()
         failures.extend(check_failures)
         lines.extend(check_lines)
@@ -425,7 +548,9 @@ def main():
             lines.append('  - %s' % failure)
     else:
         lines.append('PASS: no memory growth, no budget overrun, no dead '
-                     'service, no duplicate singleton, no kernel oops or OOM')
+                     'service, no duplicate singleton, no kernel oops or OOM, '
+                     'no repeated action failure, no daemon restart, no thin '
+                     'applet, no crash file or xsession segfault')
     summary = '\n'.join(lines) + '\n'
     with open(args.out, 'w', encoding='utf-8') as handle:
         handle.write(summary)

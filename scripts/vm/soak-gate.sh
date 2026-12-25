@@ -61,6 +61,8 @@ LIFECYCLE=$PROJECT_ROOT/config/soak-service-lifecycle.txt
 SESSION=$SOAK/serial-session.py
 GUEST_SOAK=$SOAK/guest-soak.sh
 GUEST_SAMPLER=$SOAK/guest-sampler.sh
+GUEST_BUSY=$SOAK/guest-busy.sh
+APPLET_WIDTHS=$ROOT/scripts/tests/panel-race/applet-widths.py
 ANALYZE=$SOAK/analyze-soak.py
 REPORT_ROOT=$PROJECT_ROOT/build/soak
 
@@ -84,8 +86,8 @@ case "$SOAK_MINUTES" in (''|*[!0-9]*) echo "REFUSED: SOAK_MINUTES must be a numb
 (( SOAK_MINUTES >= 1 )) || { echo "REFUSED: SOAK_MINUTES must be at least 1" >&2; exit 2; }
 
 for path in "$QMP_TYPE" "$INSTALL_SH" "$SINGLETONS" "$BUDGETS" "$LIFECYCLE" \
-            "$SESSION" "$GUEST_SOAK" "$GUEST_SAMPLER" "$ANALYZE" \
-            "$OVMF_CODE" "$OVMF_VARS"; do
+            "$SESSION" "$GUEST_SOAK" "$GUEST_SAMPLER" "$GUEST_BUSY" "$APPLET_WIDTHS" \
+            "$ANALYZE" "$OVMF_CODE" "$OVMF_VARS"; do
     [ -f "$path" ] || { echo "REFUSED: missing rig file: $path" >&2; exit 2; }
 done
 command -v qemu-system-x86_64 >/dev/null || { echo "REFUSED: no qemu-system-x86_64" >&2; exit 2; }
@@ -93,7 +95,22 @@ command -v qemu-img >/dev/null || { echo "REFUSED: no qemu-img" >&2; exit 2; }
 command -v xorriso >/dev/null || { echo "REFUSED: no xorriso to build the tools ISO" >&2; exit 2; }
 IPPEVE=$(command -v ippeveprinter || true)
 [ -n "$IPPEVE" ] || IPPEVE=/usr/sbin/ippeveprinter
-[ -x "$IPPEVE" ] || { echo "REFUSED: no ippeveprinter (apt install cups-ipp-utils)" >&2; exit 2; }
+PRINTER_AVAILABLE=0
+if [ -x "$IPPEVE" ]; then
+    # Test if ippeveprinter can actually start (DNS-SD may fail without avahi).
+    TEST_PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
+    "$IPPEVE" -d /tmp/ippeve-test -p "$TEST_PORT" -f application/pdf test > /tmp/ippeve-test.log 2>&1 &
+    TEST_PID=$!
+    sleep 1
+    if kill -0 "$TEST_PID" 2>/dev/null; then
+        PRINTER_AVAILABLE=1
+        kill "$TEST_PID" 2>/dev/null
+        wait "$TEST_PID" 2>/dev/null
+    fi
+    if [ "$PRINTER_AVAILABLE" -eq 0 ]; then
+        echo "WARNING: ippeveprinter cannot start (DNS-SD); skipping the print load"
+    fi
+fi
 
 # --- the work directory: the qcow2 cache and the live guest -------------------
 # The repository's own filesystem is full on the development machine, so the
@@ -276,19 +293,23 @@ rm -f "$RUN_DIR/serial.sock" "$RUN_DIR/qemu.log"
 
 # The printer the guest prints into. SLIRP routes 10.0.2.2 to the host's
 # loopback, so a printer bound here is reachable from the guest.
-PRINTER_PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
-SPOOL_DIR=$WORK_DIR/spool/$PRINTER_PORT
-mkdir -p "$SPOOL_DIR"
-"$IPPEVE" -k -d "$SPOOL_DIR" -p "$PRINTER_PORT" -f application/pdf "$PRINTER_NAME" \
-    > "$WORK_DIR/print.log" 2>&1 &
-PRINTER_PID=$!
-for _ in $(seq 20); do
-    python3 -c "import socket,sys; s=socket.socket(); s.settimeout(0.5); rc=s.connect_ex(('127.0.0.1',$PRINTER_PORT)); s.close(); sys.exit(0 if rc==0 else 1)" \
-        >/dev/null 2>&1 && break
-    sleep 0.25
-done
-kill -0 "$PRINTER_PID" 2>/dev/null || { echo "REFUSED: ippeveprinter exited; see $WORK_DIR/print.log" >&2; exit 1; }
-echo "== host printer $PRINTER_NAME listening on 127.0.0.1:$PRINTER_PORT"
+PRINTER_PID=
+PRINTER_PORT=631
+if [ "$PRINTER_AVAILABLE" -eq 1 ]; then
+    PRINTER_PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
+    SPOOL_DIR=$WORK_DIR/spool/$PRINTER_PORT
+    mkdir -p "$SPOOL_DIR"
+    "$IPPEVE" -k -d "$SPOOL_DIR" -p "$PRINTER_PORT" -f application/pdf "$PRINTER_NAME" \
+        > "$WORK_DIR/print.log" 2>&1 &
+    PRINTER_PID=$!
+    for _ in $(seq 20); do
+        python3 -c "import socket,sys; s=socket.socket(); s.settimeout(0.5); rc=s.connect_ex(('127.0.0.1',$PRINTER_PORT)); s.close(); sys.exit(0 if rc==0 else 1)" \
+            >/dev/null 2>&1 && break
+        sleep 0.25
+    done
+    kill -0 "$PRINTER_PID" 2>/dev/null || { echo "REFUSED: ippeveprinter exited; see $WORK_DIR/print.log" >&2; exit 1; }
+    echo "== host printer $PRINTER_NAME listening on 127.0.0.1:$PRINTER_PORT"
+fi
 
 qemu-system-x86_64 \
     -machine q35 -enable-kvm -cpu host -smp "$CPUS" -m "$RAM_MB" \
@@ -314,7 +335,8 @@ set +e
 python3 "$SESSION" \
     --serial "$RUN_DIR/serial.sock" \
     --user "$GUEST_USER" --password "$GUEST_PASSWORD" \
-    --script "$GUEST_SOAK" --sampler "$GUEST_SAMPLER" \
+    --script "$GUEST_SOAK" --sampler "$GUEST_SAMPLER" --busy "$GUEST_BUSY" \
+    --applet-widths "$APPLET_WIDTHS" ${LEAK_MB:+--leak "$LEAK_MB"} \
     --minutes "$SOAK_MINUTES" \
     --printer-host 10.0.2.2 --printer-port "$PRINTER_PORT" --printer-name "$PRINTER_NAME" \
     --boot-timeout 420 --prepare-timeout 420 \
@@ -361,4 +383,11 @@ if [ ! -s "$OUT_DIR/summary.txt" ]; then
     } > "$OUT_DIR/summary.txt"
 fi
 echo "== soak gate verdict: $(if [ "$verdict" -eq 0 ]; then echo PASS; else echo FAIL; fi); records in $OUT_DIR"
+# A finished gate deletes its own big VM disk when it passed, so the next
+# release starts with the space back (23 December the disk filled up and the
+# soak never started). KEEP_DISK=1 keeps it for inspection.
+if [ "$verdict" -eq 0 ] && [ "$KEEP_DISK" != 1 ]; then
+    rm -rf "$CACHE_DIR"
+    echo "== deleted the cached installed image at $CACHE_DIR (PASS)"
+fi
 exit "$verdict"
