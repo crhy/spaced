@@ -141,15 +141,14 @@ def memory_checks(samples, series, names, report_dir):
     first_epoch = samples[0][0]
     last_epoch = samples[-1][0]
     span = last_epoch - first_epoch
-    if span < GROWTH_WINDOW_S:
-        lines.append('soak shorter than 30 minutes; skipping the growth check')
-        lines.append('')
-        lines.append('== memory budgets (config/memory-budgets.txt)')
-        return [], lines
-
-    cutoff = last_epoch - GROWTH_WINDOW_S
-    window = 'the last %d minutes of a %d-minute soak' % (
-        GROWTH_WINDOW_S // 60, round(span / 60))
+    if span >= GROWTH_WINDOW_S + WARMUP_S:
+        cutoff = last_epoch - GROWTH_WINDOW_S
+        window = 'the last %d minutes of a %d-minute soak' % (
+            GROWTH_WINDOW_S // 60, round(span / 60))
+    else:
+        cutoff = first_epoch + WARMUP_S
+        window = 'the whole soak (%d minutes) less a %d-second warm-up' % (
+            round(span / 60), WARMUP_S)
     lines.append('window: %s' % window)
     alive_at_end = set()
     with open(samples[-1][1], encoding='utf-8', errors='replace') as handle:
