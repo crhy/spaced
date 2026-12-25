@@ -857,8 +857,9 @@ system_flathub = (root / "usr/share/flatpak/remotes.d/flathub.flatpakrepo").read
 assert "[Flatpak Repo]" in system_flathub and "Url=https://dl.flathub.org/repo/" in system_flathub \
     and "GPGKey=" in system_flathub, \
     "Bazaar cannot enumerate the catalog without a trusted system Flathub remote"
-assert "update-desktop-database" in flatpak_wrapper and "xdg-desktop-menu forceupdate" in flatpak_wrapper, \
-    "Flatpak installs do not refresh the desktop application menu"
+assert "update-desktop-database" not in flatpak_wrapper and "xdg-desktop-menu" not in flatpak_wrapper, \
+    "the flatpak wrapper no longer force-refreshes the menu; Brhysk Menu's " \
+    "application-directory watcher notices new exports itself"
 flatpak_xsession = (root / "etc/X11/Xsession.d/25spaced-flatpak-exports").read_text(encoding="utf-8")
 flatpak_profile = (root / "etc/profile.d/spaced-flatpak-exports.sh").read_text(encoding="utf-8")
 for environment in (flatpak_xsession, flatpak_profile):
