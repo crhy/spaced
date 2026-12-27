@@ -1287,6 +1287,8 @@ class ThemeMonitorSupervisionTests(unittest.TestCase):
     def test_an_idle_monitor_uses_no_cpu(self):
         # The supervisor watchdog paused by reading /dev/zero, which never
         # blocks: one CPU core ran at 100 % for the whole session.
+        (self.bin / 'pgrep').write_text(
+            '#!/bin/bash\necho scan >> "$TEST_STATE/scans"\nexit 1\n')
         self._isolated_script()
         fifo = self.state / 'monitor-fifo'
         os.mkfifo(str(fifo))
@@ -1297,6 +1299,11 @@ class ThemeMonitorSupervisionTests(unittest.TestCase):
             lambda: len(self._fake_gsettings_procs()) == 4, 5),
             'monitor never started all four gsettings watchers')
         time.sleep(1)
+        self.assertEqual((self.state / 'scans').read_text().splitlines(), ['scan'])
+        # Only the three companion-key wrappers run alongside the main
+        # monitor. A fourth shell used to wake every second to poll its parent.
+        monitor, = self._proc_children(supervisor.pid)
+        self.assertEqual(len(self._proc_children(monitor)), 3)
         before = self._cpu_seconds(supervisor.pid)
         time.sleep(3)
         used = self._cpu_seconds(supervisor.pid) - before

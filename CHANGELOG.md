@@ -3,6 +3,7 @@
 ## 1.27 (unreleased)
 
 - The Linux Mint theme uses a charcoal launcher, a bordered search field and pale green selection highlights (#609).
+- The theme monitor scans once for stale watchers at login and uses a kernel signal to detect supervisor exit, removing a polling process (#610).
 - Spaced Update shows the full Clean Up package list in a scrollable area (#596).
 - The desktop themes keep keyboard focus visible in the application list (#607).
 - The January APT packages use epoch 1 so they upgrade December installations.
