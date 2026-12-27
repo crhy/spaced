@@ -34,6 +34,11 @@ FRAMES = {
         outer=("#0b0b0b", "#141414"), inner=("#6e6e6e", "#454545"),
         title=("#f4f4f4", "#d0d0d0"), shadow=("#000000", "#000000"),
         buttons=("disc", "#ffffff", "#e84047")),
+    "Spaced-Based": dict(
+        text="Based Spaced crimson window frame", radius=6, side=1,
+        bar=["#261419", "#151213"], bar2=["#171415"], rim=("#ce1b37", "#720b1c"), rim2=("#39262a", "#2d2123"),
+        outer=("#730d17", "#151213"), title=("#fff4f4", "#b0a0a3"), shadow=("#100708", "#161213"),
+        buttons=("disc", "#fff4f4", "#df1934")),
     "Spaced-Linux-Dark": dict(
         text="Spaced dark window frame", radius=8, side=1,
         bar=["#2f2f2f"], bar2=["#2f2f2f"], rim=("#454545", "#8a8a8a"), rim2=("#3c3c3c", "#4c4c4c"),

@@ -1,0 +1,2 @@
+gtk-color-scheme = "bg_color:#171415\nfg_color:#dedede\nbase_color:#100d0e\ntext_color:#eeeeee\nselected_bg_color:#aa152a\nselected_fg_color:#ffffff\npanel_bg_color:#100d0e\npanel_fg_color:#dedede"
+include "/usr/share/themes/Spaced-Dark/gtk-2.0/gtkrc-shared"

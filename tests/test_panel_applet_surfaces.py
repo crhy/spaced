@@ -264,12 +264,12 @@ class PanelAppletSurfaceTests(unittest.TestCase):
                 css.find("#PanelPlug button,"),
                 "the scoped rule must follow the grey block to win the ties")
 
-    def test_registry_covers_sixteen_themes(self):
-        self.assertEqual(16, len(self.themes))
-        self.assertEqual(16, len({theme["gtk_theme"] for theme in self.themes}))
+    def test_registry_covers_seventeen_themes(self):
+        self.assertEqual(17, len(self.themes))
+        self.assertEqual(17, len({theme["gtk_theme"] for theme in self.themes}))
 
     def test_every_shipped_theme_loads_the_shared_overrides(self):
-        # The registry lists the sixteen selectable themes; Spaced-Dark is the
+        # The registry lists the seventeen selectable themes; Spaced-Dark is the
         # base theme that carries the shared rules and is not selectable. The
         # live panel gate (scripts/panel-background-gate.sh) tests every
         # theme *directory*, so a directory that never loads the shared

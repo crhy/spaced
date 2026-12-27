@@ -90,7 +90,7 @@ def title_buttons(theme, height):
     glyphs = []
     for name in names:
         with Image.open(folder / f"{name}_focused_normal.png") as glyph:
-            glyph = glyph.convert("RGBa")
+            glyph = glyph.convert("RGBA").convert("RGBa")
             width = round(glyph.width * height / glyph.height)
             glyphs.append(glyph.resize((width, height), Image.LANCZOS).convert("RGBA"))
     gap = max(1, height // 9)

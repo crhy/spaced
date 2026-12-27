@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=Based Spaced
+Comment=Black and crimson Spaced Linux theme
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+Name=Based Spaced
+GtkTheme=Spaced-Based
+MetacityTheme=Spaced-Based
+IconTheme=Spaced-Icons-Based
+CursorTheme=Spaced-Cursors
+BackgroundColor=#100d0e
