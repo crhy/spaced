@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.27 (unreleased)
+
+- Spaced Update shows the full Clean Up package list in a scrollable area (#596).
+- The desktop themes keep keyboard focus visible in the application list (#607).
+- The January APT packages use epoch 1 so they upgrade December installations.
+- The portal watcher now follows the X session even when its parent exits during startup.
+
 ## 12.26.4 - 2026-12-23
 
 - `apt autoremove` works again: the package `grub-common`, empty since GRUB 2.14, may be removed (#599).

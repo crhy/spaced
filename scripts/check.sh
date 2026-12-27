@@ -646,7 +646,7 @@ assert f"Version: {package_version}\n" in nm_focus_control \
     and "Architecture: amd64" in nm_focus_control \
     and f"spaced-nm-focus (= {package_version})" in meta_control, \
     "spaced-meta does not deliver the matching spaced-nm-focus package (issue #234)"
-assert package_version.split("-", 1)[0] == version, "Native package version does not match OS release"
+assert package_version.split(":")[-1].split("-", 1)[0] == version, "Native package version does not match OS release"
 assert f"Version: {package_version}\n" in defaults_control
 assert "cups-browsed" in defaults_control, \
     "the settings postinst configures cups-browsed without depending on it"

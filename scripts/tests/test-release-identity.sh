@@ -59,6 +59,7 @@ cat > "$WORK/root/packages/test.sh" <<'INNER'
 set -euo pipefail
 version=$1
 os_version=${version%-*}
+os_version=${os_version#*:}
 check_identity() {
     for marker in /etc/os-release /usr/lib/os-release; do
         grep -qx "VERSION_ID=\"$1\"" "$marker"

@@ -9,10 +9,10 @@ windowPlacement: center
 strings:
     productName:         Spaced Linux
     shortProductName:    Spaced Linux
-    version:             12.26.4
-    shortVersion:        12.26.4
-    versionedName:       Spaced Linux 12.26.4
-    shortVersionedName:  Spaced Linux 12.26.4
+    version:             1.27
+    shortVersion:        1.27
+    versionedName:       Spaced Linux 1.27
+    shortVersionedName:  Spaced Linux 1.27
     bootloaderEntryName: Spaced Linux
     productUrl:          https://github.com/crhy/spaced
     supportUrl:          https://github.com/crhy/spaced/issues

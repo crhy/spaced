@@ -1,5 +1,5 @@
 Package: spaced-nm-focus
-Version: 12.26.4-1
+Version: 1:1.27-1
 Section: x11
 Priority: optional
 Architecture: amd64
