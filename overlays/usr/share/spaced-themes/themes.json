@@ -290,6 +290,23 @@
       ],
       "skydome_image": "/usr/share/backgrounds/spaced/skybox/hyprspaced-cavity.jpg",
       "skydome_animated": false
+    },
+    {
+      "id": "based-spaced",
+      "name": "Based Spaced",
+      "gtk_theme": "Spaced-Based",
+      "wallpaper": "/usr/share/backgrounds/spaced/based-spaced.png",
+      "panel_layout": "spaced-linux",
+      "panel_position": "bottom",
+      "hot_corner": false,
+      "panel_size": 30,
+      "panel_color": "#100d0e",
+      "cairo_dock": false,
+      "dark": true,
+      "skydome": [
+        "#730d17",
+        "#090708"
+      ]
     }
   ]
 }

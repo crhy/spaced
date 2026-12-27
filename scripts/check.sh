@@ -526,7 +526,7 @@ assert welcome["requirements"]["requiredStorage"] == 20, "Calamares storage mini
 with open(root / "usr/share/spaced-themes/themes.json", encoding="utf-8") as source:
     themes = json.load(source)["themes"]
 
-assert len(themes) == 16, f"expected 16 supported themes, found {len(themes)}"
+assert len(themes) == 17, f"expected 17 supported themes, found {len(themes)}"
 assert len({t['id'] for t in themes}) == len(themes), "duplicate theme id"
 assert len({t['gtk_theme'] for t in themes}) == len(themes), "duplicate GTK theme mapping"
 

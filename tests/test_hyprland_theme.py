@@ -813,9 +813,9 @@ class WindowFrameScaleTests(unittest.TestCase):
         self.assertFalse((variant / "close_focused_normal.png").is_symlink())
 
     def test_every_spaced_theme_export_is_scaled(self):
-        # The shadowing export covers all 17 shipped themes, not just one.
+        # The shadowing export covers all 18 shipped themes, not just one.
         names = sorted(p.parent.name for p in THEME_ROOT.glob("Spaced-*/metacity-1"))
-        self.assertEqual(17, len(names))
+        self.assertEqual(18, len(names))
         export = self._seed_export(names)
         self.run_tool("--scale", "2")
         for name in names:

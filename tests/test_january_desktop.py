@@ -14,7 +14,7 @@ except ImportError:
 class DesktopTests(unittest.TestCase):
     def test_keyboard_focus_matches_hover(self):
         themes = Path(__file__).resolve().parents[1] / "overlays/usr/share/themes"
-        for name in ("Hyprland", "HyprSpaced", "Clear", "Win7", "Win7Aero-Dark", "Mint"):
+        for name in ("Hyprland", "HyprSpaced", "Clear", "Win7", "Win7Aero-Dark", "Mint", "Based"):
             with self.subTest(theme=name):
                 window = Gtk.Window()
                 window.get_style_context().add_class("brisk-menu")

@@ -209,4 +209,12 @@
     <scolor>#1a3a5c</scolor>
     <shade_type>solid</shade_type>
   </wallpaper>
+  <wallpaper deleted="false">
+    <name>Based Spaced</name>
+    <filename>/usr/share/backgrounds/spaced/based-spaced.png</filename>
+    <options>zoom</options>
+    <pcolor>#100d0e</pcolor>
+    <scolor>#730d17</scolor>
+    <shade_type>solid</shade_type>
+  </wallpaper>
 </wallpapers>
