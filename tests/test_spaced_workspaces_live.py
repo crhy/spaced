@@ -37,7 +37,7 @@ class LiveTests(unittest.TestCase):
             env.update(HOME=temp, GSETTINGS_BACKEND='keyfile', NO_AT_BRIDGE='1', WS_LIVE='1',
                        GIO_USE_VFS='local', GIO_USE_VOLUME_MONITOR='unix',
                        PYTHONDONTWRITEBYTECODE='1', XDG_RUNTIME_DIR=f'{temp}/run',
-                       PATH=f'{temp}/bin:/usr/bin:/bin')
+                       PATH=f'{temp}/bin:{Path(shutil.which("xvfb-run")).parent}:/usr/bin:/bin')
             os.mkdir(f'{temp}/run', 0o700)
             result = subprocess.run(
                 ['xvfb-run', '-a', '-s', '-screen 0 800x600x24', 'dbus-run-session', '--',
