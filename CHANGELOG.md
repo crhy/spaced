@@ -2,6 +2,7 @@
 
 ## 1.27 (unreleased)
 
+- Cairo Dock keeps the visibility and module choices saved in each dock profile across logins and theme changes (#606).
 - Compiz now uses theme-specific switcher, window picker and fade settings while preserving custom CCSM values (#612).
 - Based Spaced adds a black and crimson desktop, matching window frames and the 4K Spaced wallpaper in spaced-wallpapers 2027.01-1 (#611).
 - The Linux Mint theme uses a charcoal launcher, a bordered search field and pale green selection highlights (#609).
