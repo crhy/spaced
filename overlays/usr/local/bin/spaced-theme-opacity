@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 
 # Hyprland (#445, rhY 2026-12-09): glass is opt-in.  The old catch-all frosted
@@ -327,7 +328,7 @@ def set_skydome(context, theme_id, path=THEMES_JSON, gpus=None,
     if plugin is None or (spec is None and colors is None):
         return
     try:
-        screen = plugin.Screens[0]
+        screen = screen_settings(plugin)
         current = screen["skydome_image"].Value or ""
         if current and not is_spaced_skybox(current):
             return  # the user's own skydome picture wins
@@ -369,7 +370,7 @@ def set_blur(context, wanted):
         os.remove(BLUR_MARKER)
     if wanted:
         try:
-            plugin.Screens[0]["alpha_blur"].Value = True
+            screen_settings(plugin)["alpha_blur"].Value = True
         except (KeyError, IndexError, TypeError):
             pass
 
@@ -481,6 +482,96 @@ def set_decorator_opacity(translucent, frosted=False):
     Gio.Settings.sync()
 
 
+# Apply only effects available in the normal Spaced plugin set. Native Spaced
+# themes and unknown themes leave the user's compositor profile alone.
+CLASSIC = {"switcher.icon_only": True, "switcher.zoom": 0.0,
+           "fade.fade_speed": 25.0, "scale.skip_animation": True}
+AERO = {"switcher.zoom": 0.0, "switcher.size_multiplier": 1.25,
+        "fade.fade_speed": 6.0}
+WIN11 = {"switcher.zoom": 0.0, "switcher.size_multiplier": 1.5,
+         "scale.spacing": 28, "fade.fade_speed": 8.0}
+MOTION = {
+    "win311": CLASSIC,
+    "geoworks": CLASSIC,
+    "winxp": {"switcher.icon_only": True, "switcher.zoom": 0.0,
+              "fade.fade_speed": 10.0},
+    "win7": AERO,
+    "win7-aero-dark": AERO,
+    "win11-light": WIN11,
+    "win11-dark": WIN11,
+    "macos": {"switcher.icon_only": True, "switcher.zoom": 0.0,
+              "switcher.size_multiplier": 1.5, "scale.spacing": 32},
+    "ubuntu": {"switcher.icon_only": True, "switcher.zoom": 0.0,
+               "scale.spacing": 28},
+    "mint": {"switcher.zoom": 0.0, "fade.fade_speed": 8.0},
+    "android": {"switcher.size_multiplier": 2.0, "switcher.zoom": 0.0,
+                "scale.spacing": 36},
+    "hyprland": {"switcher.zoom": 0.0, "scale.speed": 8.0,
+                 "fade.fade_speed": 10.0},
+}
+
+
+def screen_settings(plugin):
+    # Compiz 0.8 exposes one dictionary per screen, newer bindings a single one.
+    return plugin.Screens[0] if hasattr(plugin, "Screens") else plugin.Screen
+
+
+def set_motion(context, theme_id, previous):
+    """Track just the defaults we changed. A different CCSM value belongs to the user."""
+    wanted = MOTION.get(theme_id, {})
+    owned = {}
+    for key in sorted(previous.keys() | wanted.keys()):
+        plugin, name = key.split(".", 1)
+        try:
+            setting = screen_settings(context.Plugins[plugin])[name]
+            if setting.ReadOnly:
+                continue
+            if key in previous:
+                if setting.Value != previous[key]:
+                    continue
+            elif not setting.IsDefault:
+                continue
+            if key not in wanted:
+                setting.Reset()
+            elif wanted[key] != setting.DefaultValue:
+                if setting.Value != wanted[key]:
+                    setting.Value = wanted[key]
+                owned[key] = setting.Value
+            elif key in previous:
+                setting.Reset()
+        except (KeyError, IndexError, TypeError, AttributeError, ValueError):
+            # Some Compiz builds omit individual options.
+            continue
+    return owned
+
+
+def write_profile(context, theme_id):
+    marker = os.path.join(CONFIG_DIR, "compiz-motion.json")
+    try:
+        with open(marker, encoding="utf-8") as stream:
+            state = json.load(stream)
+    except (OSError, ValueError):
+        state = {}
+    if not isinstance(state, dict):
+        state = {}
+    previous = state.get("owned", {})
+    if not isinstance(previous, dict):
+        previous = {}
+    # Never use a marker to select arbitrary CCSM keys.
+    last = state.get("theme")
+    known = MOTION.get(last, {}) if isinstance(last, str) else {}
+    previous = {k: v for k, v in previous.items() if k in known and known[k] == v}
+    if last == theme_id or not (previous or theme_id in MOTION):
+        context.Write()
+        return
+    owned = set_motion(context, theme_id, previous)
+    context.Write()
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=CONFIG_DIR, delete=False) as stream:
+        json.dump({"theme": theme_id, "owned": owned}, stream)
+    os.replace(stream.name, marker)
+
+
 def main():
     theme_id = sys.argv[1] if len(sys.argv) > 1 else ""
 
@@ -506,7 +597,7 @@ def main():
 
         context = compizconfig.Context()
         plugin = context.Plugins["obs"]
-        screen = plugin.Screens[0]
+        screen = screen_settings(plugin)
         matches_setting = screen["opacity_matches"]
         values_setting = screen["opacity_values"]
     except (ImportError, KeyError, IndexError):
@@ -527,7 +618,7 @@ def main():
     values_setting.Value = [value for _match, value in rules]
     set_blur(context, blur)
     set_skydome(context, theme_id, gpus=gpus)
-    context.Write()
+    write_profile(context, theme_id)
     return 0
 
 

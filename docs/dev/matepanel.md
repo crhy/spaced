@@ -99,7 +99,7 @@ keeps its clock centred (#445).
 
 ## Layout files
 
-Twelve layout files serve sixteen selectable themes:
+Twelve layout files serve seventeen selectable themes:
 
 ```text
 spaced-linux.layout
@@ -116,7 +116,7 @@ spaced-win11-dark.layout
 spaced-geoworks.layout
 ```
 
-Linux Dark, Linux Light, and HyprSpaced all use `spaced-linux.layout`; Windows 7 Aero and Win7Aero Dark both use `spaced-win7.layout`. Every file keeps the same applets in the same order; the exception is
+Based Spaced, Linux Dark, Linux Light, and HyprSpaced all use `spaced-linux.layout`; Windows 7 Aero and Win7Aero Dark both use `spaced-win7.layout`. Every file keeps the same applets in the same order; the exception is
 Hyprland, whose layout centres the clock (`relative-to-edge=center`,
 position 0) so it stays centred at any panel width (#473). Centring the clock
 leaves the end slot it vacated empty, so Hyprland parks Show Desktop in it
@@ -131,6 +131,7 @@ The layouts establish a new profile. Normal theme switching does not reload or r
 
 | Theme | Layout | Runtime edge | Size | Cairo Dock |
 |---|---|---|---|---|
+| Based Spaced | `spaced-linux` | bottom | 30 | off |
 | Spaced Linux Dark | `spaced-linux` | bottom | 30 | off |
 | Spaced Linux Light | `spaced-linux` | bottom | 30 | off |
 | macOS | `spaced-macos` | top | 30 | on |
@@ -211,6 +212,7 @@ Six themes currently set a `panel_color` in `themes.json`:
 
 | Theme | Explicit toplevel background |
 |---|---|
+| Based Spaced | `#100d0e` |
 | Spaced Linux Dark | `#2f2f2f` |
 | Windows 11 Dark | `#17243b` |
 | Android | `#263238` |

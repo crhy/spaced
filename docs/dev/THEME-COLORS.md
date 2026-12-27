@@ -2,7 +2,7 @@
 
 This document inventories the color-bearing parts of the current Spaced Linux desktop tree.
 
-It covers the sixteen selectable MATE metathemes, the internal `Spaced-Dark` engine, GTK2 and GTK3, window decorations, panel backgrounds, icons, wallpapers, terminal colors, Compiz presentation colors, LightDM, Flatpak propagation, and cross-toolkit settings.
+It covers the seventeen selectable MATE metathemes, the internal `Spaced-Dark` engine, GTK2 and GTK3, window decorations, panel backgrounds, icons, wallpapers, terminal colors, Compiz presentation colors, LightDM, Flatpak propagation, and cross-toolkit settings.
 
 For architecture, runtime flow, installation, and testing, see [MATE-theming.md](MATE-theming.md).
 
@@ -10,7 +10,7 @@ For architecture, runtime flow, installation, and testing, see [MATE-theming.md]
 
 Spaced Linux has:
 
-- **sixteen selectable metathemes** registered in `themes.json`;
+- **seventeen selectable metathemes** registered in `themes.json`;
 - **one internal engine directory**, `Spaced-Dark`, which is not a selectable top-level MATE metatheme;
 - **seventeen `Spaced-Icons-*` directories**: one for every selectable theme plus the internal `Spaced-Icons-Spaced-Dark` overlay;
 - two shared menu/panel icon overlays;
@@ -73,6 +73,7 @@ Shared widget CSS derives many final colors with GTK functions such as `shade()`
 |---|---|---|---|---|
 | `Spaced-Dark` (internal) | `#383838` / `#dedede` | `#333333` / `#eeeeee` | `#5588ee` / `#ffffff` | `#111111` / `#dedede` |
 | `Spaced-Linux-Dark` | `#2f2f2f` / `#dedede` | `#272727` / `#eeeeee` | `#707070` / `#ffffff` | `#111111` / `#dedede` |
+| `Spaced-Based` | `#171415` / `#dedede` | `#100d0e` / `#eeeeee` | `#aa152a` / `#ffffff` | `#111111` / `#dedede` |
 | `Spaced-Linux-Light` | `#f3f3f3` / `#1f1f1f` | `#ffffff` / `#1f1f1f` | `#666666` / `#ffffff` | `#111111` / `#1f1f1f` |
 | `Spaced-Android` | `#263238` / `#e0e0e0` | `#20292d` / `#f0f0f0` | `#82bbc4` / `#ffffff` | `#263238` / `#ffffff` |
 | `Spaced-Geoworks` | `#d6d6c6` / `#101010` | `#f2f2e8` / `#000000` | `#006f70` / `#ffffff` | `#ffffcc` / `#000000` |
@@ -96,6 +97,7 @@ The automated theme-quality test checks these five semantic foreground/backgroun
 |---|---|---|---|---|---|
 | `Spaced-Dark` | `#5588ee` / `#2a76c6` | `#4e9a06` / `#cc0000` | `#215d9c` | `#383838` / `#dedede` | `#383838` / `mix(#dedede,#383838,0.1)` / `mix(#dedede,#383838,0.6)` |
 | `Spaced-Linux-Dark` | `#5588ee` / `#2a76c6` | `#4e9a06` / `#cc0000` | `#c0c0c0` | `#2f2f2f` / `#dedede` | `#2a2a2a` / `#dedede` / `#888888` |
+| `Spaced-Based` | `#ff7482` / `#f89099` | `#4e9a06` / `#cc0000` | `#ff4359` | `#171415` / `#dedede` | `#151213` / `#dedede` / `#888888` |
 | `Spaced-Linux-Light` | `#5588ee` / `#2a76c6` | `#4e9a06` / `#cc0000` | `#c0c0c0` | `#e6e6e6` / `#1f1f1f` | `#f0f0f0` / `#1f1f1f` / `#888888` |
 | `Spaced-Android` | `#82bbc4` / `#4a90d9` | `#34a853` / `#ea4335` | `#82bbc4` | `#263238` / `#e0e0e0` | `#202020` / `#e0e0e0` / `#888888` |
 | `Spaced-Geoworks` | `#008284` / `#006060` | `#00aa00` / `#ff0000` | `#008284` | `#004040` / `#ffffff` | `#004040` / `#ffffff` / `#88aaaa` |
@@ -192,6 +194,7 @@ Spaced ships hicolor fallback SVGs for these names. The active icon theme's inhe
 |---|---|---|---|---|
 | `Spaced-Dark` | `#c8c8c8` | `#9a9a9a` | `#000000` | shared checkbox shape; circular radio |
 | `Spaced-Linux-Dark` | `#c8c8c8` | `#9a9a9a` | `#000000` | monochrome |
+| `Spaced-Based` | `#ff586b` | `#bd2238` | `#000000` | crimson |
 | `Spaced-Linux-Light` | `#4a4a4a` | `#333333` | `#ffffff` | monochrome |
 | `Spaced-Mint` | `#35a854` | `#298141` | `#ffffff` | Mint-Y Dark-style green |
 | `Spaced-Android` | `#009688` | `#00766c` | `#ffffff` | Material teal |
@@ -215,6 +218,7 @@ Seven themes use one combined selector for checked and indeterminate states. Sev
 |---|---|---|---|
 | `Spaced-Dark` | `#c8c8c8` | `#9a9a9a` | `#000000` |
 | `Spaced-Linux-Dark` | `#c8c8c8` | `#9a9a9a` | `#000000` |
+| `Spaced-Based` | `#ff586b` | `#bd2238` | `#000000` |
 | `Spaced-Linux-Light` | `#4a4a4a` | `#333333` | `#ffffff` |
 | `Spaced-Mint` | `#35a854` | `#298141` | `#ffffff` |
 | `Spaced-Android` | `#009688` | `#00766c` | `#ffffff` |
@@ -310,6 +314,7 @@ panel_fg_color
 |---|---|
 | `Spaced-Dark` | `#383838 / #dedede / #333333 / #eeeeee / #5588ee / #ffffff / #383838 / #dedede` |
 | `Spaced-Linux-Dark` | `#2f2f2f / #dedede / #272727 / #eeeeee / #707070 / #ffffff / #2f2f2f / #dedede` |
+| `Spaced-Based` | `#171415 / #dedede / #100d0e / #eeeeee / #aa152a / #ffffff / #100d0e / #dedede` |
 | `Spaced-Linux-Light` | `#f3f3f3 / #1f1f1f / #ffffff / #1f1f1f / #666666 / #ffffff / #e6e6e6 / #1f1f1f` |
 | `Spaced-Android` | `#263238 / #e0e0e0 / #20292d / #f0f0f0 / #82bbc4 / #ffffff / #263238 / #ffffff` |
 | `Spaced-Geoworks` | `#d6d6c6 / #101010 / #f2f2e8 / #000000 / #006f70 / #ffffff / #004040 / #ffffff` |
@@ -422,6 +427,7 @@ automatic change instead.
 | Selectable theme | Metatheme `BackgroundColor` |
 |---|---|
 | Spaced Linux Dark | `#1a1a1a` |
+| Based Spaced | `#100d0e` |
 | Spaced Linux Light | `#f0f0f0` |
 | Android | `#303030` |
 | GeoWorks | `#d6d6c6` |
@@ -478,6 +484,7 @@ The default GSettings background is `roman-carina-nebula.jpg` with primary color
 |---|---|
 | `Spaced-Icons-Spaced-Dark` (internal) | `#777777` |
 | `Spaced-Icons-Linux-Dark` | `#8e8e8e` |
+| `Spaced-Icons-Based` | `#da3749` |
 | `Spaced-Icons-Linux-Light` | `#aab2bd` |
 | `Spaced-Icons-MacOS` | `#4a90e2` |
 | `Spaced-Icons-Android` | `#26a69a` |
@@ -538,7 +545,7 @@ Default 16-color palette:
 
 Win7, Win7Aero Dark, Hyprland, and HyprSpaced terminals use 50% transparency. Spaced Linux Light and Dark use 25% transparency. Other themes use a solid terminal background. The helper does not rewrite the bold color or 16-color palette on every switch; those are schema defaults unless the user changes them.
 
-Dark registry entries are Linux Dark, Mint, Windows 11 Dark, Win7Aero Dark, Hyprland, HyprSpaced, and Android.
+Dark registry entries include Based Spaced, Linux Dark, Mint, Windows 11 Dark, Win7Aero Dark, Hyprland, HyprSpaced, and Android.
 
 ## Compiz presentation colors
 
