@@ -1180,6 +1180,18 @@ def make_scroller(child, min_height=0):
     return scroller
 
 
+def set_cleanup_details(dialog, details):
+    """Keep the action buttons reachable even for large removal plans (#596)."""
+    width, height = workarea_size() or (800, 600)
+    label = Gtk.Label(label=details, xalign=0, yalign=0)
+    label.set_selectable(True)
+    scroll = make_scroller(label)
+    scroll.set_min_content_width(min(440, width // 2))
+    scroll.set_min_content_height(min(240, height // 3))
+    dialog.set_resizable(True)
+    dialog.get_message_area().pack_start(scroll, True, True, 0)
+
+
 def workarea_size():
     """The monitor workarea in the logical units widget sizes use.
 
@@ -2533,10 +2545,8 @@ class App(Gtk.Window):
             dialog.set_default_response(Gtk.ResponseType.CANCEL)
         elif not removes:
             listing = "\n".join(
-                f"{name} \u2014 {reason}" for name, reason in blocked[:25]
+                f"{name} \u2014 {reason}" for name, reason in blocked
             )
-            if len(blocked) > 25:
-                listing += f"\n\u2026 and {len(blocked) - 25} more"
             dialog = Gtk.MessageDialog(
                 transient_for=self,
                 flags=Gtk.DialogFlags.MODAL,
@@ -2544,7 +2554,8 @@ class App(Gtk.Window):
                 buttons=Gtk.ButtonsType.NONE,
                 text="Automatic removal is disabled for safety",
             )
-            dialog.format_secondary_text(
+            set_cleanup_details(
+                dialog,
                 "These packages cannot be removed automatically:\n"
                 f"{listing}\n\nOnly the package cache "
                 f"({self._format_cleanup_bytes(cache_bytes)}) can be cleaned."
@@ -2554,10 +2565,8 @@ class App(Gtk.Window):
             dialog.set_default_response(Gtk.ResponseType.CANCEL)
         else:
             listing = "\n".join(
-                f"{name} ({version})" for name, version in removes[:25]
+                f"{name} ({version})" for name, version in removes
             )
-            if len(removes) > 25:
-                listing += f"\n\u2026 and {len(removes) - 25} more"
             dialog = Gtk.MessageDialog(
                 transient_for=self,
                 flags=Gtk.DialogFlags.MODAL,
@@ -2565,12 +2574,13 @@ class App(Gtk.Window):
                 buttons=Gtk.ButtonsType.NONE,
                 text="Clean up unused packages?",
             )
-            dialog.format_secondary_text(
+            set_cleanup_details(
+                dialog,
                 "These unused packages will be removed:\n"
                 f"{listing}\n\nPackage cache to free: "
                 f"{self._format_cleanup_bytes(cache_bytes)}."
                 + ("\n\nKept for safety: "
-                   + ", ".join(name for name, _reason in blocked[:25]) if blocked else "")
+                   + "\n".join(f"{name} — {reason}" for name, reason in blocked) if blocked else "")
             )
             dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
             dialog.add_button("Clean Up", Gtk.ResponseType.OK)

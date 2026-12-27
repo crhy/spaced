@@ -14,6 +14,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest.mock import patch
 
 from spaced_update_payload import session_payload
 
@@ -384,11 +385,21 @@ class CleanupConfirmationTests(unittest.TestCase):
         original = spaced_update.Gtk.MessageDialog
         try:
             spaced_update.Gtk.MessageDialog = RecordingDialog
-            spaced_update.App._show_cleanup_dialog(
-                app, removes, blocked, cache_bytes)
+            with patch.object(spaced_update, "set_cleanup_details",
+                              RecordingDialog.format_secondary_text):
+                spaced_update.App._show_cleanup_dialog(
+                    app, removes, blocked, cache_bytes)
         finally:
             spaced_update.Gtk.MessageDialog = original
         return built
+
+    def test_large_plan_includes_every_package(self):
+        rows = [(f"pkg-{i}", "1.0") for i in range(150)]
+        for removes, blocked in [(rows, []), ([], rows), (rows, [("kept", "protected")])]:
+            dialog = self.show_dialog(removes, blocked, 4096)[0]
+            self.assertIn("pkg-149", dialog.secondary)
+            if removes and blocked:
+                self.assertIn("kept — protected", dialog.secondary)
 
     def test_cache_only_confirmation_offers_only_the_cache(self):
         # The ordinary state after any install: nothing is autoremoveable,
