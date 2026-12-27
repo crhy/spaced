@@ -17,11 +17,10 @@ mkdir -p "$OUTPUT"
 OUTPUT=$(cd "$OUTPUT" && pwd)
 
 FORK_REPO=https://github.com/crhy/brhysk-menu
-# The newest green fork branch (parked/bm5-brhysk-all-together-green): the app
-# actions in the menu itself, dark-theme auto, the application-directory
-# watcher, the owner-leak fix and the two-menus fix.
-FORK_COMMIT=93892ed091256c8f84d3af6d68264924693cfb82
-FORK_SUBMODULE_COMMIT=e1b55e3950c95ffa8cd34bea2e1dc678fdf1e23c
+# Fork master: the app actions in the menu itself, Favorites, dark-theme auto,
+# the application-directory watcher, the owner-leak fix, the two-menus fix and
+# the translations as normal files of the repository (no submodule).
+FORK_COMMIT=8f6e8ad3371c7d94f7cc810599ed04805755ee35
 VERSION=0.7.0-1+spaced$(cat "$ROOT/VERSION")
 SOURCE=brisk-menu
 PACKAGE=mate-applet-brisk-menu
@@ -34,25 +33,27 @@ MULTIARCH=$(dpkg-architecture -qDEB_HOST_MULTIARCH)
 ARCH=$(dpkg-architecture -qDEB_HOST_ARCH)
 SRC="$OUTPUT/source"
 
-# Clone the fork at the pinned commit, submodules included, and prove the
-# hashes: HEAD must be the pinned commit and the translations submodule must
-# sit at the commit the fork's gitlink names.
+# Clone the fork at the pinned commit and prove the hash: HEAD must be the
+# pinned commit. The translations are files of the fork itself, so there is no
+# submodule to fetch.
 mkdir -p "$OUTPUT/downloads"
-if [[ ! -d "$SRC/.git" ]]; then
+# A source left by an older pin (a submodule tree, for instance) is replaced:
+# the fork moves between commits with different layouts, and a checkout that
+# meets untracked files of the old layout fails.
+head=$(git -C "$SRC" rev-parse HEAD 2>/dev/null || true)
+if [[ $head != "$FORK_COMMIT" ]]; then
     rm -rf "$SRC"
-    git clone --recurse-submodules "$FORK_REPO" "$SRC"
+    git clone "$FORK_REPO" "$SRC"
+    git -C "$SRC" checkout --quiet "$FORK_COMMIT"
 fi
-git -C "$SRC" checkout --quiet "$FORK_COMMIT"
-git -C "$SRC" submodule update --init --recursive --checkout
 head=$(git -C "$SRC" rev-parse HEAD)
 [[ $head == "$FORK_COMMIT" ]] || {
     echo "Fork checkout is $head, expected $FORK_COMMIT" >&2; exit 1
 }
-sub=$(git -C "$SRC/subprojects/translations" rev-parse HEAD)
-[[ $sub == "$FORK_SUBMODULE_COMMIT" ]] || {
-    echo "translations submodule is $sub, expected $FORK_SUBMODULE_COMMIT" >&2; exit 1
+[[ -f "$SRC/subprojects/translations/meson.build" ]] || {
+    echo "Fork source has no translations at $FORK_COMMIT" >&2; exit 1
 }
-echo "Fork source: $SRC at $head (submodule $sub)"
+echo "Fork source: $SRC at $head"
 
 # Build dependencies. Inside the ISO chroot `apt-get build-dep brisk-menu`
 # has them already; on a plain system the MATE development packages are
