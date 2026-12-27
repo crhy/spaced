@@ -22,6 +22,9 @@ class BatteryLimitTests(unittest.TestCase):
         self.bin = Path(self.temp.name) / 'bin'
         self.bin.mkdir()
         self.calls = Path(self.temp.name) / 'calls.log'
+        # Never send a test charge-limit request to the host battery.
+        self.stub("upower", "exit 1")
+        self.stub("busctl", "exit 1")
 
     def write(self, relpath, content, mode=None):
         path = self.root / relpath
