@@ -5,7 +5,9 @@ keyfile, HOME is temporary, and a fake conky records its starts, so nothing of
 the person running this is touched. Covers the 1.6.0 fixes: files come back
 when it is turned off, a theme changed meanwhile is kept, widgets for every
 workspace are not restarted, foreign conkys survive, and a damaged
-configuration does not stop a running program.
+configuration does not stop a running program. 1.7.0 adds a slideshow, a panel
+background and a video for each workspace: each one starts, and the panel gets
+its own settings back.
 """
 import os
 import shutil
@@ -41,7 +43,7 @@ class LiveTests(unittest.TestCase):
             os.mkdir(f'{temp}/run', 0o700)
             result = subprocess.run(
                 ['xvfb-run', '-a', '-s', '-screen 0 800x600x24', 'dbus-run-session', '--',
-                 sys.executable, __file__], env=env, capture_output=True, text=True, timeout=150)
+                 sys.executable, __file__], env=env, capture_output=True, text=True, timeout=170)
             self.assertEqual(result.returncode, 0, (result.stdout + result.stderr)[-3500:])
             self.assertIn('SESSION OK', result.stdout)
 
@@ -72,6 +74,9 @@ def session():
         time.sleep(120)
         """))
     (home / 'bin/conky').chmod(0o755)
+    (home / 'bin/mpv').write_text(f'#!/bin/sh\necho $$ >> {home}/mpv.pids\nexec sleep 120\n')
+    (home / 'bin/mpv').chmod(0o755)
+    (home / 'clip.mp4').write_text('video')
     starts = lambda name: (home / 'starts').read_text().count(name)  # noqa: E731
     desktop, work = home / 'Desktop', home / 'Work'
     for folder in (desktop, work):
@@ -95,7 +100,23 @@ def session():
         [workspace 2]
         wallpaper = {home}/two.jpg
         desktop_folder = {work}
+        [workspace 3]
+        slideshow = true
+        slideshow_interval = 5
+        slideshow_images =
+            {home}/one.jpg
+            {home}/two.jpg
+        panel_background = color
+        panel_color = #102030
+        panel_transparency = 25
+        [workspace 4]
+        video = {home}/clip.mp4
         """))
+    panel_bg = 'org.mate.panel.toplevel.background:/org/mate/panel/toplevels/bottom/background/'
+    put('toplevel-id-list', "['bottom']", 'org.mate.panel')
+    put('object-id-list', '[]', 'org.mate.panel')
+    put('type', "'image'", panel_bg)
+    put('image', "'/mine.png'", panel_bg)
     put('picture-filename', f"'{home}/user.jpg'")
     put('num-workspaces', '4', 'org.mate.Marco.general')
     wm = subprocess.Popen(['marco', '--sm-disable'], stderr=subprocess.DEVNULL)
@@ -119,6 +140,20 @@ def session():
         wait('widget again', lambda: starts('first.rc') == 2)
         assert starts('always.rc') == 1, 'a widget for every workspace was restarted'
         assert foreign.poll() is None, "the user's own conky was closed"
+        go(3)
+        wait('panel colour', lambda: get('type', panel_bg) == "'color'")
+        assert get('color', panel_bg) == "'rgba(16,32,48,0.75)'", get('color', panel_bg)
+        wait('first slide', lambda: 'one.jpg' in get('picture-filename'))
+        wait('next slide', lambda: 'two.jpg' in get('picture-filename'))
+        go(4)
+        wait('panel as it was', lambda: get('type', panel_bg) == "'image'")
+        assert get('image', panel_bg) == "'/mine.png'"
+        wait('video', lambda: (home / 'mpv.pids').exists())
+        # A player that dies is noticed within seconds, not at the next visit.
+        os.kill(int((home / 'mpv.pids').read_text()), 15)
+        wait('dead player', lambda: 'mpv exited' in (home / 'app.log').read_text())
+        go(1)
+        wait('back again', lambda: 'one.jpg' in get('picture-filename') and (desktop / 'mine.txt').exists())
         # A typing mistake in the configuration.
         good = config.read_text()
         config.write_text('oops\n' + good)

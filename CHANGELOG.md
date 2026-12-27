@@ -7,6 +7,7 @@
 - Based Spaced adds a black and crimson desktop, matching window frames and the 4K Spaced wallpaper in spaced-wallpapers 2027.01-1 (#611).
 - The Linux Mint theme uses a charcoal launcher, a bordered search field and pale green selection highlights (#609).
 - The theme monitor scans once for stale watchers at login and uses a kernel signal to detect supervisor exit, removing a polling process (#610).
+- Spaced Workspaces 1.7.0, by Logansfury: a slideshow, a video or a panel of its own for every workspace (#621).
 - Spaced Update shows the full Clean Up package list in a scrollable area (#596).
 - The desktop themes keep keyboard focus visible in the application list (#607).
 - The January APT packages use epoch 1 so they upgrade December installations.

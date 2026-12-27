@@ -115,3 +115,10 @@ the assets are vendored byte-identical and the gap is recorded here.
 The settings window uses `spaced_family_style` when it is installed and the plain GTK theme otherwise. Settings that
 change while the daemon runs count as the user's own (`Originals.notice`). `tests/test_spaced_workspaces_live.py` runs
 a whole session on a private screen.
+
+## 1.7.0 (2026-12-27)
+
+Logansfury's 1.7.0 (discussion #411) merged into the Spaced copy (#621): a slideshow, a live video and a panel layout
+and background for each workspace. Changed here: the new groups use the family cards, the daemon still sleeps for a
+minute when it has no widget or video to look after, and the line it wrote to `/tmp/startup-status.log` is gone,
+because a fixed name there can be a link placed by another user. mpv stays optional (Suggests).
