@@ -209,22 +209,29 @@ for path in (
     assert f"Spaced Linux {version}" in Path(path).read_text(encoding="utf-8"), \
         f"{path} does not identify the current release"
 
-# A preview must not advertise an image before it passes the release gates.
-# Once the preview label is removed, require every release link to match
-# VERSION so a release cannot ship with stale downloads.
-assert version in Path("website/index.html").read_text(encoding="utf-8"), \
-    "website/index.html does not identify the current development line"
+# The home page names the release it offers: this version once it is published,
+# or the last published one while this version is still being prepared. Every
+# link and the checksum must belong to that release, and an image that has not
+# passed the release gates is never linked.
 website_home = Path("website/index.html").read_text(encoding="utf-8")
 # scripts/website-release.sh rewrites exactly this marked block, so the markers
 # must survive every edit to the page.
 for website_marker in ("<!-- release-download:start -->", "<!-- release-download:end -->"):
     assert website_home.count(website_marker) == 1, \
         f"website/index.html needs exactly one {website_marker} marker"
-if f"{version} PREVIEW" not in website_home.upper():
-    assert f"releases/download/v{version}/spaced-linux-{version}-amd64.iso" in website_home, \
-        "the released website ISO link does not match VERSION"
-    assert f"releases/tag/v{version}" in website_home, \
-        "the released website notes link does not match VERSION"
+website_kickers = re.findall(r'<p class="kicker">SPACED LINUX · ([^<]+)</p>', website_home)
+assert len(website_kickers) == 1, "website/index.html must name one Spaced Linux version"
+offered = website_kickers[0]
+if offered.upper() != f"{version} PREVIEW":
+    dated = set(re.findall(r"^## (\S+) - \d{4}-\d\d-\d\d$",
+                           Path("CHANGELOG.md").read_text(encoding="utf-8"), re.MULTILINE))
+    assert offered == version or (offered in dated and version not in dated), \
+        f"website/index.html offers {offered}: name {version}, or a published release until {version} is dated"
+    assert set(re.findall(r"releases/download/v[^\"<]+", website_home)) == \
+        {f"releases/download/v{offered}/spaced-linux-{offered}-amd64.iso"}, \
+        "the website ISO link does not match the release it names"
+    assert f"releases/tag/v{offered}" in website_home, \
+        "the website notes link does not match the release it names"
     # The published checksum must be the checksum of this release's ISO: exactly
     # one full SHA-256 on the page, never a hash recorded for an older release,
     # and equal to the .sha256 file written next to the built ISO when it exists.
@@ -233,11 +240,11 @@ if f"{version} PREVIEW" not in website_home.upper():
         "the released website must show exactly one 64-digit SHA-256 checksum"
     website_checksum = website_checksums[0]
     for review in sorted(Path("docs/releases").glob("*/*-RELEASE-REVIEW.md")):
-        if review.name.startswith(f"{version}-"):
+        if review.name.startswith(f"{offered}-"):
             continue
         assert website_checksum not in review.read_text(encoding="utf-8"), \
             f"the website checksum is an older release checksum from {review.name}"
-    iso_checksum_file = Path(f"build/iso/spaced-linux-{version}-amd64.iso.sha256")
+    iso_checksum_file = Path(f"build/iso/spaced-linux-{offered}-amd64.iso.sha256")
     if iso_checksum_file.exists():
         assert website_checksum == iso_checksum_file.read_text(encoding="utf-8").split()[0], \
             "the website checksum does not match the checksum of the built ISO"
