@@ -73,11 +73,12 @@ class ElogindBackportTests(unittest.TestCase):
     def test_build_and_stage_versions_match_and_future_release_supersedes(self):
         build = (ROOT / "scripts/iso/build-elogind.sh").read_text()
         stage = (ROOT / "scripts/iso/stage-elogind.sh").read_text()
-        release = (ROOT / "VERSION").read_text().strip()
+        month, year, *patch = (ROOT / "VERSION").read_text().strip().split(".")
+        release = ".".join([year, month, *patch])
         versions = []
         for text in (build, stage):
             base = re.search(r"^BASE_VERSION=(\S+)$", text, re.M).group(1)
-            self.assertIn('RELEASE_VERSION=$(<"$ROOT/VERSION")', text)
+            self.assertIn('RELEASE_VERSION=$("$ROOT/scripts/calendar-version.sh" "$(<"$ROOT/VERSION")")', text)
             self.assertIn('VERSION="${BASE_VERSION}+spaced${RELEASE_VERSION}"', text)
             versions.append(f"{base}+spaced{release}")
         self.assertEqual(versions, [f"257.13-1+spaced{release}"] * 2)

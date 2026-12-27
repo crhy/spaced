@@ -218,6 +218,7 @@ class ReleaseGateTests(unittest.TestCase):
         self.repo = Path(self.tmp.name) / 'rel'
         (self.repo / 'scripts').mkdir(parents=True)
         shutil.copy(GATE, self.repo / 'scripts' / 'release-gate.sh')
+        shutil.copy(ROOT / 'scripts' / 'calendar-version.sh', self.repo / 'scripts')
         for step in GATE_STEPS:
             path = self.repo / step
             path.parent.mkdir(parents=True, exist_ok=True)

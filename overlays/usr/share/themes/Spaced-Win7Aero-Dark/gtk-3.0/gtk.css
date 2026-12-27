@@ -385,6 +385,9 @@ window.background.brisk-menu .apps-list.content-view.view row button.flat:backdr
 
 /* Paint the rollover on Brisk's launcher button, whose hover state is
  * invalidated correctly. The containing ListBoxRow always stays clear. */
+window.background.brisk-menu .apps-list.content-view.view row:selected button.flat,
+window.background.brisk-menu .apps-list.content-view.view row:focus button.flat,
+window.background.brisk-menu .apps-list.content-view.view row button.flat:focus,
 window.background.brisk-menu .apps-list.content-view.view row button.flat:hover,
 window.brisk-menu .apps-list row button.flat:hover,
 .apps-list.content-view.view row button.flat:hover,

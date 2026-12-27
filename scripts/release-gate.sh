@@ -135,7 +135,7 @@ fi
 
 # The previous release is the newest v* tag that is not the candidate itself:
 # tagging the candidate first would otherwise compare the release with itself.
-PREV=$(git tag --list 'v*' --sort=-v:refname 2>/dev/null | grep -Fxv "v$VERSION" | head -1)
+PREV=$("$ROOT/scripts/calendar-version.sh" "$VERSION" --previous)
 PREV=${PREV#v}
 [[ -n $PREV ]] || { echo "no v* git tag other than v$VERSION; cannot derive the previous release" >&2; exit 2; }
 

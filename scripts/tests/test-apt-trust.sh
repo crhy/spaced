@@ -108,7 +108,8 @@ for package_version in \
     fi
 done
 (cd "$PROBE/downloads" && apt-get download spaced-meta > "$PROBE/download.log" 2>&1)
-[[ -s "$PROBE/downloads/spaced-meta_${VERSION}_all.deb" ]]
+# APT escapes the epoch separator in downloaded filenames.
+[[ $(dpkg-deb -f "$PROBE/downloads"/spaced-meta_*_all.deb Version) == "$VERSION" ]]
 echo 'PASS: valid signed metadata and package accepted'
 
 new_probe wrong-key "$ROOT/config/keyrings/devuan-archive-keyring.pgp"

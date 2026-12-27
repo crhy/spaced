@@ -103,7 +103,7 @@ case "${1:-}" in
         if [ -s "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
             fail "test printer is already running"
         fi
-        rm -f "$PID_FILE" "$SPOOL_DIR"/*
+        rm -f "$PID_FILE" "${SPOOL_DIR:?}"/*
         # Accept the formats a driverless CUPS client normally produces and
         # retain the received document so the server can prove real delivery.
         nohup ippeveprinter -k -d "$SPOOL_DIR" -p "$PRINT_PORT" \

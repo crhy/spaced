@@ -236,7 +236,7 @@ class AbiGuardUntouchedTests(unittest.TestCase):
     def test_the_xorg_abi_guard_tests_still_pass(self):
         env = dict(PATH='/usr/bin:/bin', PYTHONDONTWRITEBYTECODE='1')
         result = subprocess.run([sys.executable, '-m', 'unittest',
-                                 'tests.test_xorg_abi_guard'],
+                                 'discover', '-s', 'tests', '-p', 'test_xorg_abi_guard.py'],
                                 cwd=str(ROOT), env=env, capture_output=True,
                                 text=True, timeout=300)
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)

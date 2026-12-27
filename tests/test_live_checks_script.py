@@ -70,7 +70,7 @@ class LiveChecksScriptTests(unittest.TestCase):
         text = SCRIPT.read_text(encoding='utf-8')
         self.assertIn('-f="\\${Version}\\n"', text)
         self.assertIn('-f="\\${Package} \\${Version}\\n"', text)
-        self.assertIn("*+spaced'\"$RELEASE_VERSION\"'", text)
+        self.assertIn("*+spaced'\"$ELOGIND_SUFFIX\"'", text)
 
 
 if __name__ == '__main__':

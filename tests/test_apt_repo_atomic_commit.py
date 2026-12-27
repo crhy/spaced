@@ -203,7 +203,8 @@ def build_component_fixture(base):
 
     Returns ({env var: artifact dir}, {env var: {package: deb path}}).
     """
-    release = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    month, year, *patch = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip().split(".")
+    release = ".".join([year, month, *patch])
     dirs = {}
     debs = {}
     for env_name, spec in COMPONENTS.items():
@@ -451,7 +452,8 @@ class BuildAtomicCommitTests(unittest.TestCase):
         expected = {"aaa_1.0_all.deb", "amdgpu-top_0.11.5-1_amd64.deb",
                     "spaced-welcome_0.1.24_all.deb", "spaced-monitor_0.1.12_all.deb"}
         expected |= local_deb_names()
-        release = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()
+        month, year, *patch = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip().split(".")
+        release = ".".join([year, month, *patch])
         for spec in COMPONENTS.values():
             file_version = spec.get("file_version", spec["version"]).format(release=release)
             for package, arch in spec["debs"]:

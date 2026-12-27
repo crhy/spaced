@@ -89,3 +89,65 @@ radio:indeterminate {
     border-color: #298141;
     color: #ffffff;
 }
+
+/* Cinnamon-style launcher. Keep the panel applet hosts transparent. */
+@define-color mint_highlight #9ab87c;
+
+#PanelApplet button.brisk-button:hover,
+#PanelApplet button.brisk-button:checked,
+.mate-panel button.brisk-button:checked {
+    background-image: none;
+    background-color: @mint_highlight;
+    color: #182013;
+    border-radius: 0;
+}
+
+window.background.brisk-menu,
+window.brisk-menu .categories-list,
+window.brisk-menu .apps-list.content-view.view,
+window.brisk-menu .apps-list viewport {
+    background-image: none;
+    background-color: #303030;
+    color: #eeeeee;
+    border-radius: 0;
+}
+
+window.brisk-menu entry {
+    transition: none;
+    background-image: none;
+    background-color: #414141;
+    color: #ffffff;
+    border: 1px solid #797979;
+    border-radius: 3px;
+    box-shadow: none;
+}
+
+window.brisk-menu entry:focus {
+    border-color: @mint_highlight;
+}
+
+window.brisk-menu .categories-list button,
+window.brisk-menu .categories-list radiobutton,
+window.brisk-menu .apps-list row button.flat {
+    background-image: none;
+    background-color: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 5px 9px;
+    color: #eeeeee;
+}
+
+window.brisk-menu .categories-list button:hover,
+window.brisk-menu .categories-list button:checked,
+window.brisk-menu .categories-list button:focus,
+window.brisk-menu .categories-list radiobutton:hover,
+window.brisk-menu .categories-list radiobutton:checked,
+window.brisk-menu .categories-list radiobutton:focus,
+window.brisk-menu .apps-list row:selected button.flat,
+window.brisk-menu .apps-list row:focus button.flat,
+window.brisk-menu .apps-list row button.flat:focus,
+window.brisk-menu .apps-list row button.flat:hover {
+    background-color: @mint_highlight;
+    color: #182013;
+}

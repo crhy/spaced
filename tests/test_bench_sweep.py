@@ -135,6 +135,8 @@ class BenchSweepTests(unittest.TestCase):
             tmp = Path(tmp)
             stubs = tmp / 'stubs'
             stubs.mkdir()
+            (stubs / 'qemu-img').write_text('#!/bin/sh\ntouch "$4"\n')
+            (stubs / 'qemu-img').chmod(0o755)
             (stubs / 'qemu-system-x86_64').write_text('#!/bin/sh\nexit 1\n')
             (stubs / 'qemu-system-x86_64').chmod(0o755)
             iso = tmp / 'fake.iso'
