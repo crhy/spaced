@@ -10,7 +10,9 @@
 - The desktop icon watcher no longer starts two programs every two seconds for ever once an icon has been moved (#610). In 12.26.4 its own lock file woke it up again.
 - Computers without a graphics card, such as virtual machines, load a 4K cube sky instead of the 8K one: about 90 MB less memory (#610).
 - Panels, applets and other programs no longer wake the processor twice a second for ever after loading an icon (#610): the image library is rebuilt with a correction its authors have made but not released. This is a rebuilt `glycin` (`2.2.6+ds-3+spaced27.1`).
+- Every icon theme has its cache again (#610). Without it each program read 88,000 icon files at its start and kept 26 MB of names in memory: a third of a gigabyte for the desktop. Installed systems get the caches with this update.
 - Update sharing sleeps until there is something to share instead of looking every second, and free memory is no longer rearranged in the background (#610).
+- Spaced Workspaces 1.7.0, by Logansfury: a slideshow, a video or a panel of its own for every workspace (#621).
 - Spaced Update shows the full Clean Up package list in a scrollable area (#596).
 - The desktop themes keep keyboard focus visible in the application list (#607).
 - The January APT packages use epoch 1 so they upgrade December installations.

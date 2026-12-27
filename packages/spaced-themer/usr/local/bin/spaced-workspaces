@@ -29,6 +29,7 @@ import json
 import logging
 import os
 import random
+import re
 import select
 import shlex
 import shutil
@@ -39,7 +40,7 @@ import time
 from logging.handlers import RotatingFileHandler
 
 APP = "spaced-workspaces"
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 
 CONFIG_HOME = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
 CACHE_HOME = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
@@ -52,6 +53,7 @@ CONFIG_DIR = os.path.join(CONFIG_HOME, APP)
 CONFIG_FILE = os.path.join(CONFIG_DIR, "config.ini")
 CACHE_DIR = os.path.join(CACHE_HOME, APP)
 LOG_FILE = os.path.join(CACHE_DIR, "spaced-workspaces.log")
+VIDEO_LOG = os.path.join(CACHE_DIR, "video.log")
 CONKY_LOG = os.path.join(CACHE_DIR, "conky.log")
 
 SPECIAL_ICONS = {
@@ -69,6 +71,11 @@ MATE_IFACE_SCHEMA = "org.mate.interface"
 MARCO_SCHEMA = "org.mate.Marco.general"
 GNOME_WM_SCHEMA = "org.gnome.desktop.wm.preferences"
 BRISK_SCHEMA = "com.solus-project.brisk-menu"    # the apps menu on every Spaced panel
+PANEL_SCHEMA = "org.mate.panel"
+PANEL_OBJECT_SCHEMA = "org.mate.panel.object"
+PANEL_TOPLEVEL_SCHEMA = "org.mate.panel.toplevel"
+PANEL_BG_SCHEMA = "org.mate.panel.toplevel.background"
+PANEL_ORIENTATIONS = ("bottom", "top", "left", "right")
 
 # Settings this program may change; their values from before it started are
 # kept in ORIGINALS_FILE so they can be put back even after a crash.
@@ -109,6 +116,10 @@ FONT_TARGETS = {
 }
 
 IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".svg", ".bmp", ".gif", ".tif", ".tiff")
+VIDEO_EXTS = (".mp4", ".m4v", ".mkv", ".webm", ".mov", ".avi", ".mpg", ".mpeg", ".wmv", ".flv", ".ogv", ".ts", ".gif")
+VIDEO_FITS = {"zoom": "zoom", "fill": "zoom", "crop": "zoom",
+              "scaled": "scaled", "fit": "scaled", "contain": "scaled",
+              "stretched": "stretched", "stretch": "stretched"}
 WALLPAPER_OPTIONS = ("zoom", "scaled", "centered", "stretched", "wallpaper", "spanned")
 
 log = logging.getLogger(APP)
@@ -196,6 +207,7 @@ class X11:
         self.screen = lib.XDefaultScreen(self.dpy)
         self._atoms = {}
         self.watched_atoms = {self.atom(n) for n in self.WATCHED}
+        self.stacking_changed = False
 
     def atom(self, name):
         if name not in self._atoms:
@@ -205,6 +217,81 @@ class X11:
     def screen_size(self):
         return (self.lib.XDisplayWidth(self.dpy, self.screen),
                 self.lib.XDisplayHeight(self.dpy, self.screen))
+
+    def monitors(self):
+        """[(x, y, width, height)] of every monitor."""
+        try:
+            out = subprocess.run(["xrandr", "--listactivemonitors"], capture_output=True, text=True,
+                                 timeout=5).stdout
+        except (OSError, subprocess.SubprocessError):
+            out = ""
+        found = [(int(x), int(y), int(w), int(h)) for w, h, x, y in
+                 re.findall(r"(\d+)/\d+x(\d+)/\d+\+(\d+)\+(\d+)", out)]
+        return list(dict.fromkeys(found)) or [(0, 0) + self.screen_size()]
+
+    def create_desktop_window(self, rect):
+        """A window that sits just above the wallpaper and below everything
+        else, on every workspace, and lets all clicks through."""
+        lib, dpy = self.lib, self.dpy
+        ulong, cint, uint, ptr = ctypes.c_ulong, ctypes.c_int, ctypes.c_uint, ctypes.c_void_p
+        lib.XCreateSimpleWindow.restype = ulong
+        lib.XCreateSimpleWindow.argtypes = [ptr, ulong, cint, cint, uint, uint, uint, ulong, ulong]
+        lib.XChangeProperty.argtypes = [ptr, ulong, ulong, ulong, cint, cint, ptr, cint]
+        lib.XStoreName.argtypes = [ptr, ulong, ctypes.c_char_p]
+        lib.XMapWindow.argtypes = [ptr, ulong]
+        x, y, w, h = rect
+        win = lib.XCreateSimpleWindow(dpy, self.root, x, y, w, h, 0, 0, 0)
+
+        def prop(name, type_, values):
+            arr = (ctypes.c_long * len(values))(*values)
+            lib.XChangeProperty(dpy, win, self.atom(name), self.atom(type_), 32, 0, arr, len(values))
+        lib.XStoreName(dpy, win, b"Spaced Workspaces video")
+        prop("_NET_WM_WINDOW_TYPE", "ATOM", [self.atom("_NET_WM_WINDOW_TYPE_DESKTOP")])
+        prop("_NET_WM_STATE", "ATOM", [self.atom("_NET_WM_STATE_" + s) for s in
+                                       ("BELOW", "STICKY", "SKIP_TASKBAR", "SKIP_PAGER")])
+        prop("_NET_WM_DESKTOP", "CARDINAL", [0xFFFFFFFF])
+        prop("WM_HINTS", "WM_HINTS", [1, 0, 0, 0, 0, 0, 0, 0, 0])        # never takes the keyboard
+        prop("WM_NORMAL_HINTS", "WM_SIZE_HINTS", [15, x, y, w, h] + [0] * 13)   # exactly here
+        try:
+            ext = ctypes.CDLL(ctypes.util.find_library("Xext") or "libXext.so.6")
+            ext.XShapeCombineRectangles.argtypes = [ptr, ulong, cint, cint, cint, ptr, cint, cint, cint]
+            ext.XShapeCombineRectangles(dpy, win, 2, 0, 0, None, 0, 0, 0)       # empty input area
+        except (OSError, AttributeError):
+            log.warning("libXext not found; the video will catch clicks on the desktop")
+        lib.XMapWindow(dpy, win)
+        lib.XFlush(dpy)
+        return win
+
+    def window_class(self, win):
+        """WM_CLASS as raw bytes, e.g. b"desktop_window\\0Caja\\0"."""
+        kind, fmt = ctypes.c_ulong(), ctypes.c_int()
+        count, after, data = ctypes.c_ulong(), ctypes.c_ulong(), ctypes.c_void_p()
+        if self.lib.XGetWindowProperty(self.dpy, win, self.atom("WM_CLASS"), 0, 256, 0, ANY_PROPERTY_TYPE,
+                                       ctypes.byref(kind), ctypes.byref(fmt), ctypes.byref(count),
+                                       ctypes.byref(after), ctypes.byref(data)) != 0 or not data.value:
+            return b""
+        try:
+            return ctypes.string_at(data, count.value) if fmt.value == 8 else b""
+        finally:
+            self.lib.XFree(data)
+
+    def keep_desktop_below(self, wins):
+        """Clicking the desktop raises Caja's window; put it back under ours."""
+        self.stacking_changed = False
+        order = self.get_cardinals("_NET_CLIENT_LIST_STACKING") or []
+        ours = [order.index(w) for w in wins if w in order]
+        if not ours:
+            return
+        for win in order[min(ours) + 1:]:
+            if win not in wins and b"desktop_window" in self.window_class(win):
+                self.lib.XLowerWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+                self.lib.XLowerWindow(self.dpy, win)
+                self.lib.XFlush(self.dpy)
+
+    def destroy_window(self, win):
+        self.lib.XDestroyWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        self.lib.XDestroyWindow(self.dpy, win)
+        self.lib.XFlush(self.dpy)
 
     def get_cardinals(self, name, window=None):
         """Return a list of ints for a format-32 property, or None if unset."""
@@ -246,6 +333,8 @@ class X11:
             self.lib.XNextEvent(self.dpy, ctypes.byref(ev))
             if ev.type == PROPERTY_NOTIFY and ev.xproperty.atom in self.watched_atoms:
                 changed = True
+            elif ev.type == PROPERTY_NOTIFY and ev.xproperty.atom == self.atom("_NET_CLIENT_LIST_STACKING"):
+                self.stacking_changed = True
         return changed
 
     def close(self):
@@ -299,6 +388,14 @@ DEFAULT_CONFIG = """\
 #   wallpaper          an image file, OR a folder (a random image is picked
 #                      every time you enter that workspace)
 #   wallpaper_options  zoom | scaled | centered | stretched | wallpaper | spanned
+#   video              a video file played in a loop as the wallpaper, OR a
+#                      folder (plays all its videos in random order). Needs mpv.
+#                      Desktop icons are covered while a video plays. Use "none"
+#                      for no video here when [all] or [default] sets one
+#   slideshow          true = change the picture every slideshow_interval seconds
+#   slideshow_images   pictures or folders, one per line (indent the extra lines)
+#   slideshow_interval seconds between pictures, 5 or more
+#   slideshow_shuffle  true = random order
 #   conky              conky config files, one per line (indent the extra lines)
 #   on_enter           optional shell command run each time you enter it
 #   desktop_icons      show | hide   (hide = no desktop icons here; they are
@@ -320,6 +417,20 @@ DEFAULT_CONFIG = """\
 #   menu_label_visible true / false
 #   icon_theme         icon set, e.g. Spaced-Icons-Win7, Spaced-Icons-MacOS
 #                      (`spaced-workspaces icon-themes` lists the installed ones)
+#   panel_orientation  bottom | top | left | right
+#   panel_size         panel thickness in pixels, e.g. 32
+#   panel_expand       true = fill the whole screen edge, false = only as long
+#                      as needed (centred on that edge)
+#   panel_autohide     true / false
+#   panel_hide_buttons true / false (buttons at the panel's ends that slide it away)
+#   panel_hide_arrows  true / false (arrows on those buttons)
+#   panel_background   none (use the system theme) | color | image
+#   panel_color        for color: e.g. #2e3440
+#   panel_transparency for color: 0 (solid) to 100 (fully see-through)
+#   panel_image        for image: a picture file
+#   panel              which panel to change, if you have more than one
+#                      (`spaced-workspaces panels` lists them). Unset = the one
+#                      with the apps menu
 #   desktop_folder     a folder whose files and launchers are this workspace's
 #                      desktop icons, e.g. ~/Desktops/Work. While you are on the
 #                      workspace its items are moved onto the Desktop (so the
@@ -342,6 +453,13 @@ debounce_ms = 250
 # Seconds to wait after arriving before changing icon / pointer themes and fonts (these
 # make every program reload images, so they are done once things are still).
 theme_delay = 1.5
+# Live video wallpaper: zoom (fill the screen, cropping), scaled (whole
+# picture, black bars) or stretched.
+video_fit = zoom
+# With several monitors: each (the video on every monitor) or span (one video
+# across all of them).
+video_monitors = each
+video_sound = false
 # Put back the wallpaper you had before spaced-workspaces started when it stops.
 restore_wallpaper_on_exit = true
 # Give every workspace its own set of desktop icons (files and launchers on
@@ -362,6 +480,8 @@ wallpaper_command =
 
 [all]
 conky =
+# A video for every workspace that doesn't set its own.
+video =
 # Desktop items that stay on every workspace (file names or wildcards, one
 # per line). Only used when per_workspace_desktop = true.
 desktop_keep = install-spaced-linux.desktop
@@ -395,10 +515,15 @@ def expand(path):
 
 
 def conky_path(value):
-    """The first configurations named a folder that nobody filled (#580)."""
+    """The samples live in /usr/share (the Spaced package) or in the settings
+    folder (install.sh): find them in either place (#580)."""
     path = expand(value)
-    shipped = os.path.join("/usr/share/spaced-themer/conky", os.path.basename(path))
-    return shipped if not os.path.isfile(path) and os.path.isfile(shipped) else path
+    if not os.path.isfile(path):
+        for folder in ("/usr/share/spaced-themer/conky", os.path.join(CONFIG_DIR, "conky")):
+            sample = os.path.join(folder, os.path.basename(path))
+            if os.path.isfile(sample):
+                return sample
+    return path
 
 
 def split_lines(value):
@@ -445,6 +570,40 @@ class Config:
     def wallpaper_options(self, ws):
         opt = self._get(ws, "wallpaper_options").strip()
         return opt if opt in WALLPAPER_OPTIONS else ""
+
+    def videos(self, ws):
+        """Video files to play on this workspace ([] = none)."""
+        value = self._get(ws, "video").strip() or self.cp.get("all", "video", fallback="").strip()
+        if not value or value.lower() == "none":
+            return []
+        path = expand(value)
+        if os.path.isdir(path):
+            found = sorted(os.path.join(path, f) for f in os.listdir(path) if f.lower().endswith(VIDEO_EXTS))
+            if not found:
+                log.warning("video folder %s has no videos", path)
+            return found
+        if not os.path.isfile(path):
+            log.warning("video not found: %s", path)
+            return []
+        return [path]
+
+    def slideshow(self, ws):
+        """(pictures, seconds, shuffle), or None when it is off."""
+        if not self._bool(ws, "slideshow"):
+            return None
+        images = []
+        for line in split_lines(self._get(ws, "slideshow_images")):
+            path = expand(line)
+            if os.path.isdir(path):
+                images += sorted(os.path.join(path, f) for f in os.listdir(path) if f.lower().endswith(IMAGE_EXTS))
+            elif os.path.isfile(path):
+                images.append(path)
+            else:
+                log.warning("slideshow picture not found: %s", path)
+        images = list(dict.fromkeys(images))
+        if not images:
+            return None
+        return images, self._int(ws, "slideshow_interval", 5, 86400) or 60, bool(self._bool(ws, "slideshow_shuffle"))
 
     def conkys(self, ws):
         return [conky_path(p) for p in split_lines(self._get(ws, "conky"))]
@@ -510,6 +669,40 @@ class Config:
 
     def icon_theme(self, ws):
         return self._get(ws, "icon_theme").strip()
+
+    def panel(self, ws):
+        return self._get(ws, "panel").strip()
+
+    def _int(self, ws, key, low, high):
+        v = self._get(ws, key).strip()
+        if not v:
+            return None
+        try:
+            return min(high, max(low, int(float(v))))
+        except (ValueError, OverflowError):
+            log.warning("bad value for %s: %r", key, v)
+            return None
+
+    def panel_general(self, ws):
+        """{gsettings key: GVariant text} for the panel options set here."""
+        out = {}
+        orient = self._get(ws, "panel_orientation").strip().lower()
+        if orient in PANEL_ORIENTATIONS:
+            out["orientation"] = gvariant_str(orient)
+        size = self._int(ws, "panel_size", 12, 512)
+        if size is not None:
+            out["size"] = str(size)
+        for opt, key in (("panel_expand", "expand"), ("panel_autohide", "auto-hide"),
+                         ("panel_hide_buttons", "enable-buttons"), ("panel_hide_arrows", "enable-arrows")):
+            v = self._bool(ws, opt)
+            if v is not None:
+                out[key] = "true" if v else "false"
+        return out
+
+    def panel_background(self, ws):
+        """(type, colour, transparency %, image)."""
+        return (self._get(ws, "panel_background").strip().lower(), self._get(ws, "panel_color").strip(),
+                self._int(ws, "panel_transparency", 0, 100) or 0, self._get(ws, "panel_image").strip())
 
     def desktop_folder(self, ws):
         v = self._get(ws, "desktop_folder").strip()
@@ -718,6 +911,104 @@ class Wallpaper:
         if options:
             set_if_changed(self.SCHEMA, "picture-options", gvariant_str(options))
         set_if_changed(self.SCHEMA, "picture-filename", gvariant_str(path))
+
+
+# --------------------------------------------------------------------------
+# Live video wallpaper
+# --------------------------------------------------------------------------
+
+def _die_with_parent():
+    """In the child: get SIGTERM if the daemon dies, so no video is left playing."""
+    try:
+        ctypes.CDLL(None).prctl(1, signal.SIGTERM, 0, 0, 0)
+    except (OSError, AttributeError):
+        pass
+
+
+class Video:
+    """Plays videos with mpv in windows just above Caja's desktop."""
+
+    def __init__(self, cfg, x):
+        self.cfg, self.x = cfg, x
+        self.current = None             # what is playing, to leave it running if unchanged
+        self.players = []               # [(Popen, window)]
+        self._warned = False
+
+    def apply(self, ws):
+        files = self.cfg.videos(ws)
+        if files and not shutil.which("mpv"):
+            if not self._warned:
+                log.error("mpv is not installed; video wallpapers need:  sudo apt install mpv")
+                self._warned = True
+            files = []
+        if not files:
+            self.stop()
+            return
+        fit = VIDEO_FITS.get(self.cfg.general("video_fit", "zoom").strip().lower(), "zoom")
+        sound = self.cfg.general("video_sound", False)
+        if self.cfg.general("video_monitors", "each").strip().lower() == "span":
+            rects = [(0, 0) + self.x.screen_size()]
+        else:
+            rects = self.x.monitors()
+        want = (files, fit, sound, rects)
+        if want == self.current and self.players and all(p.poll() is None for p, _ in self.players):
+            return
+        old, self.players = self.players, []
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        with open(VIDEO_LOG, "wb") as logf:
+            for i, rect in enumerate(rects):
+                win = self.x.create_desktop_window(rect)
+                # Only outputs that draw inside --wid: mpv's others open a normal window.
+                cmd = ["mpv", "--no-config", "--wid=%d" % win, "--vo=gpu,vdpau,xv,x11", "--no-osc", "--osd-level=0",
+                       "--no-input-default-bindings", "--input-vo-keyboard=no", "--input-media-keys=no",
+                       "--no-input-terminal", "--stop-screensaver=no", "--hwdec=auto-safe",
+                       "--msg-level=all=error", "--image-display-duration=inf",
+                       "--audio=auto" if sound and i == 0 else "--no-audio"]
+                cmd.append({"zoom": "--panscan=1.0", "scaled": "--panscan=0.0",
+                            "stretched": "--keepaspect=no"}[fit])
+                cmd += ["--loop-file=inf"] if len(files) == 1 else ["--shuffle", "--loop-playlist=inf"]
+                try:
+                    p = subprocess.Popen(cmd + ["--"] + files, stdin=subprocess.DEVNULL, stdout=logf,
+                                         stderr=logf, preexec_fn=_die_with_parent)
+                except OSError as e:
+                    log.error("cannot start mpv: %s", e)
+                    self.x.destroy_window(win)
+                    continue
+                self.players.append((p, win))
+        self._end(old)
+        self.current = want
+        log.info("video: %s on %d monitor(s)", files[0] if len(files) == 1 else "%d files" % len(files), len(rects))
+
+    def _end(self, players):
+        for p, _win in players:
+            if p.poll() is None:
+                p.terminate()
+        for p, win in players:
+            try:
+                p.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait()
+            self.x.destroy_window(win)
+
+    def stop(self):
+        if self.players:
+            log.info("video stopped")
+        self._end(self.players)
+        self.players, self.current = [], None
+
+    def keep_visible(self):
+        if self.players:
+            self.x.keep_desktop_below([win for _, win in self.players])
+
+    def reap(self):
+        """A player that quit by itself must not leave a black screen."""
+        dead = [p for p in self.players if p[0].poll() is not None]
+        if dead:
+            log.warning("mpv exited with code %s (see %s)", dead[0][0].returncode, VIDEO_LOG)
+            self.players = [p for p in self.players if p not in dead]
+            self.current = None             # start again on the next visit or reload
+            self._end(dead)
 
 
 # --------------------------------------------------------------------------
@@ -1211,6 +1502,227 @@ class MenuButton:
 
 
 # --------------------------------------------------------------------------
+# MATE panel
+# --------------------------------------------------------------------------
+
+def parse_id_list(text):
+    """"['top', 'bottom']" or "@as []" -> list of ids."""
+    return re.findall(r"'([^']*)'", text or "")
+
+
+def panel_ids():
+    return parse_id_list(gsettings_get_raw(PANEL_SCHEMA, "toplevel-id-list"))
+
+
+def main_panel(ids):
+    """The panel holding the apps menu (Brisk), else the first one."""
+    for oid in parse_id_list(gsettings_get_raw(PANEL_SCHEMA, "object-id-list")):
+        schema = "%s:/org/mate/panel/objects/%s/" % (PANEL_OBJECT_SCHEMA, oid)
+        if "brisk" in (gsettings_get(schema, "applet-iid") or "").lower():
+            top = gsettings_get(schema, "toplevel-id")
+            if top in ids:
+                return top
+    return ids[0] if ids else None
+
+
+def panel_path_schema(kind, pid):
+    path = "/org/mate/panel/toplevels/%s/" % pid
+    return "%s:%s" % ((PANEL_TOPLEVEL_SCHEMA, path) if kind == "general"
+                      else (PANEL_BG_SCHEMA, path + "background/"))
+
+
+def hex_to_rgba(color, transparency):
+    """'#2e3440', 25 -> 'rgba(46,52,64,0.75)'. MATE reads the see-through part
+    from the colour itself; its separate "opacity" key does nothing."""
+    m = re.fullmatch(r"#?([0-9a-fA-F]{6}|[0-9a-fA-F]{3})", color)
+    if not m:
+        return None
+    h = m.group(1)
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    rgb = [int(h[i:i + 2], 16) for i in (0, 2, 4)]
+    return "rgba(%d,%d,%d,%s)" % (*rgb, ("%.2f" % (1 - transparency / 100.0)))
+
+
+class Panel:
+    """Per-workspace panel layout and background.
+
+    The panel is left completely alone until a workspace asks for something.
+    Just before the first change, the whole group of settings is saved in
+    Originals; they are put back, and forgotten, on reaching a workspace that
+    doesn't set any.
+    """
+
+    SETTLE = 1.0                        # seconds; longer than MATE's slide animation
+    POSITION = ("x", "y", "x-right", "y-bottom", "x-centered", "y-centered")
+    KEYS = {
+        "general": ("orientation", "size", "expand", "auto-hide", "enable-buttons",
+                    "enable-arrows") + POSITION,
+        "background": ("color", "image", "type"),     # type last: never flash a half-set one
+    }
+    # A panel that isn't expanded is placed by coordinates only (MATE ignores
+    # the orientation then), so centre it on the edge that was asked for.
+    EDGES = {
+        "'bottom'": ("0", "0", "-1", "0", "true", "false"),
+        "'top'": ("0", "0", "-1", "-1", "true", "false"),
+        "'left'": ("0", "0", "-1", "-1", "false", "true"),
+        "'right'": ("0", "0", "0", "-1", "false", "true"),
+    }
+
+    def __init__(self, cfg, originals):
+        self.cfg = cfg
+        self.orig = originals
+        self._main = None               # main panel; looked up when first needed
+        self._floating = {}             # settings to check again once the panel stops moving
+        self.settle_due = None
+        self._warned = set()
+
+    def reloaded(self, cfg):
+        self.cfg, self._main = cfg, None
+
+    def _warn(self, msg, *args):
+        if (msg, args) not in self._warned:
+            log.warning(msg, *args)
+            self._warned.add((msg, args))
+
+    def _captured(self):
+        """{(kind, panel id)} whose settings are currently saved in Originals."""
+        found = set()
+        for schema, _key in self.orig.values:
+            for kind, base in (("general", PANEL_TOPLEVEL_SCHEMA), ("background", PANEL_BG_SCHEMA)):
+                if schema.startswith(base + ":"):
+                    found.add((kind, schema.split("/toplevels/", 1)[1].split("/", 1)[0]))
+        return found
+
+    def _wanted_background(self, ws):
+        kind, color, transparency, image = self.cfg.panel_background(ws)
+        if kind == "none":
+            return {"type": "'none'"}
+        if kind == "color":
+            rgba = hex_to_rgba(color, transparency)
+            if rgba:
+                return {"type": "'color'", "color": gvariant_str(rgba)}
+            self._warn("panel colour %r is not like #2e3440; using your normal background", color)
+        elif kind == "image":
+            # MATE paints the panel black if the picture is missing.
+            if image and os.path.isfile(expand(image)):
+                return {"type": "'image'", "image": gvariant_str(expand(image))}
+            self._warn("panel image not found: %s; using your normal background", image or "(none chosen)")
+        elif kind:
+            self._warn("panel_background should be none, color or image, not %r", kind)
+        return {}
+
+    def apply(self, ws):
+        wanted = {"general": self.cfg.panel_general(ws), "background": self._wanted_background(ws)}
+        captured = self._captured()
+        if not captured and not any(wanted.values()):
+            return
+        ids = panel_ids()
+        if not ids:
+            self._warn("no MATE panel found; panel options skipped")
+            return
+        pid = self.cfg.panel(ws)
+        if pid not in ids:
+            if pid:
+                self._warn("there is no panel called %r (see: spaced-workspaces panels); "
+                           "using the main one", pid)
+            if self._main not in ids:
+                self._main = main_panel(ids)
+            pid = self._main
+        for kind, old in sorted(captured):
+            if old != pid or not wanted[kind]:
+                self._release(kind, old, ids)
+        for kind, values in wanted.items():
+            if values:
+                self._override(kind, pid, values)
+
+    def _override(self, kind, pid, values):
+        schema = panel_path_schema(kind, pid)
+        if (kind, pid) not in self._captured():
+            for key in self.KEYS[kind]:
+                v = gsettings_get_raw(schema, key)
+                if v is not None:
+                    self.orig.values[(schema, key)] = v
+            self.orig.save()            # before touching anything, in case of a crash
+        normal = {k: self.orig.get(schema, k) for k in self.KEYS[kind]}
+        target = dict(normal, **values)
+        if kind == "general" and target["expand"] == "false" and (
+                normal["expand"] != "false" or target["orientation"] != normal["orientation"]):
+            target.update(zip(self.POSITION, self.EDGES.get(target["orientation"], ())))
+        self._write(kind, schema, target)
+        log.info("panel %s: %s %s", pid, kind, ", ".join("%s=%s" % kv for kv in values.items()))
+
+    def _write(self, kind, schema, target):
+        if kind == "background":
+            for key in self.KEYS[kind]:
+                if target.get(key) is not None:
+                    set_if_changed(schema, key, target[key])
+            return
+        # A panel that isn't expanded writes its coordinates once more when its
+        # slide animation ends, so settle() looks at it again a little later.
+        if target.get("expand") == "false":
+            self._floating[schema] = target
+            self.settle_due = time.monotonic() + self.SETTLE
+        else:
+            self._floating.pop(schema, None)
+        self._write_layout(schema, target)
+
+    def settle(self):
+        self.settle_due = None
+        for schema, target in list(self._floating.items()):
+            self._write_layout(schema, target)
+        self._floating.clear()
+
+    def _write_layout(self, schema, target):
+        # The panel answers some changes by writing settings itself: expanding
+        # snaps it to the nearest edge and overwrites the orientation, and any
+        # move rewrites the coordinates. So expand first, place it last, and
+        # check afterwards that everything stuck.
+        keys = [k for k in self.KEYS["general"] if k not in self.POSITION and k != "expand"]
+        keys = ["expand"] + keys if target.get("expand") == "true" else keys + ["expand"]
+        for _attempt in range(4):
+            changed = False
+            for group in (keys, self.POSITION):
+                moved = False
+                for key in group:
+                    if target.get(key) is not None and gsettings_get_raw(schema, key) != target[key]:
+                        moved = gsettings_set_raw(schema, key, target[key]) or moved
+                        if key == "expand" and moved:
+                            time.sleep(0.15)
+                if moved:
+                    changed = True
+                    time.sleep(0.2)
+            if not changed:
+                return
+            if target.get("expand") == "true" and all(
+                    target.get(k) in (None, gsettings_get_raw(schema, k)) for k in keys):
+                return                  # coordinates don't matter while expanded
+        log.debug("panel settings keep changing: %s", schema)
+
+    def _release(self, kind, pid, ids):
+        """Put a panel's normal settings back and stop tracking them."""
+        schema = panel_path_schema(kind, pid)
+        if pid in ids:                  # else: that panel was removed meanwhile
+            self._write(kind, schema, {k: self.orig.get(schema, k) for k in self.KEYS[kind]})
+            log.info("panel %s: normal %s", pid, "layout" if kind == "general" else "background")
+        else:
+            self._floating.pop(schema, None)
+        for key in self.KEYS[kind]:
+            self.orig.values.pop((schema, key), None)
+        self.orig.save()
+
+    def release_all(self):
+        captured = self._captured()
+        ids = panel_ids() if captured else []
+        if ids:
+            for kind, pid in sorted(captured):
+                self._release(kind, pid, ids)
+        if self._floating:
+            time.sleep(self.SETTLE)
+            self.settle()
+
+
+# --------------------------------------------------------------------------
 # Fonts
 # --------------------------------------------------------------------------
 
@@ -1545,7 +2057,10 @@ class Daemon:
         self.x = X11()
         self.wall = Wallpaper(self.cfg)
         self.conky = ConkyManager(self.cfg)
-        self.orig = self.desk = self.cursor = self.icons = self.fonts = self.menu = None
+        self.video = Video(self.cfg, self.x)
+        self.slide_due = None
+        self.slide_last = {}            # workspace -> last slideshow picture
+        self.orig = self.desk = self.cursor = self.icons = self.fonts = self.menu = self.panel = None
         self.theme_due = None
         self.current = None
         self.reload_flag = False
@@ -1574,8 +2089,10 @@ class Daemon:
         steps = (
             ("desktop icons", lambda: self._apply_desktop(ws)),
             ("wallpaper", lambda: self._apply_wallpaper(ws)),
+            ("video", lambda: self.video.apply(ws)),
             ("menu button", lambda: self.menu.apply(ws)),
             ("conky", lambda: self.conky.apply(cfg.always_conkys() + cfg.conkys(ws))),
+            ("panel", lambda: self.panel.apply(ws)),    # last: it may wait for the panel to move
         )
         for name, step in steps:
             try:
@@ -1619,11 +2136,23 @@ class Daemon:
         self.desk.apply_visibility(ws)
 
     def _apply_wallpaper(self, ws):
-        img = resolve_wallpaper(self.cfg.wallpaper(ws))
+        self.slide_due = None
+        show = self.cfg.slideshow(ws)
+        img = self._next_slide(ws, *show) if show else resolve_wallpaper(self.cfg.wallpaper(ws))
         if img:
             opts = (self.cfg.wallpaper_options(ws)
                     or self.orig.get_str(BG_SCHEMA, "picture-options") or "zoom")
             self.wall.set(img, opts)
+
+    def _next_slide(self, ws, images, seconds, shuffle):
+        last = self.slide_last.get(ws)
+        if shuffle and len(images) > 1:
+            img = random.choice([i for i in images if i != last])
+        else:
+            img = images[(images.index(last) + 1) % len(images)] if last in images else images[0]
+        self.slide_last[ws] = img
+        self.slide_due = time.monotonic() + seconds
+        return img
 
     def _on_signal(self, signum, _frame):
         if signum == signal.SIGHUP:
@@ -1657,6 +2186,7 @@ class Daemon:
         self.fonts = Fonts(self.orig)
         self.menu = MenuButton(self.cfg, self.orig)
         self.menu.prepare()
+        self.panel = Panel(self.cfg, self.orig)
         # Older versions toggled Caja's desktop switch; put it back in case a
         # crash left it off.
         for schema, key in ((BG_SCHEMA, "show-desktop-icons"),):
@@ -1677,8 +2207,9 @@ class Daemon:
         last_reap = time.monotonic()
         try:
             while not self.stop_flag:
-                timeout = 5.0 if self.conky.procs else 60.0   # signals and X wake it at once
-                for due in (pending_at, self.theme_due):
+                # Signals and X wake it at once; conkys and videos are looked after.
+                timeout = 5.0 if self.conky.procs or self.video.players else 60.0
+                for due in (pending_at, self.theme_due, self.panel.settle_due, self.slide_due):
                     if due is not None:
                         timeout = min(timeout, max(0.0, due - time.monotonic()))
                 try:
@@ -1693,14 +2224,17 @@ class Daemon:
                 if self.x.drain():
                     pending_at = time.monotonic() + debounce
                     self.theme_due = None        # moving again: don't touch themes yet
+                if self.x.stacking_changed:
+                    self.video.keep_visible()
                 if self.reload_flag:
                     self.reload_flag = False
                     try:
                         self.cfg = Config()
                     except RuntimeError as e:
                         log.error("%s; keeping the settings from before", e)
-                    self.wall.cfg = self.conky.cfg = self.desk.cfg = self.menu.cfg = self.cfg
+                    self.wall.cfg = self.video.cfg = self.conky.cfg = self.desk.cfg = self.menu.cfg = self.cfg
                     self.menu.prepare()
+                    self.panel.reloaded(self.cfg)
                     self.cursor.applied = self.icons.applied = self.fonts.applied = None
                     debounce = max(0, self.cfg.general("debounce_ms", 250)) / 1000.0
                     log.info("configuration reloaded")
@@ -1711,12 +2245,31 @@ class Daemon:
                 if (self.theme_due is not None and pending_at is None
                         and time.monotonic() >= self.theme_due):
                     self._apply_themes()
+                if (self.panel.settle_due is not None and pending_at is None
+                        and time.monotonic() >= self.panel.settle_due):
+                    try:
+                        self.panel.settle()
+                    except Exception:
+                        log.exception("panel step failed")
+                if self.slide_due is not None and pending_at is None and time.monotonic() >= self.slide_due:
+                    try:
+                        self._apply_wallpaper(self.current)
+                    except Exception:
+                        log.exception("slideshow step failed")
                 if time.monotonic() - last_reap > 5:
+                    self.video.reap()
+                    self.video.keep_visible()
                     self.conky.reap()
                     last_reap = time.monotonic()
         finally:
             log.info("stopping")
             self.conky.stop_all()
+            self.video.stop()
+            if self.panel is not None:
+                try:
+                    self.panel.release_all()
+                except Exception:          # the other settings must still be restored
+                    log.exception("could not restore the panel")
             if self.orig is not None:
                 keep_wall = bool(self.cfg.general("wallpaper_command", "").strip())
                 self.orig.restore(include_wallpaper=not keep_wall and
@@ -1813,6 +2366,7 @@ def main():
     sub.add_parser("cursors", help="list installed mouse pointer themes")
     sub.add_parser("icon-themes", help="list installed icon themes")
     sub.add_parser("fonts", help="list installed font families")
+    sub.add_parser("panels", help="list your panels (the main one first)")
     sub.add_parser("desktop-restore",
                    help="move every workspace's parked desktop icons back onto the Desktop")
     i = sub.add_parser("init", help="write a starter config.ini")
@@ -1842,6 +2396,15 @@ def main():
                 out = ""
             fams = sorted({f.split(",")[0].strip() for f in out.splitlines() if f.strip()}, key=str.lower)
             print("\n".join(fams))
+            return 0
+        if args.cmd == "panels":
+            ids = panel_ids()
+            top = main_panel(ids)
+            for pid in sorted(ids, key=lambda i: i != top):
+                schema = panel_path_schema("general", pid)
+                label = gsettings_get(schema, "name") or "%s panel" % (gsettings_get(schema, "orientation") or "")
+                label = label.strip()
+                print("%s\t%s" % (pid, label[:1].upper() + label[1:]))
             return 0
         if args.cmd == "icon-themes":
             print("\n".join(installed_icon_themes()))
