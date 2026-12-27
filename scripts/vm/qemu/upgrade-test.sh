@@ -219,13 +219,16 @@ SESSION
 
 # The same sessions, boot and runtime directory, and nothing in it is gone. More
 # files may appear: programs that start later add theirs, and a count that had to
-# stay equal called that a lost session.
+# stay equal called that a lost session. The at-spi2 registry rotates its D-Bus
+# address entries on every restart (swapping a panel applet restarts it), so an
+# old address being gone is churn, not session loss.
 session_survived() {
     local before=$1 after=$2 key line
     for key in sessions boot runtime entry; do
         grep -qE "^$key=.+$" "$before" || return 1
     done
     while IFS= read -r line; do
+        [[ $line == entry=at-spi2-* ]] && continue
         grep -qFx -- "$line" "$after" || return 1
     done < "$before"
 }

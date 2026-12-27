@@ -85,13 +85,6 @@ if [ "$KEEP_USER_CHANGES" = false ]; then
     fi
 fi
 
-# Keep applications that support MATE's dark preference aligned with the
-# selected metatheme. Brisk is the principal consumer on this desktop.
-if gsettings writable com.solus-project.brisk-menu dark-theme >/dev/null 2>&1; then
-    brisk_dark=${panel_dark:-$dark}
-    gsettings set com.solus-project.brisk-menu dark-theme "${brisk_dark,,}" 2>/dev/null || true
-fi
-
 # Toolkit-level dark preference. GTK apps that honor the GNOME/MATE color
 # scheme (LibreOffice via the gtk3 VCL plugin, Qt apps via their GTK theme)
 # follow the metatheme instead of staying bright on a dark theme.

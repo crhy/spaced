@@ -88,11 +88,11 @@ COMPONENTS = {
                     "elogind_257.13-1+spaced{release}.debian.tar.xz"),
     },
     "SPACED_BRISK_MENU_ARTIFACT_DIR": {
-        "version": "0.6.2-2+spaced12.26.4",
+        "version": "0.7.0-1+spaced{release}",
         "debs": [("mate-applet-brisk-menu", "amd64")],
-        "sources": ("brisk-menu_0.6.2-2+spaced12.26.4.dsc",
-                    "brisk-menu_0.6.2.orig.tar.xz",
-                    "brisk-menu_0.6.2-2+spaced12.26.4.debian.tar.xz"),
+        "sources": ("brisk-menu_0.7.0.dsc",
+                    "brisk-menu_0.7.0.orig.tar.xz",
+                    "brisk-menu_0.7.0-1+spaced{release}.debian.tar.xz"),
     },
     "SPACED_MATE_CONTROL_CENTER_ARTIFACT_DIR": {
         "version": "1.28.1-3+spaced12.26.4",

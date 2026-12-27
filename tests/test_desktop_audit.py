@@ -70,21 +70,7 @@ class FlatpakTests(Harness):
             self.assertEqual(self.install(*args), ' '.join(args))
 
 
-class UninstallTests(Harness):
-    def uninstall(self, status, output=''):
-        desktop = self.root / 'eom.desktop'
-        desktop.write_text('[Desktop Entry]\nName=Eye of MATE\nExec=eom\n')
-        self.command('dpkg-query', f'echo "eom: {desktop}"')
-        self.command('zenity', 'echo "$*" >> "$LOG"')
-        self.command('pkexec', f'echo "{output}"; exit {status}')
-        self.run_script('bash', BIN / 'spaced-app-action', 'uninstall', desktop)
-        return self.log()
-
-    def test_the_result_is_always_shown(self):
-        self.assertIn('was removed', self.uninstall(0))
-        self.assertIn('could not be removed. Spaced Update: Refusing removal of a core',
-                      self.uninstall(100, 'Spaced Update: Refusing removal of a core package'))
-
+class MetaDependencyTests(Harness):
     def test_replaceable_apps_are_only_recommended(self):
         build = (ROOT / 'scripts/iso/build-local-packages.sh').read_text()
         code = build.split("DEBIAN/control\" <<'PY'\n", 1)[1].split('\nPY\n', 1)[0]

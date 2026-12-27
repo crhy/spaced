@@ -17,6 +17,7 @@ index, never typed by hand. These tests prove:
 4. the committed file is byte-identical to the generator's output, so a
    hand edit or a stale file fails.
 """
+import re
 import subprocess
 import tempfile
 import unittest
@@ -56,7 +57,11 @@ def stanzas(text):
 
 def repository_binaries():
     """(source, package) for every binary of a patched source in the fixture."""
-    sources = sorted(path.name for path in PATCHES.iterdir() if path.is_dir())
+    fork_sources = [name for line in re.findall(
+        r"^FORK_SOURCES=\(([^)]*)\)", read(GENERATOR), re.M)
+        for name in line.split()]
+    sources = sorted([path.name for path in PATCHES.iterdir() if path.is_dir()]
+                     + fork_sources)
     result = []
     for stanza in stanzas(read(FIXTURE)):
         source = stanza.get("Source", "")

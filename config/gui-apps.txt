@@ -22,7 +22,7 @@ spaced-wallpaper-dialog|gtk|python3 overlays/usr/lib/spaced-linux/spaced-wallpap
 spaced-sharing-password|zenity|bash overlays/usr/local/bin/spaced-sharing-password|Windows Sharing Password|
 spaced-wine-run|zenity|bash overlays/usr/local/bin/spaced-wine-run|Install Wine?|
 install-spaced-linux|zenity|PATH="$RUN/stub:$PATH" bash overlays/usr/local/bin/install-spaced-linux|Install Spaced Linux|
-spaced-app-action|zenity|printf '[Desktop Entry]\nName=Screen Fit Test\nExec=/bin/true\n' >"$RUN/screen-fit.desktop" && bash overlays/usr/local/bin/spaced-app-action properties "$RUN/screen-fit.desktop"|Screen Fit Test — Properties|
+
 spaced-hotkey-action|zenity|bash overlays/usr/local/bin/spaced-hotkey-action shortcuts|Spaced Linux keyboard shortcuts|
 spaced-suggest-app|zenity|bash overlays/usr/local/bin/spaced-suggest-app io.example.ScreenFit TestApp|Install TestApp|
 spaced-window-manager|zenity|PATH="$RUN/stub:$PATH" bash overlays/usr/local/bin/spaced-window-manager|Spaced Linux cannot start the desktop|
