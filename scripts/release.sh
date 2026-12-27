@@ -135,7 +135,7 @@ main() {
 
     # The previous release is the newest v* git tag, derived, never hard-coded.
     local prev_tag
-    prev_tag=$(git tag --list 'v*' --sort=-v:refname 2>/dev/null | head -1)
+    prev_tag=$("$ROOT/scripts/calendar-version.sh" "$VERSION" --previous)
     [ -n "$prev_tag" ] || die "no v* git tag found; cannot derive the previous release"
     PREV=${prev_tag#v}
     say "previous release: $PREV"
