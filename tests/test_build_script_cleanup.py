@@ -104,6 +104,7 @@ def make_repo(temp, name):
     root = Path(temp) / f'repo-{name}'
     (root / 'scripts/iso').mkdir(parents=True)
     shutil.copy(ROOT / f'scripts/iso/build-{name}.sh', root / 'scripts/iso')
+    shutil.copy(ROOT / 'scripts/calendar-version.sh', root / 'scripts')
     shutil.copy(ROOT / 'VERSION', root / 'VERSION')
     shutil.copytree(ROOT / 'patches' / name, root / 'patches' / name)
     return root

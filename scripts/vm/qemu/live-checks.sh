@@ -49,6 +49,7 @@ BOOT_TIMEOUT=${SPACED_ISO_BOOT_TIMEOUT:-300}
 DESKTOP_TIMEOUT=${SPACED_DESKTOP_TIMEOUT:-180}
 POLL=${SPACED_VM_POLL:-5}
 RELEASE_VERSION=$(cat "$PROJECT_ROOT/VERSION")
+ELOGIND_SUFFIX=$("$PROJECT_ROOT/scripts/calendar-version.sh" "$RELEASE_VERSION")
 ISO_NAME=${ISO##*/}
 ISO_NAME=${ISO_NAME%.iso}
 OUT=${SPACED_LIVE_CHECKS_DIR:-$PROJECT_ROOT/build/vm-tests/v03/$ISO_NAME}
@@ -361,9 +362,9 @@ test "$count" -eq 1 || {
     exit 1
 }
 case "$version" in
-    *+spaced'"$RELEASE_VERSION"') exit 0 ;;
+    *+spaced'"$ELOGIND_SUFFIX"') exit 0 ;;
 esac
-echo "elogind package version is $version; expected a +spaced'"$RELEASE_VERSION"' build" >&2
+echo "elogind package version is $version; expected a +spaced'"$ELOGIND_SUFFIX"' build" >&2
 exit 1
 '
 check_pkg_version spaced-welcome "$WELCOME_VERSION"

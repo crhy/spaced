@@ -12,11 +12,11 @@ mkdir -p "$OUTPUT"
 OUTPUT=$(cd "$OUTPUT" && pwd)
 PATCHES="$ROOT/patches/elogind"
 BASE_VERSION=257.13-1
-RELEASE_VERSION=$(<"$ROOT/VERSION")
+RELEASE_VERSION=$("$ROOT/scripts/calendar-version.sh" "$(<"$ROOT/VERSION")")
 VERSION="${BASE_VERSION}+spaced${RELEASE_VERSION}"
 # Never produce changed bytes with the already-published 11.26.2 identity.
 # Source preparation remains available before the coordinated release bump.
-if [[ $MODE == --build ]] && ! dpkg --compare-versions "$RELEASE_VERSION" ge 11.26.3; then
+if [[ $MODE == --build ]] && ! dpkg --compare-versions "$RELEASE_VERSION" ge 26.11.3; then
     echo 'Session-safe elogind requires the coordinated 11.26.3 version bump before building binaries.' >&2
     exit 1
 fi

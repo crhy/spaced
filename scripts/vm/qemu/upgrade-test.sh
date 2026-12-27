@@ -88,6 +88,7 @@ BOOT_TIMEOUT=${SPACED_ISO_BOOT_TIMEOUT:-300}
 UPGRADE_TIMEOUT=${SPACED_UPGRADE_TIMEOUT:-2400}
 POLL=${SPACED_VM_POLL:-5}
 RELEASE_VERSION=$(cat "$PROJECT_ROOT/VERSION")
+ELOGIND_SUFFIX=$("$PROJECT_ROOT/scripts/calendar-version.sh" "$RELEASE_VERSION")
 # QEMU user networking: 10.0.2.2 is the host, whose 127.0.0.1 the server binds.
 REPO_URL="http://10.0.2.2:$HTTP_PORT"
 # The same server, seen from the host, used only to prove it serves the metadata.
@@ -633,12 +634,12 @@ out=$(dpkg --audit)
 test -z "$out" || { echo "$out" >&2; exit 1; }
 '
 check 'e: apt-get check exits 0' 'apt-get check'
-check "e: elogind version ends with +spaced$RELEASE_VERSION" "
+check "e: elogind version ends with +spaced$ELOGIND_SUFFIX" "
 got=\$(dpkg-query -W -f='\${Version}' elogind)
 case \"\$got\" in
-    *+spaced$RELEASE_VERSION) exit 0 ;;
+    *+spaced$ELOGIND_SUFFIX) exit 0 ;;
 esac
-echo \"elogind version is '\$got', expected a +spaced$RELEASE_VERSION suffix\" >&2
+echo \"elogind version is '\$got', expected a +spaced$ELOGIND_SUFFIX suffix\" >&2
 exit 1
 "
 check 'e: anacron is installed' "
