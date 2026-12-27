@@ -1460,8 +1460,10 @@ class WorkspacePage(Gtk.Box):
         row = Gtk.ListBoxRow()
         row.path = path
         box = Gtk.Box(spacing=6, border_width=3)
-        shipped = os.path.join("/usr/share/spaced-themer/conky", os.path.basename(path))
-        exists = os.path.isfile(os.path.expanduser(path)) or os.path.isfile(shipped)
+        name = os.path.basename(path)       # the samples: from the Spaced package or install.sh
+        exists = any(os.path.isfile(f) for f in (
+            os.path.expanduser(path), os.path.join("/usr/share/spaced-themer/conky", name),
+            os.path.join(CONFIG_DIR, "conky", name)))
         lbl = Gtk.Label(label=tilde(os.path.expanduser(path)), xalign=0, hexpand=True)
         lbl.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
         if not exists:

@@ -515,10 +515,15 @@ def expand(path):
 
 
 def conky_path(value):
-    """The first configurations named a folder that nobody filled (#580)."""
+    """The samples live in /usr/share (the Spaced package) or in the settings
+    folder (install.sh): find them in either place (#580)."""
     path = expand(value)
-    shipped = os.path.join("/usr/share/spaced-themer/conky", os.path.basename(path))
-    return shipped if not os.path.isfile(path) and os.path.isfile(shipped) else path
+    if not os.path.isfile(path):
+        for folder in ("/usr/share/spaced-themer/conky", os.path.join(CONFIG_DIR, "conky")):
+            sample = os.path.join(folder, os.path.basename(path))
+            if os.path.isfile(sample):
+                return sample
+    return path
 
 
 def split_lines(value):
