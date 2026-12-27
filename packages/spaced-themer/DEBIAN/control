@@ -1,15 +1,16 @@
 Package: spaced-themer
-Version: 1.6.0
+Version: 1.7.0
 Section: x11
 Priority: optional
 Architecture: all
 Maintainer: Spaced Linux Team
 Depends: python3, python3-gi, gir1.2-gtk-3.0
 Recommends: conky-all
+Suggests: mpv
 Description: Per-workspace wallpaper and Conky theming for Spaced Linux
  Spaced Workspaces (the spacedthemer component) gives each Compiz cube face
- its own wallpaper, Conky widgets, desktop icons, icon theme, mouse pointer,
- fonts and apps-menu button. It detects the current workspace from X
+ its own wallpaper, slideshow or video, Conky widgets, panel layout, desktop
+ icons, icon theme, mouse pointer, fonts and apps-menu button. It detects the current workspace from X
  properties without polling, so it idles at no CPU cost, and its settings
  window is a plain GTK 3 tool that follows the active desktop theme.
  .

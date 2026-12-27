@@ -42,7 +42,7 @@ class SpacedThemerPackageTests(unittest.TestCase):
         tmp = Path(cls._tmp.name)
         stage = tmp / 'pkg'
         shutil.copytree(PKG, stage)
-        cls.deb = str(tmp / 'spaced-themer_1.6.0_all.deb')
+        cls.deb = str(tmp / 'spaced-themer_1.7.0_all.deb')
         subprocess.run(['dpkg-deb', '--build', str(stage), cls.deb],
                        check=True, capture_output=True)
 
@@ -62,7 +62,7 @@ class SpacedThemerPackageTests(unittest.TestCase):
         control = subprocess.run(['dpkg-deb', '-f', self.deb, 'Package', 'Version'],
                                  check=True, capture_output=True, text=True).stdout
         self.assertIn('spaced-themer', control)
-        self.assertIn('1.6.0', control)
+        self.assertIn('1.7.0', control)
 
     def test_default_is_off_no_autostart_or_init_script_ships(self):
         # The component installs but stays off: the package carries no XDG

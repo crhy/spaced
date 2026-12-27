@@ -32,6 +32,7 @@ MENU_LIKE = ("start-here", "distributor-logo", "logo", "view-app-grid", "view-gr
              "system-run", "emblem-favorite", "starred", "computer", "go-home")
 
 APP = "spaced-workspaces"
+VERSION = "1.7.0"
 CONFIG_HOME = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
 CONFIG_DIR = os.path.join(CONFIG_HOME, APP)
 CONFIG_FILE = os.path.join(CONFIG_DIR, "config.ini")
@@ -44,6 +45,16 @@ SPECIAL = [("computer", "Computer"), ("home", "Home folder"), ("trash", "Trash")
            ("volumes", "Mounted drives"), ("network", "Network")]
 ICON_MODES = [("", "Normal"), ("show", "Show icons"), ("hide", "Hide all icons")]
 STANDARD_SIZES = [16, 24, 32, 36, 40, 48, 64, 72, 96, 128]
+ORIENTATIONS = [("bottom", "Bottom"), ("top", "Top"), ("left", "Left"), ("right", "Right")]
+PANEL_GENERAL = ("panel_orientation", "panel_size", "panel_expand", "panel_autohide",
+                 "panel_hide_buttons", "panel_hide_arrows")
+PANEL_BACKGROUND = ("panel_background", "panel_color", "panel_transparency", "panel_image")
+PANEL_MIN_SIZE = 16
+IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".svg", ".bmp", ".gif", ".xpm")
+VIDEO_FITS = [("zoom", "Fill the screen (crop the edges)"), ("scaled", "Show the whole video (black bars)"),
+              ("stretched", "Stretch to fit")]
+VIDEO_MONITORS = [("each", "Play it on each monitor"), ("span", "One video across all monitors")]
+VIDEO_PATTERNS = ("mp4", "m4v", "mkv", "webm", "mov", "avi", "mpg", "mpeg", "wmv", "flv", "ogv", "ts", "gif")
 OPTIONS = ["(keep current)", "zoom", "scaled", "centered", "stretched", "wallpaper", "spanned"]
 
 HEADER = """\
@@ -301,6 +312,89 @@ def current_setting(schema, key, fallback=""):
     return out.strip("'") or fallback
 
 
+_PANELS = None
+_PANEL_NORMAL = {}
+_PANEL_IMAGES = None
+
+
+def panels():
+    """[(id, label)], the main panel first."""
+    global _PANELS
+    if _PANELS is None:
+        code, out = run_cli("panels")
+        _PANELS = [tuple(ln.split("\t", 1)) for ln in out.splitlines() if "\t" in ln] if code == 0 else []
+    return _PANELS
+
+
+def plain(text):
+    """GVariant text -> plain text: "'top'" -> "top", "true" -> "true"."""
+    try:
+        v = GLib.Variant.parse(None, text, None, None).unpack()
+    except (GLib.Error, TypeError):
+        return text.strip("'")
+    return str(v).lower() if isinstance(v, bool) else str(v)
+
+
+def panel_normal(pid):
+    """A panel's normal settings. While a workspace is overriding them, the
+    normal values are the ones the running app saved, not the live ones."""
+    if pid in _PANEL_NORMAL:
+        return _PANEL_NORMAL[pid]
+    path = "/org/mate/panel/toplevels/%s/" % pid
+    values = {}
+    for schema in ("org.mate.panel.toplevel:" + path, "org.mate.panel.toplevel.background:" + path + "background/"):
+        try:
+            out = subprocess.run(["gsettings", "list-recursively", schema], capture_output=True,
+                                 text=True, timeout=5).stdout if pid else ""
+        except (OSError, subprocess.SubprocessError):
+            out = ""
+        for ln in out.splitlines():
+            parts = ln.split(" ", 2)
+            if len(parts) == 3:
+                values[parts[1]] = plain(parts[2])
+        try:
+            with open(os.path.join(DATA_HOME, APP, "originals.json"), encoding="utf-8") as f:
+                for k, v in json.load(f).items():
+                    if k.startswith(schema + "|"):
+                        values[k.split("|", 1)[1]] = plain(v)
+        except (OSError, ValueError):
+            pass
+    _PANEL_NORMAL[pid] = values
+    return values
+
+
+def panel_images():
+    """Pictures to offer in the panel image search: backgrounds, your Pictures
+    folder, and images made for panels inside installed themes."""
+    global _PANEL_IMAGES
+    if _PANEL_IMAGES is None:
+        found = {}
+        places = [(os.path.expanduser("~/.themes"), True), (os.path.join(DATA_HOME, "themes"), True),
+                  ("/usr/share/themes", True), ("/usr/share/mate-panel", False),
+                  (os.path.join(DATA_HOME, "backgrounds"), False),
+                  (GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
+                   or os.path.expanduser("~/Pictures"), False),
+                  ("/usr/share/backgrounds", False)]
+        for base, only_panel in places:
+            if os.path.realpath(base) == os.path.realpath(os.path.expanduser("~")):
+                continue                    # no Pictures folder set: don't scan all of home
+            for folder, dirs, files in os.walk(base):
+                dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+                if folder[len(base):].count(os.sep) >= 5:
+                    dirs[:] = []
+                for name in sorted(files):
+                    if name.lower().endswith(IMAGE_EXTS) and (not only_panel or "panel" in name.lower()):
+                        found[os.path.join(folder, name)] = name
+                if len(found) > 5000:
+                    break
+        _PANEL_IMAGES = sorted(found, key=lambda f: (found[f].lower(), f))
+    return _PANEL_IMAGES
+
+
+def is_true(text):
+    return text.strip().lower() in ("true", "yes", "1")
+
+
 def lines(value):
     return [ln.strip() for ln in (value or "").splitlines() if ln.strip()]
 
@@ -308,6 +402,61 @@ def lines(value):
 def tilde(path):
     home = os.path.expanduser("~")
     return "~" + path[len(home):] if path.startswith(home + os.sep) else path
+
+
+class VideoRow(Gtk.Box):
+    """Pick a video file or a folder of videos."""
+
+    def __init__(self, value, on_change=lambda: None):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.on_change = on_change
+        self.label = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.MIDDLE)
+        self.pack_start(self.label, False, False, 0)
+        row = Gtk.Box(spacing=6)
+        for text, folder in (("Choose video…", False), ("Choose folder…", True)):
+            btn = Gtk.Button(label=text)
+            btn.connect("clicked", self._choose, folder)
+            row.pack_start(btn, False, False, 0)
+            if folder:
+                btn.set_tooltip_text("Plays every video in the folder, in random order")
+        self.clear = Gtk.Button(label="No video")
+        self.clear.connect("clicked", lambda *_: self.set(""))
+        row.pack_start(self.clear, False, False, 0)
+        self.pack_start(row, False, False, 0)
+        self.set(value)
+
+    def set(self, value):
+        self.value = value
+        path = os.path.expanduser(value)
+        if not value or value.lower() == "none":
+            self.label.set_text("No video")
+        elif os.path.exists(path):
+            self.label.set_text(tilde(path) + ("  (all videos, random order)" if os.path.isdir(path) else ""))
+        else:
+            self.label.set_text("%s  (missing)" % value)
+        self.clear.set_sensitive(bool(value))
+        self.on_change()
+
+    def _choose(self, _btn, folder):
+        dlg = Gtk.FileChooserDialog(
+            title="Select a folder of videos" if folder else "Select a video", parent=self.get_toplevel(),
+            action=Gtk.FileChooserAction.SELECT_FOLDER if folder else Gtk.FileChooserAction.OPEN)
+        dlg.add_buttons("_Cancel", Gtk.ResponseType.CANCEL, "_Select", Gtk.ResponseType.OK)
+        dlg.set_default_response(Gtk.ResponseType.OK)
+        if not folder:
+            flt = Gtk.FileFilter()
+            flt.set_name("Videos")
+            for ext in VIDEO_PATTERNS:
+                flt.add_pattern("*." + ext)
+                flt.add_pattern("*." + ext.upper())
+            dlg.add_filter(flt)
+        old = os.path.dirname(os.path.expanduser(self.value)) if self.value else ""
+        start = next((d for d in (old, os.path.expanduser("~/Videos")) if d and os.path.isdir(d)),
+                     os.path.expanduser("~"))
+        dlg.set_current_folder(start)
+        if dlg.run() == Gtk.ResponseType.OK and dlg.get_filename():
+            self.set(tilde(dlg.get_filename()))
+        dlg.destroy()
 
 
 class IconPicker(Gtk.Dialog):
@@ -389,8 +538,10 @@ class WorkspacePage(Gtk.Box):
         self.wall_chooser = None
         if allow_wallpaper:
             frame = Card(label=" Wallpaper ")
-            grid = Gtk.Grid(column_spacing=10, row_spacing=8)
-            frame.add(grid)
+            grid = Gtk.Grid(column_spacing=10, row_spacing=8, border_width=10)
+            self.wall_book = Gtk.Notebook()
+            frame.add(self.wall_book)
+            self.wall_book.append_page(grid, Gtk.Label(label="Picture"))
 
             self.folder_check = Gtk.CheckButton(label="Folder (random image each visit)")
             self.wall_chooser = Gtk.FileChooserButton(title="Choose wallpaper")
@@ -420,6 +571,14 @@ class WorkspacePage(Gtk.Box):
             self.wall_chooser.connect("selection-changed", lambda *_: self._update_preview())
             self.folder_check.connect("toggled", self._on_folder_toggled)
             self._set_wall(get("wallpaper"))
+            self._build_slideshow_tab(get)
+            self._build_video_tab(get)
+            self.wall_book.show_all()           # a hidden page can't be made the open one
+            self.wall_book.set_current_page(2 if self.video_row.value else 1 if self.slide_on.get_active() else 0)
+
+        self.panel_on = None
+        if allow_wallpaper:
+            self._build_panel_frame(get)
 
         # Conky list
         frame = Card(label="Conky widgets")
@@ -782,6 +941,285 @@ class WorkspacePage(Gtk.Box):
             self._update_menu_preview()
         dlg.destroy()
 
+    # --- panel
+    def _build_panel_frame(self, get):
+        frame = Card(label=" Panel ")
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        frame.add(outer)
+
+        self.panel_ids = [p for p, _ in panels()]
+        names = [label for _, label in panels()]
+        chosen = get("panel").strip()
+        if chosen and chosen not in self.panel_ids:
+            self.panel_ids.append(chosen)
+            names.append("%s (not found)" % chosen)
+        self.panel_pick = Gtk.ComboBoxText()
+        for pid, name in zip(self.panel_ids, names):
+            same = names.count(name) > 1
+            self.panel_pick.append_text("%s (%s)" % (name, pid) if same else name)
+        self.panel_pick.set_active(self.panel_ids.index(chosen) if chosen else 0)
+        if len(self.panel_ids) > 1:         # only worth asking with several panels
+            row = Gtk.Box(spacing=10)
+            row.pack_start(Gtk.Label(label="Panel to change:"), False, False, 0)
+            row.pack_start(self.panel_pick, False, False, 0)
+            outer.pack_start(row, False, False, 0)
+
+        book = Gtk.Notebook()
+        book.append_page(self._panel_general_tab(get), Gtk.Label(label="General"))
+        book.append_page(self._panel_background_tab(get), Gtk.Label(label="Background"))
+        outer.pack_start(book, False, False, 0)
+        self._load_panel_general(get)
+        self._load_panel_background(get)
+        self.panel_pick.connect("changed", self._on_panel_picked)
+        self.pack_start(frame, False, False, 0)
+
+    @staticmethod
+    def _ignore_scroll(widget):
+        """Scrolling the page must not change a value the pointer passes over."""
+        widget.connect("scroll-event", lambda w, _e: w.stop_emission_by_name("scroll-event"))
+
+    def _panel_general_tab(self, get):
+        tab = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, border_width=12)
+        self.panel_on = Gtk.CheckButton(label="Use a different panel layout here",
+                                        active=any(get(k).strip() for k in PANEL_GENERAL))
+        tab.pack_start(self.panel_on, False, False, 0)
+        grid = Gtk.Grid(column_spacing=12, row_spacing=10)
+        tab.pack_start(grid, False, False, 0)
+
+        self.panel_orient = Gtk.ComboBoxText()
+        for _, label in ORIENTATIONS:
+            self.panel_orient.append_text(label)
+        self._ignore_scroll(self.panel_orient)
+        grid.attach(Gtk.Label(label="Orientation:", xalign=0), 0, 0, 1, 1)
+        grid.attach(self.panel_orient, 1, 0, 1, 1)
+
+        # MATE limits a panel to a quarter of the screen.
+        biggest = 256
+        display = Gdk.Display.get_default()
+        if display and display.get_n_monitors():
+            geo = [display.get_monitor(i).get_geometry() for i in range(display.get_n_monitors())]
+            biggest = max(64, max(max(g.width, g.height) for g in geo) // 4)
+        self.panel_size = Gtk.SpinButton.new_with_range(PANEL_MIN_SIZE, biggest, 1)
+        self.panel_size.set_numeric(True)
+        self.panel_size.set_tooltip_text("Panel thickness. Click - or +, or type a number.")
+        self._ignore_scroll(self.panel_size)
+        srow = Gtk.Box(spacing=8)
+        srow.pack_start(self.panel_size, False, False, 0)
+        srow.pack_start(Gtk.Label(label="pixels"), False, False, 0)
+        grid.attach(Gtk.Label(label="Size:", xalign=0), 0, 1, 1, 1)
+        grid.attach(srow, 1, 1, 1, 1)
+
+        checks = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.panel_expand = Gtk.CheckButton(label="Expand")
+        self.panel_expand.set_tooltip_text("Fill the whole edge of the screen. "
+                                           "Unticked: only as long as needed, centred on that edge.")
+        self.panel_autohide = Gtk.CheckButton(label="Autohide")
+        self.panel_buttons = Gtk.CheckButton(label="Show hide buttons")
+        self.panel_buttons.set_tooltip_text("Buttons at the ends of the panel that slide it out of the way")
+        self.panel_arrows = Gtk.CheckButton(label="Arrows on hide buttons", margin_start=24)
+        for c in (self.panel_expand, self.panel_autohide, self.panel_buttons, self.panel_arrows):
+            checks.pack_start(c, False, False, 0)
+        tab.pack_start(checks, False, False, 0)
+
+        def sync(*_):
+            on = self.panel_on.get_active()
+            grid.set_sensitive(on)
+            checks.set_sensitive(on)
+            self.panel_arrows.set_sensitive(self.panel_buttons.get_active())
+        self.panel_on.connect("toggled", sync)
+        self.panel_buttons.connect("toggled", sync)
+        sync()
+        return tab
+
+    def _panel_background_tab(self, get):
+        tab = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, border_width=12)
+        self.panel_bg_on = Gtk.CheckButton(label="Use a different panel background here",
+                                           active=any(get(k).strip() for k in PANEL_BACKGROUND))
+        tab.pack_start(self.panel_bg_on, False, False, 0)
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        tab.pack_start(body, False, False, 0)
+
+        self.bg_none = Gtk.RadioButton.new_with_label(None, "None (use system theme)")
+        self.bg_color = Gtk.RadioButton.new_with_label_from_widget(self.bg_none, "Solid color")
+        self.bg_image = Gtk.RadioButton.new_with_label_from_widget(self.bg_none, "Background Image")
+
+        color_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin_start=24)
+        color_box.pack_start(Gtk.Label(label="Color", xalign=0), False, False, 0)
+        self.panel_color = Gtk.ColorButton(title="Select the panel color", halign=Gtk.Align.START)
+        self.panel_color.set_size_request(120, -1)
+        color_box.pack_start(self.panel_color, False, False, 0)
+        color_box.pack_start(Gtk.Label(label="Transparency", xalign=0, margin_top=6), False, False, 0)
+        self.panel_transp = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+        self.panel_transp.set_value_pos(Gtk.PositionType.RIGHT)
+        self.panel_transp.connect("format-value", lambda _s, v: "%d%%" % v)
+        self.panel_transp.set_tooltip_text("0% is solid, 100% is fully see-through")
+        self._ignore_scroll(self.panel_transp)
+        color_box.pack_start(self.panel_transp, False, False, 0)
+
+        image_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_start=24)
+        row = Gtk.Box(spacing=6)
+        self.panel_image = Gtk.SearchEntry(placeholder_text="Search for a picture by name, or type its path")
+        browse = Gtk.Button(label="Browse…")
+        browse.connect("clicked", self._browse_panel_image)
+        row.pack_start(self.panel_image, True, True, 0)
+        row.pack_start(browse, False, False, 0)
+        image_box.pack_start(row, False, False, 0)
+        self.panel_image_view = Gtk.Image(halign=Gtk.Align.START)
+        image_box.pack_start(self.panel_image_view, False, False, 0)
+        self.panel_image_note = Gtk.Label(xalign=0, wrap=True)
+        self.panel_image_note.get_style_context().add_class("dim-label")
+        image_box.pack_start(self.panel_image_note, False, False, 0)
+
+        store = Gtk.ListStore(str, str)                 # file name, full path
+        comp = Gtk.EntryCompletion(model=store, minimum_key_length=1)
+        for col, dim in ((0, False), (1, True)):
+            cell = Gtk.CellRendererText(ellipsize=Pango.EllipsizeMode.MIDDLE)
+            if dim:
+                cell.set_property("scale", 0.85)
+                cell.set_property("sensitive", False)
+            comp.pack_start(cell, True)
+            comp.add_attribute(cell, "text", col)
+        comp.set_match_func(lambda _c, key, it: all(w in (store[it][0] or "").lower() for w in key.split()))
+
+        def fill(*_):
+            if not len(store):
+                for path in panel_images():
+                    store.append([os.path.basename(path), path])
+            return False
+
+        def picked(_c, model, it):
+            self.panel_image.set_text(tilde(model[it][1]))
+            self.panel_image.set_position(-1)
+            return True
+        self.panel_image.connect("focus-in-event", fill)
+        comp.connect("match-selected", picked)
+        self.panel_image.set_completion(comp)
+        self.panel_image.connect("changed", lambda *_: self._update_panel_image())
+
+        for w in (self.bg_none, self.bg_color, color_box, self.bg_image, image_box):
+            body.pack_start(w, False, False, 0)
+
+        def sync(*_):
+            body.set_sensitive(self.panel_bg_on.get_active())
+            color_box.set_sensitive(self.bg_color.get_active())
+            image_box.set_sensitive(self.bg_image.get_active())
+            self._update_panel_image()
+        for w in (self.panel_bg_on, self.bg_none, self.bg_color, self.bg_image):
+            w.connect("toggled", sync)
+        sync()
+        return tab
+
+    def _panel_id(self):
+        i = self.panel_pick.get_active()
+        return self.panel_ids[i] if i >= 0 else ""
+
+    def _on_panel_picked(self, _combo):
+        """Start from the picked panel's own layout: another panel's edge and size
+        would move this one on top of it. A background you chose is kept."""
+        unset = lambda _k: ""  # noqa: E731
+        self._load_panel_general(unset)
+        if not self.panel_bg_on.get_active():
+            self._load_panel_background(unset)
+
+    def _load_panel_general(self, get):
+        normal = panel_normal(self._panel_id())
+
+        def val(key, gkey, fallback):
+            return get(key).strip().lower() or normal.get(gkey) or fallback
+        ids = [o for o, _ in ORIENTATIONS]
+        orient = val("panel_orientation", "orientation", "bottom")
+        self.panel_orient.set_active(ids.index(orient) if orient in ids else 0)
+        try:
+            self.panel_size.set_value(float(val("panel_size", "size", "24")))
+        except ValueError:
+            self.panel_size.set_value(24)
+        self.panel_expand.set_active(is_true(val("panel_expand", "expand", "true")))
+        self.panel_autohide.set_active(is_true(val("panel_autohide", "auto-hide", "false")))
+        self.panel_buttons.set_active(is_true(val("panel_hide_buttons", "enable-buttons", "false")))
+        self.panel_arrows.set_active(is_true(val("panel_hide_arrows", "enable-arrows", "true")))
+
+    def _load_panel_background(self, get):
+        normal = panel_normal(self._panel_id())
+        kind = get("panel_background").strip().lower() or normal.get("type") or "none"
+        {"color": self.bg_color, "image": self.bg_image}.get(kind, self.bg_none).set_active(True)
+        rgba = Gdk.RGBA()
+        if not rgba.parse(normal.get("color") or "#ffffff"):
+            rgba.parse("#ffffff")
+        transparency = round((1 - rgba.alpha) * 100)
+        own = Gdk.RGBA()
+        text = get("panel_color").strip()
+        if text and own.parse(text if text.startswith("#") else "#" + text):
+            rgba, transparency = own, 0
+        try:
+            transparency = float(get("panel_transparency").strip() or transparency)
+        except ValueError:
+            pass
+        rgba.alpha = 1.0
+        self.panel_color.set_rgba(rgba)
+        self.panel_transp.set_value(transparency)
+        image = get("panel_image").strip() or normal.get("image") or ""
+        self.panel_image.set_text(tilde(os.path.expanduser(image)) if image else "")
+
+    def _update_panel_image(self):
+        text = self.panel_image.get_text().strip()
+        path = os.path.expanduser(text)
+        self.panel_image_view.clear()
+        note = ""
+        if os.path.isabs(path) and os.path.isfile(path):
+            try:
+                pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 320, 64, True)
+                self.panel_image_view.set_from_pixbuf(pb)
+            except GLib.Error:
+                note = "That file isn't a picture that can be shown."
+        elif self.bg_image.get_active() and self.panel_bg_on.get_active():
+            note = ("Pick a picture from the list, or use Browse…" if text else "No picture chosen yet.")
+            note += " Until then the panel keeps its normal background."
+        self.panel_image_note.set_text(note)
+        self.panel_image_note.set_visible(bool(note))
+
+    def _browse_panel_image(self, _btn):
+        dlg = Gtk.FileChooserDialog(title="Select a panel background image",
+                                    parent=self.get_toplevel(), action=Gtk.FileChooserAction.OPEN)
+        dlg.add_buttons("_Cancel", Gtk.ResponseType.CANCEL, "_Select", Gtk.ResponseType.OK)
+        dlg.set_default_response(Gtk.ResponseType.OK)
+        flt = Gtk.FileFilter()
+        flt.set_name("Images")
+        flt.add_pixbuf_formats()
+        dlg.add_filter(flt)
+        current = os.path.expanduser(self.panel_image.get_text().strip())
+        if os.path.isabs(current) and os.path.isfile(current):
+            dlg.set_filename(current)
+        else:
+            start = os.path.expanduser("~/Pictures")
+            dlg.set_current_folder(start if os.path.isdir(start) else os.path.expanduser("~"))
+        if dlg.run() == Gtk.ResponseType.OK and dlg.get_filename():
+            self.panel_image.set_text(tilde(dlg.get_filename()))
+        dlg.destroy()
+
+    def _store_panel(self, sec):
+        for key in PANEL_GENERAL + PANEL_BACKGROUND + ("panel",):
+            sec.pop(key, None)
+        yes_no = lambda w: "true" if w.get_active() else "false"  # noqa: E731
+        if self.panel_on.get_active():
+            self.panel_size.update()                    # take a number still being typed
+            sec["panel_orientation"] = ORIENTATIONS[max(0, self.panel_orient.get_active())][0]
+            sec["panel_size"] = str(self.panel_size.get_value_as_int())
+            sec["panel_expand"] = yes_no(self.panel_expand)
+            sec["panel_autohide"] = yes_no(self.panel_autohide)
+            sec["panel_hide_buttons"] = yes_no(self.panel_buttons)
+            sec["panel_hide_arrows"] = yes_no(self.panel_arrows)
+        if self.panel_bg_on.get_active():
+            sec["panel_background"] = ("color" if self.bg_color.get_active() else
+                                       "image" if self.bg_image.get_active() else "none")
+            c = self.panel_color.get_rgba()
+            sec["panel_color"] = "#%02x%02x%02x" % tuple(round(v * 255) for v in (c.red, c.green, c.blue))
+            sec["panel_transparency"] = str(int(self.panel_transp.get_value()))
+            image = self.panel_image.get_text().strip()
+            if image:
+                sec["panel_image"] = image
+        if (self.panel_on.get_active() or self.panel_bg_on.get_active()) and len(self.panel_ids) > 1:
+            sec["panel"] = self._panel_id()
+
     def _build_font_frame(self, get):
         frame = Card(label=" Fonts ")
         grid = Gtk.Grid(column_spacing=10, row_spacing=8)
@@ -864,6 +1302,103 @@ class WorkspacePage(Gtk.Box):
             names.append(name)
         combo.set_active(names.index(name))
 
+    # --- slideshow and live video
+    def _build_slideshow_tab(self, get):
+        tab = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, border_width=10)
+        row = Gtk.Box(spacing=8)
+        self.slide_on = Gtk.CheckButton(label="Change the picture every", active=is_true(get("slideshow")))
+        self.slide_secs = Gtk.SpinButton.new_with_range(5, 86400, 5)
+        try:
+            self.slide_secs.set_value(float(get("slideshow_interval").strip() or 60))
+        except ValueError:
+            self.slide_secs.set_value(60)
+        self._ignore_scroll(self.slide_secs)
+        self.slide_shuffle = Gtk.CheckButton(label="Random order", active=is_true(get("slideshow_shuffle")))
+        for w in (self.slide_on, self.slide_secs, Gtk.Label(label="seconds")):
+            row.pack_start(w, False, False, 0)
+        row.pack_end(self.slide_shuffle, False, False, 0)
+        tab.pack_start(row, False, False, 0)
+        self.slide_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        empty = Gtk.Label(label="No pictures added yet")
+        empty.get_style_context().add_class("dim-label")
+        empty.show()
+        self.slide_list.set_placeholder(empty)
+        sw = Gtk.ScrolledWindow(min_content_height=90, shadow_type=Gtk.ShadowType.IN)
+        sw.add(self.slide_list)
+        tab.pack_start(sw, True, True, 0)
+        btns = Gtk.Box(spacing=6)
+        for text, folder in (("Add pictures…", False), ("Add folder…", True)):
+            btn = Gtk.Button(label=text)
+            btn.connect("clicked", self._add_slides, folder)
+            btns.pack_start(btn, False, False, 0)
+        tab.pack_start(btns, False, False, 0)
+        for path in lines(get("slideshow_images")):
+            self._add_slide_row(path)
+        self.slide_tab = Gtk.Label()
+        self.wall_book.append_page(tab, self.slide_tab)
+        self.slide_on.connect("toggled", lambda *_: self._mark_wall_tabs())
+
+    def _add_slide_row(self, path):
+        row = Gtk.ListBoxRow()
+        row.path = path
+        full = os.path.expanduser(path)
+        box = Gtk.Box(spacing=6, border_width=2)
+        note = "  (folder)" if os.path.isdir(full) else "" if os.path.isfile(full) else "  (missing)"
+        box.pack_start(Gtk.Label(label=tilde(full) + note, xalign=0, ellipsize=Pango.EllipsizeMode.MIDDLE),
+                       True, True, 0)
+        rm = Gtk.Button.new_from_icon_name("list-remove-symbolic", Gtk.IconSize.BUTTON)
+        rm.set_tooltip_text("Remove from the slideshow")
+        rm.connect("clicked", lambda *_: self.slide_list.remove(row))
+        box.pack_start(rm, False, False, 0)
+        row.add(box)
+        row.show_all()
+        self.slide_list.add(row)
+
+    def _add_slides(self, _btn, folder):
+        dlg = Gtk.FileChooserDialog(
+            title="Select a folder of pictures" if folder else "Select pictures", parent=self.get_toplevel(),
+            action=Gtk.FileChooserAction.SELECT_FOLDER if folder else Gtk.FileChooserAction.OPEN)
+        dlg.add_buttons("_Cancel", Gtk.ResponseType.CANCEL, "_Add", Gtk.ResponseType.OK)
+        dlg.set_select_multiple(True)
+        if not folder:
+            flt = Gtk.FileFilter()
+            flt.set_name("Images")
+            flt.add_pixbuf_formats()
+            dlg.add_filter(flt)
+        start = os.path.expanduser("~/Pictures")
+        dlg.set_current_folder(start if os.path.isdir(start) else os.path.expanduser("~"))
+        if dlg.run() == Gtk.ResponseType.OK:
+            have = [r.path for r in self.slide_list.get_children()]
+            for f in dlg.get_filenames():
+                if tilde(f) not in have:
+                    self._add_slide_row(tilde(f))
+            self.slide_on.set_active(True)
+        dlg.destroy()
+
+    def _build_video_tab(self, get):
+        tab = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, border_width=10)
+        self.video_tab = Gtk.Label()
+        self.video_row = VideoRow(get("video").strip(), self._mark_wall_tabs)
+        tab.pack_start(self.video_row, False, False, 0)
+        hint = Gtk.Label(xalign=0, wrap=True, max_width_chars=70)
+        hint.get_style_context().add_class("dim-label")
+        text = ("The video plays in a loop instead of the picture. Desktop icons are covered while it plays. "
+                "Sound and fit are on the Every workspace page.")
+        if not shutil.which("mpv"):
+            text = "Videos need the mpv player: sudo apt install mpv\n" + text
+        hint.set_text(text)
+        tab.pack_start(hint, False, False, 0)
+        self.wall_book.append_page(tab, self.video_tab)
+        self._mark_wall_tabs()
+
+    def _mark_wall_tabs(self):
+        """Tick the tab that is in use."""
+        row = getattr(self, "video_row", None)
+        video = bool(row and row.value and row.value.lower() != "none")
+        self.slide_tab.set_text("Slideshow ✓" if self.slide_on.get_active() and not video else "Slideshow")
+        if hasattr(self, "video_tab"):
+            self.video_tab.set_text("Live video ✓" if video else "Live video")
+
     # --- wallpaper helpers
     def _set_chooser_mode(self, folder):
         self.wall_chooser.set_action(
@@ -880,6 +1415,8 @@ class WorkspacePage(Gtk.Box):
 
     def _set_wall(self, value):
         path = os.path.expanduser(value) if value else ""
+        # Remember a picture that can't be found right now, so saving keeps it.
+        self.missing_wall = value if path and not os.path.exists(path) else ""
         is_dir = bool(path) and os.path.isdir(path)
         self.folder_check.handler_block_by_func(self._on_folder_toggled)
         self.folder_check.set_active(is_dir)
@@ -892,6 +1429,7 @@ class WorkspacePage(Gtk.Box):
         self._update_preview()
 
     def _on_folder_toggled(self, btn):
+        self.missing_wall = ""
         self._set_chooser_mode(btn.get_active())
         self.wall_chooser.unselect_all()
         self._update_preview()
@@ -922,8 +1460,10 @@ class WorkspacePage(Gtk.Box):
         row = Gtk.ListBoxRow()
         row.path = path
         box = Gtk.Box(spacing=6, border_width=3)
-        shipped = os.path.join("/usr/share/spaced-themer/conky", os.path.basename(path))
-        exists = os.path.isfile(os.path.expanduser(path)) or os.path.isfile(shipped)
+        name = os.path.basename(path)       # the samples: from the Spaced package or install.sh
+        exists = any(os.path.isfile(f) for f in (
+            os.path.expanduser(path), os.path.join("/usr/share/spaced-themer/conky", name),
+            os.path.join(CONFIG_DIR, "conky", name)))
         lbl = Gtk.Label(label=tilde(os.path.expanduser(path)), xalign=0, hexpand=True)
         lbl.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
         if not exists:
@@ -991,7 +1531,7 @@ class WorkspacePage(Gtk.Box):
             cp.add_section(self.section)
         sec = cp[self.section]
         if self.wall_chooser is not None:
-            w = self.wallpaper()
+            w = self.wallpaper() or self.missing_wall
             if w:
                 sec["wallpaper"] = tilde(w)
             else:
@@ -1001,6 +1541,20 @@ class WorkspacePage(Gtk.Box):
                 sec["wallpaper_options"] = opt
             else:
                 sec.pop("wallpaper_options", None)
+            sec["slideshow"] = "true" if self.slide_on.get_active() else "false"
+            slides = [r.path for r in self.slide_list.get_children()]
+            self.slide_secs.update()
+            if slides or self.slide_on.get_active():
+                sec["slideshow_images"] = "".join("\n" + s for s in slides)
+                sec["slideshow_interval"] = str(self.slide_secs.get_value_as_int())
+                sec["slideshow_shuffle"] = "true" if self.slide_shuffle.get_active() else "false"
+            else:
+                for key in ("slideshow", "slideshow_images", "slideshow_interval", "slideshow_shuffle"):
+                    sec.pop(key, None)
+            if self.video_row.value:
+                sec["video"] = self.video_row.value
+            else:
+                sec.pop("video", None)
         c = self.conkys()
         sec["conky"] = ("\n" + "\n".join(c)) if len(c) > 1 else (c[0] if c else "")
         if self.icons_mode is not None:
@@ -1058,6 +1612,8 @@ class WorkspacePage(Gtk.Box):
                 sec["menu_label_visible"] = "false"
             else:
                 sec.pop("menu_label_visible", None)
+        if self.panel_on is not None:
+            self._store_panel(sec)
         if self.font_rows is not None:
             for key, (check, btn) in self.font_rows.items():
                 if check.get_active() and btn.get_font():
@@ -1209,7 +1765,36 @@ class SettingsWindow(Gtk.Window):
         sw.add(page)
         return sw
 
+    def _build_video_frame(self, page):
+        frame = Card(label=" Live video wallpaper ")
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        frame.add(box)
+        box.pack_start(Gtk.Label(label="Video for every workspace that doesn't have its own:", xalign=0),
+                       False, False, 0)
+        self.all_video = VideoRow(self.cp.get("all", "video", fallback="").strip())
+        box.pack_start(self.all_video, False, False, 0)
+        grid = Gtk.Grid(column_spacing=10, row_spacing=8, margin_top=6)
+        box.pack_start(grid, False, False, 0)
+        self.video_combos = {}
+        for i, (key, text, choices) in enumerate((("video_fit", "Fit:", VIDEO_FITS),
+                                                  ("video_monitors", "Several monitors:", VIDEO_MONITORS))):
+            combo = Gtk.ComboBoxText()
+            for cid, label in choices:
+                combo.append(cid, label)
+            if not combo.set_active_id(self.cp.get("general", key, fallback="").strip().lower()):
+                combo.set_active(0)
+            WorkspacePage._ignore_scroll(combo)
+            grid.attach(Gtk.Label(label=text, xalign=0), 0, i, 1, 1)
+            grid.attach(combo, 1, i, 1, 1)
+            self.video_combos[key] = combo
+        self.video_sound = Gtk.CheckButton(label="Play the video's sound",
+                                           active=is_true(self.cp.get("general", "video_sound", fallback="")))
+        box.pack_start(self.video_sound, False, False, 0)
+        page.pack_start(frame, False, False, 0)
+        page.reorder_child(frame, 2)            # right under the page's title
+
     def _build_all_extras(self, page):
+        self._build_video_frame(page)
         frame = Card(label=" Desktop icons ")
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         frame.add(box)
@@ -1261,6 +1846,10 @@ class SettingsWindow(Gtk.Window):
         if not self.cp.has_section("general"):
             self.cp.add_section("general")
         self.cp["general"]["per_workspace_desktop"] = "true" if self.per_ws_desktop.get_active() else "false"
+        for key, combo in self.video_combos.items():
+            self.cp["general"][key] = combo.get_active_id()
+        self.cp["general"]["video_sound"] = "true" if self.video_sound.get_active() else "false"
+        self.cp["all"]["video"] = self.all_video.value
         buf = self.keep_view.get_buffer()
         keep = [ln.strip() for ln in buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False).splitlines()
                 if ln.strip()]
