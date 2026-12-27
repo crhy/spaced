@@ -22,6 +22,7 @@ BUILD = {
     "compiz": "build-compiz.sh",
     "compiz-plugins-main": "build-compiz-plugins-main.sh",
     "elogind": "build-elogind.sh",
+    "glycin": "build-glycin.sh",
     "marco": "build-marco.sh",
     "mate-control-center": "build-mate-control-center.sh",
     "mate-panel": "build-mate-panel.sh",

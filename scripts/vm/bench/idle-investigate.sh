@@ -211,16 +211,19 @@ def read_procs():
             after = stat.rsplit(') ', 1)[1].split()
             utime = int(after[11])
             stime = int(after[12])
+            # /proc/PID/status counts the main thread alone. Most idle wake-ups
+            # sit in worker threads, so every thread's counters are added up.
             vol = nonvol = 0
-            try:
-                with open(path + '/status', encoding='ascii') as handle:
-                    for line in handle:
-                        if line.startswith('voluntary_ctxt_switches:'):
-                            vol = int(line.split()[1])
-                        elif line.startswith('nonvoluntary_ctxt_switches:'):
-                            nonvol = int(line.split()[1])
-            except OSError:
-                pass
+            for status in glob.glob(path + '/task/[0-9]*/status'):
+                try:
+                    with open(status, encoding='ascii', errors='replace') as handle:
+                        for line in handle:
+                            if line.startswith('voluntary_ctxt_switches:'):
+                                vol += int(line.split()[1])
+                            elif line.startswith('nonvoluntary_ctxt_switches:'):
+                                nonvol += int(line.split()[1])
+                except OSError:
+                    continue
             try:
                 with open(path + '/cmdline', encoding='ascii') as handle:
                     args = handle.read().replace('\0', ' ').strip()[:80]

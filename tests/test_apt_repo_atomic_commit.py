@@ -87,6 +87,16 @@ COMPONENTS = {
                     "elogind_257.13.orig.tar.gz",
                     "elogind_257.13-1+spaced{release}.debian.tar.xz"),
     },
+    "SPACED_GLYCIN_ARTIFACT_DIR": {
+        "version": "2.2.6+ds-3+spaced27.1",
+        "debs": [(name, "amd64") for name in (
+            "libglycin-2-0", "glycin-loaders", "glycin-thumbnailers",
+            "libglycin-2-dev", "gir1.2-gly-2", "libglycin-gtk4-2-0",
+            "libglycin-gtk4-2-dev", "gir1.2-glygtk4-2")],
+        "sources": ("glycin_2.2.6+ds-3+spaced27.1.dsc",
+                    "glycin_2.2.6+ds.orig.tar.xz",
+                    "glycin_2.2.6+ds-3+spaced27.1.debian.tar.xz"),
+    },
     "SPACED_BRISK_MENU_ARTIFACT_DIR": {
         "version": "0.6.2-2+spaced12.26.4",
         "debs": [("mate-applet-brisk-menu", "amd64")],
