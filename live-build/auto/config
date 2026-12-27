@@ -12,7 +12,7 @@ lb config noauto \
     --iso-application "Spaced Linux 1.27" \
     --iso-preparer "Spaced Linux Team" \
     --iso-publisher "Spaced Linux" \
-    --iso-volume "SpacedLinux12263" \
+    --iso-volume "SpacedLinux127" \
     --linux-flavours amd64 \
     --linux-packages linux-image \
     --memtest none \

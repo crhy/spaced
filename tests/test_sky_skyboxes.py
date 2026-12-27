@@ -192,6 +192,47 @@ class SkySkyboxTests(unittest.TestCase):
         self.assertEqual(str(SKYBOX / "win7-clouds-8k.jpg"),
                          screen["skydome_image"].Value)
 
+    def test_without_a_graphics_card_the_4k_picture_saves_memory(self):
+        # Issue #610: an 8k texture is 128 MB of ordinary memory when the
+        # processor draws the desktop.
+        for theme_id, (name, _start, _end) in SKY_THEMES.items():
+            context = FakeContext()
+            self.module.set_skydome(context, theme_id, str(self.registry),
+                                    gpus=[], software=True)
+            sibling = SKYBOX / (Path(name).stem + "-4k.jpg")
+            with self.subTest(theme=theme_id):
+                self.assertTrue(sibling.is_file())
+                self.assertEqual(str(sibling),
+                                 self.screen(context)["skydome_image"].Value)
+        space = str(SKYBOX / "spaced-space.jpg")
+        self.assertEqual(str(SKYBOX / "spaced-space-4k.jpg"),
+                         self.module.skydome_picture(space, software=True))
+        self.assertEqual(space, self.module.skydome_picture(space, software=False))
+
+    def test_only_a_certain_lack_of_3d_counts_as_software_rendering(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertTrue(self.module.software_rendering(tmp))
+            card = root / "sys/class/drm/card0/device"
+            card.mkdir(parents=True)
+            drivers = root / "sys/bus/pci/drivers"
+            for name, expected in (("bochs-drm", True), ("nouveau", False)):
+                (drivers / name).mkdir(parents=True)
+                (card / "driver").unlink(missing_ok=True)
+                (card / "driver").symlink_to(drivers / name)
+                self.assertEqual(self.module.software_rendering(tmp), expected, name)
+            (card / "driver").unlink()
+            (drivers / "virtio_gpu").mkdir()
+            (card / "driver").symlink_to(drivers / "virtio_gpu")
+            self.assertFalse(self.module.software_rendering(tmp))
+            for bits, expected in (("0100", True), ("1100", False)):
+                (card / "features").write_text(bits)
+                self.assertEqual(self.module.software_rendering(tmp), expected, bits)
+            (card / "driver").unlink()
+            (root / "dev/dri").mkdir(parents=True)
+            (root / "dev/dri/renderD128").touch()
+            self.assertFalse(self.module.software_rendering(tmp))
+
     def test_a_picture_the_user_chose_themselves_is_never_replaced(self):
         own = "/home/user/Pictures/my-cube-sky.jpg"
         context = FakeContext(skydome_image=own)

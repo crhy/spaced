@@ -7,6 +7,9 @@
 - Based Spaced adds a black and crimson desktop, matching window frames and the 4K Spaced wallpaper in spaced-wallpapers 2027.01-1 (#611).
 - The Linux Mint theme uses a charcoal launcher, a bordered search field and pale green selection highlights (#609).
 - The theme monitor scans once for stale watchers at login and uses a kernel signal to detect supervisor exit, removing a polling process (#610).
+- The desktop icon watcher no longer starts two programs every two seconds for ever once an icon has been moved (#610). In 12.26.4 its own lock file woke it up again.
+- Computers without a graphics card, such as virtual machines, load a 4K cube sky instead of the 8K one: about 90 MB less memory (#610).
+- Update sharing sleeps until there is something to share instead of looking every second, and free memory is no longer rearranged in the background (#610).
 - Spaced Update shows the full Clean Up package list in a scrollable area (#596).
 - The desktop themes keep keyboard focus visible in the application list (#607).
 - The January APT packages use epoch 1 so they upgrade December installations.

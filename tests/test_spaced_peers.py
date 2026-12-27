@@ -50,6 +50,37 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(p.session_settings(p.limit())['upload_rate_limit'], 2000000)
         self.assertFalse(p.LIMIT.exists())
 
+    def test_the_idle_worker_sleeps_until_the_cache_changes(self):
+        # Issue #610: it looked for work every second for as long as the
+        # computer ran.
+        watch = p.CacheWatch(p.CACHE)
+        self.addCleanup(lambda: watch.fd >= 0 and os.close(watch.fd))
+        self.assertGreaterEqual(watch.fd, 0)
+        start = time.monotonic()
+        watch.wait(0.3)
+        self.assertGreaterEqual(time.monotonic() - start, 0.25)
+        p.atomic(p.CACHE / 'request.json', b'{}')
+        start = time.monotonic()
+        watch.wait(10)
+        self.assertLess(time.monotonic() - start, 2)
+
+    def test_the_idle_worker_leaves_the_network_question_alone(self):
+        waits = []
+
+        class Stop(Exception):
+            pass
+
+        def wait(_self, seconds):
+            waits.append(seconds)
+            if len(waits) == 3:
+                raise Stop
+        with patch.object(p, 'metered') as metered, \
+                patch.object(p.os, 'geteuid', return_value=1000), \
+                patch.object(p.CacheWatch, 'wait', wait):
+            self.assertRaises(Stop, p.worker)
+        metered.assert_not_called()
+        self.assertEqual(waits, [15, 15, 15])
+
     def test_metered_connections_pause_sharing_unless_allowed(self):
         # issue #524: 1 and 3 are NetworkManager's "yes" and "guessed yes".
         for value, expected in ((1, True), (3, True), (0, False), (2, False), (4, False)):

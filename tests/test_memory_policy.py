@@ -16,6 +16,7 @@ class MemoryPolicyTests(unittest.TestCase):
         self.assertTrue(conf.is_file(),
                         'no memory sysctl configuration for 4 GB machines')
         self.assertIn('vm.swappiness', conf.read_text(encoding='utf-8'))
+        self.assertIn('vm.compaction_proactiveness = 0', conf.read_text(encoding='utf-8'))
 
     def test_compressed_swap_and_low_memory_killer_ship_with_the_image(self):
         packages = (ROOT / 'config/packages.yaml').read_text(encoding='utf-8')
