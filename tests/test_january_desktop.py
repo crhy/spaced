@@ -14,7 +14,7 @@ except ImportError:
 class DesktopTests(unittest.TestCase):
     def test_keyboard_focus_matches_hover(self):
         themes = Path(__file__).resolve().parents[1] / "overlays/usr/share/themes"
-        for name in ("Hyprland", "HyprSpaced", "Clear", "Win7", "Win7Aero-Dark"):
+        for name in ("Hyprland", "HyprSpaced", "Clear", "Win7", "Win7Aero-Dark", "Mint"):
             with self.subTest(theme=name):
                 window = Gtk.Window()
                 window.get_style_context().add_class("brisk-menu")
@@ -42,3 +42,32 @@ class DesktopTests(unittest.TestCase):
                 finally:
                     Gtk.StyleContext.remove_provider_for_screen(screen, css)
                     window.destroy()
+
+    def test_mint_category_highlight_and_search_border(self):
+        css = Gtk.CssProvider()
+        css.load_from_path(str(Path(__file__).resolve().parents[1] /
+                               "overlays/usr/share/themes/Spaced-Mint/gtk-3.0/gtk.css"))
+        window = Gtk.Window()
+        window.get_style_context().add_class("brisk-menu")
+        box = Gtk.Box()
+        box.get_style_context().add_class("categories-list")
+        window.add(box)
+        category = Gtk.ToggleButton(label="Office")
+        category.get_style_context().add_class("flat")
+        search = Gtk.Entry()
+        box.add(category)
+        box.add(search)
+        screen = window.get_screen()
+        Gtk.StyleContext.add_provider_for_screen(screen, css, 800)
+        try:
+            window.show_all()
+            for widget, state, prop in (
+                    (category, Gtk.StateFlags.CHECKED, "background-color"),
+                    (search, Gtk.StateFlags.FOCUSED, "border-color")):
+                context = widget.get_style_context()
+                context.set_state(state)
+                color = context.get_property(prop, state)
+                self.assertEqual(color.to_string(), "rgb(154,184,124)")
+        finally:
+            Gtk.StyleContext.remove_provider_for_screen(screen, css)
+            window.destroy()
