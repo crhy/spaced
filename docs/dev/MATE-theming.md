@@ -6,10 +6,11 @@ For exact color values, see [THEME-COLORS.md](THEME-COLORS.md). For panel object
 
 ## Theme inventory
 
-Spaced Linux ships **sixteen selectable MATE metathemes** and one internal shared engine directory:
+Spaced Linux ships **seventeen selectable MATE metathemes** and one internal shared engine directory:
 
 - `Spaced-Clear`
 - `Spaced-Linux-Dark`
+- `Spaced-Based`
 - `Spaced-Linux-Light`
 - `Spaced-MacOS`
 - `Spaced-Win311`
@@ -32,7 +33,7 @@ The similar names are important:
 - **Spaced Linux Dark** is the previous default and remains selectable in `Spaced-Linux-Dark`.
 - **Spaced-Dark** is the internal engine and LightDM theme. It has no top-level `X-GNOME-Metatheme` file.
 
-`make check` enforces sixteen registered/selectable themes and rejects `Spaced-Dark` if it becomes exposed as a duplicate choice.
+`make check` enforces seventeen registered/selectable themes and rejects `Spaced-Dark` if it becomes exposed as a duplicate choice.
 
 ## Repository paths and installed paths
 
@@ -170,7 +171,7 @@ That means panel position, explicit panel color, terminal colors, or Cairo Dock 
 
 ## `themes.json`
 
-`overlays/usr/share/spaced-themes/themes.json` contains sixteen entries. Current keys are:
+`overlays/usr/share/spaced-themes/themes.json` contains seventeen entries. Current keys are:
 
 | Key | Purpose |
 |---|---|
@@ -198,6 +199,7 @@ Current registry:
 | ID | GTK theme | Icon theme | Wallpaper | Panel | Explicit panel color | Dock | Dark |
 |---|---|---|---|---|---|---|---|
 | `spaced-clear` | `Spaced-Clear` | `Spaced-Icons-Clear` | `roman-carina-nebula.jpg` | bottom, 30 | `#161616`, opacity 40000 | no | yes |
+| `based-spaced` | `Spaced-Based` | `Spaced-Icons-Based` | `based-spaced.png` | bottom, 30 | `#100d0e` | no | yes |
 | `linux-dark` | `Spaced-Linux-Dark` | `Spaced-Icons-Linux-Dark` | `SpacedBack.jpg` | bottom, 30 | `#2f2f2f` | no | yes |
 | `linux-light` | `Spaced-Linux-Light` | `Spaced-Icons-Linux-Light` | `SpacedBackLight.jpg` | bottom, 30 | none | no | no |
 | `macos` | `Spaced-MacOS` | `Spaced-Icons-MacOS` | `macos.jpg` | top, 30 | none | yes | no |
@@ -336,6 +338,19 @@ GTK2 and GTK3 palettes are maintained separately and can diverge. Test a legacy 
 
 ## Window decorations and Compiz
 
+The `MOTION` table in `overlays/usr/local/bin/spaced-theme-opacity` adjusts
+Alt+Tab, the window picker and fades when switching themes (#612). Classic
+Windows and GeoWorks use an icon switcher. Aero and Windows 11 use larger
+previews. macOS and Ubuntu use icons and a more widely spaced window picker.
+Android uses large cards. Mint and Hyprland shorten fades.
+
+Only settings at their defaults or still matching a value applied by Spaced
+are eligible. The helper records the settings it changed in
+`$XDG_CONFIG_HOME/spaced/compiz-motion.json` (normally under `~/.config`).
+Switching to a theme without a preset restores those settings to their
+defaults. Custom CCSM values, shortcuts and the active plugin list are outside
+the scope of these presets.
+
 MATE starts `/usr/local/bin/spaced-window-manager` as the required window manager. That script:
 
 - checks that an X display and direct-rendering GLX context are available;
@@ -407,7 +422,7 @@ Do not use `feh`, Caja restarts, Compiz background options, or repeated backgrou
 
 ## Panel and Cairo Dock
 
-All sixteen selectable themes use one applet composition. Twelve layout files exist because Linux Dark, Linux Light, HyprSpaced, and Spaced Clear share `spaced-linux.layout`, while both Windows 7 variants share `spaced-win7.layout`. macOS, Android, and Hyprland start at the top (Hyprland uses a thin 26 px bar), Ubuntu uses a thick 72 px left panel, both Windows 7 variants use a 40 px bottom panel, and the remaining themes start with a 30 px bottom panel.
+All seventeen selectable themes use one applet composition. Twelve layout files exist because Based Spaced, Linux Dark, Linux Light, HyprSpaced, and Spaced Clear share `spaced-linux.layout`, while both Windows 7 variants share `spaced-win7.layout`. macOS, Android, and Hyprland start at the top (Hyprland uses a thin 26 px bar), Ubuntu uses a thick 72 px left panel, both Windows 7 variants use a 40 px bottom panel, and the remaining themes start with a 30 px bottom panel.
 
 At runtime `spaced-switch-theme` moves and resizes the existing panel. It never runs `mate-panel --replace`, because replacing the panel can lose the notification-area X selection.
 
