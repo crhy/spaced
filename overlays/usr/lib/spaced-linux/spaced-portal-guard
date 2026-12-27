@@ -99,14 +99,14 @@ fi
 
 # One loop per user: the lock holder runs, everyone else walks away.
 mkdir -p "$runtime_dir" 2>/dev/null || true
-exec 9>"$lock_file" 2>/dev/null || true
+exec 9>>"$lock_file" 2>/dev/null || true
 flock -n 9 || exit 0
 printf '%s\n' "$$" >"$lock_file" 2>/dev/null || true
 
 # The X session that started us: logout reparents us to init, but a guard
 # already reparented at spawn (e.g. started from a helper that exec'd) must
 # not mistake its live session for a dead one.
-session_pid=$PPID
+session_pid=${SPACED_SESSION_PID:-$PPID}
 # Parent 1 is init: the session is already gone. Asking with kill only works while init belongs to
 # somebody else, which is not so inside a private PID namespace.
 [ "$session_pid" -gt 1 ] || exit 0
@@ -115,5 +115,5 @@ while :; do
     if ! mount_healthy; then
         repair
     fi
-    sleep "$interval"
+    sleep "$interval" 9>&-
 done

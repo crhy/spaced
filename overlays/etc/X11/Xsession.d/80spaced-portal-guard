@@ -8,5 +8,5 @@
 # after 75dbus_dbus-launch and before 99x11-common_start). See
 # usr/lib/spaced-linux/spaced-portal-guard.
 if [ -x /usr/lib/spaced-linux/spaced-portal-guard ]; then
-    /usr/lib/spaced-linux/spaced-portal-guard &
+    SPACED_SESSION_PID=$$ /usr/lib/spaced-linux/spaced-portal-guard &
 fi

@@ -146,7 +146,7 @@ class PortalGuardTests(unittest.TestCase):
         # Launch the guard from a wrapper that exits at once: the guard's
         # recorded session pid dies, exactly as at logout, and the guard must
         # notice and leave instead of outliving the login forever.
-        subprocess.run(['sh', '-c', f'setsid sh {GUARD} & exit 0'],
+        subprocess.run(['sh', '-c', f'SPACED_SESSION_PID=$$ setsid sh {GUARD} & exit 0'],
                        env=self.env, check=True)
         lock = self.rt / 'spaced-portal-guard.lock'
         deadline = time.monotonic() + 10
@@ -161,7 +161,9 @@ class PortalGuardTests(unittest.TestCase):
         while time.monotonic() < deadline:
             try:
                 os.kill(pid, 0)
-            except ProcessLookupError:
+                if Path(f"/proc/{pid}/stat").read_text().split(") ")[1].startswith("Z "):
+                    return  # exited, waiting for the host subreaper
+            except (ProcessLookupError, FileNotFoundError):
                 return
             time.sleep(0.2)
         self.fail('guard outlived the end of its parent session')
@@ -214,10 +216,10 @@ class PortalGuardTests(unittest.TestCase):
             while time.monotonic() < deadline:
                 try:
                     os.kill(pid, 0)
-                except ProcessLookupError:
+                except (ProcessLookupError, FileNotFoundError):
                     break
                 time.sleep(0.1)
-        except ProcessLookupError:
+        except (ProcessLookupError, FileNotFoundError):
             pass  # the guard already noticed the fake session ending and left
 
     def test_the_guard_runs_after_the_session_bus_fragment(self):
