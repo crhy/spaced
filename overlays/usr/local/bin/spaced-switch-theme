@@ -302,6 +302,13 @@ if [ "$cairo_dock" = True ]; then
             rm -f "$dock_config/current_theme"
             mkdir -p "$dock_config/current_theme"
             cp -a "$default_theme/." "$dock_config/current_theme/"
+            # Seed a new dock once. Existing profiles own their visibility
+            # and enabled modules, including after logout (#606).
+            if [ -f "$dock_config/current_theme/cairo-dock.conf" ]; then
+                sed -i -e 's/^modules=.*/modules=/' \
+                    -e 's/^visibility=.*/visibility=0/' \
+                    "$dock_config/current_theme/cairo-dock.conf"
+            fi
         fi
         if [ -d "$dock_config/current_theme" ] && \
            [ ! -e "$dock_config/current_theme/.spaced-launchers-v1" ]; then
@@ -322,9 +329,6 @@ if [ "$cairo_dock" = True ]; then
             touch "$dock_config/current_theme/.spaced-launchers-v2"
         fi
         if [ -f "$dock_config/current_theme/cairo-dock.conf" ]; then
-            sed -i -e 's/^modules=.*/modules=/' \
-                -e 's/^visibility=.*/visibility=0/' \
-                "$dock_config/current_theme/cairo-dock.conf"
             if [ -f "$dock_preset" ]; then
                 /usr/lib/spaced-linux/spaced-dock-preset "$dock_preset" \
                     "$dock_config/current_theme/cairo-dock.conf" || true

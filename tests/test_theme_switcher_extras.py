@@ -226,5 +226,41 @@ class SwitcherWallpaperModeTests(SwitcherHarness):
         self.assertTrue(any("picture-options zoom" in line for line in self.writes()))
 
 
+
+class DockVisibilityTests(SwitcherHarness):
+    def test_dock_preferences_survive_login_and_theme_switch(self):
+        default = self.root / "default-dock"
+        default.mkdir()
+        (default / "cairo-dock.conf").write_text("[Accessibility]\nvisibility=1\nmodules=sample\n")
+        launchers = self.themes_dir / "cairo-dock/launchers"
+        launchers.mkdir(parents=True)
+        (launchers.parent / "hyprland.conf").write_text("[Position]\ny gap=10\n")
+        for name in ("spaced-dock-absent", "spaced-dock-supervise"):
+            stub = self.bin / name
+            stub.write_text("#!/bin/sh\nexit 0\n")
+            stub.chmod(0o755)
+        preset = ROOT / "overlays/usr/lib/spaced-linux/spaced-dock-preset"
+        (self.bin / "spaced-dock-preset").symlink_to(preset)
+        self.script.write_text(self.script.read_text()
+            .replace("/usr/share/cairo-dock/themes/Default-Single", str(default))
+            .replace("/usr/lib/spaced-linux/spaced-dock-supervise",
+                     str(self.bin / "spaced-dock-supervise")))
+        for theme, profile in (("macos", "cairo-dock"), ("hyprland", "cairo-dock-hyprland")):
+            with self.subTest(theme=theme):
+                self.assertEqual(self.switch(theme).returncode, 0)
+                path = self.config / profile / "current_theme/cairo-dock.conf"
+                self.assertIn("visibility=0", path.read_text())
+                path.write_text("[Accessibility]\nvisibility=3\nmodules=clock\n[Position]\ny gap=0\n")
+                subprocess.run(["bash", str(self.script), theme, "--login"],
+                               env=self.env, check=True, capture_output=True, timeout=30)
+                self.assertIn("visibility=3", path.read_text())
+                self.assertEqual(self.switch("linux-dark").returncode, 0)
+                self.assertEqual(self.switch(theme).returncode, 0)
+                self.assertIn("visibility=3", path.read_text())
+                self.assertIn("modules=clock", path.read_text())
+                if theme == "hyprland":
+                    self.assertIn("y gap=10", path.read_text())
+
+
 if __name__ == "__main__":
     unittest.main()
