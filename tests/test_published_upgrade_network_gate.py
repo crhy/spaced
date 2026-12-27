@@ -131,13 +131,13 @@ class CandidateMetaVersionTests(unittest.TestCase):
     def test_newest_of_several_spaced_meta_versions_is_the_candidate(self):
         import re, subprocess, tempfile
         script = (Path(__file__).resolve().parents[1] / "scripts/vm/qemu/upgrade-test.sh").read_text()
-        block = re.search(r"META_VERSION=\$\(awk '.*?\| tail -n 1\)", script, re.S)
+        block = re.search(r"META_VERSION=\$\(awk '.*?\n\}\)", script, re.S)
         self.assertIsNotNone(block, "META_VERSION pipeline not found")
         with tempfile.TemporaryDirectory() as tmp:
             index = Path(tmp) / "Packages"
             index.write_text("".join(f"Package: spaced-meta\nVersion: {v}\n\nPackage: other\nVersion: 99\n\n"
-                                     for v in ("11.26.2-1", "11.26.10-1", "11.26.4-1")))
+                                     for v in ("12.26.4-1", "1:1.27-10", "1:1.27-2", "11.26.4-1")))
             out = subprocess.run(["bash", "-c", block.group(0) + '\nprintf %s "$META_VERSION"'],
                                  env={"PACKAGES_INDEX": str(index), "PATH": "/usr/bin:/bin"},
                                  capture_output=True, text=True, check=True).stdout
-        self.assertEqual(out, "11.26.10-1")
+        self.assertEqual(out, "1:1.27-10")

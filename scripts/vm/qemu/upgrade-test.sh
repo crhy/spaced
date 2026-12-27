@@ -120,7 +120,15 @@ META_VERSION=$(awk '
     /^Package: spaced-meta$/ { in_package = 1; next }
     in_package && /^Version: / { print substr($0, 10); in_package = 0 }
     /^$/ { in_package = 0 }
-' "$PACKAGES_INDEX" | sort -V | tail -n 1)
+' "$PACKAGES_INDEX" | {
+    newest=''
+    while IFS= read -r candidate; do
+        if dpkg --compare-versions "$candidate" gt "$newest"; then
+            newest=$candidate
+        fi
+    done
+    printf '%s' "$newest"
+})
 [ -n "$META_VERSION" ] || { echo "No spaced-meta version found in $PACKAGES_INDEX" >&2; exit 2; }
 
 mkdir -p "$OUT"
