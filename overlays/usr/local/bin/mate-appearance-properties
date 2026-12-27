@@ -1,0 +1,15 @@
+#!/bin/sh
+# Brisk starts Appearance without arguments. Let the window manager bring
+# back the existing window, including from another workspace (#608).
+# File imports and explicit page requests must reach the real capplet.
+if [ "$#" -eq 0 ] && [ -n "${DISPLAY:-}" ] && command -v wmctrl >/dev/null 2>&1; then
+    window=$(wmctrl -lx 2>/dev/null | awk '
+        tolower($3) == "mate-appearance-properties.mate-appearance-properties" {
+            print $1
+            exit
+        }')
+    if [ -n "$window" ] && wmctrl -i -a "$window" 2>/dev/null; then
+        exit 0
+    fi
+fi
+exec /usr/bin/mate-appearance-properties "$@"

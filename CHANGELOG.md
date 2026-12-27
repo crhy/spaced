@@ -11,6 +11,7 @@
 - The desktop themes keep keyboard focus visible in the application list (#607).
 - The January APT packages use epoch 1 so they upgrade December installations.
 - The portal watcher now follows the X session even when its parent exits during startup.
+- Appearance Preferences opens the MATE-Look GTK theme catalog and raises its existing window when launched again from the menu (#608).
 
 ## 12.26.4 - 2026-12-23
 

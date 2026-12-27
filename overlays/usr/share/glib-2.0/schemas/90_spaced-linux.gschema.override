@@ -98,3 +98,7 @@ bold-color='#ffffff'
 use-theme-colors=false
 background-type='solid'
 palette='#000000:#cc0000:#4e9a06:#c4a000:#3465a4:#75507b:#06989a:#d3d7cf:#555753:#ef2929:#8ae234:#fce94f:#729fcf:#ad7fa8:#34e2e2:#eeeeee'
+
+# MATE's old /themes/ page has been retired (#608).
+[org.mate.control-center.appearance]
+more-themes-url='https://www.mate-look.org/browse?cat=135'
