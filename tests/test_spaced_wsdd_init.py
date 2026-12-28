@@ -111,7 +111,7 @@ class SpacedWsddInitTests(unittest.TestCase):
         self.script.write_text(
             text.replace(PATH_LINE, f'PATH={bindir}:/sbin:/usr/sbin:/bin:/usr/bin')
                 .replace(DAEMON_LINE, f'DAEMON={daemon}')
-                .replace('NATIVE=/usr/sbin/wsdd2', f'NATIVE={self.native}')
+                .replace('NATIVE=/usr/lib/spaced-linux/wsdd2', f'NATIVE={self.native}')
                 .replace('OPT_IN=/etc/spaced-linux/use-wsdd2', f'OPT_IN={self.opt_in}'),
             encoding='utf-8')
         self.script.chmod(0o755)

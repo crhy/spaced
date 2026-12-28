@@ -65,12 +65,24 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('host', type=ipaddress.IPv4Address)
     parser.add_argument('--workgroup', default='WORKGROUP')
+    parser.add_argument('--check-native-types', action='store_true',
+                        help='also verify native UTF-8 variants and rejection cases')
     args = parser.parse_args()
     host = str(args.host)
     endpoint, url = discover(host)
     print('ProbeMatch', url.geturl())
     failed = False
-    for content in ('application/soap+xml', 'application/soap+xml; charset=utf-8'):
+    cases = [('application/soap+xml', 200), ('application/soap+xml; charset=utf-8', 200)]
+    if args.check_native_types:
+        cases.extend([
+            ('Application/SOAP+XML; Charset="UTF-8"', 200),
+            ('application/soap+xml;charset=utf-8', 200),
+            ('application/soap+xml; charset=iso-8859-1', 400),
+            ('application/soap+xml; charset=utf-8extra', 400),
+            ('application/soap+xmlx', 400),
+            ('text/xml', 400),
+        ])
+    for content, expected in cases:
         body = envelope('http://schemas.xmlsoap.org/ws/2004/09/transfer/Get', '', endpoint)
         conn = http.client.HTTPConnection(host, url.port, timeout=5)
         try:
@@ -80,7 +92,10 @@ def main():
             if reply.status == 200:
                 computer = ET.fromstring(reply.read(65536)).findtext('.//{*}Computer', '')
             print(content, reply.status, computer)
-            if not computer.casefold().endswith('/workgroup:' + args.workgroup.casefold()):
+            if reply.status != expected or (
+                expected == 200 and not computer.casefold().endswith(
+                    '/workgroup:' + args.workgroup.casefold())
+            ):
                 failed = True
         finally:
             conn.close()

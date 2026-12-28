@@ -14,7 +14,7 @@
 
 PATH=/sbin:/usr/sbin:/bin:/usr/bin
 DAEMON=/usr/bin/wsdd
-NATIVE=/usr/sbin/wsdd2
+NATIVE=/usr/lib/spaced-linux/wsdd2
 OPT_IN=/etc/spaced-linux/use-wsdd2
 PIDFILE=${SPACED_WSDD_PIDFILE:-/run/spaced-wsdd.pid}
 LOCKFILE=${SPACED_WSDD_LOCK:-/run/lock/spaced-wsdd.lock}

@@ -1,0 +1,48 @@
+--- a/wsd.c
++++ b/wsd.c
+@@ -884,6 +884,36 @@
+ 	return rv;
+ }
+ 
++/* Both bare SOAP and explicit UTF-8 are used for WS-Transfer Get.
++ * Match complete tokens, including the optional quoted charset. */
++static bool wsd_soap_type(const char *value)
++{
++	const char type[] = "application/soap+xml";
++	if (strncasecmp(value, type, sizeof(type) - 1))
++		return false;
++	value += sizeof(type) - 1;
++	value += strspn(value, " \t");
++	if (!*value)
++		return true;
++	if (*value++ != ';')
++		return false;
++	value += strspn(value, " \t");
++	if (strncasecmp(value, "charset", 7))
++		return false;
++	value += 7;
++	value += strspn(value, " \t");
++	if (*value++ != '=')
++		return false;
++	value += strspn(value, " \t");
++	if (!strncasecmp(value, "\"utf-8\"", 7))
++		value += 7;
++	else if (!strncasecmp(value, "utf-8", 5))
++		value += 5;
++	else
++		return false;
++	return value[strspn(value, " \t")] == '\0';
++}
++
+ /*
+  * Validate HTTP POST header lines.
+  * Re-fill buffer with HTTP body.
+@@ -928,7 +958,7 @@
+ 		if ((val = HEADER_IS(p, "Content-Type:"))) {
+ 			while (*val == ' ' || *val == '\t' || *val == '\r' || *val == '\n')
+ 				val++; // skip LWS
+-			if (strcmp(val, "application/soap+xml") != 0) {
++			if (!wsd_soap_type(val)) {
+ 				ep->errstr = __FUNCTION__ ": Unsupported Content-Type";
+ 				return 400;
+ 			}

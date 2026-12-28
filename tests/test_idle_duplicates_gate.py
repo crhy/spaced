@@ -103,7 +103,7 @@ class DuplicatesCheckTest(unittest.TestCase):
         self.assertIn("chain:", out)
 
     def test_python_and_native_discovery_cannot_both_run(self):
-        rc, out = run_check(BASE + ["301 1 nobody wsdd2 /usr/sbin/wsdd2 -w -G WORKGROUP"])
+        rc, out = run_check(BASE + ["301 1 nobody wsdd2 /usr/lib/spaced-linux/wsdd2 -w -G WORKGROUP"])
         self.assertEqual(rc, 1, out)
         self.assertIn("wsdd", out)
 
