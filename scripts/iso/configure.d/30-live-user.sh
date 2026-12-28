@@ -38,14 +38,23 @@ fi
 echo 'Etc/UTC' > /etc/timezone
 ln -sf /usr/share/zoneinfo/Etc/UTC /etc/localtime
 install -d /etc/live/config.conf.d
-cat > /etc/live/config.conf.d/spaced-prepared.conf <<'LIVE_CONFIG'
+prepared=/etc/live/config.conf.d/spaced-prepared.conf
+cat > "$prepared" <<'LIVE_CONFIG'
 # Read by live-config at the start of every step (issue #610).
-case "$(cat /proc/cmdline)" in
-    *locales=*) ;;
-    *) mkdir -p /var/lib/live/config && touch /var/lib/live/config/locales ;;
-esac
-case "$(cat /proc/cmdline)" in
-    *timezone=*) ;;
+IFS= read -r spaced_cmdline < /proc/cmdline || spaced_cmdline=
+case " $spaced_cmdline " in
+    *" timezone="*|*" live-config.timezone="*) ;;
     *) mkdir -p /var/lib/live/config && touch /var/lib/live/config/tzdata ;;
 esac
 LIVE_CONFIG
+# A missing locale.gen or an absent entry can leave locale-gen with nothing
+# to build. Let live-config handle locales normally in that case.
+if locale -a | grep -ix 'en_US\.utf8' >/dev/null; then
+    cat >> "$prepared" <<'LIVE_CONFIG'
+case " $spaced_cmdline " in
+    *" locales="*|*" live-config.locales="*) ;;
+    *) mkdir -p /var/lib/live/config && touch /var/lib/live/config/locales ;;
+esac
+LIVE_CONFIG
+fi
+echo 'unset spaced_cmdline' >> "$prepared"
