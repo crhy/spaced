@@ -35,6 +35,12 @@ class HwclockSet(unittest.TestCase):
                 self.assertEqual(self.calls(state),
                                  ['--rtc=/dev/rtc0 --systz', '--rtc=/dev/rtc0 --hctosys'])
 
+    def test_only_device_addition_can_set_the_clock(self):
+        rules = [line for line in RULE.read_text().splitlines()
+                 if line.strip() and not line.startswith("#")]
+        self.assertEqual(len(rules), 1)
+        self.assertTrue(rules[0].startswith('ACTION=="add", KERNEL=="rtc0",'))
+
     def test_the_rule_replaces_the_one_from_initscripts(self):
         self.assertIn('/usr/lib/spaced-linux/spaced-hwclock-set $root/$name', RULE.read_text())
 
