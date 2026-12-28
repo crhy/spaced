@@ -23,6 +23,11 @@ class HwclockSet(unittest.TestCase):
             if hctosys is not None:
                 (rtc / 'hctosys').write_text(f'{hctosys}\n')
             env = dict(os.environ, SPACED_HWCLOCK=str(fake), SPACED_SYS_DIR=str(base / 'sys'))
+            # Keep the common boot path independent of an external file reader.
+            reader = base / 'cat'
+            reader.write_text('#!/bin/sh\nexit 1\n')
+            reader.chmod(0o755)
+            env['PATH'] = str(base) + os.pathsep + env['PATH']
             subprocess.run([str(SCRIPT), '/dev/rtc0'], env=env, check=True)
             return log.read_text().split('\n')[:-1]
 
@@ -30,7 +35,7 @@ class HwclockSet(unittest.TestCase):
         self.assertEqual(self.calls(1), ['--rtc=/dev/rtc0 --systz'])
 
     def test_the_clock_is_read_when_the_kernel_has_not(self):
-        for state in (0, None):
+        for state in (0, None, '', 'unknown'):
             with self.subTest(state=state):
                 self.assertEqual(self.calls(state),
                                  ['--rtc=/dev/rtc0 --systz', '--rtc=/dev/rtc0 --hctosys'])
