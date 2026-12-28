@@ -10,6 +10,19 @@ HOOK = ROOT / 'overlays/etc/initramfs-tools/hooks/spaced-live-slim'
 
 
 class LiveSlimInitramfs(unittest.TestCase):
+    def test_firmware_outside_the_image_is_untouched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            image = base / 'image'
+            image.mkdir()
+            external = base / 'host/firmware/nvidia/gsp.bin'
+            external.parent.mkdir(parents=True)
+            external.touch()
+            (image / 'lib').symlink_to(base / 'host')
+            env = dict(os.environ, DESTDIR=str(image), SPACED_LIVE_SCRIPT=str(external))
+            subprocess.run([str(HOOK)], env=env, check=True)
+            self.assertTrue(external.exists())
+
     def run_hook(self, live):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

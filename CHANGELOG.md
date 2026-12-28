@@ -17,6 +17,7 @@
 - New installs show the boot menu for 2 seconds instead of 5 (#610). Press any key to stop the countdown. With Windows or another system on the computer it stays 5 seconds.
 - The live USB reaches the desktop in half the time (#610). The image is packed with zstd instead of xz, and the language and time zone are prepared when it's built instead of at every start. That makes the ISO about 5 % bigger.
 - The live USB starts without first loading 155 MB of Nvidia firmware on every computer (#610), which also saves 110 MB. The driver still loads by itself a moment later on computers with an Nvidia card.
+- The live image build skips firmware and driver directories reached through symbolic links so it leaves files outside the image alone (#610).
 - The iPhone monitor runs only when the program it asks, `usbmuxd`, is installed (#610). It used to ask once a second, for ever, without ever getting an answer.
 - A panel applet that goes missing comes back by itself, and the Hyprland clock sits in the middle, on every computer. Both need the `dconf` command, which was missing from the 12.26 images; only computers that got it from another package had them working.
 - The keyboard layout indicator shows up right away and at full size when you add a second layout (#605). It used to be one pixel wide until something else changed.
