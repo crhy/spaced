@@ -21,6 +21,18 @@ for device in "$sys"/bus/pci/devices/*; do
     esac
 done
 
+# sed -i replaces the dpkg file even when nothing matches. Check first
+# with shell built-ins so an unchanged machine does no writes at boot.
+has_exclusion() {
+    [ -f "$exclusions" ] || return 1
+    while IFS= read -r rule || [ -n "$rule" ]; do
+        case "$rule" in
+            "path-exclude=/usr/lib/firmware/$1/"*) return 0 ;;
+        esac
+    done < "$exclusions"
+    return 1
+}
+
 packages=
 need() {
     vendor=$1 package=$2
@@ -30,7 +42,7 @@ need() {
         *) return 0 ;;
     esac
     for dir in "$@"; do
-        if [ -f "$exclusions" ]; then
+        if has_exclusion "$dir"; then
             sed -i "\\|^path-exclude=/usr/lib/firmware/$dir/|d" "$exclusions"
         fi
         [ -d "$firmware/$dir" ] || case " $packages " in

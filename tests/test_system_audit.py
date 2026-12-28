@@ -158,6 +158,15 @@ class FirmwareTests(Harness):
         self.assertNotIn('firmware-amd-graphics', self.log())
         self.assertNotIn('external-reader', self.log())
 
+    def test_boot_leaves_unrelated_firmware_exclusions_untouched(self):
+        self.exclusions.parent.mkdir()
+        self.exclusions.write_text('path-exclude=/usr/lib/firmware/nvidia/*\n')
+        os.utime(self.exclusions, (1, 1))
+        result = self.run_script('sh', LIB / 'spaced-firmware-restore')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.exclusions.stat().st_mtime, 1)
+        self.assertEqual(self.log(), '')
+
     def test_a_card_added_later_gets_its_firmware_back(self):
         result = self.run_script('sh', LIB / 'spaced-firmware-prune')
         self.assertEqual(result.returncode, 0, result.stderr)
