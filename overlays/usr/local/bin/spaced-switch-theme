@@ -281,11 +281,12 @@ stop_spaced_dock() {
 }
 
 if [ "$cairo_dock" = True ]; then
-    # A theme with its own dock preset (Hyprland, #445) gets its own dock
-    # profile, so its look never leaks into the Mac OS X / Android dock.
+    # Keep the original profile for Mac OS X. Android used to share it
+    # and takes a one-time copy on upgrade (#606).
     dock_config=${XDG_CONFIG_HOME:-$HOME/.config}/cairo-dock
+    shared_theme=$dock_config/current_theme
     dock_preset=/usr/share/spaced-themes/cairo-dock/$THEME_ID.conf
-    if [ -f "$dock_preset" ]; then
+    if [ "$THEME_ID" != macos ]; then
         dock_config=$dock_config-$THEME_ID
     fi
     dock_state=${XDG_CACHE_HOME:-$HOME/.cache}/spaced
@@ -297,6 +298,17 @@ if [ "$cairo_dock" = True ]; then
         dock_running_here=true
     fi
     if command -v cairo-dock >/dev/null 2>&1 && [ "$dock_running_here" = false ]; then
+        if [ "$THEME_ID" = android ] && [ -f "$shared_theme/cairo-dock.conf" ] &&
+           [ ! -e "$dock_config/current_theme" ] && [ ! -L "$dock_config/current_theme" ]; then
+            # Publish only a complete copy. A failed copy can retry next login.
+            mkdir -p "$dock_config" || exit 1
+            staged=$(mktemp -d "$dock_config/.migrate.XXXXXXXX") || exit 1
+            if ! cp -a "$shared_theme/." "$staged/" ||
+               ! mv -T "$staged" "$dock_config/current_theme"; then
+                rm -rf -- "$staged"
+                exit 1
+            fi
+        fi
         default_theme=/usr/share/cairo-dock/themes/Default-Single
         if [ ! -d "$dock_config/current_theme" ] && [ -d "$default_theme" ]; then
             rm -f "$dock_config/current_theme"

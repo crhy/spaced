@@ -260,6 +260,25 @@ class DockVisibilityTests(SwitcherHarness):
                 self.assertIn("modules=clock", path.read_text())
                 if theme == "hyprland":
                     self.assertIn("y gap=10", path.read_text())
+        # Upgrade a shared dock with a custom launcher, then log into each
+        # desktop again. Both start with the user's settings and diverge.
+        shared = self.config / "cairo-dock/current_theme"
+        android = self.config / "cairo-dock-android/current_theme"
+        (shared / "launchers/custom.desktop").write_text("custom")
+        self.assertEqual(self.switch("android").returncode, 0)
+        self.assertEqual((android / "launchers/custom.desktop").read_text(), "custom")
+        conf = android / "cairo-dock.conf"
+        self.assertIn("visibility=3", conf.read_text())
+        conf.write_text("[Accessibility]\nvisibility=2\nmodules=battery\n")
+        for theme in ("macos", "android"):
+            subprocess.run(["bash", str(self.script), theme, "--login"],
+                           env=self.env, check=True, capture_output=True, timeout=30)
+        self.assertIn("visibility=3", (shared / "cairo-dock.conf").read_text())
+        self.assertIn("modules=clock", (shared / "cairo-dock.conf").read_text())
+        self.assertIn("visibility=2", conf.read_text())
+        self.assertIn("modules=battery", conf.read_text())
+        wanted = self.root / "cache/spaced/dock-wanted"
+        self.assertEqual(wanted.read_text().strip(), str(android.parent))
 
 
 if __name__ == "__main__":
