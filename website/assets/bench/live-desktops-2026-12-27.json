@@ -1,0 +1,174 @@
+{
+ "measured": "2026-12-27",
+ "machine": "QEMU/KVM, 4 processors, 8 GB of memory, plain VGA",
+ "distros": [
+  {
+   "distro": "Spaced 12.26.4",
+   "boot_s": 34,
+   "ram_mib": 1310,
+   "processes": 210,
+   "idle_cpu_pct": 0.1,
+   "ctxt_per_s": 209,
+   "runs": [
+    {
+     "boot_s": 34,
+     "ram_mib": 1312.3,
+     "processes": 210,
+     "idle_cpu_pct": 0.13,
+     "ctxt_per_s": 216.0
+    },
+    {
+     "boot_s": 34,
+     "ram_mib": 1307.7,
+     "processes": 210,
+     "idle_cpu_pct": 0.06,
+     "ctxt_per_s": 201.6
+    }
+   ]
+  },
+  {
+   "distro": "Debian 13.8",
+   "boot_s": 25,
+   "ram_mib": 675,
+   "processes": 188,
+   "idle_cpu_pct": 0.01,
+   "ctxt_per_s": 33,
+   "runs": [
+    {
+     "boot_s": 25,
+     "ram_mib": 674.8,
+     "processes": 186,
+     "idle_cpu_pct": 0.01,
+     "ctxt_per_s": 32.8
+    },
+    {
+     "boot_s": 25,
+     "ram_mib": 674.6,
+     "processes": 191,
+     "idle_cpu_pct": 0.01,
+     "ctxt_per_s": 33.0
+    }
+   ]
+  },
+  {
+   "distro": "Linux Lite 8.2",
+   "boot_s": 48,
+   "ram_mib": 1643,
+   "processes": 195,
+   "idle_cpu_pct": 0.51,
+   "ctxt_per_s": 182,
+   "runs": [
+    {
+     "boot_s": 48,
+     "ram_mib": 1648.4,
+     "processes": 195,
+     "idle_cpu_pct": 0.5,
+     "ctxt_per_s": 183.1
+    },
+    {
+     "boot_s": 49,
+     "ram_mib": 1638.1,
+     "processes": 195,
+     "idle_cpu_pct": 0.51,
+     "ctxt_per_s": 180.2
+    }
+   ]
+  },
+  {
+   "distro": "Linux Mint 22.3",
+   "boot_s": 59,
+   "ram_mib": 830,
+   "processes": 186,
+   "idle_cpu_pct": 0.11,
+   "ctxt_per_s": 41,
+   "runs": [
+    {
+     "boot_s": 59,
+     "ram_mib": 836.2,
+     "processes": 188,
+     "idle_cpu_pct": 0.1,
+     "ctxt_per_s": 40.3
+    },
+    {
+     "boot_s": 59,
+     "ram_mib": 822.9,
+     "processes": 183,
+     "idle_cpu_pct": 0.11,
+     "ctxt_per_s": 41.2
+    }
+   ]
+  },
+  {
+   "distro": "CachyOS (Arch)",
+   "boot_s": 72,
+   "ram_mib": 1209,
+   "processes": 186,
+   "idle_cpu_pct": 0.11,
+   "ctxt_per_s": 119,
+   "runs": [
+    {
+     "boot_s": 73,
+     "ram_mib": 1206.5,
+     "processes": 186,
+     "idle_cpu_pct": 0.13,
+     "ctxt_per_s": 117.9
+    },
+    {
+     "boot_s": 72,
+     "ram_mib": 1211.6,
+     "processes": 187,
+     "idle_cpu_pct": 0.08,
+     "ctxt_per_s": 119.9
+    }
+   ]
+  },
+  {
+   "distro": "EndeavourOS (Arch)",
+   "boot_s": 87,
+   "ram_mib": 1258,
+   "processes": 182,
+   "idle_cpu_pct": 0.07,
+   "ctxt_per_s": 102,
+   "runs": [
+    {
+     "boot_s": 86,
+     "ram_mib": 1263.6,
+     "processes": 179,
+     "idle_cpu_pct": 0.06,
+     "ctxt_per_s": 100.0
+    },
+    {
+     "boot_s": 88,
+     "ram_mib": 1252.4,
+     "processes": 184,
+     "idle_cpu_pct": 0.07,
+     "ctxt_per_s": 104.6
+    }
+   ]
+  },
+  {
+   "distro": "MX Linux 25.4",
+   "boot_s": 118,
+   "ram_mib": 838,
+   "processes": 202,
+   "idle_cpu_pct": 3.92,
+   "ctxt_per_s": 7600,
+   "runs": [
+    {
+     "boot_s": 117,
+     "ram_mib": 841.4,
+     "processes": 202,
+     "idle_cpu_pct": 3.99,
+     "ctxt_per_s": 7747.0
+    },
+    {
+     "boot_s": 118,
+     "ram_mib": 835.4,
+     "processes": 203,
+     "idle_cpu_pct": 3.86,
+     "ctxt_per_s": 7453.6
+    }
+   ]
+  }
+ ]
+}

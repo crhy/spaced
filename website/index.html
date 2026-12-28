@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Spaced Linux — Devuan Desktop</title>
-  <meta name="description" content="Spaced Linux is a free desktop you can talk to. Familiar to Windows users, private by design, and easy to try from a USB stick without installing anything.">
+  <title>Spaced Linux: a fast, light desktop that looks how you want</title>
+  <meta name="description" content="A free, fast desktop for any 64-bit PC. Make it look and work like Windows, a Mac, Ubuntu or Hyprland, and try it from a USB stick without installing anything.">
   <meta name="theme-color" content="#080a0f">
   <meta property="og:title" content="Spaced Linux">
-  <meta property="og:description" content="Talk to your computer. Keep it yours. A free, familiar desktop you can try from a USB stick.">
+  <meta property="og:description" content="A free, fast desktop that looks how you want. Try it from a USB stick.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://spacedlinux.com/">
   <meta property="og:image" content="https://spacedlinux.com/assets/screenshots/desktop-compiz.webp">
@@ -27,16 +27,13 @@
   </a>
   <button class="menu" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
   <nav id="site-nav">
-    <a href="#install">Install</a>
-    <a href="#voxa">Voxa</a>
-    <a href="#why">Why Spaced</a>
+    <a href="#themes">Themes</a>
     <a href="#benchmarks">Benchmarks</a>
-    <a href="/themes.html">Themes</a>
     <a href="#desktop">Desktop</a>
-    <a href="#help">Help</a>
+    <a href="#voxa">Voxa</a>
+    <a href="/help.html">Help</a>
     <a href="#advanced">Advanced</a>
     <a href="#donate">Donate</a>
-    <a href="#build">Build</a>
     <a class="download" href="#install">Download</a>
   </nav>
 </header>
@@ -48,26 +45,102 @@
   <div class="hero-content">
     <div class="hero-copy">
       <p class="kicker">SPACED LINUX · 12.26.4</p>
-      <h1>Talk to your computer.<br><span>Keep it yours.</span></h1>
-      <p class="lead">Spaced Linux is a free desktop that looks the way you are used to, comes with a voice assistant that runs on your own hardware, and never asks you to sign in to use your own PC.</p>
+      <h1>A fast desktop.<br><span>It looks how you want.</span></h1>
+      <p class="lead">Spaced Linux is a free operating system for any 64-bit PC. Make it look and work like Windows, a Mac, Ubuntu or Hyprland. Try it from a USB stick first, nothing on your computer changes.</p>
       <div class="actions">
-        <a class="button primary" href="#install">Download current stable release</a>
-        <a class="button" href="#install">Try it without installing</a>
+        <a class="button primary" href="#install">Download 12.26.4</a>
+        <a class="button" href="#themes">See the themes</a>
       </div>
-      <div class="pills"><span>Free and open source</span><span>No account</span><span>No systemd</span><span>MATE + Compiz</span><span>Devuan</span><span><a href="https://distrowatch.com/table.php?distribution=spaced">On DistroWatch</a></span></div>
+      <p class="hero-facts">Free and open source. No account. No ads. No systemd. <a href="https://distrowatch.com/table.php?distribution=spaced">On DistroWatch</a></p>
     </div>
-    <button class="hero-preview screenshot-button" type="button" data-image="/assets/screenshots/desktop-compiz.webp" data-title="Compiz workspace cube" aria-label="Open Spaced Linux Compiz workspace cube screenshot">
-      <img src="/assets/screenshots/desktop-compiz.webp" width="1600" height="900" alt="Spaced Linux Compiz workspace cube with a browser and terminals">
-      <span><b>Compiz is the workspace</b><small>From a published Spaced desktop.</small></span>
-    </button>
+    <div class="hero-bench" id="hero-bench">
+    </div>
   </div>
+</section>
+
+<section id="themes" class="section">
+  <div class="heading">
+    <h2>Pick a theme and the whole desktop changes.</h2>
+    <p>Not just the colors. The panel moves, the dock shows up, the window buttons switch sides, and the icons, wallpaper and 3D cube all follow. If your hands already know a Mac or Windows, they'll know this.</p>
+  </div>
+  <div class="showcase-grid theme-showcase">
+    <figure class="shot">
+      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-spaced-clear.webp?v=20261227" data-title="Spaced">
+        <img src="/assets/themes/theme-spaced-clear.webp?v=20261227" width="1600" height="900" loading="lazy" alt="The default Spaced desktop with clear glass windows over a nebula">
+      </button>
+      <figcaption><b>Spaced</b><span>The default. Clear glass windows and one slim panel at the bottom.</span></figcaption>
+    </figure>
+    <figure class="shot">
+      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-macos.webp?v=20261227" data-title="Mac OS X">
+        <img src="/assets/themes/theme-macos.webp?v=20261227" width="1600" height="900" loading="lazy" alt="Spaced Linux with the Mac OS X theme: menu bar on top and a dock at the bottom">
+      </button>
+      <figcaption><b>Mac OS X</b><span>Menu bar on top, dock at the bottom, window buttons on the left. Push the mouse into the top left corner to see every open window.</span></figcaption>
+    </figure>
+    <figure class="shot">
+      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-hyprland.webp?v=20261227" data-title="Hyprland">
+        <img src="/assets/themes/theme-hyprland.webp?v=20261227" width="1600" height="900" loading="lazy" alt="Spaced Linux with the Hyprland theme: thin top bar, frosted windows and a dock">
+      </button>
+      <figcaption><b>Hyprland</b><span>The look people love in Omarchy and Hyprland: a thin top bar, frosted glass and a dock. You still get normal windows you can drag around.</span></figcaption>
+    </figure>
+    <figure class="shot">
+      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-hyprspaced.webp?v=20261227" data-title="HyprSpaced">
+        <img src="/assets/themes/theme-hyprspaced.webp?v=20261227" width="1600" height="900" loading="lazy" alt="Spaced Linux with the HyprSpaced theme: translucent windows over a purple nebula">
+      </button>
+      <figcaption><b>HyprSpaced</b><span>The Hyprland glass with the Spaced panel at the bottom.</span></figcaption>
+    </figure>
+    <figure class="shot">
+      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-win11light.webp" data-title="Windows 11">
+        <img src="/assets/themes/theme-win11light.webp" width="1600" height="900" loading="lazy" alt="Spaced Linux with the Windows 11 Light theme">
+      </button>
+      <figcaption><b>Windows 11</b><span>Light or dark, with the taskbar and window buttons where you expect them.</span></figcaption>
+    </figure>
+    <figure class="shot">
+      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-win7aero-dark.webp" data-title="Windows 7">
+        <img src="/assets/themes/theme-win7aero-dark.webp" width="1600" height="900" loading="lazy" alt="Spaced Linux with the Windows 7 Dark theme">
+      </button>
+      <figcaption><b>Windows 7</b><span>Glass taskbar and window frames, light or dark.</span></figcaption>
+    </figure>
+    <figure class="shot">
+      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-winxp.webp" data-title="Windows XP">
+        <img src="/assets/themes/theme-winxp.webp" width="1600" height="900" loading="lazy" alt="Spaced Linux with the Windows XP theme">
+      </button>
+      <figcaption><b>Windows XP</b><span>Blue taskbar, green menu button, rolling hills.</span></figcaption>
+    </figure>
+    <figure class="shot">
+      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-ubuntu.webp?v=20261227" data-title="Ubuntu">
+        <img src="/assets/themes/theme-ubuntu.webp?v=20261227" width="1600" height="900" loading="lazy" alt="Spaced Linux with the Ubuntu theme and its left side panel">
+      </button>
+      <figcaption><b>Ubuntu</b><span>The big launcher panel down the left side, in aubergine and orange.</span></figcaption>
+    </figure>
+    <figure class="shot">
+      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-based-spaced.webp?v=20261227" data-title="Based Spaced (coming in 1.27)">
+        <img src="/assets/themes/theme-based-spaced.webp?v=20261227" width="1600" height="900" loading="lazy" alt="Based Spaced theme in black and crimson">
+      </button>
+      <figcaption><b>Based Spaced (coming in 1.27)</b><span>Crimson folders and window borders on a near black desktop.</span></figcaption>
+    </figure>
+  </div>
+  <p class="more"><a href="/themes.html">See every theme →</a></p>
+</section>
+
+<section id="benchmarks" class="section">
+  <div class="heading">
+    <h2>Who we beat, and why.</h2>
+    <p id="bench-takeaway"></p>
+  </div>
+  <div class="bench-summary" id="bench-summary"></div>
+  <div class="why">
+    <article><h3>Less going on in the background</h3><p>We measure what every background program does while you do nothing. If it keeps waking the PC up for no reason, we fix it.</p></article>
+    <article><h3>A small, simple start</h3><p>Devuan with sysvinit, no systemd. There’s not much between the power button and your desktop.</p></article>
+    <article><h3>A light desktop with real effects</h3><p>MATE with Compiz. You get the cube, the glass and the wobbly windows without a heavy desktop under them.</p></article>
+  </div>
+  <p class="bench-note">Plain Debian is still faster and lighter than us. It’s what we build on, and it comes without the effects, the themes and the tools. Memory is the next thing we’re fixing: 1.27 comes out in January and needs a lot less of it.</p>
+  <p class="more"><a href="#benchmark-details">All the numbers and how we measured →</a></p>
 </section>
 
 <section id="install" class="section">
   <div class="heading">
-    <p class="kicker">THREE STEPS</p>
-    <h2>Try it today. Install it when you are sure.</h2>
-    <p>Spaced Linux runs straight from a USB stick. Nothing on your computer changes until you choose to install.</p>
+    <h2>Try it from a USB stick</h2>
+    <p>Nothing on your computer changes until you decide to install.</p>
   </div>
   <div class="grid steps">
     <article><small>1</small><h3>Download 12.26.4</h3><p>One file, 1.6 GB, for any 64-bit PC.</p>
@@ -86,9 +159,20 @@
   <p>The same ISO doubles as a rescue stick. Boot it on a PC that will not start and the recovery tools are already there, on the stick. <a href="/help.html#rescue">Use the stick to rescue a PC →</a></p>
 </section>
 
+<section id="windows" class="feature feature-shot reverse">
+  <div>
+    <h2>Coming from Windows?</h2>
+    <p>Windows 10 is done, and a lot of good computers aren't allowed to run Windows 11. Spaced Linux runs on them and costs nothing.</p>
+    <p>Your settings are all in one Control Center. Updates never restart your PC without asking, and there are no ads in the desktop.</p>
+    <a href="/help.html">Read the help →</a>
+  </div>
+  <button class="screenshot-button" type="button" data-image="/assets/screenshots/desktop-control-center.webp" data-title="Spaced Linux Control Center">
+      <img src="/assets/screenshots/desktop-control-center.webp" width="1600" height="900" loading="lazy" alt="Spaced Linux Control Center with desktop, appearance, hardware, network and system settings">
+    </button>
+</section>
+
 <section id="rescue" class="feature feature-shot reverse">
   <div>
-    <p class="kicker">ONE STICK, TWO JOBS</p>
     <h2>Your install USB is also a rescue disk</h2>
     <p>Boot the same stick on a PC that will not start and choose <strong>Start Spaced Linux</strong>: you get a working desktop with tools to repair partitions, recover lost files and photos, copy data off a failing drive, and read a drive's own health report.</p>
     <p>Nothing is installed or changed unless you choose to, and the installer removes these tools, so they never end up on the system you install.</p>
@@ -100,202 +184,81 @@
   </button>
 </section>
 
-<section id="voxa" class="feature feature-shot">
-  <button class="screenshot-button" type="button" data-image="/assets/screenshots/voxa-grace.webp" data-title="Voxa, the voice assistant for Spaced Linux">
-    <img src="/assets/screenshots/voxa-grace.webp" width="1204" height="753" loading="lazy" alt="Voxa, the Spaced Linux voice assistant, with its Active, Pause and Offline controls">
-  </button>
-  <div>
-    <p class="kicker">VOXA, THE VOICE OF SPACED LINUX</p>
-    <h2>Say it. It happens.</h2>
-    <p>“Voxa, open LibreOffice.” “Start dictation.” “Play some jazz.” “What time is it?” Voxa opens apps, types what you say, plays music, sets reminders and looks things up, and she hears you over your own speakers.</p>
-    <p>Speech recognition and the AI model run on your computer. No account, no subscription, and you choose the model.</p>
-    <a href="https://voxaai.me">See everything Voxa can do →</a>
-  </div>
-</section>
-
-<section id="windows" class="feature feature-shot reverse">
-  <div>
-    <p class="kicker">COMING FROM WINDOWS?</p>
-    <h2>Your PC still works. Keep using it.</h2>
-    <p>Windows 10 is no longer supported, and many good computers are not allowed to run Windows 11. Spaced Linux runs on them, costs nothing, and can look like the desktop you already know: there are fourteen complete themes, including Windows XP, Windows 7, and Windows 11 styles.</p>
-    <p>Your files stay yours, updates never restart your PC without asking, and there is no advertising in the desktop.</p>
-    <a href="/themes.html">See the themes →</a>
-  </div>
-  <button class="screenshot-button" type="button" data-image="/assets/screenshots/desktop-control-center.webp" data-title="Spaced Linux Control Center">
-    <img src="/assets/screenshots/desktop-control-center.webp" width="1600" height="900" loading="lazy" alt="Spaced Linux Control Center with desktop, appearance, hardware, network and system settings">
-  </button>
-</section>
-
-<section id="why" class="section">
-  <div class="heading">
-    <p class="kicker">ONE DESKTOP. TWO AUDIENCES.</p>
-    <h2>Easy to begin. Powerful enough to keep.</h2>
-    <p>Spaced Linux removes needless friction for new users without hiding the operating system from people who want to understand and reshape it.</p>
-  </div>
-  <div class="two">
-    <article class="card">
-      <small>01</small><h3>For beginners</h3>
-      <p>A conventional desktop, clear menus, graphical installation, sensible controls, and modern applications through Flathub.</p>
-      <ul><li>Familiar single-panel workflow</li><li>Calamares graphical installer</li><li>Networking and audio ready</li><li>Coordinated visual themes</li></ul>
-    </article>
-    <article class="card glow">
-      <small>02</small><h3>For advanced users</h3>
-      <p>A transparent Devuan base with sysvinit, plain-text configuration, Compiz controls, APT, Flatpak, and reproducible ISO builds.</p>
-      <ul><li>No systemd dependency</li><li>Inspectable overlays and scripts</li><li>Deep Compiz configuration</li><li>Theme automation</li><li>QEMU build and test targets</li></ul>
-    </article>
-  </div>
-</section>
-
-<section id="benchmarks" class="section">
-  <div class="heading">
-    <p class="kicker">MEASURED <span id="bench-measured">2026-11-22</span> · EIGHT DISTROS</p>
-    <h2>Eight desktops, one machine, honest numbers.</h2>
-    <p id="bench-takeaway">Idle results for eight desktop distributions, measured on the same hardware.</p>
-  </div>
-  <p class="bench-note">Method: identical KVM virtual machines (4 vCPU, 8 GiB, no GPU), each distro booted from its own live ISO, idle measured for 60 s at a fixed 300 s after boot, all on one PC. Measured 2026-11-22. The Spaced row is our best version on average, 11.26.3 from November, not the current release; its CPU and context switches were measured again on 2026-12-24 with a quieter probe, while those of the other distros still come from the November probe, which reads somewhat high. Live sessions, not installs. <a href="https://github.com/crhy/spaced/blob/main/docs/dev/VM-BENCHMARKS.md">methodology</a></p>
-  <h3>System at idle</h3>
-  <div class="bench-grid" id="bench-idle"></div>
-  <h3>Idle at a glance</h3>
-  <div class="bench-scroll" id="bench-heatmap"></div>
-</section>
-
-<section class="strip" aria-label="Spaced Linux highlights">
-  <div><b>Systemd-free</b><span>Devuan Ceres with sysvinit</span></div>
-  <div><b>Compiz-first</b><span>Effects, workspaces, rules, compositing</span></div>
-  <div><b>Modern apps</b><span>APT plus Flatpak and Flathub</span></div>
-  <div><b>Rebuildable</b><span>Version-controlled live-build workflow</span></div>
-</section>
-
 <section id="desktop" class="section desktop-showcase">
-  <div class="heading split">
-    <div><p class="kicker">THE ACTUAL DESKTOP</p><h2>Not mockups. Spaced Linux in action.</h2></div>
-    <p>These screenshots show published Spaced Linux environments: themed desktops, familiar productivity software, media tools, web browsing, and local AI workflows.</p>
-  </div>
+  <div class="heading"><h2>What you get</h2></div>
   <div class="showcase-grid">
-    <figure class="shot shot-wide">
-      <button class="screenshot-button" type="button" data-image="/assets/screenshots/desktop-welcome.webp?v=20261020" data-title="Welcome to Spaced Linux">
-        <img src="/assets/screenshots/desktop-welcome.webp?v=20261020" width="1920" height="1080" loading="lazy" alt="Spaced Welcome showing setup choices and suggested applications on the Spaced Linux desktop">
+    <figure class="shot">
+      <button class="screenshot-button" type="button" data-image="/assets/screenshots/desktop-welcome.webp?v=20261020" data-title="Spaced Welcome">
+        <img src="/assets/screenshots/desktop-welcome.webp?v=20261020" width="1920" height="1080" loading="lazy" alt="Spaced Welcome with setup choices and suggested applications">
       </button>
-      <figcaption><b>Friendly from first boot</b><span>Begin with software installation or open the browser from one clear starting point.</span></figcaption>
+      <figcaption><b>Spaced Welcome</b><span>Opens the first time you log in. Pick what you want to do and it installs the right app.</span></figcaption>
     </figure>
     <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-hyprland.webp?v=20261216" data-title="Hyprland-inspired theme">
-        <img src="/assets/themes/theme-hyprland.webp?v=20261216" width="1600" height="900" loading="lazy" alt="Spaced Linux Hyprland-inspired desktop with a slim top bar, centred clock, purple nebula wallpaper and a rounded dock">
-      </button>
-      <figcaption><b>Hyprland inspired · new in 12.26</b><span>A slim top bar with a centred clock and a rounded dock over a deep purple nebula sky.</span></figcaption>
-    </figure>
-    <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-spaced-clear.webp" data-title="Spaced Clear theme">
-        <img src="/assets/themes/theme-spaced-clear.webp" width="1600" height="900" loading="lazy" alt="Spaced Linux Spaced Clear themed desktop with a slim bottom panel, centred clock and the Carina Nebula wallpaper">
-      </button>
-      <figcaption><b>Spaced Clear · new default in 12.26</b><span>The new default desktop: a slim bottom panel with a centred clock over the Carina Nebula.</span></figcaption>
-    </figure>
-    <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-hyprland-cube.webp" data-title="Hyprland theme on the Compiz cube">
-        <img src="/assets/themes/theme-hyprland-cube.webp" width="1600" height="900" loading="lazy" alt="Spaced Linux Hyprland theme with its workspaces on the 3D Compiz cube, windows standing on the cube faces">
-      </button>
-      <figcaption><b>Glass on the cube</b><span>The Hyprland theme's frosted windows on the Compiz desktop cube, with the matching purple-to-black sky.</span></figcaption>
-    </figure>
-    <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/themes/wallpaper-sun.webp" data-title="Sun wallpaper">
-        <img src="/assets/themes/wallpaper-sun.webp" width="1600" height="900" loading="lazy" alt="The Sun wallpaper: a glowing orange solar disc on a deep blue gradient">
-      </button>
-      <figcaption><b>The Sun · new in 12.26</b><span>A new wallpaper: our star in full detail on a deep blue sky, one click away in the wallpaper picker.</span></figcaption>
-    </figure>
-    <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/screenshots/desktop-win7-dark-appearance.webp" data-title="Windows 7 dark theme">
-        <img src="/assets/screenshots/desktop-win7-dark-appearance.webp" width="1920" height="1080" loading="lazy" alt="Spaced Linux Windows 7 dark theme showing its desktop and coordinated appearance settings">
-      </button>
-      <figcaption><b>Windows 7 dark</b><span>The familiar Aero layout, rebuilt as a coordinated dark desktop.</span></figcaption>
-    </figure>
-    <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/screenshots/desktop-ubuntu-appearance.webp" data-title="Ubuntu-inspired theme">
-        <img src="/assets/screenshots/desktop-ubuntu-appearance.webp" width="1920" height="1080" loading="lazy" alt="Spaced Linux Ubuntu-inspired theme showing its desktop, side panel, and coordinated appearance settings">
-      </button>
-      <figcaption><b>Ubuntu inspired</b><span>The classic colors and left-side launcher in a complete Spaced Linux theme.</span></figcaption>
-    </figure>
-    <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-macos.webp" data-title="Mac OS X-inspired theme">
-        <img src="/assets/themes/theme-macos.webp" width="1600" height="900" loading="lazy" alt="Spaced Linux Mac OS X-inspired desktop with a top panel and bottom application dock">
-      </button>
-      <figcaption><b>Mac OS X inspired</b><span>A top menu bar, application dock, and coordinated blue accents recreate a familiar Mac workflow.</span></figcaption>
-    </figure>
-    <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-win11light.webp" data-title="Windows 11 light theme">
-        <img src="/assets/themes/theme-win11light.webp" width="1600" height="900" loading="lazy" alt="Spaced Linux Windows 11 light theme showing its desktop and coordinated application windows">
-      </button>
-      <figcaption><b>Windows 11 light</b><span>A clean contemporary desktop with a light taskbar, blue accents, and coordinated application styling.</span></figcaption>
-    </figure>
-    <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-winxp.webp" data-title="Windows XP theme">
-        <img src="/assets/themes/theme-winxp.webp" width="1600" height="900" loading="lazy" alt="Spaced Linux Windows XP theme with a blue taskbar, green menu button, and rolling-hills wallpaper">
-      </button>
-      <figcaption><b>Windows XP</b><span>The Luna-style blue taskbar, green menu button, classic controls, and rolling hills all work as one theme.</span></figcaption>
-    </figure>
-    <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/screenshots/desktop-compiz-overview.webp" data-title="Spaced Linux Compiz window overview">
-        <img src="/assets/screenshots/desktop-compiz-overview.webp" width="1920" height="1080" loading="lazy" alt="Spaced Linux showing a Compiz overview of open application windows">
-      </button>
-      <figcaption><b>Compiz-first</b><span>Real workspace organization, visual positioning, and accessibility—not a decorative afterthought.</span></figcaption>
-    </figure>
-    <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/screenshots/desktop-win7-appearance.webp" data-title="Windows 7 light theme">
-        <img src="/assets/screenshots/desktop-win7-appearance.webp" width="1920" height="1080" loading="lazy" alt="Spaced Linux Windows 7 light theme showing its desktop, panel, and coordinated window styling">
-      </button>
-      <figcaption><b>Windows 7 light</b><span>A complete Aero-style desktop with coordinated controls, icons, panel, windows, and wallpaper.</span></figcaption>
-    </figure>
-    <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/screenshots/desktop-bazaar.webp" data-title="SpacedBazaar application store">
+      <button class="screenshot-button" type="button" data-image="/assets/screenshots/desktop-bazaar.webp" data-title="SpacedBazaar">
         <img src="/assets/screenshots/desktop-bazaar.webp" width="1600" height="900" loading="lazy" alt="SpacedBazaar application store running on Spaced Linux">
       </button>
-      <figcaption><b>Current applications</b><span>Flatpak and Flathub deliver modern software while the base system stays dependable.</span></figcaption>
+      <figcaption><b>SpacedBazaar</b><span>Thousands of current apps from Flathub, one click each.</span></figcaption>
     </figure>
     <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/screenshots/desktop-ai-tools.webp?v=20261020c" data-title="Voxa private local AI">
-        <img src="/assets/screenshots/desktop-ai-tools.webp?v=20261020c" width="1600" height="900" loading="lazy" alt="Voxa responding to a voice request locally on Spaced Linux">
+      <button class="screenshot-button" type="button" data-image="/assets/screenshots/desktop-compiz.webp" data-title="The cube">
+        <img src="/assets/screenshots/desktop-compiz.webp" width="1600" height="900" loading="lazy" alt="Spaced Linux workspace cube with a browser and terminals">
       </button>
-      <figcaption><b>Private AI on your desktop</b><span>Voxa recognises speech on your own hardware and carries out what you ask.</span></figcaption>
+      <figcaption><b>The cube</b><span>Ctrl+Alt and drag to spin your workspaces.</span></figcaption>
+    </figure>
+    <figure class="shot">
+      <button class="screenshot-button" type="button" data-image="/assets/screenshots/desktop-compiz-overview.webp" data-title="Workspaces on a ring">
+        <img src="/assets/screenshots/desktop-compiz-overview.webp" width="1920" height="1080" loading="lazy" alt="Spaced Linux workspaces arranged in a ring with their windows floating in front">
+      </button>
+      <figcaption><b>All the way around</b><span>Every workspace on one ring, with the windows floating off it.</span></figcaption>
     </figure>
   </div>
 </section>
 
-<section class="feature">
-  <img src="/assets/solarsystem-1600.webp" width="1600" height="900" loading="lazy" alt="Spaced Linux solar system wallpaper">
+<section id="voxa" class="feature feature-shot">
+  <button class="screenshot-button" type="button" data-image="/assets/screenshots/desktop-ai-tools.webp?v=20261020c" data-title="Voxa playing a radio station on request">
+      <img src="/assets/screenshots/desktop-ai-tools.webp?v=20261020c" width="1600" height="900" loading="lazy" alt="Voxa on the Spaced Linux desktop, playing a radio station after a spoken request">
+    </button>
   <div>
-    <p class="kicker">COMPIZ IS PART OF THE DESIGN</p>
-    <h2>A desktop that moves with purpose.</h2>
-    <p>Compiz is the primary window manager and compositor—not a novelty bolted on later. It provides fluid animation, workspace behavior, window organization, accessibility tools, keybindings, and the visual character of Spaced Linux.</p>
-    <a href="https://github.com/crhy/spaced/blob/main/docs/dev/DESIGN.md">Read the design documentation →</a>
+    <h2>Voxa, if you want to talk to it</h2>
+    <p>“Voxa, open LibreOffice.” “Start dictation.” “Play some jazz.” Voxa opens apps, types what you say, plays music and sets reminders.</p>
+    <p>The speech and the AI model run on your own computer. No account and no subscription. It's an extra, the desktop works fine without it.</p>
+    <a href="https://voxaai.me">More about Voxa →</a>
   </div>
 </section>
 
 <section id="help" class="section">
-  <div class="heading"><p class="kicker">HELP WHEN YOU NEED IT</p><h2>Learn the desktop. Find the right app.</h2><p>Spaced Welcome includes a concise Compiz quick start and task-based app suggestions. Each suggestion opens the exact app page in SpacedBazaar, ready to install.</p></div>
+  <div class="heading"><h2>Need a hand?</h2></div>
   <div class="grid">
-    <article><h3>Compiz quick start</h3><p>Rotate the cube with Ctrl+Alt+left-drag and zoom with Shift+Super+mouse wheel. Use Shift+Print to capture an area.</p></article>
-    <article><h3>Watch the Compiz tutorial</h3><p><a href="https://youtu.be/csKKNzKwrMg">Compiz on Spaced Linux: a 5-minute tour</a> shows the desktop shortcuts in action: moving and resizing windows, the workspace cube, zoom, transparency and inverted colours, the built-in shortcuts, fire painting, and CompizConfig Settings Manager.</p></article>
-    <article><h3>Choose by task</h3><p>Start with what you want to do—edit video, create graphics, record audio, play games, communicate, or write code.</p></article>
-    <article><h3>Safe experimentation</h3><p>After setup, check Timeshift for the “Fresh install” restore point and confirm snapshots work on your disk layout. Keep a separate backup of personal files.</p></article>
+    <article><h3>Watch the tour</h3><p><a href="https://youtu.be/csKKNzKwrMg">Compiz on Spaced Linux in 5 minutes</a>: moving and resizing windows, the cube, zoom, fire painting and the settings.</p></article>
+    <article><h3>Ask somebody</h3><p>We're on <a href="https://discord.gg/BMW9Y6NB3y">Discord</a> and <a href="https://t.me/+pjmFzHo-i9A2ZWY5">Telegram</a>. Found a bug? <a href="https://github.com/crhy/spaced/issues">Tell us on GitHub</a>.</p></article>
+    <article><h3>Undo a mistake</h3><p>Timeshift takes snapshots, so you can put the system back the way it was. Keep a separate backup of your own files.</p></article>
   </div>
-  <div class="actions"><a class="button primary" href="/help.html">Read Spaced Help</a><a class="button" href="https://discord.gg/BMW9Y6NB3y">Join Discord</a><a class="button" href="https://t.me/+pjmFzHo-i9A2ZWY5">Join Telegram</a><a class="button" href="https://github.com/crhy/spaced/issues">Report an issue</a></div>
+  <div class="actions"><a class="button primary" href="/help.html">Read Spaced Help</a></div>
 </section>
 
 <section id="advanced" class="section">
-  <div class="heading"><p class="kicker">CONTROL WITHOUT CHAOS</p><h2>Built to be understood.</h2></div>
+  <div class="heading"><h2>For the people who like to look inside</h2></div>
   <div class="grid">
-    <article><h3>Transparent foundation</h3><p>Devuan and sysvinit keep services and startup behavior conventional and scriptable.</p></article>
-    <article><h3>Native and sandboxed apps</h3><p>APT powers the system while Flatpak delivers current desktop software.</p></article>
-    <article><h3>Plain-text configuration</h3><p>Package groups, overlays, theme mappings, scripts, and defaults live in version control.</p></article>
-    <article><h3>Reproducible images</h3><p>Build, validate, boot, and test the ISO through documented Make and QEMU workflows.</p></article>
-    <article><h3>A customization base</h3><p>Replace artwork, alter packages, create focused editions, or fork a new distribution.</p></article>
-    <article><h3>Independent by design</h3><p>A practical desktop vision rather than a large vendor's appliance ecosystem.</p></article>
+    <article><h3>Devuan and sysvinit</h3><p>No systemd. Services are plain scripts you can read.</p></article>
+    <article><h3>APT and Flatpak</h3><p>APT for the system, Flathub for the apps.</p></article>
+    <article><h3>All of it on GitHub</h3><p>Packages, themes, defaults and the ISO build. Change it, fork it, make your own.</p></article>
   </div>
+</section>
+
+<section id="benchmark-details" class="section">
+  <div class="heading">
+    <h2>All the numbers</h2>
+  </div>
+  <p class="bench-note">Measured on December 27, 2026. Every system started from its own USB image in the same virtual machine with 4 processors, 8 GB of memory and no graphics card, twice each. Starting time is how long it takes until you see the wallpaper and the panel. The rest is measured five minutes after starting, with one terminal open. Arch’s own image starts in a text console, so we tested two desktops built on it. <a href="https://github.com/crhy/spaced/blob/main/docs/dev/VM-BENCHMARKS.md">How to run it yourself</a></p>
+  <div class="bench-grid" id="bench-idle"></div>
+  <h3>Side by side</h3>
+  <div class="bench-scroll" id="bench-heatmap"></div>
 </section>
 
 <section id="donate" class="section donate">
   <div class="heading split">
-    <div><p class="kicker">SUPPORT INDEPENDENT LINUX</p><h2>Help Spaced Linux keep moving.</h2></div>
-    <p>Spaced Linux is independently developed. Donations help cover domain costs, build infrastructure, testing, artwork, and the time required to keep the distribution polished and useful.</p>
+    <div><h2>Chip in</h2></div>
+    <p>Spaced Linux is a small independent project. Donations pay for the domains, the build machine and the time that goes into it.</p>
   </div>
   <div class="donation-grid">
     <article class="donation-card">
@@ -325,19 +288,11 @@
 </section>
 
 <section id="build" class="section build">
-  <div><p class="kicker">BUILD IT YOURSELF</p><h2>The complete distro lives in the repository.</h2><p>Clone the project on a Debian- or Devuan-based host and build the same release image used by the project.</p></div>
+  <div><h2>Build it yourself</h2><p>Four commands on Debian or Devuan and you have the same ISO we ship.</p></div>
   <pre><code><span>$</span> git clone https://github.com/crhy/spaced.git
 <span>$</span> cd spaced
 <span>$</span> make deps
 <span>$</span> make iso-build</code></pre>
-</section>
-
-<section class="cta">
-  <div>
-    <p class="kicker">READY FOR MORE SPACE?</p>
-    <h2>Try a desktop built around your freedom and the true spirit of Linux: modular, transparent, and free of systemd.</h2>
-    <div class="actions"><a class="button primary" href="#install">Download current stable release</a><a class="button" href="https://distrowatch.com/table.php?distribution=spaced">Spaced Linux on DistroWatch</a><a class="button" href="https://github.com/crhy/spaced/issues">Join the project</a></div>
-  </div>
 </section>
 </main>
 
