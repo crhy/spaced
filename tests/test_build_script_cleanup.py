@@ -34,8 +34,13 @@ while [ $# -gt 0 ]; do
     shift
 done
 """,
+    # Read the piped list like the real tool: leaving it unread gives the
+    # script's printf a broken pipe now and then, and pipefail makes it fatal.
     'sha256sum': """#!/bin/sh
-exit 0
+for arg; do
+    case "$arg" in -*) ;; *) exit 0 ;; esac
+done
+cat > /dev/null
 """,
     'dpkg-checkbuilddeps': """#!/bin/sh
 exit 0

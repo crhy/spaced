@@ -1,0 +1,6 @@
+#!/bin/sh
+# The iPhone and iPad monitor of gvfs asks usbmuxd once a second whether a
+# device is there. Without usbmuxd the answer is always no, so do not start it
+# (#610). Install usbmuxd and the next login has it back.
+[ -x /usr/sbin/usbmuxd ] || exit 1
+exec /usr/libexec/gvfs-afc-volume-monitor "$@"
