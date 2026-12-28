@@ -96,6 +96,14 @@ class PortalGuardTests(unittest.TestCase):
         self.assertFalse(called.exists())
         self.assertEqual(self.calls_text(), '')
 
+    def test_healthy_check_does_not_list_shared_documents(self):
+        self.healthy_mounts()
+        ls = self.base / 'bin' / 'ls'
+        ls.write_text('#!/bin/sh\necho ls >> "$SPACED_TEST_CALLS"\n')
+        ls.chmod(0o755)
+        self.assertEqual(self.run_repair().returncode, 0)
+        self.assertEqual(self.calls_text(), '')
+
     def test_missing_mount_restarts_portal_and_logs(self):
         self.doc.mkdir()  # the plain empty directory a lost mount leaves
         self.assertEqual(self.run_repair().returncode, 0)

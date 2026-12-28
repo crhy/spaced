@@ -46,7 +46,9 @@ mount_line() {
 }
 
 mount_healthy() {
-    mount_line && ls "$doc_mount" >/dev/null 2>&1
+    # Open the FUSE directory to catch disconnected endpoints without
+    # spawning ls and enumerating every shared document every 15 seconds.
+    mount_line && [ -d "$doc_mount" ] && true 2>/dev/null < "$doc_mount"
 }
 
 start_portal() {
