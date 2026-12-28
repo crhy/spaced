@@ -102,6 +102,9 @@ window.spaced-ws, .spaced-ws stack, .spaced-ws viewport, .spaced-ws scrolledwind
 .spaced-ws .tabbar button:checked label {{ color: #ffffff; }}
 .spaced-ws .accent-bar {{ background-color: {accent}; border-radius: 2px; }}
 .spaced-ws .page-title {{ font-weight: bold; font-size: 28px; }}
+.spaced-ws notebook, .spaced-ws notebook > stack, .spaced-ws notebook > header {{ background: none; border-color: {border}; }}
+.spaced-ws notebook > header tab {{ background: none; color: {muted}; }}
+.spaced-ws notebook > header tab:checked {{ color: {text}; box-shadow: inset 0 -3px {accent}; }}
 .spaced-ws .card {{ background-color: {card}; border: 1px solid {border}; border-radius: 12px;
   padding: 12px; }}
 .spaced-ws .card-title {{ font-weight: bold; font-size: 15px; }}
