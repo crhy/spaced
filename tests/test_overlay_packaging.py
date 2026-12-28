@@ -26,7 +26,7 @@ ISO_ONLY_PREFIXES = (
 # never receives these.
 ISO_ONLY = {
     'etc/machine-id', 'etc/issue', 'etc/issue.net', 'etc/os-release',
-    'etc/lsb-release', 'etc/default/grub', 'etc/lightdm/lightdm.conf',
+    'etc/lsb-release', 'etc/default/grub', 'etc/grub.d/99_spaced-menu-time', 'etc/lightdm/lightdm.conf',
     'etc/lightdm/lightdm-gtk-greeter.conf',
     'etc/polkit-1/rules.d/49-spaced-live-gparted.rules',
     'etc/xdg/autostart/spaced-live-session.desktop',

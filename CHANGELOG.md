@@ -14,6 +14,7 @@
 - Every icon theme has its cache again (#610). Without it each program read 88,000 icon files at its start and kept 26 MB of names in memory: almost 300 MB for the desktop. Installed systems get the caches with this update.
 - Update sharing sleeps until there is something to share instead of looking every second, and free memory is no longer rearranged in the background (#610).
 - Installed systems start up to 10 seconds faster (#610). Setting the clock waited for a tick that some computers never send, and everything else waited with it.
+- New installs show the boot menu for 2 seconds instead of 5 (#610). Press any key to stop the countdown. With Windows or another system on the computer it stays 5 seconds.
 - The live USB reaches the desktop in half the time (#610). The image is packed with zstd instead of xz, and the language and time zone are prepared when it's built instead of at every start. That makes the ISO about 5 % bigger.
 - The live USB starts without first loading 155 MB of Nvidia firmware on every computer (#610), which also saves 110 MB. The driver still loads by itself a moment later on computers with an Nvidia card.
 - The iPhone monitor runs only when the program it asks, `usbmuxd`, is installed (#610). It used to ask once a second, for ever, without ever getting an answer.

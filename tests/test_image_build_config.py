@@ -6,10 +6,13 @@ than the configuration advertises.
 only; the mirror, boot, password and installer keys were dead configuration
 advertising a mirror the gate forbids for the build. The dead desktop and VM
 spec files promised settings nothing reads. The live GRUB menu waited 8
-seconds while the (dead) configuration advertised 5 and the installed system
-ships GRUB_TIMEOUT=5.
+seconds while the (dead) configuration advertised 5. The installed system waits
+two seconds, five with another system in the menu (issue #610).
 """
+import os
 from pathlib import Path
+import subprocess
+import tempfile
 import unittest
 
 
@@ -43,7 +46,25 @@ class LiveUserDocTests(unittest.TestCase):
 
 
 class GrubTimeoutTests(unittest.TestCase):
-    def test_live_grub_waits_five_seconds_like_the_installed_system(self):
+    def menu_time(self, menu):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / 'grub.cfg.new'
+            cfg.write_text(menu)
+            return subprocess.run([str(ROOT / 'overlays/etc/grub.d/99_spaced-menu-time')],
+                                  env=dict(os.environ, SPACED_GRUB_NEW_CFG=str(cfg)),
+                                  capture_output=True, text=True, check=True).stdout
+
+    def test_the_installed_system_waits_two_seconds(self):
+        text = (ROOT / 'overlays/etc/default/grub').read_text(encoding='utf-8')
+        self.assertIn('\nGRUB_TIMEOUT=2\n', text)
+        self.assertEqual(self.menu_time("menuentry 'Spaced Linux' --class gnu-linux {\n}\n"), '')
+
+    def test_another_system_in_the_menu_gets_five_seconds(self):
+        out = self.menu_time("menuentry 'Windows Boot Manager (on /dev/sda1)' --class windows "
+                             "$menuentry_id_option 'osprober-efi-1234' {\n}\n")
+        self.assertIn('set timeout=5', out)
+
+    def test_live_grub_waits_five_seconds(self):
         text = GRUB_CFG.read_text(encoding='utf-8')
         self.assertIn('set timeout=5', text)
         self.assertNotIn('set timeout=8', text)

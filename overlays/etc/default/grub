@@ -4,7 +4,9 @@
 #   info -f grub -n 'Simple configuration'
 
 GRUB_DEFAULT=saved
-GRUB_TIMEOUT=5
+# Two seconds, and any key stops the countdown. 99_spaced-menu-time makes it five
+# when another system is on this computer (issue #610).
+GRUB_TIMEOUT=2
 GRUB_DISTRIBUTOR="Spaced Linux"
 GRUB_CMDLINE_LINUX_DEFAULT="quiet"
 GRUB_CMDLINE_LINUX=""
