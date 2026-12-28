@@ -33,6 +33,8 @@ class LiveCompareTests(unittest.TestCase):
 
     def test_the_website_shows_only_measured_rows(self):
         script = (ROOT / "website/benchmarks.js").read_text(encoding="utf-8")
+        self.assertIn("unit: ' MiB'", script)
+        self.assertEqual(script.count("Context switches per second"), 2)
         name = script.split("DATA_URL = '", 1)[1].split("'", 1)[0]
         rows = json.loads((ROOT / "website" / name).read_text(encoding="utf-8"))
         installed, rows = rows["installed"], rows["distros"]
