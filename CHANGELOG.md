@@ -10,7 +10,7 @@
 - The desktop icon watcher no longer starts two programs every two seconds for ever once an icon has been moved (#610). In 12.26.4 its own lock file woke it up again.
 - Computers without a graphics card, such as virtual machines, load a 4K cube sky instead of the 8K one: about 90 MB less memory (#610).
 - Panels, applets and other programs no longer wake the processor twice a second for ever after loading an icon (#610): the image library is rebuilt with a correction its authors have made but not released. This is a rebuilt `glycin` (`2.2.6+ds-3+spaced27.1`).
-- Every icon theme has its cache again (#610). Without it each program read 88,000 icon files at its start and kept 26 MB of names in memory: a third of a gigabyte for the desktop. Installed systems get the caches with this update.
+- Every icon theme has its cache again (#610). Without it each program read 88,000 icon files at its start and kept 26 MB of names in memory: almost 300 MB for the desktop. Installed systems get the caches with this update.
 - Update sharing sleeps until there is something to share instead of looking every second, and free memory is no longer rearranged in the background (#610).
 - A panel applet that goes missing comes back by itself, and the Hyprland clock sits in the middle, on every computer. Both need the `dconf` command, which was missing from the 12.26 images; only computers that got it from another package had them working.
 - The keyboard layout indicator shows up right away and at full size when you add a second layout (#605). It used to be one pixel wide until something else changed.
