@@ -5,6 +5,7 @@
 - Switching from Hyprland to Mac OS X now replaces the running dock even when the two profile paths start alike (#606).
 - Live boot only skips locale setup when the image actually contains the prepared US English locale. Boot language and time zone choices remain independent (#610).
 - Cairo Dock keeps the visibility and module choices saved in each dock profile across logins and theme changes (#606).
+- Android gets an independent Cairo Dock profile on first use, carrying over existing launchers and preferences from the shared Mac OS X profile (#606).
 - Compiz now uses theme-specific switcher, window picker and fade settings while preserving custom CCSM values (#612).
 - The website shows the themes first and compares Spaced with other distros in one fair test (#618). The old comparison measured Spaced in a different way than the others, so those numbers are gone.
 - Based Spaced adds a black and crimson desktop, matching window frames and the 4K Spaced wallpaper in spaced-wallpapers 2027.01-1 (#611).
