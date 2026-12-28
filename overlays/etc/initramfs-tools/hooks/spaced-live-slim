@@ -1,0 +1,26 @@
+#!/bin/sh
+# Keep the nouveau driver and its firmware out of the live image's startup image
+# (issue #610). The firmware alone is 155 MB, and every computer had to load it
+# from the USB stick before anything else could start. Nothing is lost: both are
+# in the main image, where udev loads them a few seconds later. Until then the
+# picture comes from the simple framebuffer.
+#
+# Only for the live image: the installer removes live-boot before it builds the
+# installed system's startup image.
+PREREQ=""
+case "${1:-}" in
+    prereqs) echo "$PREREQ"; exit 0 ;;
+esac
+
+[ -e "${SPACED_LIVE_SCRIPT:-/usr/share/initramfs-tools/scripts/live}" ] || exit 0
+[ -n "${DESTDIR:-}" ] || exit 0
+
+# initramfs-tools copies the listed modules, with their firmware, after the hooks.
+if [ -n "${__MODULES_TO_ADD:-}" ] && [ -f "$__MODULES_TO_ADD" ]; then
+    sed -i '/^nouveau$/d' "$__MODULES_TO_ADD"
+fi
+# Older versions have copied them already.
+for root in "$DESTDIR/lib" "$DESTDIR/usr/lib"; do
+    rm -rf "$root/firmware/nvidia" "$root"/modules/*/kernel/drivers/gpu/drm/nouveau
+done
+exit 0

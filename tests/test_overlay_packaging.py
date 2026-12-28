@@ -31,6 +31,7 @@ ISO_ONLY = {
     'etc/polkit-1/rules.d/49-spaced-live-gparted.rules',
     'etc/xdg/autostart/spaced-live-session.desktop',
     'etc/modprobe.d/spaced-live-nvidia.conf',
+    'etc/initramfs-tools/hooks/spaced-live-slim',  # does nothing without live-boot
     # Found unpackaged when this test was written (2026-11-26); review whether
     # upgraded systems need them (crhy/spaced#439, #436).
     'etc/xdg/autostart/mate-volume-control-status-icon.desktop',
