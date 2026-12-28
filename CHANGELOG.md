@@ -8,12 +8,22 @@
 - Based Spaced adds a black and crimson desktop, matching window frames and the 4K Spaced wallpaper in spaced-wallpapers 2027.01-1 (#611).
 - The Linux Mint theme uses a charcoal launcher, a bordered search field and pale green selection highlights (#609).
 - The theme monitor scans once for stale watchers at login and uses a kernel signal to detect supervisor exit, removing a polling process (#610).
+- The desktop icon watcher no longer starts two programs every two seconds for ever once an icon has been moved (#610). In 12.26.4 its own lock file woke it up again.
+- Computers without a graphics card, such as virtual machines, load a 4K cube sky instead of the 8K one: about 90 MB less memory (#610).
+- Panels, applets and other programs no longer wake the processor twice a second for ever after loading an icon (#610): the image library is rebuilt with a correction its authors have made but not released. This is a rebuilt `glycin` (`2.2.6+ds-3+spaced27.1`).
+- Every icon theme has its cache again (#610). Without it each program read 88,000 icon files at its start and kept 26 MB of names in memory: almost 300 MB for the desktop. Installed systems get the caches with this update.
+- Update sharing sleeps until there is something to share instead of looking every second, and free memory is no longer rearranged in the background (#610).
+- A panel applet that goes missing comes back by itself, and the Hyprland clock sits in the middle, on every computer. Both need the `dconf` command, which was missing from the 12.26 images; only computers that got it from another package had them working.
+- The keyboard layout indicator shows up right away and at full size when you add a second layout (#605). It used to be one pixel wide until something else changed.
 - Spaced Workspaces 1.7.0, by Logansfury: a slideshow, a video or a panel of its own for every workspace (#621).
 - Spaced Update shows the full Clean Up package list in a scrollable area (#596).
 - The desktop themes keep keyboard focus visible in the application list (#607).
 - The January APT packages use epoch 1 so they upgrade December installations.
 - The portal watcher now follows the X session even when its parent exits during startup.
 - Appearance Preferences opens the MATE-Look GTK theme catalog and raises its existing window when launched again from the menu (#608).
+- Restarting a panel applet over and over no longer leaves a little memory behind each time (#594). This is a rebuilt `mate-panel` (`1.27.1-6+spaced27.1`).
+- "Custom" shows up in Appearance only when you really changed something (#608). A theme you saved yourself is recognised, instead of being listed next to a second "Custom", and so is a theme that was changed somewhere else. This is a rebuilt `mate-control-center` (`1.28.1-3+spaced27.1`).
+- Made your own theme? There is a form to send it to us, see [docs/user/SHARE-YOUR-THEME.md](docs/user/SHARE-YOUR-THEME.md) (#608).
 
 ## 12.26.4 - 2026-12-23
 

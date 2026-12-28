@@ -22,7 +22,7 @@ connection so a container disposed during a retry does not use freed memory.
 `sources.sha256` pins the Devuan/Debian 1.27.1-6 source archives. Build with
 `make marco`; `scripts/iso/build-mate-panel.sh --prepare-only` can also prepare
 the patched source without compiling. The package version is
-`1.27.1-6+spaced12.26.4`.
+`1.27.1-6+spaced27.1`.
 
 The ISO and APT builders stage mate-panel, mate-panel-common,
 libmate-panel-applet-4-1 and gir1.2-matepanelapplet-4.0 together. Remove this

@@ -1,0 +1,44 @@
+Description: Let the idle worker threads of the image loader exit
+ Debian builds glycin with librust-blocking 1.7.0, whose idle threads never
+ exit and wake twice a second for ever, one or two in every program that ever
+ loaded an image through gdk-pixbuf. Build against a corrected copy.
+Origin: upstream, https://github.com/smol-rs/blocking/commit/bbb3773a
+Bug: https://github.com/smol-rs/blocking/issues/83
+Bug-Debian: https://bugs.debian.org/1153687
+Applied-Upstream: yes, not yet released
+--- a/debian/rules
++++ b/debian/rules
+@@ -31,6 +31,11 @@
+ 
+ override_dh_auto_configure:
+ 	$(CARGO) prepare-debian debian/cargo_registry --link-from-system
++	# A corrected copy instead of the link; fails when Debian's crate changes.
++	rm debian/cargo_registry/blocking-1.7.0
++	cp -rL /usr/share/cargo/registry/blocking-1.7.0 debian/cargo_registry/blocking-1.7.0
++	chmod -R u+w debian/cargo_registry/blocking-1.7.0
++	patch --batch --forward -d debian/cargo_registry/blocking-1.7.0 -p1 < debian/spaced-blocking-idle-threads.diff
+ 	rm -f Cargo.lock
+ 	dh_auto_configure -- \
+ 		-Dhost_arch="$(DEB_HOST_RUST_TYPE)" \
+--- /dev/null
++++ b/debian/spaced-blocking-idle-threads.diff
+@@ -0,0 +1,19 @@
++--- a/src/lib.rs
+++++ b/src/lib.rs
++@@ -298,11 +298,11 @@
++             let (lock, res) = self.cvar.wait_timeout(inner, timeout).unwrap();
++             inner = lock;
++ 
++-            // If there are too many threads active in the pool, stop this thread.
++-            if (Some(inner.thread_count) > inner.thread_limit.map(NonZeroUsize::get))
++-                // If there are no tasks after a while, stop this thread.
++-                && (res.timed_out() && inner.queue.is_empty())
++-            {
+++            // Upstream bbb3773a: stop when idle for a while, or over the limit.
+++            let over_limit = inner
+++                .thread_limit
+++                .map_or(false, |limit| inner.thread_count > limit.get());
+++            if inner.queue.is_empty() && (res.timed_out() || over_limit) {
++                 inner.idle_count -= 1;
++                 inner.thread_count -= 1;
++                 break;

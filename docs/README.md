@@ -21,6 +21,8 @@ file in those groups.
   (#417).
 - [UPDATE-SHARING.md](user/UPDATE-SHARING.md) — the computer-wide upload limit in
   Spaced Update and Spaced Bazaar.
+- [SHARE-YOUR-THEME.md](user/SHARE-YOUR-THEME.md) — save your own theme and send it
+  to us (#608).
 - [HIDPI.md](user/HIDPI.md) — HiDPI and 4K scaling (#460): every scaling knob,
   who owns it, and the measured numbers.
 - `troubleshooting/` — one guide per reported problem:

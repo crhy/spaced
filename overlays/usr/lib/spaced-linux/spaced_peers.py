@@ -1,5 +1,6 @@
 """Spaced .deb transport. Only the unprivileged worker imports libtorrent."""
 import base64
+import ctypes
 import email.utils
 import hashlib
 import http.client
@@ -7,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import stat
 import subprocess
 import sys
@@ -344,6 +346,33 @@ def wanted():
     return jobs
 
 
+class CacheWatch:
+    """Sleep until something changes in a directory, instead of looking again
+    every second for ever (#610). Without inotify it is a one-second nap."""
+    CHANGES = 0x8 | 0x80 | 0x100 | 0x200  # close-write, moved-to, create, delete
+
+    def __init__(self, directory):
+        self.fd = -1
+        try:
+            libc = ctypes.CDLL(None, use_errno=True)
+            fd = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+            if fd >= 0 and libc.inotify_add_watch(fd, os.fsencode(directory), self.CHANGES) < 0:
+                os.close(fd)
+                fd = -1
+            self.fd = fd
+        except (OSError, AttributeError):
+            pass
+
+    def wait(self, seconds):
+        if self.fd < 0:
+            time.sleep(min(seconds, 1))
+        elif select.select([self.fd], [], [], seconds)[0]:
+            try:
+                os.read(self.fd, 65536)
+            except BlockingIOError:
+                pass
+
+
 def worker():
     if os.geteuid() == 0:
         raise SystemExit('Refusing to run the peer worker as root')
@@ -352,11 +381,17 @@ def worker():
     active = {}
     progress = {}
     paused, checked = False, float('-inf')
+    # A new request, or a package to share, is noticed at once; the time limit
+    # is only for what changes elsewhere (the switch in /etc, expiry dates).
+    watch = CacheWatch(CACHE)
     while (rate := limit()):
-        # The kind of connection can change at any time; look every 15 seconds.
-        if time.monotonic() - checked >= 15:
+        jobs = wanted()
+        # The kind of connection can change at any time; look every 15 seconds
+        # while there is something to transfer.
+        if jobs and time.monotonic() - checked >= 15:
             paused, checked = metered(), time.monotonic()
-        jobs = {} if paused else wanted()
+        if paused:
+            jobs = {}
         for key, (handle, seed) in list(active.items()):
             if key not in jobs or seed != jobs[key][1]:
                 session.remove_torrent(handle)
@@ -367,7 +402,7 @@ def worker():
                 path.unlink(missing_ok=True)
         if not jobs:
             session = None
-            time.sleep(1)
+            watch.wait(15)
             continue
         if session is None:
             import libtorrent as lt
@@ -384,7 +419,10 @@ def worker():
                     (incoming / (key + '.progress')).touch()
                 if status.is_seeding:
                     (incoming / (key + '.ready')).touch()
-        time.sleep(0.25 if any(not s for _, s in active.values()) else 1)
+        if any(not s for _, s in active.values()):
+            time.sleep(0.25)
+        else:
+            watch.wait(5)
 
 
 if __name__ == '__main__':
