@@ -21,6 +21,13 @@ cpu  110 0 110 1970 10 0 0 0 0 0
 
 
 class LiveCompareTests(unittest.TestCase):
+    def test_process_arguments_cannot_supply_or_overwrite_counters(self):
+        listing = " 123 tool --cpu 4 MemAvailable: 10 kB ctxt 12\n"
+        self.assertEqual(live_compare.parse_probe(PROBE + listing),
+                         live_compare.parse_probe(PROBE))
+        with self.assertRaises(ValueError):
+            live_compare.parse_probe(PROBE.rsplit("cpu", 1)[0] + listing)
+
     def test_the_probe_output_becomes_the_published_numbers(self):
         self.assertEqual(live_compare.parse_probe(PROBE), {
             "ram_mib": 1000.0, "processes": 210, "ctxt_per_s": 100.0,

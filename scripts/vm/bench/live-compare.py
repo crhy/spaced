@@ -56,6 +56,14 @@ FETCH = ('(curl -s 10.0.2.2:{0}/p || wget -qO- 10.0.2.2:{0}/p || python3 -c '
 
 
 def parse_probe(text):
+    # The remaining rows are ps output. Command arguments can look like
+    # counters, and must never replace a missing or malformed measurement.
+    header = text.splitlines()[:8]
+    if [line.split()[:1] for line in header] != [
+            [key] for key in ("uptime", "MemTotal:", "MemAvailable:", "procs",
+                               "ctxt", "cpu", "ctxt", "cpu")]:
+        raise ValueError("Incomplete or out-of-order live probe counters")
+    text = "\n".join(header)
     memory = {k: int(v) for k, v in re.findall(r"(Mem\w+): +(\d+) kB", text)}
     switches = [int(x) for x in re.findall(r"ctxt (\d+)", text)]
     before, after = ([int(x) for x in line.split()] for line in re.findall(r"cpu +([\d ]+)", text))
