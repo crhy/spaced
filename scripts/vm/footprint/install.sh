@@ -242,7 +242,7 @@ rm -f /etc/ssh/ssh_host_*
 rm -f /etc/xdg/autostart/spaced-live-session.desktop
 rm -f /etc/skel/Desktop/install-spaced-linux.desktop /home/*/Desktop/install-spaced-linux.desktop
 rm -f /home/*/Desktop/'"'"'Live session passwords.txt'"'"'
-rm -f /usr/share/spaced-themes/cairo-dock/launchers/04-install.desktop /etc/skel/.config/cairo-dock/current_theme/launchers/04-install.desktop /home/*/.config/cairo-dock/current_theme/launchers/04-install.desktop
+rm -f /usr/share/spaced-themes/cairo-dock/launchers/04-install.desktop /etc/skel/.config/cairo-dock/current_theme/launchers/04-install.desktop /home/*/.config/cairo-dock/current_theme/launchers/04-install.desktop /home/*/.config/cairo-dock-*/current_theme/launchers/04-install.desktop
 rm -f /usr/local/bin/install-spaced-linux
 rm -f /usr/local/bin/spaced-reboot-after-install
 install -d -m 0755 /var/lib/spaced-linux/first-boot-snapshot && touch /var/lib/spaced-linux/first-boot-snapshot/pending
