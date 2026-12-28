@@ -1,0 +1,12 @@
+#!/bin/sh
+# Leave five seconds to choose when the menu lists another system, such as
+# Windows (issue #610). Only our own two seconds are changed: a time somebody set
+# in /etc/default/grub stays as it is.
+cfg=${SPACED_GRUB_NEW_CFG:-/boot/grub/grub.cfg.new}
+if grep -q "^menuentry .*osprober-" "$cfg" 2>/dev/null; then
+    cat <<'GRUB'
+if [ "${timeout}" = 2 ]; then
+    set timeout=5
+fi
+GRUB
+fi
