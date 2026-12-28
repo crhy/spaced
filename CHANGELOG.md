@@ -20,6 +20,8 @@
 - The January APT packages use epoch 1 so they upgrade December installations.
 - The portal watcher now follows the X session even when its parent exits during startup.
 - Appearance Preferences opens the MATE-Look GTK theme catalog and raises its existing window when launched again from the menu (#608).
+- "Custom" shows up in Appearance only when you really changed something (#608). A theme you saved yourself is recognised, instead of being listed next to a second "Custom", and so is a theme that was changed somewhere else. This is a rebuilt `mate-control-center` (`1.28.1-3+spaced27.1`).
+- Made your own theme? There is a form to send it to us, see [docs/user/SHARE-YOUR-THEME.md](docs/user/SHARE-YOUR-THEME.md) (#608).
 
 ## 12.26.4 - 2026-12-23
 

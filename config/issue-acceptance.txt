@@ -115,3 +115,6 @@ no entry stays open.
 488|cd tests && python3 -B -m unittest -q test_firmware_excludes test_lean_image_packages
 482|cd tests && python3 -B -m unittest -q test_spaced_themer test_desktop_audit.WorkspacesTests
 495|cd tests && python3 -B -m unittest -q test_print_stall test_printing_audit test_ipp_usb_init test_print_test_page
+608|cd tests && python3 -B -m unittest -q test_appearance_launcher test_theme_previews
+605|cd tests && python3 -B -m unittest -q test_patch_guards test_patched_upstream
+621|cd tests && python3 -B -m unittest -q test_spaced_workspaces_live test_spaced_themer

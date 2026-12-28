@@ -33,7 +33,16 @@ reference, so the patch never unrefs the monitor.
 thumbnails on the Background tab, and takes them from the 256 px thumbnail cache
 instead of the 128 px one on a HiDPI screen.
 
+`0005-recognise-the-theme-in-use.patch` sets the alpha of the colours a colour
+scheme does not name. It was left uninitialised and then compared, so the theme
+in use was not recognised: after "Save As..." there were two "Custom" themes, and
+the default colours of a theme were stored in `gtk-color-scheme`, where they went
+stale when anything else changed the theme (issue #608). Checked in a VM with the
+patched capplet: save a theme, reopen the window; and change the theme with
+`gsettings`, reopen the window. Both select the right card, and
+`gtk-color-scheme` stays empty.
+
 `sources.sha256` pins the Devuan source archives. Build with `make marco`, or
 prepare the patched source without compiling with
 `scripts/iso/build-mate-control-center.sh --prepare-only`. The package version
-is `1.28.1-3+spaced12.26.4`.
+is `1.28.1-3+spaced27.1`.
