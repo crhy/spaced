@@ -262,6 +262,22 @@ exit 0
 
     # -- the event handling the watcher promises ----------------------------
 
+    def test_scale_monitor_runs_without_a_resident_relay_shell(self):
+        self._tool("gsettings", """
+if [ "$1" = get ]; then echo 1; exit 0; fi
+echo "$PPID $$" > "$HOME/monitor-pids"
+exec sleep 60
+""")
+        self.start_watcher()
+        pids = self.home / "monitor-pids"
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and not (pids.exists() and pids.stat().st_size):
+            time.sleep(0.02)
+        parent, monitor = map(int, pids.read_text().split())
+        self.assertEqual(parent, self.proc.pid)
+        self._stop_watcher()
+        self.assertFalse(Path(f"/proc/{monitor}").exists())
+
     def test_a_burst_of_events_is_acted_on_once(self):
         # Clicking through scales in Preferences fires several events a
         # second; the watcher must settle and apply the final scale once.

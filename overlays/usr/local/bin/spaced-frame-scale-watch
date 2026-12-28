@@ -74,10 +74,9 @@ rm -f "$fifo"
 mkfifo "$fifo" 2>/dev/null || exit 0
 exec 3<>"$fifo"
 
-(
-    while IFS= read -r _; do printf 'gsettings\n' >&3; done < <(
-        gsettings monitor org.mate.interface window-scaling-factor 2>/dev/null)
-) 8>&- &
+# The reader only needs a line per event. Let the monitor write directly
+# to the FIFO instead of keeping a shell alive to rename every line.
+gsettings monitor org.mate.interface window-scaling-factor >&3 3>&- 8>&- 2>/dev/null &
 scale_watch=$!
 (
     xprop -root -spy 2>/dev/null |
