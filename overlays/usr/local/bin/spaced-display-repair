@@ -179,11 +179,8 @@ fi
 # can emit the current value immediately and can fire without a change.
 policy_watchers=()
 
-# No orphans: every watcher below is a subshell or pipeline whose own
-# `gsettings monitor` / `gdbus monitor` is its child, so killing only the
-# leaders left monitors holding a session-bus connection after
-# logout. Kill the children first (pkill -P), then the leaders, exactly as
-# spaced-theme-monitor does; never pkill -f, which can match this script.
+# End helper children before their watchers so logout leaves no session
+# bus connections behind. The unlock monitor is a direct child.
 # shellcheck disable=SC2317,SC2329  # invoked by the trap 'cleanup_watchers' EXIT below
 cleanup_watchers() {
     local wpid pids=()
@@ -246,26 +243,21 @@ if [ "$power_policy_schema" = 1 ] && command -v xset >/dev/null 2>&1; then
 fi
 
 command -v gdbus >/dev/null 2>&1 || exit 0
-# Run the unlock watcher as a tracked child so cleanup_watchers ends its
-# `gdbus monitor` as well, and wait for it in the background: a trapped signal
-# interrupts `wait` at once instead of after a foreground pipeline finishes.
-(
-    gdbus monitor --session --dest org.mate.ScreenSaver \
-        --object-path /org/mate/ScreenSaver 2>/dev/null |
-    while IFS= read -r event; do
-        case "$event" in
-            *'ActiveChanged (false,'*)
-                repair_outputs
-                if [ "$power_policy_schema" = 1 ] && command -v xset >/dev/null 2>&1; then
-                    apply_power_policy
-                fi
-                ;;
-        esac
-    done
-) &
-unlock_watcher=$!
-policy_watchers+=("$unlock_watcher")
-# End with the session: when the session bus goes away the unlock watcher
-# exits, and the EXIT trap then stops the remaining watchers.
-wait "$unlock_watcher"
+# Read unlock events in this shell. The dedicated descriptor leaves stdin
+# alone for repair commands and lets the EXIT trap stop the monitor even
+# if the session ends before the first event.
+exec 7< <(exec gdbus monitor --session --dest org.mate.ScreenSaver \
+    --object-path /org/mate/ScreenSaver 2>/dev/null)
+policy_watchers+=("$!")
+while IFS= read -r -u 7 event; do
+    case "$event" in
+        *'ActiveChanged (false,'*)
+            repair_outputs
+            if [ "$power_policy_schema" = 1 ] && command -v xset >/dev/null 2>&1; then
+                apply_power_policy
+            fi
+            ;;
+    esac
+done
+# EOF on the session bus ends the watcher and triggers cleanup.
 exit 0

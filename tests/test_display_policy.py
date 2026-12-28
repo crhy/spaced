@@ -305,6 +305,19 @@ esac''')
         except subprocess.TimeoutExpired:
             pass
 
+    def test_unlock_monitor_is_direct_and_repairs_only_on_unlock(self):
+        self.write('schemas', '')
+        self.command('xrandr', 'echo probe >> "$TEST_STATE/probes"')
+        self.command('gdbus', """echo "$PPID" > "$TEST_STATE/bus-parent"
+echo 'org.mate.ScreenSaver.ActiveChanged (true,)'
+echo 'org.mate.ScreenSaver.ActiveChanged (false,)'""")
+        watcher = subprocess.Popen([str(BIN / 'spaced-display-repair'), '--watch'],
+                                   env=self.env, start_new_session=True)
+        self.addCleanup(self.stop_watcher, watcher)
+        self.assertEqual(watcher.wait(timeout=5), 0)
+        self.assertEqual(self.writes('probes'), ['probe', 'probe'])
+        self.assertEqual(self.writes('bus-parent'), [str(watcher.pid)])
+
     def test_watch_mode_cleanup_ends_its_monitor_children(self):
         # Logout must not leave the gsettings/gdbus monitors that the watchers
         # forked holding a session-bus connection: the cleanup kills the
