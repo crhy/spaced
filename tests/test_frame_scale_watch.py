@@ -119,8 +119,8 @@ fi
 ''')
         # xprop: replays a canned list of root-window property events.
         self._tool("xprop", '''
-if [ "$1" = "-root" ] && [ "$2" = "-spy" ]; then
-  cat "$TEST_XPROP_LINES" 2>/dev/null
+if [ "$*" = "-root -spy -len 1 RESOURCE_MANAGER" ]; then
+  grep '^RESOURCE_MANAGER' "$TEST_XPROP_LINES"
 fi
 exit 0
 ''')
@@ -262,12 +262,22 @@ exit 0
 
     # -- the event handling the watcher promises ----------------------------
 
+    def test_xprop_is_a_direct_child_and_stops_on_logout(self):
+        self._tool("xprop", """
+echo "$PPID $$" > "$HOME/monitor-pids"
+exec sleep 60
+""")
+        self.assert_direct_monitor()
+
     def test_scale_monitor_runs_without_a_resident_relay_shell(self):
         self._tool("gsettings", """
 if [ "$1" = get ]; then echo 1; exit 0; fi
 echo "$PPID $$" > "$HOME/monitor-pids"
 exec sleep 60
 """)
+        self.assert_direct_monitor()
+
+    def assert_direct_monitor(self):
         self.start_watcher()
         pids = self.home / "monitor-pids"
         deadline = time.monotonic() + 5
@@ -340,8 +350,7 @@ class FrameScaleWatchPackagingTests(unittest.TestCase):
         # Both triggers are present and nothing polls.
         self.assertIn("gsettings monitor org.mate.interface "
                       "window-scaling-factor", text)
-        self.assertIn("xprop -root -spy", text)
-        self.assertIn("RESOURCE_MANAGER*", text)
+        self.assertIn("xprop -root -spy -len 1 RESOURCE_MANAGER", text)
         self.assertIn('read -r -u 3 -t "$SETTLE_SECONDS"', text)
         # The singleton lock and the no-orphan cleanup.
         self.assertIn("flock -n 8", text)

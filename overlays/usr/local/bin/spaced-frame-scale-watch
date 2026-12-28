@@ -78,12 +78,9 @@ exec 3<>"$fifo"
 # to the FIFO instead of keeping a shell alive to rename every line.
 gsettings monitor org.mate.interface window-scaling-factor >&3 3>&- 8>&- 2>/dev/null &
 scale_watch=$!
-(
-    xprop -root -spy 2>/dev/null |
-        while IFS= read -r line; do
-            case "$line" in RESOURCE_MANAGER*) printf 'xprop\n' >&3 ;; esac
-        done
-) 8>&- &
+# Subscribe only to the X resources property. One byte is enough to
+# trigger a scale check without forwarding the entire resource database.
+xprop -root -spy -len 1 RESOURCE_MANAGER >&3 3>&- 8>&- 2>/dev/null &
 xprop_watch=$!
 
 # No orphans: when the watcher exits its two monitors must exit too. Kill the

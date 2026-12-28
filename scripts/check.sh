@@ -1903,8 +1903,7 @@ frame_scale_watch = frame_scale_watch_path.read_text(encoding="utf-8")
 assert frame_scale_watch_path.stat().st_mode & 0o111, \
     "the frame-scale watcher is not executable"
 assert "gsettings monitor org.mate.interface window-scaling-factor" in frame_scale_watch \
-    and "xprop -root -spy" in frame_scale_watch \
-    and "RESOURCE_MANAGER*" in frame_scale_watch, \
+    and "xprop -root -spy -len 1 RESOURCE_MANAGER" in frame_scale_watch, \
     "the frame-scale watcher does not follow both scale-change event sources"
 assert "read -r -u 3 -t" in frame_scale_watch \
     and "gsettings set" not in frame_scale_watch, \
