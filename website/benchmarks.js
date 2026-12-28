@@ -6,8 +6,8 @@
   var DATA_URL = 'assets/bench/live-desktops-2026-12-27.json';
 
   var IDLE_METRICS = [
-    { key: 'ram_mib', title: 'Memory in use', unit: ' MB' },
-    { key: 'ctxt_per_s', title: 'Wake-ups a second', unit: '' }
+    { key: 'ram_mib', title: 'Memory in use', unit: ' MiB' },
+    { key: 'ctxt_per_s', title: 'Context switches per second', unit: '' }
   ];
 
   function fmt(value) {
@@ -102,7 +102,7 @@
     var s = split(data);
     var table = document.createElement('table');
     var head = table.createTHead().insertRow();
-    ['', 'Starts in', '1.27 is', 'Wake-ups a second'].forEach(function (t) {
+    ['', 'Starts in', '1.27 is', 'Context switches per second'].forEach(function (t) {
       var th = document.createElement('th');
       th.scope = 'col';
       th.textContent = t;
