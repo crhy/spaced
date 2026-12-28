@@ -438,6 +438,16 @@ if [ -z "$found" ]; then
 fi
 '
 
+# The caches of issue #610: without them every GTK program scans 88,000 files.
+# shellcheck disable=SC2016  # the $... below runs in the guest, not here
+check 'g: every icon theme of the desktop has a current cache' '
+for theme in Papirus Papirus-Dark Papirus-Light Adwaita hicolor mate; do
+    dir=/usr/share/icons/$theme
+    test -s "$dir/icon-theme.cache" && ! test "$dir" -nt "$dir/icon-theme.cache" || {
+        echo "$dir has no current icon-theme.cache" >&2; exit 1; }
+done
+'
+
 # h. no segfault in this boot, and live SSH really had a host key
 # shellcheck disable=SC2016  # the $... below runs in the guest, not here
 check 'h: dmesg has no segfault line' '

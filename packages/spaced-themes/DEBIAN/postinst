@@ -8,6 +8,13 @@ if command -v gtk-update-icon-cache >/dev/null 2>&1; then
         [ -d "$theme" ] || continue
         gtk-update-icon-cache -f "$theme" >/dev/null 2>&1 || true
     done
+    # Images up to 12.26.4 came without the caches of the themes below ours.
+    # Each GTK program then kept 26 MB of icon names for itself (#610).
+    # Without -f an up-to-date cache is left alone.
+    for theme in Papirus Papirus-Dark Papirus-Light Adwaita hicolor mate menta; do
+        [ -f "/usr/share/icons/$theme/index.theme" ] || continue
+        gtk-update-icon-cache "/usr/share/icons/$theme" >/dev/null 2>&1 || true
+    done
 fi
 
 exit 0

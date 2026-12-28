@@ -23,6 +23,18 @@ APPLET_IDS = ['brisk-menu', 'window-list', 'notification-area',
               'volume-control-applet', 'clock', 'show-desktop']
 
 
+class RealCommandTests(unittest.TestCase):
+    def test_the_package_and_the_image_bring_the_dconf_command(self):
+        # Every other test here runs against a fake dconf, so 12.26.4 shipped
+        # without the real one and each reload failed in silence.
+        recovery = (ROOT / 'overlays/usr/lib/spaced-linux/spaced_panel_recovery.py').read_text()
+        self.assertIn("['dconf', 'dump'", recovery)
+        control = (ROOT / 'packages/spaced-mate-default-settings/DEBIAN/control').read_text()
+        depends = next(line for line in control.splitlines() if line.startswith('Depends:'))
+        self.assertIn('dconf-cli', [item.split()[0] for item in depends[8:].split(',')])
+        self.assertIn('  - dconf-cli\n', (ROOT / 'config/packages.yaml').read_text())
+
+
 class PanelAppletRepairTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

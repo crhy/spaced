@@ -2,6 +2,7 @@
 """Apply the compositor opacity rules owned by Spaced desktop themes."""
 
 import ctypes
+import glob
 import json
 import os
 import re
@@ -232,16 +233,53 @@ def desktop_memory_mib(gpus):
     return total if found else None
 
 
-def skydome_picture(image, gpus=None, max_texture=None):
+# Kernel display drivers without 3D of their own: the desktop is drawn by the
+# processor (llvmpipe) and every texture sits in ordinary memory.
+UNACCELERATED_DRIVERS = {"bochs-drm", "bochs", "cirrus", "simple-framebuffer",
+                         "simpledrm", "efifb", "vesafb", "vesadrm", "efidrm",
+                         "vkms", "ast", "mgag200", "hyperv_drm"}
+
+
+def software_rendering(root="/"):
+    """Whether no graphics card here can draw 3D. Certain cases only: a render
+    node or NVIDIA's own driver means a card can, and so does not knowing."""
+    if os.path.exists(os.path.join(root, "proc/driver/nvidia/version")):
+        return False
+    virtual = 0
+    for path in glob.glob(os.path.join(root, "sys/class/drm/card*/device/driver")):
+        driver = os.path.basename(os.path.realpath(path))
+        if driver == "virtio_gpu":
+            # A virtual machine's card always has a render node; bit 0 of its
+            # features (VIRGL) says whether the host draws 3D for it.
+            try:
+                with open(os.path.join(os.path.dirname(path), "features"),
+                          encoding="ascii") as features:
+                    if features.read(1) != "0":
+                        return False
+            except OSError:
+                return False
+            virtual += 1
+        elif driver not in UNACCELERATED_DRIVERS:
+            return False
+    return len(glob.glob(os.path.join(root, "dev/dri/renderD*"))) <= virtual
+
+
+def skydome_picture(image, gpus=None, max_texture=None, software=None):
     """The skydome picture to load for `image`: the 8k sibling when the
     desktop cannot comfortably hold the 16k original, else the original.
     The 16k picture is kept only when the driver accepts a 16384 px texture
     and the desktop cards have at least 4 GB of VRAM+GTT; anything unknown
     falls back to the 8k picture, never guessing.  An image without an 8k
-    sibling (Spaced's own space picture) is returned unchanged."""
+    sibling (Spaced's own space picture) is returned unchanged.
+    Without a graphics card the 4k sibling is used: an 8k texture is 128 MB
+    of ordinary memory there, 90 MB more than the 4k one (#610)."""
     if not image or not os.path.isfile(image):
         return image
     stem, ext = os.path.splitext(image)
+    if software is None:
+        software = max_texture is None and software_rendering()
+    if software and os.path.isfile(f"{stem}-4k{ext}"):
+        return f"{stem}-4k{ext}"
     sibling = f"{stem}-8k{ext}"
     if not os.path.isfile(sibling):
         return image
@@ -315,13 +353,14 @@ def enable_imgjpeg_plugin(path=None):
 
 
 def set_skydome(context, theme_id, path=THEMES_JSON, gpus=None,
-                max_texture=None):
+                max_texture=None, software=None):
     """Match the cube's background to the theme: a theme carrying a
     skydome_image turns the cube's skydome to that Spaced skybox picture
     (animated as the theme says), a theme without one restores the
     two-colour gradient.  A picture the user chose themselves - not one of
     Spaced's skybox files - is never replaced.  A 16k skybox goes to the
-    8k sibling when the desktop cannot hold it (skydome_picture)."""
+    8k sibling when the desktop cannot hold it, and any skybox to the 4k one
+    when no graphics card draws the desktop (skydome_picture)."""
     spec = skydome_spec(theme_id, path)
     colors = skydome_colors(theme_id, path)
     plugin = context.Plugins.get("cube")
@@ -333,7 +372,7 @@ def set_skydome(context, theme_id, path=THEMES_JSON, gpus=None,
         if current and not is_spaced_skybox(current):
             return  # the user's own skydome picture wins
         image, animated = spec if spec is not None else (None, False)
-        image = skydome_picture(image, gpus, max_texture)
+        image = skydome_picture(image, gpus, max_texture, software)
         if image and os.path.isfile(image):
             screen["skydome"].Value = True
             screen["skydome_image"].Value = image

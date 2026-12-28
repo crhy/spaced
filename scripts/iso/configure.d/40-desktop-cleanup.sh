@@ -24,8 +24,12 @@ rm -f /usr/share/applications/calamares-install-debian.desktop \
     /usr/bin/calamares-install-debian
 rm -rf /etc/calamares/branding/debian
 
-for icon_theme in /usr/share/icons/Spaced-*; do
-    [ -d "$icon_theme" ] || continue
+# Every theme needs its cache, not only ours: live-build's own hook
+# 9000-remove-gnome-icon-cache deletes them all "to save some space". Without
+# Papirus's 3 MB cache each GTK program scans 88,000 icon files at its start
+# and keeps 26 MB of names for itself (#610).
+for icon_theme in /usr/share/icons/*; do
+    [ -f "$icon_theme/index.theme" ] || continue
     gtk-update-icon-cache -f "$icon_theme" >/dev/null 2>&1 || true
 done
 

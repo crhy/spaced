@@ -112,6 +112,28 @@ for source in "$xorg_artifacts"/xserver-xorg-dev_*.deb \
     cp "$source" "$destination"
 done
 
+# The rest of the image loader and of the keyboard library wants the library in
+# its own exact version, or is of use to developers only.
+glycin_artifacts=${SPACED_GLYCIN_ARTIFACT_DIR:-$ROOT/build/glycin/artifacts}
+libmatekbd_artifacts=${SPACED_LIBMATEKBD_ARTIFACT_DIR:-$ROOT/build/libmatekbd/artifacts}
+for source in "$glycin_artifacts"/glycin-thumbnailers_*.deb \
+              "$glycin_artifacts"/libglycin-2-dev_*.deb \
+              "$glycin_artifacts"/gir1.2-gly-2_*.deb \
+              "$glycin_artifacts"/libglycin-gtk4-2-0_*.deb \
+              "$glycin_artifacts"/libglycin-gtk4-2-dev_*.deb \
+              "$glycin_artifacts"/gir1.2-glygtk4-2_*.deb \
+              "$libmatekbd_artifacts"/libmatekbd-dev_*.deb \
+              "$libmatekbd_artifacts"/gir1.2-matekbd-1.0_*.deb; do
+    [[ -f "$source" ]] || { echo "Missing corresponding rebuilt binary: $source" >&2; exit 1; }
+    destination="$binary_stage/${source##*/}"
+    if [[ -e "$destination" ]]; then
+        cmp -s "$source" "$destination" && continue
+        echo "Refusing to replace published package bytes: $binary_dir/${source##*/}. Bump its version." >&2
+        exit 1
+    fi
+    cp "$source" "$destination"
+done
+
 cd "$binary_stage"
 
 echo "Generating Packages index…"
@@ -161,6 +183,26 @@ done
 caja_artifacts=${SPACED_CAJA_ARTIFACT_DIR:-$ROOT/build/caja/artifacts}
 for source in "$caja_artifacts"/caja_*.dsc "$caja_artifacts"/caja_*.orig.tar.* "$caja_artifacts"/caja_*.debian.tar.*; do
     [[ -f "$source" ]] || { echo "Missing corresponding Caja source: $source" >&2; exit 1; }
+    destination="$source_stage/${source##*/}"
+    published="$source_dir/${source##*/}"
+    if [[ -e "$published" ]] && ! cmp -s "$source" "$published"; then
+        echo "Refusing to replace published source bytes: $published" >&2; exit 1
+    fi
+    cp "$source" "$destination"
+done
+# Publish the image loader's source beside its rebuilt binaries.
+for source in "$glycin_artifacts"/glycin_*.dsc "$glycin_artifacts"/glycin_*.orig.tar.* "$glycin_artifacts"/glycin_*.debian.tar.*; do
+    [[ -f "$source" ]] || { echo "Missing corresponding glycin source: $source" >&2; exit 1; }
+    destination="$source_stage/${source##*/}"
+    published="$source_dir/${source##*/}"
+    if [[ -e "$published" ]] && ! cmp -s "$source" "$published"; then
+        echo "Refusing to replace published source bytes: $published" >&2; exit 1
+    fi
+    cp "$source" "$destination"
+done
+# Publish the keyboard library's source beside its rebuilt binaries.
+for source in "$libmatekbd_artifacts"/libmatekbd_*.dsc "$libmatekbd_artifacts"/libmatekbd_*.orig.tar.* "$libmatekbd_artifacts"/libmatekbd_*.debian.tar.*; do
+    [[ -f "$source" ]] || { echo "Missing corresponding libmatekbd source: $source" >&2; exit 1; }
     destination="$source_stage/${source##*/}"
     published="$source_dir/${source##*/}"
     if [[ -e "$published" ]] && ! cmp -s "$source" "$published"; then

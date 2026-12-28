@@ -206,13 +206,16 @@ def repair_desktop_metadata(path, rectangles):
     # its positions. The lock file only appears once the metadata exists.
     lock_path = path.with_name(path.name + ".lock")
     try:
-        lock = open(lock_path, "w", encoding="utf-8")
+        # Read-only: this file lives in the directory the watcher monitors, and
+        # opening it for writing is itself a change there. Up to 12.26.4 every
+        # pass caused the next one, two seconds later, for ever (issue #610).
+        lock = os.open(lock_path, os.O_RDONLY | os.O_CREAT | os.O_CLOEXEC, 0o600)
     except OSError:
         return []
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
-        lock.close()
+        os.close(lock)
         return []
     try:
         parser = configparser.ConfigParser(interpolation=None, strict=False)
@@ -242,7 +245,7 @@ def repair_desktop_metadata(path, rectangles):
                 os.unlink(temporary)
         return repaired
     finally:
-        lock.close()
+        os.close(lock)
 
 
 def desktop_directory(config):
@@ -274,12 +277,16 @@ def watched_directories(config):
     return (desktop_directory(config), config / "caja")
 
 
+IGNORED = object()
+
+
 def watched_icon_target(file, config):
     """Name what one directory-monitor event should repair (finding a04-4).
 
-    Events inside the Caja config directory all concern the shared
-    desktop-metadata file; everywhere else the event names one desktop file.
-    ``None`` means the event carries no file to act on.
+    Inside the Caja config directory only the shared desktop-metadata file
+    matters; its lock file and Caja's accels answer ``IGNORED``. Everywhere
+    else the event names one desktop file. ``None`` means the event carries
+    no file to act on.
     """
     if file is None:
         return None
@@ -287,7 +294,7 @@ def watched_icon_target(file, config):
     if path is None:
         return None
     if Path(path).parent == config / "caja":
-        return "metadata"
+        return "metadata" if Path(path).name == "desktop-metadata" else IGNORED
     return path
 
 
@@ -353,6 +360,8 @@ def watch():
         # child in the file slot (other_file is None); accept whichever
         # slot carries it.
         target = watched_icon_target(other_file or file, config)
+        if target is IGNORED:
+            return
         schedule(2, ALL if target is None else target)
 
     screen.connect("size-changed", layout_changed)

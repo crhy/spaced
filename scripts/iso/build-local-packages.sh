@@ -433,3 +433,5 @@ stage_meta
 "$ROOT/scripts/iso/stage-brisk-menu.sh"
 "$ROOT/scripts/iso/stage-mate-control-center.sh"
 "$ROOT/scripts/iso/stage-mate-panel.sh"
+"$ROOT/scripts/iso/stage-glycin.sh"
+"$ROOT/scripts/iso/stage-libmatekbd.sh"

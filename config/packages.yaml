@@ -201,6 +201,8 @@ system:
   - elogind
   - libelogind-compat
   - dconf-gsettings-backend
+  # spaced-panel-arrange and the applet repair call dconf dump, load and reset.
+  - dconf-cli
 compat:
   - xbase-clients
 installer:

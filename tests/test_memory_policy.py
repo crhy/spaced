@@ -16,6 +16,7 @@ class MemoryPolicyTests(unittest.TestCase):
         self.assertTrue(conf.is_file(),
                         'no memory sysctl configuration for 4 GB machines')
         self.assertIn('vm.swappiness', conf.read_text(encoding='utf-8'))
+        self.assertIn('vm.compaction_proactiveness = 0', conf.read_text(encoding='utf-8'))
 
     def test_compressed_swap_and_low_memory_killer_ship_with_the_image(self):
         packages = (ROOT / 'config/packages.yaml').read_text(encoding='utf-8')
@@ -38,6 +39,15 @@ class MemoryPolicyTests(unittest.TestCase):
                    ).read_text(encoding='utf-8')
         self.assertIn('etc/sysctl.d/70-spaced-memory.conf', builder)
         self.assertIn('etc/init.d/zramswap', builder)
+
+    def test_every_icon_theme_gets_its_cache(self):
+        # live-build deletes them all; a desktop without Papirus's cache needs
+        # 26 MB more in every GTK program (#610).
+        hook = (ROOT / 'scripts/iso/configure.d/40-desktop-cleanup.sh').read_text(encoding='utf-8')
+        self.assertIn('for icon_theme in /usr/share/icons/*; do', hook)
+        postinst = (ROOT / 'packages/spaced-themes/DEBIAN/postinst').read_text(encoding='utf-8')
+        for theme in ('Papirus', 'Papirus-Dark', 'Papirus-Light', 'Adwaita', 'hicolor', 'mate'):
+            self.assertRegex(postinst, rf'for theme in [^\n]*\b{theme}\b')
 
 
 if __name__ == '__main__':

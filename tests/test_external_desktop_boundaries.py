@@ -1,6 +1,7 @@
 """Offline Caja metadata and GIMP launch boundaries, not GUI acceptance tests."""
 
 import configparser
+import ctypes
 import json
 import os
 from pathlib import Path
@@ -110,6 +111,31 @@ class OfflineCajaMetadataTests(unittest.TestCase):
             REPAIR["watched_icon_target"](FakeFile("/home/user/Desktop/a.txt"), config),
             "/home/user/Desktop/a.txt")
         self.assertIsNone(REPAIR["watched_icon_target"](None, config))
+        for noise in ("desktop-metadata.lock", "accels", ".desktop-metadata.x1"):
+            self.assertIs(
+                REPAIR["watched_icon_target"](FakeFile(str(caja / noise)), config),
+                REPAIR["IGNORED"], noise)
+
+    def test_a_pass_that_changes_nothing_is_no_change_in_the_watched_directory(self):
+        # Issue #610: the pass opened its lock file for writing inside the
+        # directory the watcher monitors, so every pass caused the next one
+        # and started xrandr and xprop every two seconds for ever.
+        self.path.write_text('[home]\ncaja-icon-position=10,10\n', encoding='utf-8')
+        self.assertEqual(self.repair(), [])     # creates the lock file
+        libc = ctypes.CDLL(None, use_errno=True)
+        in_modify, in_attrib, in_close_write = 0x2, 0x4, 0x8
+        in_moved, in_create, in_delete = 0xC0, 0x100, 0x200
+        inotify = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+        self.assertGreaterEqual(inotify, 0)
+        try:
+            self.assertGreaterEqual(libc.inotify_add_watch(
+                inotify, os.fsencode(self.path.parent),
+                in_modify | in_attrib | in_close_write | in_moved | in_create | in_delete), 0)
+            self.assertEqual(self.repair(), [])
+            with self.assertRaises(BlockingIOError):
+                os.read(inotify, 4096)
+        finally:
+            os.close(inotify)
 
     def test_watcher_covers_desktop_files_and_caja_metadata(self):
         temporary = Path(self.path.parent)
