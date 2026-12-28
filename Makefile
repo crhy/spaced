@@ -42,9 +42,11 @@ ROOT_RUN ?= $(shell command -v flatpak-spawn >/dev/null 2>&1 && printf 'flatpak-
 VM_SSH_PORT ?= 2222
 ISO_SMOKE_TIMEOUT ?= 240
 SPACED_VM_THEME_TESTS ?= 0
-# live-build always adds -comp xz. 1 MiB blocks and the x86 BCJ filter make
-# the 10.26.5 root filesystem 131 MB (8.4%) smaller; see docs/releases/10.26.6/10.26.6-IMAGE-SIZE.md.
-MKSQUASHFS_OPTIONS ?= -b 1M -Xbcj x86 -Xdict-size 100%
+# The root filesystem is zstd (live-build/auto/config). xz was 180 MB smaller, but
+# every program waited for its files to be unpacked: the live desktop took 19.0 s
+# after the boot menu. zstd takes 11.5 s, and 256 KiB blocks are a second faster
+# than 1 MiB ones, which would save 80 MB (issue #610).
+MKSQUASHFS_OPTIONS ?= -b 256K -Xcompression-level 22
 VM_XRES ?= 1440
 VM_YRES ?= 900
 SAFE_XRES ?= 1920

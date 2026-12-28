@@ -1,0 +1,20 @@
+#!/bin/sh
+# Set the system time from the hardware clock at startup, without waiting
+# (issue #610).
+#
+# The script initscripts installs reads the clock a second time with
+# "hwclock --hctosys", which waits for the clock's next tick. That costs up to a
+# second at every start, and ten seconds on computers where the tick interrupt
+# never arrives, with everything else waiting for it. The kernel has already set
+# the time from this clock, so only the time zone is missing (for a clock that
+# runs in local time, as Windows keeps it).
+dev=${1:?usage: spaced-hwclock-set /dev/rtc0}
+hwclock=${SPACED_HWCLOCK:-/sbin/hwclock}
+sys=${SPACED_SYS_DIR:-/sys}
+
+"$hwclock" --rtc="$dev" --systz
+
+if [ "$(cat "$sys/class/rtc/${dev##*/}/hctosys" 2>/dev/null)" != 1 ]; then
+    timeout 3 "$hwclock" --rtc="$dev" --hctosys
+fi
+exit 0

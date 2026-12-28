@@ -26,3 +26,26 @@ passwords chosen in the installer and locks the root account.
 Rescue tools are included: GParted, TestDisk, ddrescue, smartctl.
 LIVE_PASSWORDS
 chown -R user:user /home/user
+
+# live-config builds the locale and sets the time zone at every live start, which
+# takes over a second (issue #610). Do it once here. Its configuration file below
+# skips both steps, unless the boot command line asks for another locale or zone.
+if [ -e /etc/locale.gen ]; then
+    sed -i 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+    locale-gen --keep-existing
+    echo 'LANG=en_US.UTF-8' > /etc/default/locale
+fi
+echo 'Etc/UTC' > /etc/timezone
+ln -sf /usr/share/zoneinfo/Etc/UTC /etc/localtime
+install -d /etc/live/config.conf.d
+cat > /etc/live/config.conf.d/spaced-prepared.conf <<'LIVE_CONFIG'
+# Read by live-config at the start of every step (issue #610).
+case "$(cat /proc/cmdline)" in
+    *locales=*) ;;
+    *) mkdir -p /var/lib/live/config && touch /var/lib/live/config/locales ;;
+esac
+case "$(cat /proc/cmdline)" in
+    *timezone=*) ;;
+    *) mkdir -p /var/lib/live/config && touch /var/lib/live/config/tzdata ;;
+esac
+LIVE_CONFIG
