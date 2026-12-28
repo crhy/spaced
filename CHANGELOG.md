@@ -2,6 +2,7 @@
 
 ## 1.27 (unreleased)
 
+- Live boot only skips locale setup when the image actually contains the prepared US English locale. Boot language and time zone choices remain independent (#610).
 - Cairo Dock keeps the visibility and module choices saved in each dock profile across logins and theme changes (#606).
 - Compiz now uses theme-specific switcher, window picker and fade settings while preserving custom CCSM values (#612).
 - The website shows the themes first and compares Spaced with other distros in one fair test (#618). The old comparison measured Spaced in a different way than the others, so those numbers are gone.
