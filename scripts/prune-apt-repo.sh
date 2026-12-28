@@ -179,6 +179,7 @@ PRUNED_SOURCES=(
     "elogind elogind libelogind0 libelogind-compat libpam-elogind"
     "brisk-menu mate-applet-brisk-menu"
     "glycin libglycin-2-0 glycin-loaders glycin-thumbnailers libglycin-2-dev gir1.2-gly-2 libglycin-gtk4-2-0 libglycin-gtk4-2-dev gir1.2-glygtk4-2"
+    "libmatekbd libmatekbd4 libmatekbd-common libmatekbd-dev gir1.2-matekbd-1.0"
     "mate-control-center mate-control-center mate-control-center-common"
     "xorg-server xserver-common xserver-xorg-core xserver-xorg-dev xserver-xorg-legacy xvfb xnest xserver-xephyr xorg-server-source"
 )

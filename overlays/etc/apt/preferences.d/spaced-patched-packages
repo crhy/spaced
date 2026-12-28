@@ -52,6 +52,15 @@ Package: gir1.2-gly-2 gir1.2-glygtk4-2 glycin-loaders glycin-thumbnailers libgly
 Pin: release o=Spaced Linux
 Pin-Priority: 990
 
+Explanation: Rebuilt from patches/libmatekbd; the Spaced build survives
+Explanation: a Devuan update of the same package (issue #601).
+Explanation: 990 beats Devuan's 500 and stays below 1000: nothing is
+Explanation: downgraded and an administrator's own pin can still win.
+Explanation: A conffile of spaced-mate-default-settings: an edit survives upgrades.
+Package: gir1.2-matekbd-1.0 libmatekbd-common libmatekbd-dev libmatekbd4
+Pin: release o=Spaced Linux
+Pin-Priority: 990
+
 Explanation: Rebuilt from patches/marco; the Spaced build survives
 Explanation: a Devuan update of the same package (issue #601).
 Explanation: 990 beats Devuan's 500 and stays below 1000: nothing is

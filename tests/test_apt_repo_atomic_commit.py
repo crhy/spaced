@@ -97,6 +97,14 @@ COMPONENTS = {
                     "glycin_2.2.6+ds.orig.tar.xz",
                     "glycin_2.2.6+ds-3+spaced27.1.debian.tar.xz"),
     },
+    "SPACED_LIBMATEKBD_ARTIFACT_DIR": {
+        "version": "1.26.1-2+spaced27.1",
+        "debs": [("libmatekbd4", "amd64"), ("libmatekbd-common", "all"),
+                 ("libmatekbd-dev", "amd64"), ("gir1.2-matekbd-1.0", "amd64")],
+        "sources": ("libmatekbd_1.26.1-2+spaced27.1.dsc",
+                    "libmatekbd_1.26.1.orig.tar.xz",
+                    "libmatekbd_1.26.1-2+spaced27.1.debian.tar.xz"),
+    },
     "SPACED_BRISK_MENU_ARTIFACT_DIR": {
         "version": "0.6.2-2+spaced12.26.4",
         "debs": [("mate-applet-brisk-menu", "amd64")],

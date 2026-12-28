@@ -135,8 +135,16 @@ if ! "$ROOT/scripts/iso/stage-glycin.sh" --check 2>/dev/null; then
         apt-get build-dep -y --no-install-recommends glycin
     chroot "$CHROOT" bash /workspace/scripts/iso/build-glycin.sh --build /workspace/build/glycin
 fi
+# The keyboard layout indicator was invisible or tiny (#605).
+if ! "$ROOT/scripts/iso/stage-libmatekbd.sh" --check 2>/dev/null; then
+    chroot "$CHROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive \
+        apt-get build-dep -y --no-install-recommends libmatekbd
+    chroot "$CHROOT" /usr/bin/env DEB_BUILD_OPTIONS=parallel=2 \
+        bash /workspace/scripts/iso/build-libmatekbd.sh --build /workspace/build/libmatekbd
+fi
 if [ -n "${PKEXEC_UID:-}" ]; then
     chown -R "$PKEXEC_UID" "$ROOT/build/marco/artifacts" "$ROOT/build/nm-focus" "$ROOT/build/compiz" \
         "$ROOT/build/compiz-plugins-main" "$ROOT/build/xorg-server" "$ROOT/build/caja" "$ROOT/build/brisk-menu" \
-        "$ROOT/build/mate-control-center" "$ROOT/build/mate-panel" "$ROOT/build/elogind" "$ROOT/build/glycin"
+        "$ROOT/build/mate-control-center" "$ROOT/build/mate-panel" "$ROOT/build/elogind" "$ROOT/build/glycin" \
+        "$ROOT/build/libmatekbd"
 fi
