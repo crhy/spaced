@@ -44,6 +44,7 @@ automated runtime test, the table says so and relies on the source guard.
 | mate-control-center/0002 | The automatic systemd probe broke without libsystemd | mate-desktop b5f6b8cf, merged upstream | backport | guard test |
 | mate-control-center/0003 | The theme chooser showed a mockup, not what a theme delivers | #461, #476 | https://github.com/mate-desktop/mate-control-center/pull/855, open (2026-12-24); drop when the distro package carries it | guard test |
 | mate-control-center/0004 | Wallpaper thumbnails came from the 128 px cache on HiDPI screens | none filed | https://github.com/mate-desktop/mate-control-center/pull/854, open (2026-12-24); drop when the distro package carries it | guard test |
+| mate-control-center/0005 | The theme in use was not recognised: two "Custom" themes | #608 | https://github.com/mate-desktop/mate-control-center/pull/856, open (2026-12-27); drop when the distro package carries it | guard test; VM check, see patches/mate-control-center/README.md |
 | mate-panel/0001 | An applet whose factory goes away mid-session stays gone until restart | #594 | https://github.com/mate-desktop/mate-panel/pull/1633, open (2026-12-24); drop when the distro package carries it | tests/test_mate_panel_applet_retry.py; scripts/tests/panel-race; guard test |
 
 `patches/xorg-server/` carries no local patch: the rebuild is based on Devuan's

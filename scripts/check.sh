@@ -2077,9 +2077,12 @@ assert "applet_load_retry_free" in mp_panel_patch, \
     "the mate-panel patch does not release the retry's references (issue #594)"
 mp_build = Path("scripts/iso/build-mate-panel.sh").read_text(encoding="utf-8")
 mp_stage = Path("scripts/iso/stage-mate-panel.sh").read_text(encoding="utf-8")
-assert "VERSION=1.27.1-6+spaced12.26.4" in mp_build \
-    and "VERSION=1.27.1-6+spaced12.26.4" in mp_stage, \
+assert "VERSION=1.27.1-6+spaced27.1" in mp_build \
+    and "VERSION=1.27.1-6+spaced27.1" in mp_stage, \
     "the mate-panel rebuilds must carry a consistent version (issue #594)"
+assert "g_object_unref (container);" in mp_panel_patch \
+    and "if (container->priv->retry_in_flight) {" in mp_panel_patch, \
+    "the name watcher must let go of the container it took (issue #594)"
 assert len(Path("patches/mate-panel/sources.sha256").read_text(encoding="utf-8").split()) == 6, \
     "the mate-panel source archives are not pinned by SHA-256"
 for mp_script, needle in (("scripts/iso/build-marco-chroot.sh", "build-mate-panel.sh"),

@@ -47,6 +47,11 @@ class ThemeChooserCardTests(unittest.TestCase):
                 self.assertRegex(patch, r'(?m)^-\s+"pixbuf", (COL_THUMBNAIL|0),')
         self.assertIn("MATE_DESKTOP_THUMBNAIL_SIZE_LARGE", wallpapers)
 
+    def test_a_colour_scheme_is_compared_with_every_channel_set(self):
+        """An alpha left uninitialised made equal schemes differ: two "Custom" themes (#608)."""
+        patch = (self.PATCH.parent / "0005-recognise-the-theme-in-use.patch").read_text(encoding="utf-8")
+        self.assertRegex(patch, r"(?m)^\+\s+colors\[i\]\.alpha = 1;")
+
     def test_the_build_and_stage_scripts_agree_on_the_version(self):
         versions = [(ROOT / "scripts/iso" / f"{step}-mate-control-center.sh").read_text(encoding="utf-8")
                     .split("\nVERSION=")[1].split("\n")[0] for step in ("build", "stage")]

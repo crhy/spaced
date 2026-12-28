@@ -92,8 +92,10 @@ class MatePanelAppletRetryTests(unittest.TestCase):
         self.assertIn("retry->connection = g_object_ref (connection);", patch)
         self.assertIn("applet_load_retry_free (container);", patch)
         # The container is acquired on every path, so every path must release it.
+        # get_applet_cb takes one and releases it on all of its paths; the name
+        # watcher takes one and must let it go on its early return too.
         self.assertEqual(patch.count("g_object_unref (container);"),
-                         patch.count("g_async_result_get_source_object"))
+                         patch.count("g_async_result_get_source_object") + 1)
 
     def test_a_cancelled_load_stays_cancelled(self):
         patch = PATCH.read_text(encoding="utf-8")
@@ -102,7 +104,9 @@ class MatePanelAppletRetryTests(unittest.TestCase):
 
     def test_the_name_watcher_does_not_start_a_second_load(self):
         patch = PATCH.read_text(encoding="utf-8")
-        self.assertIn("if (container->priv->retry_in_flight)\n+\t\treturn;", patch)
+        self.assertIn("+\tif (container->priv->retry_in_flight) {\n"
+                      "+\t\tg_object_unref (container);\n"
+                      "+\t\treturn;\n+\t}", patch)
 
     def test_the_shared_parameters_variant_is_owned_once(self):
         """The retry re-sends data->parameters, so it must not be a floating variant."""
@@ -113,8 +117,8 @@ class MatePanelAppletRetryTests(unittest.TestCase):
     def test_build_and_stage_carry_the_same_version(self):
         build = BUILD.read_text(encoding="utf-8")
         stage = STAGE.read_text(encoding="utf-8")
-        self.assertIn("VERSION=1.27.1-6+spaced12.26.4", build)
-        self.assertIn("VERSION=1.27.1-6+spaced12.26.4", stage)
+        self.assertIn("VERSION=1.27.1-6+spaced27.1", build)
+        self.assertIn("VERSION=1.27.1-6+spaced27.1", stage)
         for package in ("mate-panel", "mate-panel-common",
                         "libmate-panel-applet-4-1", "gir1.2-matepanelapplet-4.0"):
             self.assertIn(package, stage)

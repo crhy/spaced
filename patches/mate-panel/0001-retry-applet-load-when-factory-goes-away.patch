@@ -45,10 +45,11 @@ Forwarded: no
  	GHashTable *pending_ops;
  };
  
-@@ -151,6 +162,21 @@
+@@ -150,6 +161,21 @@
+ 	g_list_free (keys);
  }
  
- static void
++static void
 +applet_load_retry_free (MatePanelAppletContainer *container)
 +{
 +	AppletLoadRetry *retry = container->priv->retry;
@@ -63,10 +64,9 @@ Forwarded: no
 +	container->priv->retry = NULL;
 +}
 +
-+static void
+ static void
  mate_panel_applet_container_dispose (GObject *object)
  {
- 	MatePanelAppletContainer *container = MATE_PANEL_APPLET_CONTAINER (object);
 @@ -169,6 +195,13 @@
  		container->priv->name_watcher_id = 0;
  	}
@@ -216,18 +216,20 @@ Forwarded: no
  static void
  on_factory_appeared (GDBusConnection   *connection,
  		     const gchar       *name,
-@@ -460,6 +591,10 @@
+@@ -460,6 +591,12 @@
  
  	data = g_task_get_task_data (task);
  	container = MATE_PANEL_APPLET_CONTAINER (g_async_result_get_source_object (G_ASYNC_RESULT (task)));
 +
-+	if (container->priv->retry_in_flight)
++	if (container->priv->retry_in_flight) {
++		g_object_unref (container);
 +		return;
++	}
 +
  	container->priv->bus_name = g_strdup (name_owner);
  	object_path = g_strdup_printf (MATE_PANEL_APPLET_FACTORY_OBJECT_PATH, data->factory_id);
  	g_dbus_connection_call (connection,
-@@ -524,12 +659,15 @@
+@@ -524,12 +661,15 @@
  
  	data = g_new (AppletFactoryData, 1);
  	data->factory_id = factory_id;

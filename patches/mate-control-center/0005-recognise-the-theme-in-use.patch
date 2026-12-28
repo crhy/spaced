@@ -1,0 +1,23 @@
+From: Spaced Linux Developers <dev@spacedlinux.com>
+Subject: Compare colour schemes without uninitialised alpha
+
+mate_theme_color_scheme_parse() left the alpha of every colour a scheme does
+not name uninitialised, and gdk_rgba_equal() compares it. Identical schemes
+came out different: a saved theme was listed next to a second "Custom" entry,
+and a theme changed outside Appearance showed up as "Custom" (#608).
+Forwarded: https://github.com/mate-desktop/mate-control-center/pull/856
+
+--- a/capplets/common/mate-theme-info.c
++++ b/capplets/common/mate-theme-info.c
+@@ -1729,8 +1729,10 @@
+     return FALSE;
+ 
+   /* initialise the array */
+-  for (i = 0; i < NUM_SYMBOLIC_COLORS; i++)
++  for (i = 0; i < NUM_SYMBOLIC_COLORS; i++) {
+     colors[i].red = colors[i].green = colors[i].blue = 0;
++    colors[i].alpha = 1;
++  }
+ 
+   /* The color scheme string consists of name:color pairs, separated by
+    * newlines, so first we split the string up by new line */

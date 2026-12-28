@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 ARTIFACTS=${SPACED_MATE_CONTROL_CENTER_ARTIFACT_DIR:-$ROOT/build/mate-control-center/artifacts}
 OUTPUT=${LOCAL_PACKAGE_OUTPUT:-$ROOT/build/local-packages}
-VERSION=1.28.1-3+spaced12.26.4
+VERSION=1.28.1-3+spaced27.1
 files=()
 for package in mate-control-center mate-control-center-common; do
     arch=amd64

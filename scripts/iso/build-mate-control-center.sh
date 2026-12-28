@@ -11,7 +11,7 @@ OUTPUT=${2:-$ROOT/build/mate-control-center}
 mkdir -p "$OUTPUT"
 OUTPUT=$(cd "$OUTPUT" && pwd)
 PATCHES="$ROOT/patches/mate-control-center"
-VERSION=1.28.1-3+spaced12.26.4
+VERSION=1.28.1-3+spaced27.1
 for tool in curl sha256sum dpkg-source patch; do
     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
 done
@@ -57,6 +57,7 @@ mate-control-center ($VERSION) unstable; urgency=medium
     scale and stop unreffing the borrowed monitor reference (#476).
   * Draw the theme cards and the wallpaper thumbnails at the full resolution
     of a HiDPI screen (#476).
+  * Recognise the theme in use, so no second "Custom" theme shows up (#608).
 
  -- Spaced Linux Developers <dev@spacedlinux.com>  Tue, 22 Dec 2026 00:00:00 +0000
 
