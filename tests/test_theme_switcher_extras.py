@@ -228,7 +228,7 @@ class SwitcherWallpaperModeTests(SwitcherHarness):
 
 
 class DockVisibilityTests(SwitcherHarness):
-    def test_dock_preferences_survive_login_and_theme_switch(self):
+    def prepare_dock(self):
         default = self.root / "default-dock"
         default.mkdir()
         (default / "cairo-dock.conf").write_text("[Accessibility]\nvisibility=1\nmodules=sample\n")
@@ -245,6 +245,27 @@ class DockVisibilityTests(SwitcherHarness):
             .replace("/usr/share/cairo-dock/themes/Default-Single", str(default))
             .replace("/usr/lib/spaced-linux/spaced-dock-supervise",
                      str(self.bin / "spaced-dock-supervise")))
+
+    def test_longer_running_profile_does_not_match_macos(self):
+        self.prepare_dock()
+        wanted = self.root / "cache/spaced/dock-wanted"
+        profile = self.config / "cairo-dock"
+        # The fake process must never signal a real PID.
+        self.script.write_text("kill() { :; }\n" + self.script.read_text())
+        stub = self.bin / "pgrep"
+        for suffix in ("-hyprland", ""):
+            stub.write_text('#!/bin/sh\necho "123 cairo-dock -c -f -a -d '
+                            f'{profile}{suffix}"\n')
+            if wanted.exists():
+                wanted.unlink()
+            self.assertEqual(self.switch("macos").returncode, 0)
+            if suffix:
+                self.assertEqual(wanted.read_text().strip(), str(profile))
+            else:
+                self.assertFalse(wanted.exists())
+
+    def test_dock_preferences_survive_login_and_theme_switch(self):
+        self.prepare_dock()
         for theme, profile in (("macos", "cairo-dock"), ("hyprland", "cairo-dock-hyprland")):
             with self.subTest(theme=theme):
                 self.assertEqual(self.switch(theme).returncode, 0)

@@ -293,9 +293,13 @@ if [ "$cairo_dock" = True ]; then
     dock_log=$dock_state/cairo-dock.log
     mkdir -p "$dock_state"
     dock_running_here=false
-    if pgrep -u "$(id -u)" -a -x cairo-dock | grep -qF -- "-d $dock_config"; then
-        dock_running_here=true
-    fi
+    # The default profile is a prefix of every theme-specific path (#606).
+    while IFS= read -r process; do
+        if [[ $process == *" -c -f -a -d $dock_config" ]]; then
+            dock_running_here=true
+            break
+        fi
+    done < <(pgrep -u "$(id -u)" -a -x cairo-dock)
     if command -v cairo-dock >/dev/null 2>&1 && [ "$dock_running_here" = false ]; then
         default_theme=/usr/share/cairo-dock/themes/Default-Single
         if [ ! -d "$dock_config/current_theme" ] && [ -d "$default_theme" ]; then
