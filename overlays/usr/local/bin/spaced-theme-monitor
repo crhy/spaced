@@ -66,11 +66,17 @@ save_desktop_state() {
     save_setting org.mate.background picture-filename wallpaper
 }
 
-watch_setting() {
-    local schema="$1" key="$2" name="$3"
-    while IFS= read -r _; do
-        save_setting "$schema" "$key" "$name"
-    done < <(gsettings monitor "$schema" "$key" 2>/dev/null)
+save_companion_changes() {
+    # Each monitored key has a distinct name. Read its current value via
+    # gsettings rather than interpreting the event's quoted value.
+    local key
+    while IFS=: read -r key _; do
+        case "$key" in
+            icon-theme) save_setting org.mate.interface icon-theme icon-theme ;;
+            theme) save_setting org.mate.Marco.general theme window-theme ;;
+            picture-filename) save_setting org.mate.background picture-filename wallpaper ;;
+        esac
+    done
 }
 
 # Cache the theme table for ordinary switches. Package upgrades can add a new
@@ -252,16 +258,14 @@ else
 fi
 
 # No orphans: when the monitor exits, its gsettings watchers must exit too.
-# Each watcher is a subshell whose own `gsettings monitor` is its child, so kill
-# the children (pkill -P) before the watcher. The main gtk-theme watcher is a
-# process substitution; its pid is captured in the loop (main_watch_pid) and
-# killed here. Log every exit: the signal name from the HUP/INT/TERM traps, or
-# the exit status from the EXIT trap. This is how the next failure gets explained.
+# The three companion monitors share one writer. The GTK monitor stays
+# separate so companion changes cannot reset the theme debounce timer.
+companion_pids=()
 main_watch_pid=''
 # shellcheck disable=SC2317,SC2329  # invoked via monitor_signal from the HUP/INT/TERM traps below
 cleanup_monitor() {
     local wpid pids=()
-    for wpid in "${icon_watch_pid:-}" "${window_theme_watch_pid:-}" "${wallpaper_watch_pid:-}"; do
+    for wpid in "${companion_pids[@]}"; do
         [ -n "$wpid" ] || continue
         pkill -P "$wpid" 2>/dev/null
         pids+=("$wpid")
@@ -269,7 +273,7 @@ cleanup_monitor() {
     if [ "${#pids[@]}" -gt 0 ]; then
         kill "${pids[@]}" 2>/dev/null
         # A killed child is still a zombie until its parent collects it. This
-        # monitor owns the watcher wrappers, so reap every one before exiting.
+        # monitor owns the watchers, so reap every one before exiting.
         for wpid in "${pids[@]}"; do
             wait "$wpid" 2>/dev/null || true
         done
@@ -295,12 +299,13 @@ trap 'monitor_signal TERM' TERM
 trap 'st=$?; cleanup_monitor; logger -t spaced-theme-monitor "monitor exiting (status $st)" 2>/dev/null || true' EXIT
 
 # Persist the companion keys even when MATE writes them after gtk-theme.
-watch_setting org.mate.interface icon-theme icon-theme 8>&- &
-icon_watch_pid=$!
-watch_setting org.mate.Marco.general theme window-theme 8>&- &
-window_theme_watch_pid=$!
-watch_setting org.mate.background picture-filename wallpaper 8>&- &
-wallpaper_watch_pid=$!
+exec 7> >(save_companion_changes 8>&-)
+companion_pids+=("$!")
+for setting in org.mate.interface:icon-theme org.mate.Marco.general:theme org.mate.background:picture-filename; do
+    gsettings monitor "${setting%:*}" "${setting#*:}" >&7 7>&- 8>&- 2>/dev/null &
+    companion_pids+=("$!")
+done
+exec 7>&-
 
 # Use dconf's change notification instead of waking up every two seconds, and
 # let a burst of changes settle before doing any work. Clicking through themes

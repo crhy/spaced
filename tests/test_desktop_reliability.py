@@ -1284,6 +1284,28 @@ class ThemeMonitorSupervisionTests(unittest.TestCase):
         used = sum(int(value) for value in fields[11:15]) / os.sysconf('SC_CLK_TCK')
         return used + sum(self._cpu_seconds(child) for child in self._proc_children(pid))
 
+    def test_shared_reader_routes_each_companion_key(self):
+        self._isolated_script()
+        self.env['SPACED_THEME_MONITOR_RESTART'] = '1'
+        (self.bin / 'gsettings').write_text("""#!/bin/bash
+case "$1" in
+    get) echo "$2:$3" ;;
+    monitor)
+        if [ "$3" != gtk-theme ]; then
+            echo "$3: 'example: value'"
+        fi
+        exec sleep 30 ;;
+esac
+""")
+        self._run_supervisor()
+        for name, expected in (
+                ('icon-theme', 'org.mate.interface:icon-theme'),
+                ('window-theme', 'org.mate.Marco.general:theme'),
+                ('wallpaper', 'org.mate.background:picture-filename')):
+            path = self.state / 'config/spaced' / name
+            self.assertTrue(self._wait_until(path.exists, 5), name)
+            self.assertEqual(path.read_text().strip(), expected)
+
     def test_an_idle_monitor_uses_no_cpu(self):
         # The supervisor watchdog paused by reading /dev/zero, which never
         # blocks: one CPU core ran at 100 % for the whole session.
@@ -1300,10 +1322,9 @@ class ThemeMonitorSupervisionTests(unittest.TestCase):
             'monitor never started all four gsettings watchers')
         time.sleep(1)
         self.assertEqual((self.state / 'scans').read_text().splitlines(), ['scan'])
-        # Only the three companion-key wrappers run alongside the main
-        # monitor. A fourth shell used to wake every second to poll its parent.
+        # All three companion keys share a single event reader.
         monitor, = self._proc_children(supervisor.pid)
-        self.assertEqual(len(self._proc_children(monitor)), 3)
+        self.assertEqual(len(self._proc_children(monitor)), 1)
         before = self._cpu_seconds(supervisor.pid)
         time.sleep(3)
         used = self._cpu_seconds(supervisor.pid) - before
