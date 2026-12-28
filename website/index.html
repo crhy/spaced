@@ -133,8 +133,7 @@
     <article><h3>A small, simple start</h3><p>Devuan with sysvinit, no systemd. There’s not much between the power button and your desktop.</p></article>
     <article><h3>A light desktop with real effects</h3><p>MATE with Compiz. You get the cube, the glass and the wobbly windows without a heavy desktop under them.</p></article>
   </div>
-  <p class="bench-note">Plain Debian is still faster and lighter than us. It’s what we build on, and it comes without the effects, the themes and the tools. Memory is the next thing we’re fixing: 1.27 comes out in January and needs a lot less of it.</p>
-  <p class="more"><a href="#benchmark-details">All the numbers and how we measured →</a></p>
+  <p class="more"><a href="#benchmark-details">How we measured →</a></p>
 </section>
 
 <section id="install" class="section">
@@ -247,12 +246,12 @@
 
 <section id="benchmark-details" class="section">
   <div class="heading">
-    <h2>All the numbers</h2>
+    <h2>How we measured</h2>
   </div>
-  <p class="bench-note">Measured on December 27, 2026. Every system started from its own USB image in the same virtual machine with 4 processors, 8 GB of memory and no graphics card, twice each. Starting time is how long it takes until you see the wallpaper and the panel. The rest is measured five minutes after starting, with one terminal open. Arch’s own image starts in a text console, so we tested two desktops built on it. <a href="https://github.com/crhy/spaced/blob/main/docs/dev/VM-BENCHMARKS.md">How to run it yourself</a></p>
+  <p class="bench-note"><b>Installed.</b> Measured on December 27, 2026, in the same virtual machine with 4 processors, 8 GB of memory and no graphics card. Every system is on its own disk and signs in by itself. We started each one five times, taking turns, and show the one in the middle. The clock stops when you see the wallpaper and the panel or dock. Wake-ups are measured five minutes in, with one terminal open. Omarchy always encrypts the disk, so its password was typed the moment the box came up. The 1.27 preview is 12.26.4 with the finished 1.27 changes on top. <a href="https://github.com/crhy/spaced/blob/main/docs/dev/VM-BENCHMARKS.md">How to run it yourself</a></p>
+  <h3>From a USB stick</h3>
+  <p class="bench-note">1.27 next to seven popular distros that need more memory. Each one was started twice from its own USB image and measured five minutes in, doing nothing, with one terminal open. EndeavourOS and CachyOS are built on Arch.</p>
   <div class="bench-grid" id="bench-idle"></div>
-  <h3>Side by side</h3>
-  <div class="bench-scroll" id="bench-heatmap"></div>
 </section>
 
 <section id="donate" class="section donate">
