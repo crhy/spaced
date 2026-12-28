@@ -14,13 +14,21 @@ esac
 
 [ -e "${SPACED_LIVE_SCRIPT:-/usr/share/initramfs-tools/scripts/live}" ] || exit 0
 [ -n "${DESTDIR:-}" ] || exit 0
+image=$(realpath -e -- "$DESTDIR") || exit 0
+[ "$image" != / ] || exit 0
 
 # initramfs-tools copies the listed modules, with their firmware, after the hooks.
 if [ -n "${__MODULES_TO_ADD:-}" ] && [ -f "$__MODULES_TO_ADD" ]; then
     sed -i '/^nouveau$/d' "$__MODULES_TO_ADD"
 fi
 # Older versions have copied them already.
-for root in "$DESTDIR/lib" "$DESTDIR/usr/lib"; do
-    rm -rf "$root/firmware/nvidia" "$root"/modules/*/kernel/drivers/gpu/drm/nouveau
+# Never follow a staged directory link into the build host. On merged
+# systems the real usr/lib tree is visited separately from the lib alias.
+for root in "$image/lib" "$image/usr/lib"; do
+    for target in "$root/firmware/nvidia" "$root"/modules/*/kernel/drivers/gpu/drm/nouveau; do
+        [ -d "$target" ] || continue
+        [ "$(realpath -e -- "$target")" = "$target" ] || continue
+        rm -rf -- "$target" || exit 1
+    done
 done
 exit 0
