@@ -34,10 +34,13 @@ class LiveCompareTests(unittest.TestCase):
     def test_the_website_shows_only_measured_rows(self):
         script = (ROOT / "website/benchmarks.js").read_text(encoding="utf-8")
         name = script.split("DATA_URL = '", 1)[1].split("'", 1)[0]
-        rows = json.loads((ROOT / "website" / name).read_text(encoding="utf-8"))["distros"]
+        rows = json.loads((ROOT / "website" / name).read_text(encoding="utf-8"))
+        installed, rows = rows["installed"], rows["distros"]
+        for row in installed:
+            self.assertEqual(row["boot_s"], sorted(row["boot_runs"])[len(row["boot_runs"]) // 2])
         self.assertTrue(rows[0]["distro"].startswith("Spaced"))
         for row in rows:
-            for key in ("boot_s", "ram_mib", "processes", "idle_cpu_pct", "ctxt_per_s"):
+            for key in ("ram_mib", "processes", "idle_cpu_pct", "ctxt_per_s"):
                 with self.subTest(distro=row["distro"], key=key):
                     self.assertGreaterEqual(row[key], 0)
 

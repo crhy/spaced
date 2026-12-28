@@ -26,6 +26,14 @@ python3 scripts/vm/bench/live-compare.py --out /tmp/compare \
     "Void=void-live-x86_64-20250202-xfce.iso,alt-f2,xfce4-terminal"
 ```
 
+The `installed` rows are systems installed on their own disk in the same VM. Each
+was started five times, taking turns, with the disk image in the host's memory,
+and the website shows the median. The clock runs from power on to the first
+picture with the wallpaper and the panel or dock. All of them sign in by
+themselves; Omarchy's disk password is typed as soon as its box appears. "Spaced
+1.27 preview" is 12.26.4 with the finished 1.27 changes on top. The website shows
+a selection, so do not read it as a ranking of everything that was measured.
+
 The starting time is the first second with the wallpaper and the panel on the
 screen, read from the pictures. A welcome window that opens later does not count.
 
