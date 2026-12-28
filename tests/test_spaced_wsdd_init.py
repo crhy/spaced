@@ -100,13 +100,19 @@ class SpacedWsddInitTests(unittest.TestCase):
         daemon.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
         daemon.chmod(0o755)
 
+        self.native = bindir / 'wsdd2'
+        self.native.write_text('#!/bin/sh\nexit 0\n')
+        self.native.chmod(0o755)
+        self.opt_in = self.base / 'use-wsdd2'
         text = INIT.read_text(encoding='utf-8')
         self.assertIn(PATH_LINE, text, 'the init script no longer sets the expected PATH')
         self.assertIn(DAEMON_LINE, text, 'the init script no longer sets the expected DAEMON')
         self.script = self.base / 'spaced-wsdd'
         self.script.write_text(
             text.replace(PATH_LINE, f'PATH={bindir}:/sbin:/usr/sbin:/bin:/usr/bin')
-                .replace(DAEMON_LINE, f'DAEMON={daemon}'),
+                .replace(DAEMON_LINE, f'DAEMON={daemon}')
+                .replace('NATIVE=/usr/sbin/wsdd2', f'NATIVE={self.native}')
+                .replace('OPT_IN=/etc/spaced-linux/use-wsdd2', f'OPT_IN={self.opt_in}'),
             encoding='utf-8')
         self.script.chmod(0o755)
         self.daemon_path = str(daemon)
@@ -192,6 +198,25 @@ class SpacedWsddInitTests(unittest.TestCase):
         self.assertIn('fd8 closed', self.call_lines())
         self.assertEqual(len(self.sleeper_pids()), 1)
         self.assertEqual(self.pidfile.read_text().strip(), self.sleeper_pids()[0])
+
+    def test_native_trial_keeps_workgroup_and_unprivileged_wsd_only(self):
+        self.opt_in.touch()
+        self.assertEqual(self.run_init('start').returncode, 0)
+        self.assertEqual(self.run_init('start').returncode, 0)
+        start, = self.start_calls()
+        self.assertIn(f'--chuid nobody:nogroup --exec {self.native} -- -w -G WORKGROUP', start)
+        self.assertIn('fd8 closed', self.call_lines())
+        self.assertEqual(self.run_init('status').returncode, 0)
+        self.assertEqual(self.run_init('stop').returncode, 0)
+        self.opt_in.unlink()
+        self.assertEqual(self.run_init('start').returncode, 0)
+        self.assertIn('--exec /usr/bin/python3', self.start_calls()[-1])
+
+    def test_missing_trial_binary_falls_back_to_python(self):
+        self.opt_in.touch()
+        self.native.unlink()
+        self.assertEqual(self.run_init('start').returncode, 0)
+        self.assertIn('--exec /usr/bin/python3', self.start_calls()[0])
 
     def test_the_lock_directory_is_created_when_missing(self):
         result = self.run_init('start')

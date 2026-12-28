@@ -14,9 +14,11 @@
 
 PATH=/sbin:/usr/sbin:/bin:/usr/bin
 DAEMON=/usr/bin/wsdd
+NATIVE=/usr/sbin/wsdd2
+OPT_IN=/etc/spaced-linux/use-wsdd2
 PIDFILE=${SPACED_WSDD_PIDFILE:-/run/spaced-wsdd.pid}
 LOCKFILE=${SPACED_WSDD_LOCK:-/run/lock/spaced-wsdd.lock}
-[ -x "$DAEMON" ] || exit 0
+[ -x "$DAEMON" ] || [ -x "$NATIVE" ] || exit 0
 
 workgroup() {
     name=$(testparm -s --parameter-name=workgroup 2>/dev/null)
@@ -30,7 +32,8 @@ wsdd_running() {
             return 0
         fi
     fi
-    pgrep -f "^python3 $DAEMON" >/dev/null 2>&1
+    pgrep -f "^python3 $DAEMON" >/dev/null 2>&1 ||
+        pgrep -x wsdd2 >/dev/null 2>&1
 }
 
 case "${1:-}" in
@@ -49,9 +52,17 @@ case "${1:-}" in
         # wsdd's ports are unprivileged, so it never needs root.
         # 8>&- keeps the daemon from inheriting the lock descriptor, which
         # would lock out every later start for the daemon's whole life.
+        if [ -f "$OPT_IN" ] && [ -x "$NATIVE" ]; then
+            # Trial backend (#641). Stay in the foreground for PID tracking.
+            # -w restricts wsdd2 to WSD, without a second LLMNR responder.
+            set -- --exec "$NATIVE" -- -w -G "$(workgroup)"
+        else
+            [ -x "$DAEMON" ] || exit 1
+            set -- --exec /usr/bin/python3 --startas "$DAEMON" -- \
+                --shortlog --workgroup "$(workgroup)"
+        fi
         start-stop-daemon --start --quiet --oknodo --background --make-pidfile \
-            --pidfile "$PIDFILE" --chuid nobody:nogroup --exec /usr/bin/python3 \
-            --startas "$DAEMON" -- --shortlog --workgroup "$(workgroup)" 8>&- || exit 1
+            --pidfile "$PIDFILE" --chuid nobody:nogroup "$@" 8>&- || exit 1
         ;;
     stop)
         start-stop-daemon --stop --quiet --oknodo --retry TERM/5/KILL/2 --pidfile "$PIDFILE" || exit 1
