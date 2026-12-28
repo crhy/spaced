@@ -85,7 +85,7 @@ These are real Spaced Linux desktop sessions—not wallpaper mockups. Click any 
       <sub><strong>A familiar favorite</strong> — The macOS-inspired theme is one of the many coordinated Spaced Linux desktop looks.</sub>
     </td>
     <td width="50%" align="center">
-      <a href="website/assets/screenshots/voxa-grace.webp"><img src="website/assets/screenshots/voxa-grace.webp" alt="Voxa, the Spaced Linux voice assistant, with Grace, the default character"></a><br>
+      <a href="website/assets/screenshots/desktop-ai-tools.webp"><img src="website/assets/screenshots/desktop-ai-tools.webp" alt="Voxa, the Spaced Linux voice assistant playing a radio station on request"></a><br>
       <sub><strong>Private AI</strong> — <a href="https://voxaai.me">Voxa</a> hears you on this computer and opens apps, takes dictation and answers questions by voice.</sub>
     </td>
   </tr>

@@ -1,17 +1,16 @@
-/* Benchmarks section: draws inline SVG charts from assets/bench/showdown-2026-12-24.json.
+/* Benchmarks section: draws inline SVG charts from assets/bench/live-desktops-2026-12-27.json.
    No external libraries; charts resize with the window. */
 (function () {
   'use strict';
   var SVG_NS = 'http://www.w3.org/2000/svg';
-  var DATA_URL = 'assets/bench/showdown-2026-12-24.json';
+  var DATA_URL = 'assets/bench/live-desktops-2026-12-27.json';
 
   var IDLE_METRICS = [
-    { key: 'boot_s', title: 'Boot to desktop', unit: ' s' },
-    { key: 'settle_s', title: 'Settle time', unit: ' s' },
-    { key: 'ram_mib', title: 'RAM', unit: ' MiB' },
-    { key: 'processes', title: 'Processes', unit: '' },
-    { key: 'idle_cpu_pct', title: 'CPU in use', unit: ' %' },
-    { key: 'ctxt_per_s', title: 'Context switches', unit: ' /s' }
+    { key: 'boot_s', title: 'Power on to desktop', unit: ' s' },
+    { key: 'ram_mib', title: 'Memory in use', unit: ' MB' },
+    { key: 'processes', title: 'Programs running', unit: '' },
+    { key: 'idle_cpu_pct', title: 'Processor in use', unit: ' %' },
+    { key: 'ctxt_per_s', title: 'Wake-ups a second', unit: '' }
   ];
 
   function fmt(value) {
@@ -27,6 +26,8 @@
   }
 
   function isSpaced(name) { return name.indexOf('Spaced') === 0; }
+  // Not released yet: shown, but no claim is based on it.
+  function isPreview(name) { return name.indexOf('preview') > 0; }
 
   /* One horizontal bar chart (lower or higher is better) inside a card. */
   function barChart(container, opts) {
@@ -43,11 +44,16 @@
     card.appendChild(h4);
     card.appendChild(sub);
 
-    var width = Math.max(300, container.clientWidth || 360);
-    var rowH = 24, padTop = 6, labelW = 118, valueW = 74;
+    container.appendChild(card);
+    // The card, not the grid around it, is what the chart has to fill.
+    var width = Math.max(300, (card.clientWidth || 360) - 40);
+    var rowH = 34, padTop = 6, labelW = 162, valueW = 92;
     var height = padTop + rows.length * rowH + 6;
     var max = 0;
     rows.forEach(function (r) { if (r.value > max) max = r.value; });
+    // One value far off the rest would flatten every other bar: cut that bar short.
+    var sorted = rows.map(function (r) { return r.value; }).sort(function (a, b) { return b - a; });
+    if (sorted[1] > 0 && sorted[0] > sorted[1] * 5) max = sorted[1] * 1.3;
     var barMax = Math.max(40, width - labelW - valueW);
 
     var svg = el('svg', {
@@ -57,25 +63,24 @@
     });
     rows.forEach(function (r, i) {
       var y = padTop + i * rowH;
-      svg.appendChild(el('text', { x: 0, y: y + 16, 'class': 'bench-label' }, r.name));
-      var w = max > 0 ? Math.max(2, Math.round(r.value / max * barMax)) : 2;
+      svg.appendChild(el('text', { x: 0, y: y + 22, 'class': isSpaced(r.name) ? 'bench-value' : 'bench-label' }, r.name));
+      var w = max > 0 ? Math.max(2, Math.round(Math.min(1, r.value / max) * barMax)) : 2;
       svg.appendChild(el('rect', {
-        x: labelW, y: y + 7, width: w, height: 11, rx: 3,
-        'class': isSpaced(r.name) ? 'bench-spaced' : 'bench-other'
+        x: labelW, y: y + 8, width: w, height: 18, rx: 4,
+        'class': isPreview(r.name) ? 'bench-preview' : isSpaced(r.name) ? 'bench-spaced' : 'bench-other'
       }));
       svg.appendChild(el('text', {
-        x: labelW + w + 7, y: y + 16, 'class': 'bench-value'
-      }, fmt(r.value) + opts.unit));
+        x: labelW + w + 8, y: y + 22, 'class': 'bench-value'
+      }, fmt(r.value) + opts.unit + (r.value > max ? ' \u2192' : '')));
     });
     card.appendChild(svg);
-    container.appendChild(card);
     return card;
   }
 
   /* Heatmap: distro rows (sorted by RAM), metric columns, each column shaded best->worst. */
   function heatmap(container, distros) {
     var rows = distros.slice().sort(function (a, b) { return a.ram_mib - b.ram_mib; });
-    var labelW = 130, cellW = 92, cellH = 30, headH = 26;
+    var labelW = 180, cellW = 138, cellH = 42, headH = 34;
     var width = labelW + IDLE_METRICS.length * cellW;
     var height = headH + rows.length * cellH + 6;
     var svg = el('svg', {
@@ -86,17 +91,14 @@
     });
     IDLE_METRICS.forEach(function (m, c) {
       svg.appendChild(el('text', {
-        x: labelW + c * cellW + cellW / 2, y: 17, 'text-anchor': 'middle', 'class': 'bench-label'
+        x: labelW + c * cellW + cellW / 2, y: 21, 'text-anchor': 'middle', 'class': 'bench-label'
       }, m.title));
     });
     IDLE_METRICS.forEach(function (m, c) {
-      var min = Infinity, max = -Infinity;
-      rows.forEach(function (r) {
-        if (r[m.key] < min) min = r[m.key];
-        if (r[m.key] > max) max = r[m.key];
-      });
+      // Shaded by place, so one extreme value does not make the others look alike.
+      var order = rows.map(function (r) { return r[m.key]; }).sort(function (a, b) { return a - b; });
       rows.forEach(function (r, i) {
-        var t = max > min ? (r[m.key] - min) / (max - min) : 0;
+        var t = order.indexOf(r[m.key]) / Math.max(1, rows.length - 1);
         var alpha = 0.5 - t * 0.46;
         var y = headH + i * cellH;
         svg.appendChild(el('rect', {
@@ -104,46 +106,97 @@
           fill: 'rgba(146,203,255,' + alpha.toFixed(3) + ')'
         }));
         svg.appendChild(el('text', {
-          x: labelW + c * cellW + cellW / 2, y: y + 16, 'text-anchor': 'middle', 'class': 'bench-value'
+          x: labelW + c * cellW + cellW / 2, y: y + 24, 'text-anchor': 'middle', 'class': 'bench-value'
         }, fmt(r[m.key])));
       });
     });
     rows.forEach(function (r, i) {
       svg.appendChild(el('text', {
-        x: 0, y: headH + i * cellH + 16, 'class': isSpaced(r.distro) ? 'bench-value' : 'bench-label'
+        x: 0, y: headH + i * cellH + 24, 'class': isSpaced(r.distro) ? 'bench-value' : 'bench-label'
       }, r.distro));
     });
     container.appendChild(svg);
   }
 
-  // The newest Spaced row (listed first) against the best of the other distros; a second Spaced row
-  // (the previous release) is never the comparison.
+  // The Spaced row (listed first) against every other distro.
+  function split(data) {
+    return {
+      spaced: data.distros.filter(function (d) { return isSpaced(d.distro) && !isPreview(d.distro); })[0],
+      preview: data.distros.filter(function (d) { return isPreview(d.distro); }),
+      others: data.distros.filter(function (d) { return !isSpaced(d.distro); })
+    };
+  }
+
+  /* "3.2x" when Spaced is ahead; no claim at all when it is not. */
+  function ahead(mine, theirs) {
+    var times = theirs / mine;
+    return times >= 1.05 ? times.toFixed(1) + '\u00d7' : '';
+  }
+
   function takeaway(data) {
-    var distros = data.distros;
-    var spaced = distros.filter(function (d) { return isSpaced(d.distro); })[0];
-    var others = distros.filter(function (d) { return !isSpaced(d.distro); });
-    if (!spaced || !others.length) return;
-    var bootBest = others.slice().sort(function (a, b) { return a.boot_s - b.boot_s; })[0];
-    var ramBest = others.slice().sort(function (a, b) { return a.ram_mib - b.ram_mib; })[0];
-    var text = spaced.distro + ' boots to the desktop in ' + fmt(spaced.boot_s) + ' s';
-    if (spaced.boot_s < bootBest.boot_s) {
-      text += ' (' + (bootBest.boot_s / spaced.boot_s).toFixed(1) + '\u00d7 faster than ' + bootBest.distro + ', the fastest of the others)';
-    }
-    text += ' and idles on ' + fmt(spaced.ram_mib) + ' MiB of RAM';
-    if (spaced.ram_mib < ramBest.ram_mib) {
-      text += ', less than any of the ' + others.length + ' other distros measured here (' + ramBest.distro + ': ' + fmt(ramBest.ram_mib) + ' MiB)';
-    }
-    document.getElementById('bench-takeaway').textContent = text + '.';
+    var s = split(data);
+    var boot = s.others.filter(function (d) { return s.spaced.boot_s < d.boot_s; }).length;
+    var ram = s.others.filter(function (d) { return s.spaced.ram_mib < d.ram_mib; }).length;
+    var n = s.others.length;
+    function count(k) { return k === n ? 'all ' + n : k + ' of the ' + n; }
+    document.getElementById('bench-takeaway').textContent = 'Same computer, same test, ' + n +
+      ' other distros. ' + s.spaced.distro + ' starts faster than ' + count(boot) +
+      (ram > n / 2 ? ' and uses less memory than ' + count(ram) : '') + '.';
+  }
+
+  /* One row per distro, in words: how long it takes, and how many times faster Spaced is, and the memory. */
+  function summary(container, data) {
+    var s = split(data);
+    var table = document.createElement('table');
+    var head = table.createTHead().insertRow();
+    ['', 'Starts in', 'Spaced is', 'Memory in use'].forEach(function (t) {
+      var th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = t;
+      head.appendChild(th);
+    });
+    var body = table.createTBody();
+    [s.spaced].concat(s.preview, s.others.sort(function (a, b) { return b.boot_s - a.boot_s; })).forEach(function (d) {
+      var row = body.insertRow(), own = isSpaced(d.distro);
+      if (own) row.className = 'own';
+      var th = document.createElement('th');
+      th.scope = 'row';
+      th.textContent = d.distro;
+      row.appendChild(th);
+      var b = own ? '' : ahead(s.spaced.boot_s, d.boot_s);
+      [Math.round(d.boot_s) + ' s', b && b + ' faster', Math.round(d.ram_mib) + ' MB'].forEach(function (t, i) {
+        var cell = row.insertCell();
+        cell.textContent = t;
+        if (i % 2) cell.className = 'win';
+      });
+    });
+    container.appendChild(table);
+  }
+
+  function hero(container, data) {
+    barChart(container, {
+      title: 'Seconds from power on to a working desktop',
+      subtitle: 'Shorter is better. Same computer for all of them.',
+      unit: ' s',
+      better: 'lower',
+      aria: 'Seconds to start, per distro, fastest first.',
+      rows: data.distros.map(function (d) { return { name: d.distro, value: Math.round(d.boot_s) }; })
+    });
   }
 
   function render(data) {
     takeaway(data);
+    [['hero-bench', hero], ['bench-summary', summary]].forEach(function (part) {
+      var box = document.getElementById(part[0]);
+      box.textContent = '';
+      part[1](box, data);
+    });
     var idle = document.getElementById('bench-idle');
     idle.textContent = '';
     IDLE_METRICS.forEach(function (m) {
       barChart(idle, {
         title: m.title,
-        subtitle: 'lower is better',
+        subtitle: 'Shorter is better.',
         unit: m.unit,
         better: 'lower',
         aria: m.title + ' per distro, lower is better, best first.',

@@ -10,6 +10,34 @@ of ISOs, and one comparator that turns the runs into a table and an SVG chart.
 The nine-ISO matrix now exists and `run-bench.sh` sweeps it; what is still
 open is listed in [What is not done](#what-is-not-done).
 
+## The numbers on the website: `scripts/vm/bench/live-compare.py`
+
+The website shows `website/assets/bench/live-desktops-2026-12-27.json`. Each ISO
+was started twice, side by side, in the same VM (4 processors, 8 GB of memory,
+plain VGA). The script takes a picture of the screen every second, opens a
+terminal after 225 seconds, types one line that fetches the probe, and reads the
+numbers at 300 seconds of uptime. Nothing is installed in the guest and Spaced
+gets no special treatment.
+
+```
+python3 scripts/vm/bench/live-compare.py --out /tmp/compare \
+    "Spaced 12.26.4=spaced-linux-12.26.4-amd64.iso" \
+    "Debian 13.8=debian-live-13.8.0-amd64-mate.iso" \
+    "Void=void-live-x86_64-20250202-xfce.iso,alt-f2,xfce4-terminal"
+```
+
+The starting time is the first second with the wallpaper and the panel on the
+screen, read from the pictures. A welcome window that opens later does not count.
+
+**The comparison of 2026-12-24 was wrong and is gone from the website.** It said
+Spaced starts in 26 seconds and Debian in 84. Spaced was timed until SSH
+answered, before there was a desktop. The others were timed until a command
+typed into a terminal arrived, and it was never typed before about 75 seconds.
+Spaced's memory was read 11 seconds after booting, without a desktop, and the
+others' with one. Measured the same way, Debian MATE takes 25 seconds and Spaced
+12.26.4 takes 34. Rows of `run-bench.sh` that mix `ssh` and typed ready points
+must not be compared for the same reason.
+
 ## The probe: `scripts/vm/bench/guest-probe.sh`
 
 The probe prints `INFO: <metric>=<value>` lines for the machine it runs on. It
