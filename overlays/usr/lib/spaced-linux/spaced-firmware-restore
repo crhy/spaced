@@ -9,20 +9,26 @@ sys=${SPACED_SYS_DIR:-/sys}
 
 [ ! -d /run/live ] || exit 0
 
-present() {
-    for device in "$sys"/bus/pci/devices/*; do
-        case "$(cat "$device/class" 2>/dev/null)" in
-            0x03*) [ "$(cat "$device/vendor" 2>/dev/null)" != "$1" ] || return 0 ;;
-        esac
-    done
-    return 1
-}
+# Scan PCI once at boot. A hot-unplug can remove either file mid-scan.
+gpu_vendors=
+for device in "$sys"/bus/pci/devices/*; do
+    IFS= read -r pci_class 2>/dev/null < "$device/class" || continue
+    case "$pci_class" in
+        0x03*)
+            IFS= read -r pci_vendor 2>/dev/null < "$device/vendor" || continue
+            gpu_vendors="$gpu_vendors $pci_vendor"
+            ;;
+    esac
+done
 
 packages=
 need() {
     vendor=$1 package=$2
     shift 2
-    present "$vendor" || return 0
+    case " $gpu_vendors " in
+        *" $vendor "*) ;;
+        *) return 0 ;;
+    esac
     for dir in "$@"; do
         if [ -f "$exclusions" ]; then
             sed -i "\\|^path-exclude=/usr/lib/firmware/$dir/|d" "$exclusions"

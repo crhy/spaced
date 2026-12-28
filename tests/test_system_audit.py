@@ -140,6 +140,24 @@ class FirmwareTests(Harness):
         (device / 'vendor').write_text(vendor + '\n')
         (device / 'class').write_text('0x030000\n')
 
+    def test_boot_detects_multiple_gpus_without_external_pci_readers(self):
+        self.card('01:00.0', '0x10de')
+        self.card('02:00.0', '0x1002')
+        devices = self.sys / 'bus/pci/devices'
+        (devices / '02:00.0/class').write_text('0x040300\n')  # audio
+        self.card('03:00.0', '0x1002')
+        (devices / '03:00.0/vendor').unlink()  # removed during discovery
+        for name in ('nvidia', 'i915', 'amdgpu'):
+            (self.firmware / name).rmdir()
+        self.command('cat', 'echo external-reader >> "$LOG"; exec /bin/cat "$@"')
+        result = self.run_script('sh', LIB / 'spaced-firmware-restore')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, '')
+        self.assertIn('firmware-nvidia-graphics', self.log())
+        self.assertIn('firmware-intel-graphics', self.log())
+        self.assertNotIn('firmware-amd-graphics', self.log())
+        self.assertNotIn('external-reader', self.log())
+
     def test_a_card_added_later_gets_its_firmware_back(self):
         result = self.run_script('sh', LIB / 'spaced-firmware-prune')
         self.assertEqual(result.returncode, 0, result.stderr)
