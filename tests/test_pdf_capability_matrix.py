@@ -128,6 +128,28 @@ class MatrixFixtureTests(unittest.TestCase):
         self.assertIn("FAIL pdfcraft packaging NOT-PACKAGED", result.stderr)
         self.assertIn("no Candidate: line", result.stderr)
 
+    def test_pdfcraft_wrapper_is_found_by_published_desktop_id(self):
+        self.installed_policy("pdfcraft")
+        write(self.root / "config/pdf-viewers.yaml", CONFIG.read_text())
+        write(self.root / "applications/ai.storyteller.pdfcraft.desktop",
+              "[Desktop Entry]\nExec=/usr/bin/flatpak run ai.storyteller.pdfcraft\n"
+              "MimeType=application/pdf;\n")
+        result = self.run_matrix()
+        self.assertIn("ai.storyteller.pdfcraft.desktop:MimeType=application/pdf",
+                      row(result.stdout, "pdfcraft", "mime-integration"), result.stderr)
+
+    def test_mime_evidence_requires_exact_names(self):
+        self.installed_policy("pdfcraft")
+        self.make_config(default_app="pdfcraft", candidates=("pdfcraft",))
+        write(self.root / "applications/pdfcraft.desktop",
+              "[Desktop Entry]\nMimeType=application/pdf-extra;\n")
+        write(self.root / "overlays/usr/share/applications/mimeapps.list",
+              "[Default Applications]\napplication/pdf=other.pdfcraft.desktop;\n"
+              "#application/pdf=pdfcraft.desktop;\n")
+        result = self.run_matrix("--repo-root", str(self.root))
+        self.assertIn("NO-EVIDENCE", row(result.stdout, "pdfcraft", "mime-integration"),
+                      result.stderr)
+
     def test_desktop_without_a_print_action_reports_no_printing_evidence(self):
         self.installed_policy("atril", "1.28.4-1")
         write(
