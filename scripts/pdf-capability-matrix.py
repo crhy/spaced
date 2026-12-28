@@ -242,7 +242,7 @@ def read_repo(repo_root):
     pdf_lines = []
     if mimeapps.is_file():
         for number, line in enumerate(mimeapps.read_text(encoding="utf-8").splitlines(), start=1):
-            if "application/pdf" in line:
+            if line.partition("=")[0].strip() == "application/pdf":
                 pdf_lines.append((mimeapps_display, number, line.strip()))
     artifacts = repo_root / "config/external-artifacts.conf"
     artifacts_display = Path("config/external-artifacts.conf")
@@ -302,10 +302,10 @@ def axis_sources(record, axis, desktop_path, desktop, stanza, facts, policy):
     if axis == "mime-integration":
         sources = []
         for value in desktop.get("MimeType", []):
-            if "application/pdf" in value:
+            if "application/pdf" in value.split(";"):
                 sources.append(f"{desktop_path}:MimeType=application/pdf")
         for path, number, line in facts["pdf_lines"]:
-            if record["desktop"] in line:
+            if record["desktop"] in line.partition("=")[2].strip().split(";"):
                 sources.append(f"{path}:{number}: {line}")
         return sources
 

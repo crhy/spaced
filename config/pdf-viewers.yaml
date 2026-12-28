@@ -68,7 +68,7 @@ candidates:
     mime-integration: unknown
   pdfcraft:
     binary: pdfcraft
-    desktop: pdfcraft.desktop
+    desktop: ai.storyteller.pdfcraft.desktop
     package: pdfcraft
     printing: unknown
     forms: unknown
