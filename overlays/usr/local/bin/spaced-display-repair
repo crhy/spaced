@@ -181,7 +181,7 @@ policy_watchers=()
 
 # No orphans: every watcher below is a subshell or pipeline whose own
 # `gsettings monitor` / `gdbus monitor` is its child, so killing only the
-# leaders left up to four monitors holding a session-bus connection after
+# leaders left monitors holding a session-bus connection after
 # logout. Kill the children first (pkill -P), then the leaders, exactly as
 # spaced-theme-monitor does; never pkill -f, which can match this script.
 # shellcheck disable=SC2317,SC2329  # invoked by the trap 'cleanup_watchers' EXIT below
@@ -199,26 +199,32 @@ trap 'cleanup_watchers' EXIT
 trap 'exit 143' HUP INT TERM
 
 if [ "$power_policy_schema" = 1 ] && command -v xset >/dev/null 2>&1; then
-    for key in sleep-display-ac sleep-display-battery; do
-        (
-        prev_raw=$(gsettings get org.mate.power-manager "$key" 2>/dev/null) || prev_raw=""
-        if [[ "$prev_raw" =~ ^(uint32\ )?([0-9]+)$ ]]; then
-            prev="${BASH_REMATCH[2]}"
-        else
-            prev=""
-        fi
-        while IFS= read -r _; do
+    # One subscription covers both power sources. Keep their previous
+    # timeouts separate so an AC event cannot fake a battery transition.
+    (
+        declare -A previous=()
+        for key in sleep-display-ac sleep-display-battery; do
+            prev_raw=$(gsettings get org.mate.power-manager "$key" 2>/dev/null) || prev_raw=""
+            if [[ "$prev_raw" =~ ^(uint32\ )?([0-9]+)$ ]]; then
+                previous[$key]=${BASH_REMATCH[2]}
+            fi
+        done
+        while IFS=: read -r key _; do
+            case "$key" in
+                sleep-display-ac|sleep-display-battery) ;;
+                *) continue ;;
+            esac
             raw=$(gsettings get org.mate.power-manager "$key" 2>/dev/null) || continue
             [[ "$raw" =~ ^(uint32\ )?([0-9]+)$ ]] || continue
             new="${BASH_REMATCH[2]}"
+            prev=${previous[$key]:-}
             # Spurious monitor line with no real change: reapply DPMS only.
             [ "$new" = "$prev" ] && { apply_power_policy; continue; }
             apply_power_policy transition "$prev" "$new"
-            prev="$new"
-        done < <(gsettings monitor org.mate.power-manager "$key" 2>/dev/null)
-        ) &
-        policy_watchers+=("$!")
-    done
+            previous[$key]=$new
+        done < <(gsettings monitor org.mate.power-manager 2>/dev/null)
+    ) &
+    policy_watchers+=("$!")
 
     # If the user ticks the screensaver checkbox themselves while display
     # sleep is Never, forget the remembered "was on" marker so a later

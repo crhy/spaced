@@ -226,7 +226,8 @@ esac''')
   list-schemas) cat "$TEST_STATE/schemas" ;;
   get)
     case "$2 $3" in
-      "org.mate.power-manager sleep-display-"*) cat "$TEST_STATE/timeout" ;;
+      "org.mate.power-manager sleep-display-battery") echo 0 ;;
+      "org.mate.power-manager sleep-display-ac") cat "$TEST_STATE/timeout" ;;
       "org.mate.screensaver idle-activation-enabled") cat "$TEST_STATE/idle" ;;
       *) exit 1 ;;
     esac ;;
@@ -236,14 +237,12 @@ esac''')
     printf '%s\\n' "$4" > "$TEST_STATE/idle" ;;
   monitor)
     case "$2 $3" in
-      "org.mate.power-manager sleep-display-ac")
-        printf 'sleep-display-ac changed\\n'
-        : > "$TEST_STATE/ac-first-line"
+      "org.mate.power-manager ")
+        printf 'sleep-display-battery: 0\\n'
+        printf 'sleep-display-ac: 1800\\n'
+        printf 'sleep-computer-ac: 0\\n'
         while [ ! -e "$TEST_STATE/ac-emit" ]; do sleep 0.05; done
-        printf 'sleep-display-ac changed\\n'
-        exec sleep 300 ;;
-      "org.mate.power-manager sleep-display-battery")
-        printf 'sleep-display-battery changed\\n'
+        printf 'sleep-display-ac: 0\\n'
         exec sleep 300 ;;
       "org.mate.screensaver idle-activation-enabled")
         printf 'idle-activation-enabled changed\\n'
@@ -259,12 +258,15 @@ esac''')
                                    env=self.env, stdout=subprocess.DEVNULL,
                                    stderr=subprocess.DEVNULL, start_new_session=True)
         self.addCleanup(self.stop_watcher, watcher)
-        # Wait for the first (spurious) monitor line to be consumed: with the
-        # timeout unchanged the watcher must not touch idle activation.
+        # Login and both unchanged timeouts each reapply DPMS once. Ignore
+        # extra screensaver commands on hosts currently running on battery.
+        def dpms_count():
+            return sum(line in ('+dpms', '-dpms') for line in self.writes('xset-writes'))
+
         deadline = time.monotonic() + 5
-        while time.monotonic() < deadline and not (self.state / 'ac-first-line').exists():
+        while time.monotonic() < deadline and dpms_count() < 3:
             time.sleep(0.05)
-        self.assertTrue((self.state / 'ac-first-line').exists(), 'watcher never read the monitor')
+        self.assertEqual(dpms_count(), 3)
         self.assertEqual(self.writes(), [], 'a spurious monitor line must not change idle')
         # A real change 1800 -> 0: poke the monitor and expect the transition.
         self.write('timeout', '0\n')
@@ -332,12 +334,12 @@ esac''')
                                    stderr=subprocess.DEVNULL,
                                    start_new_session=True)
         self.addCleanup(self.stop_watcher, watcher)
-        # Two sleep-display monitors, one screensaver monitor, one gdbus monitor.
+        # One shared display monitor, one screensaver monitor, one gdbus monitor.
         deadline = time.monotonic() + 5
-        while time.monotonic() < deadline and len(self.monitor_pids()) < 4:
+        while time.monotonic() < deadline and len(self.monitor_pids()) < 3:
             time.sleep(0.1)
         started = self.monitor_pids()
-        self.assertEqual(len(started), 4, 'watch mode never started all four monitors')
+        self.assertEqual(len(started), 3, 'expected one power, one screensaver and one bus monitor')
         watcher.send_signal(signal.SIGTERM)
         watcher.wait(timeout=5)
         deadline = time.monotonic() + 3
