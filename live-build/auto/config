@@ -32,6 +32,7 @@ lb config noauto \
     --apt-source-archives false \
     --apt-recommends false \
     --apt-secure true \
+    --chroot-squashfs-compression-type zstd \
     --cache true \
     --cache-indices false \
     --cache-packages true \
