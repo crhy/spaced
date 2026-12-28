@@ -11,7 +11,7 @@ OUTPUT=${2:-$ROOT/build/mate-panel}
 mkdir -p "$OUTPUT"
 OUTPUT=$(cd "$OUTPUT" && pwd)
 PATCHES="$ROOT/patches/mate-panel"
-VERSION=1.27.1-6+spaced12.26.4
+VERSION=1.27.1-6+spaced27.1
 for tool in curl sha256sum dpkg-source patch; do
     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
 done

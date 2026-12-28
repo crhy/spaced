@@ -4,7 +4,7 @@
 A private apt root (the pattern of scripts/test-upgrade-packages.sh, never the
 host's) holds two repositories: a fake Devuan ceres offering compiz 2:0.8.18-10,
 mate-panel 1.28.1 and a harmless package 1.0, and the Spaced repository offering
-the rebuilt compiz 2:0.8.18-9+spaced12.26.4 and mate-panel 1.27.1-6+spaced12.26.4
+the rebuilt compiz 2:0.8.18-9+spaced12.26.4 and mate-panel 1.27.1-6+spaced27.1
 under the Origin the pin file matches ("Spaced Linux", the real Release file's
 Origin). With overlays/etc/apt/preferences.d in place, `apt-get -s full-upgrade`
 on a Spaced system keeps our compiz and panel, takes the harmless one, and does
@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PREFERENCES = ROOT / "overlays/etc/apt/preferences.d"
 
 OUR_COMPIZ = "2:0.8.18-9+spaced12.26.4"
-OUR_PANEL = "1.27.1-6+spaced12.26.4"
+OUR_PANEL = "1.27.1-6+spaced27.1"
 DEVUAN_COMPIZ = "2:0.8.18-10"
 DEVUAN_PANEL = "1.28.1"
 DEBIAN_PANEL = "1.27.1-6"
