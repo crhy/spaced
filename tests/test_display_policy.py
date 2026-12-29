@@ -361,6 +361,94 @@ esac''')
         self.assertEqual(self.live_pids(started), [],
                          'stopping the watcher left a gsettings/gdbus monitor alive')
 
+    def start_deadline_watcher(self, monitor, clock=None):
+        # Exercise the real loop with a two-second interval, without adding a
+        # production environment override or making every check take minutes.
+        source = (BIN / 'spaced-display-repair').read_text()
+        self.assertEqual(source.count('policy_interval_cs=30000'), 1)
+        source = source.replace('policy_interval_cs=30000', 'policy_interval_cs=200')
+        if clock is not None:
+            source = source.replace('< /proc/uptime', f'< "{clock}"')
+        executable = self.state / 'display-repair'
+        executable.write_text(source)
+        executable.chmod(0o755)
+        self.command('xset', '''if [ "$1" = -dpms ]; then
+    read -r uptime _ < /proc/uptime
+    echo "$uptime" >> "$TEST_STATE/reconcile-times"
+    echo disabled > "$TEST_STATE/dpms"
+fi''')
+        self.command('xrandr', 'echo probe >> "$TEST_STATE/probes"')
+        self.command('gdbus', monitor)
+        watcher = subprocess.Popen([str(executable), '--watch'], env=self.env,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                   text=True, start_new_session=True)
+        self.addCleanup(watcher.stderr.close)
+        self.addCleanup(self.stop_watcher, watcher)
+        return watcher
+
+    def wait_for_writes(self, name, count, timeout=7):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if len(self.writes(name)) >= count:
+                return self.writes(name)
+            time.sleep(0.01)
+        self.fail(f'expected {count} lines in {name}, got {self.writes(name)}')
+
+    def check_periodic_deadline(self, monitor):
+        watcher = self.start_deadline_watcher(monitor)
+        self.wait_for_writes('reconcile-times', 1)
+        # Model a driver restoring DPMS after hotplug without a settings change.
+        self.write('dpms', 'enabled\n')
+        times = list(map(float, self.wait_for_writes('reconcile-times', 3)))
+        self.assertIsNone(watcher.poll(), 'the event monitor must remain alive')
+        for earlier, later in zip(times, times[1:]):
+            self.assertGreaterEqual(later - earlier, 1.99)
+            self.assertLessEqual(later - earlier, 3.0,
+                                 'repair missed its deadline by more than one second')
+        self.assertEqual((self.state / 'dpms').read_text(), 'disabled\n')
+        self.assertEqual(self.writes(), [], 'periodic repair changed user settings')
+        self.assertEqual(self.writes('probes'), ['probe'])
+
+    def test_deadline_repeats_on_a_quiet_bus(self):
+        self.check_periodic_deadline('exec sleep 300')
+
+    def test_event_flood_cannot_starve_the_deadline(self):
+        self.check_periodic_deadline('''while :; do
+    printf '%s\\n' 'org.mate.ScreenSaver.ActiveChanged (true,)'
+done''')
+
+    def test_unlock_split_across_a_timeout_is_not_lost(self):
+        self.start_deadline_watcher('''printf '%s' 'org.mate.ScreenSaver.ActiveChanged (fa'
+sleep 2.5
+printf '%s\\n' 'lse,)'
+exec sleep 300''')
+        self.wait_for_writes('probes', 2)
+        self.wait_for_writes('reconcile-times', 3)
+        self.assertEqual(self.writes('probes'), ['probe', 'probe'])
+
+    def test_resume_elapsed_uptime_is_reconciled_on_next_event(self):
+        # Suspend advances Linux uptime even though no bus events are read.
+        # Model that advance without touching the host clock or session.
+        clock = self.state / 'uptime'
+        clock.write_text('1000.00 0.00\n')
+        self.start_deadline_watcher('''echo ready > "$TEST_STATE/bus-ready"
+while [ ! -e "$TEST_STATE/resumed" ]; do sleep 0.01; done
+echo 'org.mate.ScreenSaver.ActiveChanged (true,)'
+exec sleep 300''', clock=clock)
+        self.wait_for_writes('bus-ready', 1)
+        self.write('dpms', 'enabled\n')
+        clock.write_text('1301.00 0.00\n')
+        started = time.monotonic()
+        (self.state / 'resumed').touch()
+        self.wait_for_writes('reconcile-times', 2, timeout=1)
+        self.assertLess(time.monotonic() - started, 1)
+        self.assertEqual((self.state / 'dpms').read_text(), 'disabled\n')
+
+    def test_deadline_read_still_exits_on_bus_eof(self):
+        watcher = self.start_deadline_watcher('exit 0')
+        self.assertEqual(watcher.wait(timeout=5), 0, watcher.stderr.read())
+        self.assertEqual(len(self.writes('reconcile-times')), 1)
+
     def test_first_login_does_not_override_auto_or_explicit_scaling(self):
         self.command('python3', 'exit 0')
         self.command('xdpyinfo', 'echo invoked >> "$TEST_STATE/dpi-reads"; echo "resolution: 96x96 dots per inch"')

@@ -195,6 +195,16 @@ cleanup_watchers() {
 trap 'cleanup_watchers' EXIT
 trap 'exit 143' HUP INT TERM
 
+# Linux uptime is monotonic, includes suspend, and has centisecond precision.
+# Read it with shell builtins so the deadline needs no resident timer child.
+read_uptime() {
+    local uptime
+    read -r uptime _ < /proc/uptime
+    now_cs=$((10#${uptime/./}))
+}
+policy_interval_cs=30000
+policy_deadline=0
+
 if [ "$power_policy_schema" = 1 ] && command -v xset >/dev/null 2>&1; then
     # One subscription covers both power sources. Keep their previous
     # timeouts separate so an AC event cannot fake a battery transition.
@@ -236,10 +246,8 @@ if [ "$power_policy_schema" = 1 ] && command -v xset >/dev/null 2>&1; then
     # Some drivers and power-manager events can restore X's default DPMS
     # state without changing either GSettings key. Reconcile infrequently so
     # Never remains authoritative without racing normal timeout management.
-    while sleep 300; do
-        apply_power_policy
-    done &
-    policy_watchers+=("$!")
+    read_uptime
+    policy_deadline=$((now_cs + policy_interval_cs))
 fi
 
 command -v gdbus >/dev/null 2>&1 || exit 0
@@ -249,7 +257,32 @@ command -v gdbus >/dev/null 2>&1 || exit 0
 exec 7< <(exec gdbus monitor --session --dest org.mate.ScreenSaver \
     --object-path /org/mate/ScreenSaver 2>/dev/null)
 policy_watchers+=("$!")
-while IFS= read -r -u 7 event; do
+event_prefix=
+while :; do
+    read_args=()
+    if [ "$policy_deadline" -ne 0 ]; then
+        read_uptime
+        # Check on every event, not just read timeouts: a busy session bus
+        # must not postpone reconciliation. Uptime also catches resume.
+        if [ "$now_cs" -ge "$policy_deadline" ]; then
+            apply_power_policy
+            read_uptime
+            policy_deadline=$((now_cs + policy_interval_cs))
+        fi
+        remaining_cs=$((policy_deadline - now_cs))
+        printf -v read_timeout '%d.%02d' "$((remaining_cs / 100))" "$((remaining_cs % 100))"
+        read_args+=(-t "$read_timeout")
+    fi
+    IFS= read -r -u 7 "${read_args[@]}" event
+    read_status=$?
+    # Bash returns >128 for a timed-out read; EOF still ends the watcher.
+    if [ "$read_status" -gt 128 ]; then
+        event_prefix+=$event
+        continue
+    fi
+    [ "$read_status" -eq 0 ] || break
+    event=$event_prefix$event
+    event_prefix=
     case "$event" in
         *'ActiveChanged (false,'*)
             repair_outputs
