@@ -112,8 +112,8 @@ trap 'exit 143' HUP INT TERM
 # fire several events per second, so only the settled scale is applied.
 SETTLE_SECONDS=${SPACED_FRAME_SCALE_SETTLE_SECONDS:-1.5}
 while :; do
-    IFS= read -r -u 3 line || break
-    while IFS= read -r -u 3 -t "$SETTLE_SECONDS" line; do :; done
+    IFS= read -r -u 3 _ || break
+    while IFS= read -r -u 3 -t "$SETTLE_SECONDS" _; do :; done
     rescale_if_changed
 done
 
