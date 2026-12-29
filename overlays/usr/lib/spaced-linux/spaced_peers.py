@@ -219,6 +219,12 @@ def prune(reserve=0):
             path.with_suffix('.deb').unlink(missing_ok=True)
 
 
+def wake_worker():
+    # Serialize with boot/settings changes and replace any worker that is
+    # just exiting after its last job. The queue is already on disk.
+    subprocess.run(['/etc/init.d/spaced-peers', 'restart'], check=True)
+
+
 def prepare(lines):
     request = CACHE / 'request.json'
     request.unlink(missing_ok=True)
@@ -245,6 +251,7 @@ def prepare(lines):
         return
     print('Looking for Spaced update peers…', flush=True)
     atomic(request, json.dumps(dict(jobs=jobs, until=time.time() + MAX_WAIT)).encode())
+    wake_worker()
     pending = jobs.copy()
     incoming = CACHE / 'incoming'
     cutoff = time.monotonic() + MAX_WAIT
@@ -283,6 +290,7 @@ def collect():
     request = CACHE / 'request.json'
     jobs = read_json(request).get('jobs', {})
     request.unlink(missing_ok=True)
+    queued = False
     for digest, job in jobs.items():
         if not limit() or job['expires'] <= time.time():
             break
@@ -291,7 +299,10 @@ def collect():
                          digest, job['size'], expires=job['expires']):
             job['expires'] = min(job['expires'], time.time() + TTL)
             atomic(CACHE / (digest + '.json'), json.dumps(job).encode())
+            queued = True
             print('Sharing verified Spaced package:', job['archive'], flush=True)
+    if queued:
+        wake_worker()
 
 
 def torrent(lt, digest, job):
@@ -386,6 +397,7 @@ def worker():
     watch = CacheWatch(CACHE)
     while (rate := limit()):
         jobs = wanted()
+        queued = bool(jobs)
         # The kind of connection can change at any time; look every 15 seconds
         # while there is something to transfer.
         if jobs and time.monotonic() - checked >= 15:
@@ -402,6 +414,8 @@ def worker():
                 path.unlink(missing_ok=True)
         if not jobs:
             session = None
+            if not queued:
+                break
             watch.wait(15)
             continue
         if session is None:
@@ -423,6 +437,8 @@ def worker():
             time.sleep(0.25)
         else:
             watch.wait(5)
+    if watch.fd >= 0:
+        os.close(watch.fd)
 
 
 if __name__ == '__main__':
@@ -433,6 +449,8 @@ if __name__ == '__main__':
         worker()
     elif mode == 'get':
         print(limit())
+    elif mode == 'pending':
+        raise SystemExit(not wanted())
     elif mode == 'set':
         choice = sys.argv[3:]
         if not 3 <= len(sys.argv) <= 4 or choice not in ([], ['metered'], ['unmetered']) or \
