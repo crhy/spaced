@@ -217,11 +217,14 @@ class DockTests(SwitcherHarness):
         function = script.split('stop_spaced_dock() {', 1)[1].split('\n}', 1)[0]
         (self.bin / 'pgrep').write_text(
             '#!/bin/bash\necho "101 cairo-dock -o"\n'
-            'echo "102 cairo-dock -c -f -a -d /home/u/.config/cairo-dock"\n')
+            'echo "103 cairo-dock --verbose -c -f -a -d $XDG_CONFIG_HOME/cairo-dock"\n'
+            'echo "104 cairo-dock -c -f -a -d /tmp/custom"\n'
+            'echo "105 cairo-dock -c -f -a -d $XDG_CONFIG_HOME/cairo-dock-android"\n'
+            'echo "102 cairo-dock -c -f -a -d $XDG_CONFIG_HOME/cairo-dock"\n')
         result = subprocess.run(
             ['bash', '-c', 'kill() { echo "kill $*"; }\nstop_spaced_dock() {' + function + '\n}\nstop_spaced_dock'],
             env=self.env, capture_output=True, text=True)
-        self.assertEqual(result.stdout, 'kill 102\n', result.stderr)
+        self.assertEqual(result.stdout, 'kill 105\nkill 102\n', result.stderr)
         self.assertNotIn('pkill -u "$(id -u)" -x cairo-dock', script)
 
 
