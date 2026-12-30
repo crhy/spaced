@@ -87,6 +87,32 @@ class FlatpakTests(Harness):
             self.assertEqual(self.install(*args), ' '.join(args))
 
 
+class ChangeIconTests(Harness):
+    def test_icon_and_launcher_use_the_same_data_home(self):
+        desktop = self.root / 'editor.desktop'
+        original = '[Desktop Entry]\nName=Editor\nIcon=old\n[Desktop Action New]\nIcon=new\n'
+        desktop.write_text(original)
+        image = self.root / 'custom icon.svg'
+        image.write_text('<svg/>')
+        self.command('zenity', 'if [[ $1 == --file-selection ]]; then echo "$IMAGE"; fi')
+        self.command('dpkg-query', 'exit 1')
+        self.command('update-desktop-database', 'echo "$1" > "$LOG"')
+        for location in ('custom data', ''):
+            with self.subTest(location=location):
+                data = self.root / (location or '.local/share')
+                result = self.run_script('bash', BIN / 'spaced-app-action', 'change-icon',
+                                         desktop, IMAGE=str(image),
+                                         XDG_DATA_HOME=str(data) if location else '')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                apps = data / 'applications'
+                icon = data / 'icons/spaced-custom/editor.svg'
+                self.assertEqual(self.log().strip(), str(apps))
+                self.assertEqual(icon.read_bytes(), image.read_bytes())
+                self.assertEqual((apps / desktop.name).read_text(),
+                                 original.replace('Icon=old', f'Icon={icon}'))
+                self.assertEqual(desktop.read_text(), original)
+
+
 class UninstallTests(Harness):
     def uninstall(self, status, output=''):
         desktop = self.root / 'eom.desktop'

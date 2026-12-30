@@ -115,8 +115,9 @@ Launcher: $desktop_file" 2>/dev/null
             *) show_error "Choose a PNG, SVG, XPM, JPEG, or WebP image."; exit 1 ;;
         esac
 
-        icon_dir="$HOME/.local/share/icons/spaced-custom"
-        applications="$HOME/.local/share/applications"
+        data_home=${XDG_DATA_HOME:-$HOME/.local/share}
+        icon_dir="$data_home/icons/spaced-custom"
+        applications="$data_home/applications"
         icon_file="$icon_dir/$desktop_id.$extension"
         override="$applications/$desktop_id.desktop"
         mkdir -p "$icon_dir" "$applications"
