@@ -35,9 +35,12 @@ class AudioRestoreTests(unittest.TestCase):
 [ "$LC_ALL" = C ] || exit 1
 case "$1" in
     info) exit 0 ;;
-    get-default-sink) cat "$TEST_STATE/default" ;;
+    get-default-sink)
+        cat "$TEST_STATE/default"
+        [ "${FAIL_DEFAULT:-0}" = 0 ] || exit 1 ;;
     get-sink-volume)
         [ "${FAIL_READ:-0}" = 0 ] || exit 1
+        [ "${PARTIAL_VOLUME:-0}" = 0 ] || { echo "Volume: left: 1 / 30%"; exit 1; }
         printf 'Volume: front-left: 32768 / %s%% / -18.06 dB%s\\n' "${VOLUME:-50}" "${RIGHT:+, front-right: 1 / $RIGHT% / x}" ;;
     get-sink-mute)
         [ "${FAIL_MUTE:-0}" = 0 ] || { echo "Mute: no"; exit 1; }
@@ -243,6 +246,16 @@ esac
             'set-card-profile alsa_card.usb-PD6 output:iec958-stereo'), 2)
         self.assertIn('alsa_card.usb-PD6 output:iec958-stereo',
                       self.profiles.read_text())
+
+    def test_failed_query_with_partial_output_preserves_balance(self):
+        for failure in ('FAIL_DEFAULT', 'PARTIAL_VOLUME'):
+            with self.subTest(failure=failure):
+                saved = '40 no speakers 40,60\n'
+                self.state.write_text(saved)
+                self.env[failure] = '1'
+                self.run_helper()
+                del self.env[failure]
+                self.assertEqual(self.state.read_text(), saved)
 
     def test_failed_mute_query_does_not_save_partial_output(self):
         self.state.write_text('45 yes speakers\n')

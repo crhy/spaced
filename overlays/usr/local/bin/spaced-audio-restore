@@ -19,9 +19,9 @@ wait_for_pulse() {
 
 read_current() {
     local sink text mute level volume='' channels='' unequal=''
-    sink=$(pactl get-default-sink 2>/dev/null || true)
+    sink=$(pactl get-default-sink 2>/dev/null) || return 1
     case "$sink" in ''|auto_null) return 1 ;; esac
-    text=$(pactl get-sink-volume "$sink" 2>/dev/null)
+    text=$(pactl get-sink-volume "$sink" 2>/dev/null) || return 1
     # Every channel, so a left/right balance comes back too (issue #570).
     while [[ $text =~ ([0-9]+)% ]]; do
         level=${BASH_REMATCH[1]}
