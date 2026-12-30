@@ -1684,6 +1684,26 @@ class FlatpakDesktopEntryTests(unittest.TestCase):
             timeout=5,
         )
 
+    def test_flatpak_session_paths_and_refresh_follow_data_home(self):
+        hooks = [BIN.parents[2] / 'etc' / name for name in
+                 ('profile.d/spaced-flatpak-exports.sh', 'X11/Xsession.d/25spaced-flatpak-exports')]
+        self.command('update-desktop-database', 'echo "$1" >> "$HOME/refreshed"')
+        for data in ('', str(self.root / 'custom data')):
+            with self.subTest(data=data):
+                env = dict(self.env, XDG_DATA_HOME=data, XDG_DATA_DIRS='/opt/share')
+                export = Path(data or self.root / '.local/share') / 'flatpak/exports/share'
+                (export / 'applications').mkdir(parents=True, exist_ok=True)
+                for hook in hooks:
+                    paths = subprocess.check_output(
+                        ['sh', '-uc', '. "$1"; . "$1"; echo "$XDG_DATA_DIRS"', 'sh', str(hook)],
+                        env=env, text=True).strip().split(':')
+                    self.assertEqual(paths, ['/var/lib/flatpak/exports/share', str(export), '/opt/share'])
+                log = self.root / 'refreshed'
+                log.unlink(missing_ok=True)
+                subprocess.run([str(BIN / 'flatpak'), 'install', 'org.example.Visible'],
+                               env=env, check=True, capture_output=True)
+                self.assertEqual(log.read_text().splitlines()[0], str(export / 'applications'))
+
     def test_installed_apps_do_not_create_or_overwrite_shortcuts(self):
         visible = self.exports / 'org.example.Visible.desktop'
         visible.write_text('[Desktop Entry]\nType=Application\nName=Visible App\nExec=visible\n')

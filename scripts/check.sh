@@ -869,7 +869,7 @@ assert "update-desktop-database" in flatpak_wrapper and "xdg-desktop-menu forceu
 flatpak_xsession = (root / "etc/X11/Xsession.d/25spaced-flatpak-exports").read_text(encoding="utf-8")
 flatpak_profile = (root / "etc/profile.d/spaced-flatpak-exports.sh").read_text(encoding="utf-8")
 for environment in (flatpak_xsession, flatpak_profile):
-    assert "$HOME/.local/share/flatpak/exports/share" in environment, \
+    assert "${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/exports/share" in environment, \
         "user Flatpak exports are absent from XDG_DATA_DIRS"
     assert "/var/lib/flatpak/exports/share" in environment, \
         "system Flatpak exports are absent from XDG_DATA_DIRS"
