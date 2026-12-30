@@ -95,7 +95,7 @@ class UninstallTests(Harness):
                       if re.match(r'[A-Z][\w-]*: ', line))
         depends = {item.split()[0] for item in fields['Depends'].split(', ')}
         recommends = {item.split()[0] for item in fields['Recommends'].split(', ')}
-        self.assertLessEqual({'eom', 'pluma', 'atril', 'mate-calc'}, recommends)
+        self.assertLessEqual({'eom', 'pluma', 'atril', 'mate-calc', 'blueman'}, recommends)
         self.assertFalse((depends & recommends) - {'fonts-noto-cjk'})
         self.assertLessEqual({'mate-panel', 'lightdm', 'network-manager', 'cups', 'logrotate',
                               'linux-image-amd64'}, depends)

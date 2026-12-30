@@ -399,7 +399,7 @@ runtime.update({'linux-image-amd64', 'linux-headers-amd64', 'sysvinit-core',
 # Apps a user may want to replace are only recommended: removing one must not take
 # spaced-meta with it (issue #525). APT installs a recommendation that is new in
 # a release once, and never brings back one that the user has removed.
-replaceable = {'eom', 'pluma', 'engrampa', 'unrar-free', 'atril', 'mate-calc', 'mozo', 'yelp',
+replaceable = {'eom', 'pluma', 'engrampa', 'unrar-free', 'atril', 'mate-calc', 'mozo', 'blueman', 'yelp',
                'mate-user-guide', 'mate-user-admin', 'mintstick', 'gdebi', 'gdebi-core', 'gigolo', 'btop', 'nvtop',
                'fastfetch', 'amdgpu-top', 'hplip', 'system-config-printer', 'cairo-dock-core'}
 unknown = replaceable - runtime

@@ -1,4 +1,5 @@
 atril	apt
+blueman	apt
 engrampa	apt
 eom	apt
 flatpak	flatpak

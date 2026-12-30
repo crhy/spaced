@@ -81,6 +81,7 @@ applications:
   - mate-calc
   - mate-screensaver
   - mozo
+  - blueman
   - mate-utils
   - yelp
   - mate-user-guide
