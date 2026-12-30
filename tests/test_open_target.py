@@ -67,6 +67,14 @@ class OpenTargetTests(unittest.TestCase):
         self.invoke(str(desktop))
         self.assertEqual(self.calls(), ["gio launch " + str(desktop)])
 
+    def test_unregistered_applications_directory_uses_selected_file(self):
+        desktop = self.root / "backup/applications/editor.desktop"
+        desktop.parent.mkdir(parents=True)
+        desktop.touch()
+        (self.applications / desktop.name).touch()
+        self.invoke(str(desktop))
+        self.assertEqual(self.calls(), ["gio launch " + str(desktop)])
+
     def test_bare_id_known_to_gtk_launch(self):
         (self.applications / "knownapp.desktop").write_text(
             "[Desktop Entry]\nName=Known\nType=Application\nExec=x\n"

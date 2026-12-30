@@ -21,13 +21,16 @@ fi
 # gtk-launch resolves a bare id to a <id>.desktop file in the desktop-file search
 # path; "knows it" means such a file exists in one of those applications dirs.
 gtk_launch_knows() {
-    local id=$1 dir data_home=${XDG_DATA_HOME:-$HOME/.local/share}
+    local id=$1 selected=${2:-} dir data_home=${XDG_DATA_HOME:-$HOME/.local/share}
     local -a dirs
     IFS=: read -ra dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
     for dir in "$data_home" "${dirs[@]}" \
         "$data_home/flatpak/exports/share" /var/lib/flatpak/exports/share; do
         [[ $dir == /* ]] || continue
-        [ -f "$dir/applications/$id.desktop" ] && return 0
+        [[ -f "$dir/applications/$id.desktop" ]] || continue
+        # The first installed match is the file gtk-launch would select.
+        [[ -z $selected || $selected -ef "$dir/applications/$id.desktop" ]]
+        return
     done
     return 1
 }
@@ -37,10 +40,11 @@ gtk_launch_knows() {
 case "$target" in
     *.desktop)
         if [ -f "$target" ]; then
-            case "$target" in
-                */applications/*) exec gtk-launch "$(basename "$target" .desktop)" ;;
-                *) exec gio launch "$target" ;;
-            esac
+            desktop_id=${target##*/}
+            if gtk_launch_knows "${desktop_id%.desktop}" "$target"; then
+                exec gtk-launch "${desktop_id%.desktop}"
+            fi
+            exec gio launch "$target"
         fi
         ;;
 esac
