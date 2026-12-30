@@ -210,6 +210,17 @@ for source in "$libmatekbd_artifacts"/libmatekbd_*.dsc "$libmatekbd_artifacts"/l
     fi
     cp "$source" "$destination"
 done
+# The Users app's rebuilt source (password strength as advice, #669).
+user_admin_artifacts=${SPACED_MATE_USER_ADMIN_ARTIFACT_DIR:-$ROOT/build/mate-user-admin/artifacts}
+for source in "$user_admin_artifacts"/mate-user-admin_*.dsc "$user_admin_artifacts"/mate-user-admin_*.orig.tar.* "$user_admin_artifacts"/mate-user-admin_*.debian.tar.*; do
+    [[ -f "$source" ]] || { echo "Missing corresponding mate-user-admin source: $source" >&2; exit 1; }
+    destination="$source_stage/${source##*/}"
+    published="$source_dir/${source##*/}"
+    if [[ -e "$published" ]] && ! cmp -s "$source" "$published"; then
+        echo "Refusing to replace published source bytes: $published" >&2; exit 1
+    fi
+    cp "$source" "$destination"
+done
 # The elogind power-action crash fix is shipped with its complete source.
 elogind_artifacts=${SPACED_ELOGIND_ARTIFACT_DIR:-$ROOT/build/elogind/artifacts}
 for source in "$elogind_artifacts"/elogind_*.dsc "$elogind_artifacts"/elogind_*.orig.tar.* "$elogind_artifacts"/elogind_*.debian.tar.*; do

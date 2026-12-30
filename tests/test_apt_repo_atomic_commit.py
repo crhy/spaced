@@ -106,6 +106,13 @@ COMPONENTS = {
                     "libmatekbd_1.26.1.orig.tar.xz",
                     "libmatekbd_1.26.1-2+spaced27.1.debian.tar.xz"),
     },
+    "SPACED_MATE_USER_ADMIN_ARTIFACT_DIR": {
+        "version": "1.7.0-2+spaced27.1",
+        "debs": [("mate-user-admin", "amd64")],
+        "sources": ("mate-user-admin_1.7.0-2+spaced27.1.dsc",
+                    "mate-user-admin_1.7.0.orig.tar.gz",
+                    "mate-user-admin_1.7.0-2+spaced27.1.debian.tar.xz"),
+    },
     "SPACED_BRISK_MENU_ARTIFACT_DIR": {
         "version": "0.7.0-1+spaced{release}",
         "debs": [("mate-applet-brisk-menu", "amd64")],

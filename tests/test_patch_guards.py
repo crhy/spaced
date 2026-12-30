@@ -26,6 +26,7 @@ BUILD = {
     "marco": "build-marco.sh",
     "mate-control-center": "build-mate-control-center.sh",
     "mate-panel": "build-mate-panel.sh",
+    "mate-user-admin": "build-mate-user-admin.sh",
 }
 
 
