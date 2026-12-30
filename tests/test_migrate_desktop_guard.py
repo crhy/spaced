@@ -239,6 +239,23 @@ class MigrateDesktopGuardTests(unittest.TestCase):
 
     # --- migrate_menu_editor ------------------------------------------------------
 
+    def test_menu_editor_is_unique_per_layout(self):
+        path = self.config / 'mate-applications.menu'
+        editor = '<Filename>mozo.desktop</Filename>'
+        other = '<Filename>pluma.desktop</Filename>'
+        comment = '<!-- ' + editor + ' -->'
+        for first in ('mozo', 'menulibre'):
+            path.write_text('<Menu><Layout>' + comment +
+                            f'<Filename>{first}.desktop</Filename>' + other +
+                            '<Filename>alacarte.desktop</Filename>' + editor +
+                            '</Layout><Layout>' + editor + '</Layout></Menu>')
+            migration.migrate_menu_editor(path)
+            self.assertEqual(path.read_text(), '<Menu><Layout>' + comment +
+                             editor + other + '</Layout><Layout>' + editor + '</Layout></Menu>')
+            before = path.stat().st_ino
+            migration.migrate_menu_editor(path)
+            self.assertEqual(path.stat().st_ino, before)
+
     def test_migrate_menu_editor_swaps_both_launches_to_mozo(self):
         path = self.config / 'mate-applications.menu'
         path.write_text(
