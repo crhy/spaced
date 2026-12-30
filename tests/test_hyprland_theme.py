@@ -563,6 +563,23 @@ class DockPresetTests(unittest.TestCase):
 
 
 class DockSuperviseTests(unittest.TestCase):
+    def test_empty_or_incomplete_profile_never_starts_a_dock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            wanted = root / "dock-wanted"
+            fake = root / "cairo-dock"
+            fake.write_text('#!/bin/sh\ntouch "$RUNS"\nrm -f "$WANTED"\n')
+            fake.chmod(0o755)
+            env = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}",
+                       RUNS=str(root / "runs"), WANTED=str(wanted))
+            for record in ("\n", "/tmp/partial"):
+                with self.subTest(record=record):
+                    wanted.write_text(record)
+                    subprocess.run([str(OVERLAY / "usr/lib/spaced-linux/spaced-dock-supervise"),
+                                    str(wanted), str(root / "log")], env=env, check=True, timeout=5)
+                    self.assertFalse((root / "runs").exists())
+
+
     def test_dock_is_restarted_while_wanted_and_stops_when_not(self):
         import tempfile
         tmp = Path(tempfile.mkdtemp())
