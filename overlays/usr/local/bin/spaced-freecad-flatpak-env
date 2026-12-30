@@ -22,6 +22,7 @@ fi
 # Inspect both layers before writing. A failure is not an empty configuration.
 # Preserve explicit logging preferences rather than replacing all Qt rules.
 # --show returns GKeyFile syntax; only this key in Environment matters here.
+user_rule_present=false
 for scope in --system --user; do
     current=$("$flatpak_binary" override "$scope" --show "$app") || exit 1
     logging=$(printf '%s\n' "$current" | awk '
@@ -32,10 +33,15 @@ for scope in --system --user; do
         printf 'FreeCAD workaround: keeping custom QT_LOGGING_RULES in %s overrides; add %s if affected by #425.\n' "$scope" "$rule" >&2
         exit 1
     fi
+    if [ "$scope" = --user ] && [ "$logging" = "QT_LOGGING_RULES=$rule" ]; then
+        user_rule_present=true
+    fi
 done
 
 # Let Flatpak merge the single key so unrelated permissions and environment
-# variables survive. Write completion only after a successful override.
-"$flatpak_binary" override --user "--env=QT_LOGGING_RULES=$rule" "$app"
+# variables survive. An existing matching user rule needs no write.
+if ! "$user_rule_present"; then
+    "$flatpak_binary" override --user "--env=QT_LOGGING_RULES=$rule" "$app"
+fi
 mkdir -p "$state_dir"
 touch "$marker"

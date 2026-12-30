@@ -79,9 +79,17 @@ esac
         self.assertFalse(any('--env=' in call for call in self.calls()))
 
     def test_existing_correct_rule_is_accepted(self):
-        result = self.run_helper(USER_OVERRIDE=f'[Environment]\nQT_LOGGING_RULES={RULE}')
+        result = self.run_helper(USER_OVERRIDE=f'[Environment]\nQT_LOGGING_RULES={RULE}',
+                                 WRITE_FAIL='1')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(self.marker.exists())
+        self.assertEqual(self.calls(), [f'override --system --show {APP}',
+                                        f'override --user --show {APP}'])
+
+    def test_system_rule_alone_still_installs_the_user_override(self):
+        result = self.run_helper(SYSTEM_OVERRIDE=f'[Environment]\nQT_LOGGING_RULES={RULE}')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls()[-1], f'override --user --env=QT_LOGGING_RULES={RULE} {APP}')
 
     def test_dangling_override_symlink_is_not_followed(self):
         overrides = self.root / 'data/flatpak/overrides'
