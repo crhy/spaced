@@ -8,6 +8,7 @@ state_dir=${XDG_CONFIG_HOME:-$HOME/.config}/spaced
 state_file=$state_dir/audio-state
 profile_state_file=$state_dir/audio-card-profiles
 unavailable_default=''
+awaiting_fallback=false
 
 wait_for_pulse() {
     for _ in {1..30}; do
@@ -115,6 +116,14 @@ save_current() {
     local current volume mute sink _
     current=$(read_current) || return 0
     read -r volume mute sink _ <<< "$current"
+    # A missing or dummy default at login is not a user selection. Learn
+    # the first real fallback before tracking subsequent output changes.
+    if "$awaiting_fallback"; then
+        awaiting_fallback=false
+        if [ "$sink" != "$saved_sink" ]; then
+            unavailable_default=$sink
+        fi
+    fi
     if [ -n "$unavailable_default" ]; then
         [ "$sink" != "$unavailable_default" ] || return 0
         unavailable_default=''
@@ -152,8 +161,10 @@ if { read -r saved_volume saved_mute saved_sink saved_channels < "$state_file"; 
         if [ "$saved_mute" = yes ]; then mute=1; else mute=0; fi
         pactl set-sink-mute "$target" "$mute" >/dev/null 2>&1 || true
     else
-        unavailable_default=$(pactl get-default-sink 2>/dev/null) || exit 0
-        [ -n "$unavailable_default" ] || exit 0
+        unavailable_default=$(pactl get-default-sink 2>/dev/null) || unavailable_default=''
+        case "$unavailable_default" in
+            ''|auto_null) awaiting_fallback=true ;;
+        esac
     fi
 else
     # Start a new profile at 50%. Later logins restore the saved choice,

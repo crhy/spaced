@@ -36,6 +36,10 @@ class AudioRestoreTests(unittest.TestCase):
 case "$1" in
     info) exit 0 ;;
     get-default-sink)
+        if [ -e "$TEST_STATE/fail-once" ]; then
+            rm "$TEST_STATE/fail-once"
+            exit 1
+        fi
         cat "$TEST_STATE/default"
         [ "${FAIL_DEFAULT:-0}" = 0 ] || exit 1 ;;
     get-sink-volume)
@@ -124,6 +128,25 @@ esac
         self.state.write_text('85 no unplugged-usb\n')
         self.assertEqual(self.run_helper(), ['set-default-sink unplugged-usb'])
         self.assertEqual(self.state.read_text(), '85 no unplugged-usb\n')
+
+    def test_missing_device_survives_transient_fallback_failure(self):
+        saved = '85 no unplugged-usb\n'
+        self.state.write_text(saved)
+        (self.root / 'fail-once').touch()
+        self.run_helper()
+        self.assertEqual(self.state.read_text(), saved)
+        (self.root / 'fail-once').touch()
+        self.env['NEXT_DEFAULT'] = 'headphones'
+        self.run_helper()
+        self.assertEqual(self.state.read_text(), '50 no headphones\n')
+
+    def test_dummy_fallback_does_not_replace_missing_output(self):
+        saved = '85 no unplugged-usb\n'
+        self.state.write_text(saved)
+        self.default.write_text('auto_null\n')
+        self.env['NEXT_DEFAULT'] = 'speakers'
+        self.run_helper()
+        self.assertEqual(self.state.read_text(), saved)
 
     def test_new_selection_replaces_unavailable_preference(self):
         self.state.write_text('85 no unplugged-usb\n')
