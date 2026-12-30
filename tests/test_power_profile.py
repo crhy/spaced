@@ -73,6 +73,20 @@ class PowerProfileTests(unittest.TestCase):
         self.assertEqual("balanced", self.read("firmware/acpi/platform_profile"))
         self.assertEqual("on", self.read("bus/pci/devices/0000:01:00.0/power/control"))
 
+    def test_the_nvidia_card_driving_the_screen_is_never_put_to_sleep(self):
+        self.laptop(on_charger=True)
+        self.write("bus/pci/devices/0000:01:00.0/drm/card1/card1-eDP-1/status", "connected")
+        self.run_script()
+        self.plug(on_charger=False)
+        self.assertEqual("on", self.read("bus/pci/devices/0000:01:00.0/power/control"))
+        self.assertEqual("low-power", self.read("firmware/acpi/platform_profile"))
+
+    def test_the_lock_wait_is_bounded(self):
+        # udev runs this synchronously: an unbounded flock would stall udev.
+        text = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("flock -w 10 9 || exit 0", text)
+        self.assertNotIn("flock 9\n", text)
+
     def test_booting_on_battery_still_restores_the_systems_own_values(self):
         self.laptop(on_charger=False)
         self.run_script()

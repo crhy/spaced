@@ -78,6 +78,14 @@ write_value() { # write_value <path below ROOT> <value>
     printf '%s\n' "$2" > "$ROOT$1" 2>/dev/null || true
 }
 
+drives_display() { # drives_display <pci device dir>
+    local status
+    for status in "$1"/drm/card*/card*-*/status; do
+        [ "$(read_first "$status")" = connected ] && return 0
+    done
+    return 1
+}
+
 battery_settings() {
     local path value
     while IFS=$'\t' read -r path value; do
@@ -88,7 +96,9 @@ battery_settings() {
             */platform_profile)
                 offered "$ROOT${path}_choices" low-power && write_value "$path" low-power ;;
             */power/control)
-                write_value "$path" auto ;;
+                # Never ask the card that shows the picture to sleep (review
+                # 2026-12-30): only a card with no connected screen gets auto.
+                drives_display "$ROOT${path%/power/control}" || write_value "$path" auto ;;
         esac
     done < "$DEFAULTS"
 }
@@ -104,7 +114,9 @@ source=$(power_source)
 [ "$source" = none ] && exit 0
 mkdir -p "$STATE" || exit 0
 # Exclusive: udev can deliver the battery and charger events together.
-exec 9>"$STATE/lock" && flock 9
+# A bounded wait: udev runs this synchronously, and a stuck earlier run must not
+# hold every later power-supply event until udev's own timeout.
+exec 9>"$STATE/lock" && flock -w 10 9 || exit 0
 # The first run records the system's own values; later runs restore them.
 [ -s "$DEFAULTS" ] || current_settings > "$DEFAULTS"
 [ "$(read_first "$STATE/applied" 2>/dev/null)" = "$source" ] && exit 0

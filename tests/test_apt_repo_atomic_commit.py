@@ -208,7 +208,8 @@ def make_deb(out_dir, package, version, arch, control_version=None):
             "Architecture: %s" % arch,
             "Maintainer: Spaced APT atomicity test <apt-atomicity@spaced.lan>",
             "Description: a08-07 fixture",
-        ] + (["Spaced-Fork-Commit: %s" % brisk_fork_commit()]
+        ] + (["Spaced-Fork-Commit: %s" % brisk_fork_commit(),
+              "Depends: mate-panel (>= 1.22.0), libgtk-3-0t64 (>= 3.19.12)"]
              if package == "mate-applet-brisk-menu" else [])) + "\n"
         with open(os.path.join(debian, "control"), "w") as fh:
             fh.write(control)

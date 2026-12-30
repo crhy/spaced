@@ -8,4 +8,4 @@ Depends: libc6
 Description: Small Windows network discovery responder for Spaced
  wsdd2 1.8.7 from Devuan's source with Spaced's UTF-8 SOAP fix, installed as
  /usr/lib/spaced-linux/wsdd2. spaced-wsdd runs it instead of the Python wsdd
- (about 29 MB less memory) and falls back to Python wsdd when it cannot serve.
+ (about 29 MB less memory); a start that does not serve fails in the log.
