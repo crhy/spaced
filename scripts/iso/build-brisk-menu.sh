@@ -20,7 +20,7 @@ FORK_REPO=https://github.com/crhy/brhysk-menu
 # Pinned fork with per-category deduplication, the app actions in the menu itself, Favorites, dark-theme auto,
 # the application-directory watcher, the owner-leak fix, the two-menus fix and
 # the translations as normal files of the repository (no submodule).
-FORK_COMMIT=2123ae01ae85de8cd93dd72e296df5cea1bfbcd5
+FORK_COMMIT=9afa3f7f98b5ddf53ed01cb091e0419c2efbc6ef
 VERSION=0.7.0-1+spaced$(cat "$ROOT/VERSION")
 SOURCE=brisk-menu
 PACKAGE=mate-applet-brisk-menu
