@@ -1,0 +1,61 @@
+#!/bin/bash
+# Share an administrator's own Flatpak apps with everyone on this computer
+# (crhy/spaced#670). Until 1.27 Spaced installed apps per user, so a second
+# account saw none of them. Run once at login: every app installed only for
+# this user from a Spaced remote (flathub, spaced-github) is installed in the
+# system installation and the per-user copy is removed. The app's data in
+# ~/.var/app stays where it is. Members of the sudo group install system-wide
+# without a password (Debian's flatpak polkit rule); a standard user cannot,
+# so their apps stay theirs. Offline or a failed install: nothing is removed
+# and the next login tries again.
+set -u
+real_flatpak=${SPACED_FLATPAK_REAL:-/usr/bin/flatpak}
+state=${XDG_CONFIG_HOME:-$HOME/.config}/spaced
+marker=$state/flatpak-shared-v1
+[ -x "$real_flatpak" ] || exit 0
+[ -e "$marker" ] && exit 0
+printf '%s\n' ${SPACED_USER_GROUPS:-$(id -nG 2>/dev/null)} | grep -qx sudo || exit 0
+
+notify() { command -v notify-send >/dev/null 2>&1 && notify-send -i system-software-install "$@" 2>/dev/null; true; }
+
+apps=$("$real_flatpak" list --user --app --columns=application,branch,origin 2>/dev/null) || exit 0
+if [ -z "$apps" ]; then
+    mkdir -p "$state" && : > "$marker"
+    exit 0
+fi
+system_remotes=$("$real_flatpak" remotes --system --columns=name 2>/dev/null)
+
+notify "Sharing your apps" "Apps you installed are being made available to everyone on this computer."
+moved=0 kept=0 failed=0
+while IFS=$'\t' read -r app branch origin; do
+    [ -n "$app" ] || continue
+    ref="$app//$branch"
+    case $origin in
+        flathub|spaced-github) ;;
+        *) kept=$((kept + 1)); continue ;;   # another remote: leave it per user
+    esac
+    if ! printf '%s\n' "$system_remotes" | grep -qx "$origin"; then
+        kept=$((kept + 1)); continue
+    fi
+    if ! "$real_flatpak" info --system "$ref" >/dev/null 2>&1; then
+        if ! "$real_flatpak" install --system -y --noninteractive "$origin" "$ref" >/dev/null 2>&1; then
+            failed=$((failed + 1)); continue
+        fi
+    fi
+    # The shared copy exists: drop the user's copy, keeping its data.
+    if "$real_flatpak" uninstall --user -y --noninteractive "$ref" >/dev/null 2>&1; then
+        moved=$((moved + 1))
+    else
+        failed=$((failed + 1))
+    fi
+done <<< "$apps"
+# Runtimes only the removed user copies needed.
+"$real_flatpak" uninstall --user --unused -y --noninteractive >/dev/null 2>&1 || true
+
+if [ "$failed" -eq 0 ]; then
+    mkdir -p "$state" && : > "$marker"
+    notify "Your apps are shared" "$moved app(s) are now available to everyone on this computer.$([ "$kept" -gt 0 ] && printf ' %s from other sources stay yours.' "$kept")"
+else
+    notify "Some apps are not shared yet" "$failed app(s) could not be moved (are you online?). Spaced tries again at your next login."
+fi
+exit 0

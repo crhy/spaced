@@ -9,18 +9,22 @@ args=("$@")
 install_command=false
 bundle_index=
 
-ensure_remote() {
-    local name=$1
+ensure_remote() { # ensure_remote <name> <--user|--system>
+    local name=$1 where=$2
     local descriptor="/usr/share/flatpak/remotes.d/$name.flatpakrepo"
 
     # Drain the list so an early match cannot cause SIGPIPE under pipefail.
-    "$real_flatpak" remotes --user --columns=name 2>/dev/null |
+    "$real_flatpak" remotes "$where" --columns=name 2>/dev/null |
         grep -Fx -- "$name" >/dev/null && return 0
     [[ -r $descriptor ]] || {
         printf 'flatpak: missing signed remote definition: %s\n' "$descriptor" >&2
         return 1
     }
-    "$real_flatpak" remote-add --user --if-not-exists "$name" "$descriptor"
+    if [[ $where == --user ]]; then
+        "$real_flatpak" remote-add --user --if-not-exists "$name" "$descriptor"
+    else
+        "$real_flatpak" remote-add --system --if-not-exists "$name" "$descriptor"
+    fi
 }
 
 apply_app_env() {
@@ -69,12 +73,14 @@ for index in "${!args[@]}"; do
     esac
 done
 
-# Spaced Linux uses a per-user Flatpak model. Make the familiar
-# `flatpak install REMOTE APP_ID` command self-healing if the login-time
-# registration has not yet added one of the supported signed remotes.
+# Apps are shared by everyone on the computer (crhy/spaced#670): an install
+# goes to the system installation unless the command names another. Members of
+# the sudo group are not asked for a password (Debian's flatpak polkit rule);
+# a standard user is asked for an administrator's. Make the familiar
+# `flatpak install REMOTE APP_ID` command self-healing if a supported signed
+# remote is missing.
 if [[ $install_command == true ]]; then
-    scope=--user
-    (( EUID == 0 )) && scope=--system
+    scope=--system
     remote_scope=$scope
     named_remote='' install_index=-1 operands=()
     for index in "${!args[@]}"; do
@@ -88,11 +94,13 @@ if [[ $install_command == true ]]; then
             *) operands+=("${args[$index]}") ;;
         esac
     done
-    # Only per-user installs need a per-user remote, including explicit --user.
-    [[ -z $named_remote || $remote_scope != --user ]] || ensure_remote "$named_remote"
+    # The user or system installation needs its own copy of the remote.
+    if [[ -n $named_remote ]] && [[ $remote_scope == --user || $remote_scope == --system ]]; then
+        ensure_remote "$named_remote" "$remote_scope"
+    fi
     # Both remotes exist for the system and for each user, and Flatpak then asks
-    # which one to use, even with -y (issue #521). Answer it: the user's own, or
-    # the system for root. Another remote may exist in one place only: leave it.
+    # which one to use, even with -y (issue #521). Answer it: the shared system
+    # installation. Another remote may exist in one place only: leave it.
     if [[ -n $scope ]] && { [[ -n $named_remote ]] ||
         [[ ${#operands[@]} == 1 && ${operands[0]} =~ ^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+){2,}$ &&
            ! -e ${operands[0]} ]]; }; then

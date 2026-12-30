@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Share apps with every user
+Comment=Make apps an administrator installed for themselves available to everyone on this computer (once)
+Exec=/usr/local/bin/spaced-flatpak-share
+NoDisplay=true
+OnlyShowIn=MATE;
+X-MATE-Autostart-Delay=60
+X-MATE-Autostart-Phase=Application

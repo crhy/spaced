@@ -59,25 +59,28 @@ class FlatpakTests(Harness):
         return self.log().strip()
 
     def test_flathub_installs_without_a_question(self):
+        # Apps are shared by every user (#670): the system installation, for
+        # a regular user as for root.
         self.assertEqual(self.install('install', '-y', 'flathub', 'org.gnome.Characters'),
-                         'install --user -y flathub org.gnome.Characters')
+                         'install --system -y flathub org.gnome.Characters')
         self.assertEqual(self.install('install', 'flathub', 'org.a.B', uid=0),
                          'install --system flathub org.a.B')
-        self.assertEqual(self.install('install', '-y', 'org.a.B'), 'install --user -y org.a.B')
+        self.assertEqual(self.install('install', '-y', 'org.a.B'), 'install --system -y org.a.B')
 
     def test_existing_remote_at_start_of_long_list_is_not_added_again(self):
         # More than a pipe buffer follows the match. An early reader exit
         # gives the writer SIGPIPE and makes the pipeline fail under pipefail.
         self.assertEqual(self.install('install', 'flathub', 'org.a.B', long_list=True),
-                         'install --user flathub org.a.B')
+                         'install --system flathub org.a.B')
 
-    def test_only_user_installs_check_per_user_remotes(self):
+    def test_user_and_system_installs_check_their_own_remotes(self):
         for options in (('--system',), ('--installation=extra',),
                         ('--installation', 'extra'), ('--user',)):
             with self.subTest(options=options):
                 args = ('install', *options, 'flathub', 'org.a.B')
                 self.assertEqual(self.install(*args), ' '.join(args))
-                self.assertEqual((self.root / 'queried').exists(), options == ('--user',))
+                self.assertEqual((self.root / 'queried').exists(),
+                                 options in (('--user',), ('--system',)))
 
     def test_an_explicit_or_unknown_place_is_left_alone(self):
         for args in (('install', '--system', 'flathub', 'org.a.B'),
