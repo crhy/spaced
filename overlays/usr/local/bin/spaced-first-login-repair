@@ -9,8 +9,14 @@ fi
 /usr/local/bin/spaced-flatpak-theme-migration || true
 # Give the Orca Slicer Flatpak the WebKit environment its setup wizard needs (#423).
 # Successful application is recorded once; failures retry at the next login.
-/usr/local/bin/spaced-flatpak-app-env || true
-/usr/local/bin/spaced-freecad-flatpak-env || true
+# Skip starting Bash for completed migrations. Keep versions in sync with the helpers.
+app_state=${SPACED_APP_STATE_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/spaced}
+if [ ! -e "$app_state/flatpak-app-env-11.26.3" ]; then
+  /usr/local/bin/spaced-flatpak-app-env || true
+fi
+if [ ! -e "$app_state/freecad-flatpak-env-11.26.3" ]; then
+  /usr/local/bin/spaced-freecad-flatpak-env || true
+fi
 # Spaced metathemes shipped CursorTheme=Adwaita through 11.26.1, which replaced
 # the distribution's red xkill cursor when an existing user selected a theme.
 # Repair only that known old value while a Spaced metatheme is active; leave an
