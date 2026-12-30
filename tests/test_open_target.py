@@ -74,6 +74,16 @@ class OpenTargetTests(unittest.TestCase):
         self.invoke("knownapp")
         self.assertEqual(self.calls(), ["gtk-launch knownapp"])
 
+    def test_desktop_id_with_suffix_is_resolved_once(self):
+        name = "org.example.Editor.desktop"
+        (self.applications / name).touch()
+        self.invoke(name, cwd=self.root)
+        self.assertEqual(self.calls(), ["gtk-launch org.example.Editor"])
+        # An explicit local file still wins over the installed ID.
+        (self.root / name).touch()
+        self.invoke(name, cwd=self.root)
+        self.assertEqual(self.calls()[-1], "gio launch " + name)
+
     def test_bare_ids_follow_custom_data_search_paths(self):
         data = self.root / "user data"
         shared = self.root / "shared apps"

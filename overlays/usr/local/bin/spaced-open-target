@@ -49,8 +49,8 @@ esac
 case "$target" in
     */*) : ;;
     *)
-        if gtk_launch_knows "$target"; then
-            exec gtk-launch "$target"
+        if gtk_launch_knows "${target%.desktop}"; then
+            exec gtk-launch "${target%.desktop}"
         fi
         ;;
 esac
