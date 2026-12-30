@@ -157,7 +157,7 @@ kill_stale_gsettings_monitors() {
 # watchers, never re-theme the desktop over and over.
 supervise() {
     local child_pid='' status delay cutoff
-    local -a restarts=() kept=()
+    local -a restarts=() kept=() restart_env=()
     # Linux delivers TERM on supervisor death, including SIGKILL. setpriv
     # and setsid both exec in place, keeping this shell as the parent.
     local -a child_env=(SPACED_THEME_MONITOR_CHILD=1 SPACED_THEME_MONITOR_SUPERVISOR_PID=$$)
@@ -173,7 +173,7 @@ supervise() {
     }
     trap 'supervise_stop; exit 0' HUP INT TERM
     while :; do
-        setsid setpriv --pdeathsig TERM env "${child_env[@]}" "$0" 8>&- &
+        setsid setpriv --pdeathsig TERM env "${child_env[@]}" "${restart_env[@]}" "$0" 8>&- &
         child_pid=$!
         wait "$child_pid"
         status=$?
@@ -182,7 +182,7 @@ supervise() {
         # The next child belongs to the same session: it must not repeat the
         # login sequence (stale watcher sweep, restores, full theme switch,
         # palette publish, state save).
-        child_env+=(SPACED_THEME_MONITOR_RESTART=1)
+        restart_env=(SPACED_THEME_MONITOR_RESTART=1)
         restarts+=("$(date +%s)")
         cutoff=$(( $(date +%s) - 600 ))
         kept=()
