@@ -39,7 +39,9 @@ case "$1" in
     get-sink-volume)
         [ "${FAIL_READ:-0}" = 0 ] || exit 1
         printf 'Volume: front-left: 32768 / %s%% / -18.06 dB%s\\n' "${VOLUME:-50}" "${RIGHT:+, front-right: 1 / $RIGHT% / x}" ;;
-    get-sink-mute) printf 'Mute: %s\\n' "${MUTE:-no}" ;;
+    get-sink-mute)
+        [ "${FAIL_MUTE:-0}" = 0 ] || { echo "Mute: no"; exit 1; }
+        printf 'Mute: %s\\n' "${MUTE:-no}" ;;
     set-default-sink)
         printf '%s\\n' "$*" >> "$TEST_STATE/commands"
         grep -Fxq -- "$2" "$TEST_STATE/sinks" || exit 1
@@ -229,6 +231,12 @@ esac
             'set-card-profile alsa_card.usb-PD6 output:iec958-stereo'), 2)
         self.assertIn('alsa_card.usb-PD6 output:iec958-stereo',
                       self.profiles.read_text())
+
+    def test_failed_mute_query_does_not_save_partial_output(self):
+        self.state.write_text('45 yes speakers\n')
+        self.env['FAIL_MUTE'] = '1'
+        self.run_helper()
+        self.assertEqual(self.state.read_text(), '45 yes speakers\n')
 
     def test_unchanged_sink_state_is_not_replaced(self):
         self.state.write_text('50 no speakers\n')

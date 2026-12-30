@@ -31,8 +31,10 @@ read_current() {
         channels+=${channels:+,}$level
     done
     [ -n "$volume" ] || return 1
-    mute=$(pactl get-sink-mute "$sink" 2>/dev/null | awk '{print $2; exit}')
-    case "$mute" in yes|no) ;; *) return 1 ;; esac
+    text=$(pactl get-sink-mute "$sink" 2>/dev/null) || return 1
+    # LC_ALL=C gives a single "Mute: yes" or "Mute: no" line.
+    [[ $text =~ ^Mute:[[:blank:]]+(yes|no)[[:blank:]]*$ ]] || return 1
+    mute=${BASH_REMATCH[1]}
     # The fourth field exists only for channels that differ.
     [ -n "$unequal" ] || channels=''
     printf '%s %s %s%s\n' "$volume" "$mute" "$sink" "${channels:+ $channels}"
