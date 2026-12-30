@@ -425,7 +425,7 @@ declare -A SHOT_APP=(
     [linux-dark]="pluma /etc/os-release"
     [macos]="yelp"
     [win311]="mate-calc"
-    [winxp]="eom /usr/share/backgrounds/spaced"
+    [winxp]="eom /usr/share/backgrounds/spaced/solarsystem.jpg"
     [win7]="spaced-monitor"
     [win7-aero-dark]="atril /usr/share/spaced-linux/print-test/spaced-testpage-a4.pdf"
     [ubuntu]="mate-disk-usage-analyzer"
@@ -437,6 +437,13 @@ declare -A SHOT_APP=(
     [hyprland]="spaced-gpu-manager"
     [hyprspaced]="ccsm"
     [based-spaced]="mozo"
+)
+
+# Window places per theme, "Caja x y w h|app x y w h" (default: Caja 470 60
+# 900 520, the app keeps its size at 820 300). XP shows more of its desktop
+# around smaller windows, so the hills, sky and Start menu read as Windows XP.
+declare -A SHOT_GEOM=(
+    [winxp]="560 70 620 380|1240 330 600 420"
 )
 
 # ------------------------------------------------------------- theme shots
@@ -509,11 +516,18 @@ for id in "${THEMES[@]}"; do
         fail "$id: Caja and $app_name opened"
         continue
     fi
+    if [ -n "${SHOT_GEOM[$id]:-}" ]; then
+        # shellcheck disable=SC2086  # four numbers each
+        move_window "$CAJA_ID" ${SHOT_GEOM[$id]%%|*}
+        # shellcheck disable=SC2086
+        move_window "$TERM_ID" ${SHOT_GEOM[$id]#*|}
+    else
     move_window "$CAJA_ID" 470 60 900 520
     if [ "$app_name" = terminal ]; then
         move_window "$TERM_ID" 700 350 860 500
     else
         move_window "$TERM_ID" 820 300 -1 -1  # the app keeps its own size
+    fi
     fi
     gui_cmd "xdotool windowactivate --sync $TERM_ID" >/dev/null 2>&1 || true
     sleep 4
