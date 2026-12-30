@@ -153,6 +153,25 @@ esac
                          ['remote-add', 'remotes'])
         self.assertEqual(len(calls), 3, calls)
 
+    def test_remotes_becoming_available_during_final_wait_are_detected(self):
+        (self.bindir / "sleep").unlink()  # Replace only the sandbox symlink.
+        self.stub('sleep', """
+elapsed=0
+if [[ -f "$TEST_STATE/elapsed" ]]; then
+    read -r elapsed < "$TEST_STATE/elapsed"
+fi
+elapsed=$((elapsed + $1))
+echo "$elapsed" > "$TEST_STATE/elapsed"
+if (( elapsed == 180 )); then
+    printf 'flathub\\nspaced-github\\n' > "$TEST_STATE/remotes"
+fi
+""")
+        result = self.run_helper({'ADD_WORKS': '0'})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.state / 'elapsed').read_text().strip(), '180')
+        self.assertEqual(self.calls()[-1], 'remotes --user --columns=name')
+        self.assertFalse((self.state / 'logger-calls').exists())
+
     def test_unregistrable_remotes_keep_the_retry_loop_running(self):
         timeout = shutil.which('timeout')
         self.assertIsNotNone(timeout)

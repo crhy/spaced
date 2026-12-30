@@ -37,6 +37,9 @@ while [ "$elapsed" -lt 180 ]; do
     [ "$delay" -gt 30 ] && delay=30
 done
 
+# Check once after the last wait before reporting a failure.
+add_missing_remotes && exit 0
+
 logger -t spaced-enable-flatpak-remotes \
     "Flathub or spaced-github could not be registered during login"
 exit 1
