@@ -2022,7 +2022,7 @@ assert "as_zoom_in_button = <Shift><Super>Button4" in compiz_text \
 
 brisk_build = Path("scripts/iso/build-brisk-menu.sh").read_text(encoding="utf-8")
 assert "FORK_REPO=https://github.com/crhy/brhysk-menu" in brisk_build and \
-       "FORK_COMMIT=8f6e8ad3371c7d94f7cc810599ed04805755ee35" in brisk_build, \
+       "FORK_COMMIT=2123ae01ae85de8cd93dd72e296df5cea1bfbcd5" in brisk_build, \
     "the Brisk Menu build does not pin the crhy/brhysk-menu fork (issue #354)"
 assert not Path("patches/brisk-menu").exists(), \
     "the Brisk Menu fixes live in the fork, not in patches/brisk-menu"
