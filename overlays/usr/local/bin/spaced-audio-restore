@@ -18,18 +18,23 @@ wait_for_pulse() {
 }
 
 read_current() {
-    local sink text volume mute channels
+    local sink text mute level volume='' channels='' unequal=''
     sink=$(pactl get-default-sink 2>/dev/null || true)
     case "$sink" in ''|auto_null) return 1 ;; esac
     text=$(pactl get-sink-volume "$sink" 2>/dev/null)
     # Every channel, so a left/right balance comes back too (issue #570).
-    channels=$(grep -o '[0-9]\+%' <<< "$text" | tr -d '%' | paste -sd,)
-    volume=${channels%%,*}
+    while [[ $text =~ ([0-9]+)% ]]; do
+        level=${BASH_REMATCH[1]}
+        text=${text#*"$level%"}
+        [ -n "$volume" ] || volume=$level
+        [ "$level" = "$volume" ] || unequal=1
+        channels+=${channels:+,}$level
+    done
+    [ -n "$volume" ] || return 1
     mute=$(pactl get-sink-mute "$sink" 2>/dev/null | awk '{print $2; exit}')
-    [[ "$volume" =~ ^[0-9]+$ ]] || return 1
     case "$mute" in yes|no) ;; *) return 1 ;; esac
     # The fourth field exists only for channels that differ.
-    [ "$(tr ',' '\n' <<< "$channels" | sort -u | wc -l)" -gt 1 ] || channels=''
+    [ -n "$unequal" ] || channels=''
     printf '%s %s %s%s\n' "$volume" "$mute" "$sink" "${channels:+ $channels}"
 }
 

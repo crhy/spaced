@@ -230,6 +230,16 @@ esac
         self.assertIn('alsa_card.usb-PD6 output:iec958-stereo',
                       self.profiles.read_text())
 
+    def test_equal_channels_keep_compact_state(self):
+        self.env.update(VOLUME='0', RIGHT='0')
+        self.run_helper()
+        self.assertEqual(self.state.read_text(), '0 no speakers\n')
+
+    def test_late_channel_difference_preserves_all_levels(self):
+        self.env.update(VOLUME='50', RIGHT='50% / x, rear-left: 1 / 105')
+        self.run_helper()
+        self.assertEqual(self.state.read_text(), '50 no speakers 50,50,105\n')
+
     def test_a_left_right_balance_is_saved_and_restored(self):
         # issue #570
         self.state.write_text('40 no speakers 40,60\n')
