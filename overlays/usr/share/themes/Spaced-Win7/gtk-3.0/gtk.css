@@ -410,3 +410,137 @@ check:checked, radio:checked {
     border-color: #1d6fb8;
     color: #ffffff;
 }
+
+/* #619: the Brhysk Windows 7 layout. Its program list is the white left pane
+ * of the real Start menu: dark text and a light-blue rollover. Scoped to the
+ * layout, so the classic Brisk list above keeps its blue pane. */
+window.brisk-menu.brisk-layout.win7 .apps-list,
+window.brisk-menu.brisk-layout.win7 .apps-list viewport,
+window.brisk-menu.brisk-layout.win7 .apps-list flowboxchild,
+window.brisk-menu.brisk-layout.win7 .apps-list button,
+window.brisk-menu.brisk-layout.win7 .apps-list button.flat {
+    background-color: #ffffff;
+    background-image: none;
+    color: #17212b;
+    text-shadow: none;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+window.brisk-menu.brisk-layout.win7 .apps-list button:hover,
+window.brisk-menu.brisk-layout.win7 .apps-list button:focus,
+window.brisk-menu.brisk-layout.win7 .apps-list flowboxchild:selected button {
+    background-color: #dbeaf7;
+    background-image: none;
+    color: #17212b;
+    border-color: #7da2ce;
+}
+
+window.brisk-menu.brisk-layout.win7 .apps-list label,
+window.brisk-menu.brisk-layout.win7 .apps-list box {
+    /* The icon box too: symbolic icons take this colour. */
+    color: #17212b;
+    text-shadow: none;
+}
+
+/* Brhysk's Windows 7 Start menu (#619): Aero glass frame and right column (a
+ * tinted pane over Compiz blur under a compositor, a solid sky blue without
+ * one), the white program list, the picture over the places, the search box
+ * bottom-left and the Shut down button. */
+window.brisk-menu.brisk-layout.win7 {
+    background-color: #2f5f8e;
+    background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 40%);
+    border: 1px solid rgba(0, 0, 0, 0.65);
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+    padding: 0;
+}
+window.brisk-menu.brisk-layout.win7.composited {
+    background-color: rgba(42, 88, 135, 0.6);
+}
+window.brisk-menu.brisk-layout.win7 #layout-start-left {
+    border: 1px solid #8ea4c1;
+    border-radius: 3px;
+    margin: 8px 0 0 8px;
+}
+window.brisk-menu.brisk-layout.win7 #layout-side {
+    padding: 4px 8px;
+    min-width: 150px;
+}
+window.brisk-menu.brisk-layout.win7 #layout-side button {
+    background: none;
+    border: 1px solid transparent;
+    box-shadow: none;
+    border-radius: 3px;
+    padding: 4px 8px;
+}
+window.brisk-menu.brisk-layout.win7 #layout-side button label {
+    color: #ffffff;
+    text-shadow: 0 0 6px rgba(0, 0, 0, 0.9), 0 1px 1px rgba(0, 0, 0, 0.7);
+}
+window.brisk-menu.brisk-layout.win7 #layout-side button:hover {
+    background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.30), rgba(255, 255, 255, 0.10));
+    border-color: rgba(255, 255, 255, 0.45);
+}
+window.brisk-menu.brisk-layout.win7 #layout-side separator {
+    background-color: rgba(255, 255, 255, 0.25);
+    margin: 2px 8px;
+}
+window.brisk-menu.brisk-layout.win7 .user-picture {
+    border: 3px solid rgba(255, 255, 255, 0.85);
+    border-radius: 4px;
+}
+window.brisk-menu.brisk-layout.win7 .all-apps {
+    background: none;
+    border: none;
+    box-shadow: none;
+    padding: 4px 8px;
+}
+window.brisk-menu.brisk-layout.win7 #layout-session {
+    padding: 8px;
+}
+window.brisk-menu.brisk-layout.win7 entry#layout-search,
+window.brisk-menu.brisk-layout.win7 #layout-search {
+    background-image: none;
+    background-color: #ffffff;
+    color: #000000;
+    border: 1px solid #5d7a9c;
+    border-radius: 2px;
+    min-height: 24px;
+}
+window.brisk-menu.brisk-layout.win7 #layout-session button {
+    background-image: linear-gradient(to bottom, #f2f5f8, #d6e0ea 50%, #c3d1df);
+    border: 1px solid #3c5675;
+    border-radius: 3px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+    padding: 2px 10px;
+}
+window.brisk-menu.brisk-layout.win7 #layout-session button label,
+window.brisk-menu.brisk-layout.win7 #layout-session button image {
+    color: #1e1e1e;
+    text-shadow: none;
+}
+/* The glass column shows the window's tint, not the theme's sidebar fill. */
+window.brisk-menu.brisk-layout.win7 #layout-side,
+window.brisk-menu.brisk-layout.win7 #layout-side box,
+window.brisk-menu.brisk-layout.win7 #layout-side scrolledwindow,
+window.brisk-menu.brisk-layout.win7 #layout-side viewport,
+window.brisk-menu.brisk-layout.win7 #layout-session,
+window.brisk-menu.brisk-layout.win7 > box {
+    background-color: transparent;
+    background-image: none;
+}
+window.brisk-menu.brisk-layout.win7 #layout-start-left,
+window.brisk-menu.brisk-layout.win7 #layout-start-left box {
+    background-color: #ffffff;
+}
+window.brisk-menu.brisk-layout.win7 .all-apps label,
+window.brisk-menu.brisk-layout.win7 .all-apps image {
+    color: #17212b;
+    text-shadow: none;
+}
+window.brisk-menu.brisk-layout.win7 box#layout-start-left,
+window.brisk-menu.brisk-layout.win7 box#layout-start-left > separator {
+    background-color: #ffffff;
+    background-image: none;
+}

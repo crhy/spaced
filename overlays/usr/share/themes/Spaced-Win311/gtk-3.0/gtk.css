@@ -109,3 +109,24 @@ check:checked,
 check:indeterminate {
     border-radius: 0;
 }
+
+/* Brhysk's Program Manager (#619): bare icons with their names under them,
+ * as in a Windows 3.1 program group; the selected name is navy. */
+window.brisk-menu.brisk-layout.win311 .apps-list button {
+    background: none;
+    border: none;
+    box-shadow: none;
+    border-radius: 0;
+}
+window.brisk-menu.brisk-layout.win311 .apps-list flowboxchild:selected button label,
+window.brisk-menu.brisk-layout.win311 .apps-list button:focus label {
+    background-color: #000080;
+    color: #ffffff;
+}
+/* Program Manager's own title bar: navy, white bold name. */
+window.brisk-menu.brisk-layout.win311 .title {
+    background-color: #000080;
+    color: #ffffff;
+    font-weight: bold;
+    padding: 2px 6px;
+}

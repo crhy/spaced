@@ -40,6 +40,7 @@ class OrcaFlatpakEnvTests(unittest.TestCase):
         (self.bindir / 'logger').chmod(0o755)
         self.env = dict(os.environ, HOME=str(self.state),
                         XDG_CONFIG_HOME=str(self.config),
+                        XDG_DATA_HOME=str(self.state / "data"),
                         SPACED_FLATPAK_REAL=str(self.fake_flatpak),
                         PATH=str(self.bindir) + ':' + os.environ['PATH'])
 
@@ -95,6 +96,24 @@ class OrcaFlatpakEnvTests(unittest.TestCase):
             self.assertIn(variable, self.calls()[0])
         self.assertEqual({line.split()[-1] for line in self.calls()}, {APP_ID})
         self.assertTrue(self.marker.exists())
+
+    def test_linked_override_is_left_alone_until_removed(self):
+        overrides = self.state / 'data/flatpak/overrides'
+        overrides.parent.mkdir(parents=True)
+        overrides.symlink_to(self.state / 'external')
+        for link in (overrides, overrides / APP_ID):
+            if link != overrides:
+                overrides.mkdir()
+                link.symlink_to(self.state / 'missing')
+            with self.subTest(link=link):
+                result = self.run_helper()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(self.marker.exists())
+                self.assertEqual(self.calls(), [])
+                self.assertTrue(link.is_symlink())
+            link.unlink()
+        self.assertEqual(self.run_helper().returncode, 0)
+        self.assertEqual(self.calls(), [OVERRIDE])
 
     def test_a_second_login_does_not_repeat_the_call(self):
         self.run_helper()

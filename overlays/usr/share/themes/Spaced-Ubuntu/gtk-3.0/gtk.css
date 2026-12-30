@@ -188,3 +188,73 @@ check:checked, radio:checked {
     border-color: #c34113;
     color: #ffffff;
 }
+
+/* #619: the Brhysk Ubuntu layout is an app grid. Its tiles sit on the
+ * aubergine pane like Ubuntu's own grid: no tile background, white names, a
+ * soft rounded highlight under the pointer. */
+window.brisk-menu.brisk-layout.ubuntu .apps-list flowboxchild,
+window.brisk-menu.brisk-layout.ubuntu .apps-list button,
+window.brisk-menu.brisk-layout.ubuntu .apps-list box,
+window.brisk-menu.brisk-layout.ubuntu .apps-list image,
+window.brisk-menu.brisk-layout.ubuntu .apps-list label {
+    background-color: transparent;
+    background-image: none;
+    border-color: transparent;
+    box-shadow: none;
+    color: #ffffff;
+}
+
+window.brisk-menu.brisk-layout.ubuntu .apps-list button:hover,
+window.brisk-menu.brisk-layout.ubuntu .apps-list button:focus,
+window.brisk-menu.brisk-layout.ubuntu .apps-list flowboxchild:selected button {
+    background-color: rgba(255,255,255,0.14);
+    border-radius: 12px;
+}
+
+/* Brhysk's Ubuntu app grid (#619): GNOME's overview over the whole screen,
+ * dimmed (translucent over Compiz blur, solid without a compositor), the
+ * search pill at the top and a centred grid of large icons. */
+window.brisk-menu.brisk-layout.ubuntu {
+    background-color: #1d1d1d;
+    border: none;
+    border-radius: 0;
+}
+window.brisk-menu.brisk-layout.ubuntu.composited {
+    background-color: rgba(22, 22, 22, 0.86);
+}
+window.brisk-menu.brisk-layout.ubuntu entry#layout-search,
+window.brisk-menu.brisk-layout.ubuntu #layout-search {
+    background-image: none;
+    background-color: #3a3a3a;
+    color: #ffffff;
+    border: none;
+    border-radius: 18px;
+    min-height: 32px;
+    box-shadow: none;
+}
+/* The theme's .view background must not paint a tile behind each app. */
+window.brisk-menu.brisk-layout.ubuntu .apps-list,
+window.brisk-menu.brisk-layout.ubuntu .apps-list.view,
+window.brisk-menu.brisk-layout.ubuntu .apps-list flowboxchild,
+window.brisk-menu.brisk-layout.ubuntu .apps-list button,
+window.brisk-menu.brisk-layout.ubuntu .apps-list button.flat,
+window.brisk-menu.brisk-layout.ubuntu .apps-list box,
+window.brisk-menu.brisk-layout.ubuntu box,
+window.brisk-menu.brisk-layout.ubuntu scrolledwindow,
+window.brisk-menu.brisk-layout.ubuntu viewport {
+    background-color: transparent;
+    background-image: none;
+}
+window.brisk-menu.brisk-layout.ubuntu .apps-list button {
+    border: none;
+    box-shadow: none;
+    border-radius: 14px;
+    padding: 8px;
+}
+window.brisk-menu.brisk-layout.ubuntu .apps-list button label {
+    color: #ffffff;
+}
+window.brisk-menu.brisk-layout.ubuntu .apps-list button:hover,
+window.brisk-menu.brisk-layout.ubuntu .apps-list flowboxchild:selected button {
+    background-color: rgba(255, 255, 255, 0.10);
+}

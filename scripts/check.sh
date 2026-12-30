@@ -295,7 +295,7 @@ assert "QT_QPA_PLATFORMTHEME=gtk3" in application_theming \
     and "QT_STYLE_OVERRIDE=Fusion" in application_theming, \
     "Qt applications do not have a complete cross-toolkit control style (issue #78)"
 assert {"bluez", "bluez-tools"}.issubset(packages), "Bluetooth stack is not included by default (issue #77)"
-assert {"avahi-daemon", "libnss-mdns", "smbclient", "wsdd"}.issubset(packages), \
+assert {"avahi-daemon", "libnss-mdns", "smbclient"}.issubset(packages), \
     "mDNS network discovery or SMB diagnostics are missing (issue #80)"
 assert {package for package in packages if "systemd" in package} == \
     {"systemd-standalone-sysusers", "systemd-standalone-tmpfiles"}, \
@@ -864,12 +864,13 @@ system_flathub = (root / "usr/share/flatpak/remotes.d/flathub.flatpakrepo").read
 assert "[Flatpak Repo]" in system_flathub and "Url=https://dl.flathub.org/repo/" in system_flathub \
     and "GPGKey=" in system_flathub, \
     "Bazaar cannot enumerate the catalog without a trusted system Flathub remote"
-assert "update-desktop-database" in flatpak_wrapper and "xdg-desktop-menu forceupdate" in flatpak_wrapper, \
-    "Flatpak installs do not refresh the desktop application menu"
+assert "update-desktop-database" not in flatpak_wrapper and "xdg-desktop-menu" not in flatpak_wrapper, \
+    "the flatpak wrapper no longer force-refreshes the menu; Brhysk Menu's " \
+    "application-directory watcher notices new exports itself"
 flatpak_xsession = (root / "etc/X11/Xsession.d/25spaced-flatpak-exports").read_text(encoding="utf-8")
 flatpak_profile = (root / "etc/profile.d/spaced-flatpak-exports.sh").read_text(encoding="utf-8")
 for environment in (flatpak_xsession, flatpak_profile):
-    assert "$HOME/.local/share/flatpak/exports/share" in environment, \
+    assert "${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/exports/share" in environment, \
         "user Flatpak exports are absent from XDG_DATA_DIRS"
     assert "/var/lib/flatpak/exports/share" in environment, \
         "system Flatpak exports are absent from XDG_DATA_DIRS"
@@ -1001,7 +1002,10 @@ assert "os-prober" in packages, "GRUB cannot detect other operating systems with
 # feature asserted here (tests/test_samba_network_dispatcher.py,
 # tests/test_samba_network_gate.py). Making it first-party is a separate, riskier
 # slice of issue #302; only the terminal action moved in this release.
-assert {"samba", "caja-share", "wsdd"}.issubset(packages), \
+assert "wsdd" not in packages and "spaced-wsdd2 (= " in \
+    Path("packages/spaced-meta/DEBIAN/control").read_text(encoding="utf-8"), \
+    "Windows discovery must come from Spaced's wsdd2 only, not the Python wsdd (issue #650)"
+assert {"samba", "caja-share"}.issubset(packages), \
     "Caja cannot share folders with Windows computers (issue #253)"
 # Issue #302: the Caja folder right-click terminal action is first-party, so the
 # upstream caja-open-terminal package must not come back into the image set.
@@ -1082,7 +1086,8 @@ assert ipp_usb_init.exists() and "etc/init.d/ipp-usb" in local_packages, \
     "ipp-usb has no sysvinit init script shipped by the settings package (issue #495)"
 ipp_usb_init_text = ipp_usb_init.read_text(encoding="utf-8")
 assert "### BEGIN INIT INFO" in ipp_usb_init_text \
-    and "/usr/sbin/ipp-usb" in ipp_usb_init_text and "standalone" in ipp_usb_init_text, \
+    and "/usr/sbin/ipp-usb" in ipp_usb_init_text and "-- udev" in ipp_usb_init_text \
+    and "ipp_usb_device_present || exit 0" in ipp_usb_init_text, \
     "the ipp-usb init script is not a sysvinit script that runs the daemon (issue #495)"
 settings_postinst_495 = Path("packages/spaced-mate-default-settings/DEBIAN/postinst").read_text(encoding="utf-8")
 assert "update-rc.d ipp-usb defaults" in iso_configure_hook \
@@ -1610,8 +1615,9 @@ assert "Exec=/usr/local/bin/spaced-desktop-icon-repair\n" in icon_repair_before_
     and "X-MATE-Autostart-Phase=Panel" in icon_repair_before_caja, \
     "Desktop icon positions are not repaired before Caja starts (issue #184)"
 icon_repair_autostart = (root / "etc/xdg/autostart/spaced-desktop-icon-repair.desktop").read_text(encoding="utf-8")
-assert "spaced-desktop-icon-repair --watch" in icon_repair_autostart, \
-    "Desktop icon repair does not follow monitor layout changes (issue #184)"
+icon_repair_extension = (root / "usr/share/caja-python/extensions/spaced-desktop-icon-repair.py").read_text(encoding="utf-8")
+assert "Hidden=true" in icon_repair_autostart and "module.start_watching()" in icon_repair_extension, \
+    "Desktop icon repair does not follow monitor layout changes inside Caja (issues #184, #651)"
 
 flatpak_entries = root / "usr/local/bin/spaced-flatpak-desktop-entries"
 flatpak_entries_text = flatpak_entries.read_text(encoding="utf-8")
@@ -1793,14 +1799,18 @@ assert "org.mate.panel.toplevel.background:/org/mate/panel/toplevels/$id/backgro
 assert 'case "$panel_position"' in switcher and "left)" in switcher \
     and "x-right" in switcher, \
     "theme switcher does not place vertical panels"
-assert 'brisk_dark=${panel_dark:-$dark}' in switcher, \
-    "theme switcher cannot keep a light application theme readable on a dark panel"
+assert "com.solus-project.brisk-menu dark-theme" not in switcher, \
+    "the theme switcher must not push the menu dark theme; Brhysk Menu's " \
+    "dark-theme is auto and follows the desktop theme itself"
 assert '/usr/local/bin/spaced-theme-opacity "$THEME_ID"' in switcher, \
     "theme switching does not apply theme-owned compositor opacity"
 assert opacity_helper_path.stat().st_mode & 0o111, \
     "theme compositor opacity helper is not executable"
-assert 'WIN7_RULES = (("class=Brisk-menu", 90), ("type=Dock", 78))' in opacity_helper \
+# #619: the menu draws its own Aero glass (alpha window over Compiz blur); the
+# old whole-window Brisk fade stays owned, so upgraded systems lose it on switch.
+assert 'WIN7_RULES = (("type=Dock", 78),)' in opacity_helper \
     and '"class=Brisk-menu", "type=Dock"' in opacity_helper \
+    and 'GLASS_MENU_THEME_IDS' in opacity_helper \
     and 'if match not in OWNED_MATCHES' in opacity_helper, \
     "Windows 7 compositor glass rules are missing or overwrite user rules"
 assert 'return (0.78, 0.60)' in opacity_helper \
@@ -1903,8 +1913,7 @@ frame_scale_watch = frame_scale_watch_path.read_text(encoding="utf-8")
 assert frame_scale_watch_path.stat().st_mode & 0o111, \
     "the frame-scale watcher is not executable"
 assert "gsettings monitor org.mate.interface window-scaling-factor" in frame_scale_watch \
-    and "xprop -root -spy" in frame_scale_watch \
-    and "RESOURCE_MANAGER*" in frame_scale_watch, \
+    and "xprop -root -spy -len 1 RESOURCE_MANAGER" in frame_scale_watch, \
     "the frame-scale watcher does not follow both scale-change event sources"
 assert "read -r -u 3 -t" in frame_scale_watch \
     and "gsettings set" not in frame_scale_watch, \
@@ -2025,14 +2034,12 @@ assert "as_zoom_in_button = <Shift><Super>Button4" in compiz_text \
     and "as_zoom_out_button = <Shift><Super>Button5" in compiz_text, \
     "the ezoom wheel chord that takes the grab has moved"
 
-brisk_patch = Path("patches/brisk-menu/0001-add-spaced-context-actions.patch").read_text(encoding="utf-8")
-assert all(action in brisk_patch for action in
-           ("_Properties", "_Uninstall", "Check for _Updates", "Change _Icon")), \
-    "the Brisk patch is missing an application context action (issue #354)"
-assert "g_object_ref(info)" in brisk_patch and "g_object_unref(info)" in brisk_patch, \
-    "the Brisk patch does not preserve application-info ownership (issue #354)"
-assert len(Path("patches/brisk-menu/sources.sha256").read_text(encoding="utf-8").split()) == 6, \
-    "the Brisk Menu source archives are not pinned by SHA-256"
+brisk_build = Path("scripts/iso/build-brisk-menu.sh").read_text(encoding="utf-8")
+assert "FORK_REPO=https://github.com/crhy/brhysk-menu" in brisk_build and \
+       "FORK_COMMIT=17a81f5428f032e1516db43b8fe411c322718b52" in brisk_build, \
+    "the Brisk Menu build does not pin the crhy/brhysk-menu fork (issue #354)"
+assert not Path("patches/brisk-menu").exists(), \
+    "the Brisk Menu fixes live in the fork, not in patches/brisk-menu"
 for brisk_script, needle in (("scripts/iso/build-marco-chroot.sh", "build-brisk-menu.sh"),
                              ("scripts/iso/build-local-packages.sh", "stage-brisk-menu.sh"),
                              ("scripts/build-apt-repo.sh", "brisk_artifacts"),
@@ -2434,6 +2441,9 @@ assert "Replace Working NVIDIA Driver" in nvidia_installer \
 
 fastfetch_logo = (root / "usr/share/fastfetch/logos/spaced-linux.txt").read_text(encoding="utf-8")
 assert "~**+<{{{{{{{{)+~~" in fastfetch_logo, "fastfetch logo is not the current Spaced ASCII art"
+fastfetch_config = (root / "etc/fastfetch/config.jsonc").read_text(encoding="utf-8")
+assert '"disableLinewrap": true' in fastfetch_config, \
+    "fastfetch must cut long info lines at the terminal edge, or they wrap under the logo"
 
 # Issue #375: print-ready sticker assets under artwork/stickers/. Every master
 # keeps its separate cut-line layer, and the exports must match the stated
@@ -2605,7 +2615,7 @@ fi
 # Cairo-Dock launcher files intentionally carry its legacy Container,
 # Order, and "Icon Type" keys, which are not freedesktop desktop keys.
 find overlays -name '*.desktop' -type f \
-    ! -path '*/cairo-dock/launchers/*' \
+    ! -path '*/cairo-dock/launchers/*' ! -path '*/cairo-dock/macos-launchers/*' \
     -exec desktop-file-validate {} +
 
 # Spaced Linux must use Devuan repositories exclusively.

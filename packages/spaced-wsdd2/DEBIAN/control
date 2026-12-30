@@ -1,0 +1,11 @@
+Package: spaced-wsdd2
+Version: 1:1.27-1
+Section: net
+Priority: optional
+Architecture: amd64
+Maintainer: Spaced Linux Team
+Depends: libc6
+Description: Small Windows network discovery responder for Spaced
+ wsdd2 1.8.7 from Devuan's source with Spaced's UTF-8 SOAP fix, installed as
+ /usr/lib/spaced-linux/wsdd2. spaced-wsdd runs it instead of the Python wsdd
+ (about 29 MB less memory) and falls back to Python wsdd when it cannot serve.

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Check for updates once a day and remember how many are waiting, so the login
+# notice can say so (#666). Nothing stays running. Never is absolute: when
+# /etc/spaced-update-autocheck says "never", this does nothing at all.
+SETTING=${SPACED_UPDATE_AUTOCHECK:-/etc/spaced-update-autocheck}
+STATE=${SPACED_UPDATE_STATE:-/var/lib/spaced-update}
+LOCK=${SPACED_UPDATE_LOCK:-/run/spaced-update.lock}
+[ "$(cat "$SETTING" 2>/dev/null)" = never ] && exit 0
+# Not on a phone hotspot or another connection with a data limit (#524).
+if gdbus call --system --dest org.freedesktop.NetworkManager \
+        --object-path /org/freedesktop/NetworkManager \
+        --method org.freedesktop.DBus.Properties.Get \
+        org.freedesktop.NetworkManager Metered 2>/dev/null | grep -qE 'uint32 [13]([^0-9]|$)'; then
+    exit 0
+fi
+mkdir -p "$STATE" || exit 0
+# Spaced Update's own lock: a check never runs while an update does.
+exec 9>"$LOCK"
+flock -w 600 9 || exit 0
+apt-get -qq -o Acquire::Languages=none update >/dev/null 2>&1 || exit 0
+count=$(apt-get -s -o Debug::NoLocking=1 dist-upgrade 2>/dev/null | grep -c '^Inst ')
+printf '%s\n' "$count" > "$STATE/pending.new" && mv -f "$STATE/pending.new" "$STATE/pending"

@@ -179,11 +179,8 @@ fi
 # can emit the current value immediately and can fire without a change.
 policy_watchers=()
 
-# No orphans: every watcher below is a subshell or pipeline whose own
-# `gsettings monitor` / `gdbus monitor` is its child, so killing only the
-# leaders left up to four monitors holding a session-bus connection after
-# logout. Kill the children first (pkill -P), then the leaders, exactly as
-# spaced-theme-monitor does; never pkill -f, which can match this script.
+# End helper children before their watchers so logout leaves no session
+# bus connections behind. The unlock monitor is a direct child.
 # shellcheck disable=SC2317,SC2329  # invoked by the trap 'cleanup_watchers' EXIT below
 cleanup_watchers() {
     local wpid pids=()
@@ -198,68 +195,151 @@ cleanup_watchers() {
 trap 'cleanup_watchers' EXIT
 trap 'exit 143' HUP INT TERM
 
-if [ "$power_policy_schema" = 1 ] && command -v xset >/dev/null 2>&1; then
-    for key in sleep-display-ac sleep-display-battery; do
-        (
-        prev_raw=$(gsettings get org.mate.power-manager "$key" 2>/dev/null) || prev_raw=""
-        if [[ "$prev_raw" =~ ^(uint32\ )?([0-9]+)$ ]]; then
-            prev="${BASH_REMATCH[2]}"
-        else
-            prev=""
-        fi
-        while IFS= read -r _; do
-            raw=$(gsettings get org.mate.power-manager "$key" 2>/dev/null) || continue
-            [[ "$raw" =~ ^(uint32\ )?([0-9]+)$ ]] || continue
-            new="${BASH_REMATCH[2]}"
-            # Spurious monitor line with no real change: reapply DPMS only.
-            [ "$new" = "$prev" ] && { apply_power_policy; continue; }
-            apply_power_policy transition "$prev" "$new"
-            prev="$new"
-        done < <(gsettings monitor org.mate.power-manager "$key" 2>/dev/null)
-        ) &
-        policy_watchers+=("$!")
-    done
+# Linux uptime is monotonic, includes suspend, and has centisecond precision.
+# Read it with shell builtins so the deadline needs no resident timer child.
+read_uptime() {
+    local uptime
+    read -r uptime _ < /proc/uptime
+    now_cs=$((10#${uptime/./}))
+}
+policy_interval_cs=30000
+policy_deadline=0
 
-    # If the user ticks the screensaver checkbox themselves while display
-    # sleep is Never, forget the remembered "was on" marker so a later
-    # Never -> timeout switch does not write the setting unexpectedly.
-    if gsettings list-schemas 2>/dev/null | grep -qx org.mate.screensaver; then
-        while IFS= read -r _; do
-            discard_stale_screensaver_state || true
-        done < <(gsettings monitor org.mate.screensaver idle-activation-enabled 2>/dev/null) &
-        policy_watchers+=("$!")
-    fi
+# The Flatpak document portal check used to be its own resident loop
+# (spaced-portal-guard waking every 15 s, #654). It lives here now: the mount
+# is checked with builtins on this loop's deadline, and the guard script runs
+# only to repair a lost or dead mount.
+portal_guard=/usr/lib/spaced-linux/spaced-portal-guard
+portal_mounts=/proc/self/mounts
+portal_interval_cs=1500
+portal_deadline=0
+portal_doc=${XDG_RUNTIME_DIR:-/run/user/$UID}/doc
+portal_mount_healthy() {
+    local mp fstype
+    while read -r _ mp fstype _; do
+        if [ "$fstype" = fuse.portal ] && [ "$mp" = "$portal_doc" ]; then
+            # Opening the directory catches a disconnected FUSE endpoint.
+            [ -d "$portal_doc" ] && { true < "$portal_doc"; } 2>/dev/null
+            return
+        fi
+    done < "$portal_mounts"
+    return 1
+}
+
+if [ "$power_policy_schema" = 1 ] && command -v xset >/dev/null 2>&1; then
+    # One dconf watch covers both power sources and the screensaver checkbox
+    # (#646; it replaced two gsettings monitors). Keep the previous timeouts
+    # separate so an AC event cannot fake a battery transition.
+    screensaver_schema=0
+    gsettings list-schemas 2>/dev/null | grep -qx org.mate.screensaver && screensaver_schema=1
+    (
+        declare -A previous=()
+        for key in sleep-display-ac sleep-display-battery; do
+            prev_raw=$(gsettings get org.mate.power-manager "$key" 2>/dev/null) || prev_raw=""
+            if [[ "$prev_raw" =~ ^(uint32\ )?([0-9]+)$ ]]; then
+                previous[$key]=${BASH_REMATCH[2]}
+            fi
+        done
+        display_timeout_changed() {
+            local key=$1 raw new prev
+            raw=$(gsettings get org.mate.power-manager "$key" 2>/dev/null) || return 0
+            [[ "$raw" =~ ^(uint32\ )?([0-9]+)$ ]] || return 0
+            new="${BASH_REMATCH[2]}"
+            prev=${previous[$key]:-}
+            # Spurious event with no real change: reapply DPMS only.
+            [ "$new" = "$prev" ] && { apply_power_policy; return 0; }
+            apply_power_policy transition "$prev" "$new"
+            previous[$key]=$new
+        }
+        # dconf prints a changed key's path, its value and a blank line; a
+        # reset directory arrives as its own path ending in "/".
+        while IFS= read -r path; do
+            case "$path" in
+                /org/mate/power-manager/sleep-display-ac|/org/mate/power-manager/sleep-display-battery)
+                    display_timeout_changed "${path##*/}" ;;
+                /org/mate/screensaver/idle-activation-enabled)
+                    # The user ticked the screensaver checkbox themselves
+                    # while display sleep is Never: forget the remembered
+                    # "was on" marker so a later Never -> timeout switch does
+                    # not write the setting unexpectedly.
+                    [ "$screensaver_schema" = 1 ] && { discard_stale_screensaver_state || true; } ;;
+                */)
+                    if [[ /org/mate/power-manager/ == "$path"* ]]; then
+                        display_timeout_changed sleep-display-ac
+                        display_timeout_changed sleep-display-battery
+                    fi
+                    if [ "$screensaver_schema" = 1 ] && [[ /org/mate/screensaver/ == "$path"* ]]; then
+                        discard_stale_screensaver_state || true
+                    fi ;;
+            esac
+        done < <(dconf watch /org/mate/ 2>/dev/null)
+    ) &
+    policy_watchers+=("$!")
 
     # Some drivers and power-manager events can restore X's default DPMS
     # state without changing either GSettings key. Reconcile infrequently so
     # Never remains authoritative without racing normal timeout management.
-    while sleep 300; do
-        apply_power_policy
-    done &
-    policy_watchers+=("$!")
+    read_uptime
+    policy_deadline=$((now_cs + policy_interval_cs))
+fi
+
+if [ -x "$portal_guard" ]; then
+    read_uptime
+    portal_deadline=$((now_cs + portal_interval_cs))
 fi
 
 command -v gdbus >/dev/null 2>&1 || exit 0
-# Run the unlock watcher as a tracked child so cleanup_watchers ends its
-# `gdbus monitor` as well, and wait for it in the background: a trapped signal
-# interrupts `wait` at once instead of after a foreground pipeline finishes.
-(
-    gdbus monitor --session --dest org.mate.ScreenSaver \
-        --object-path /org/mate/ScreenSaver 2>/dev/null |
-    while IFS= read -r event; do
-        case "$event" in
-            *'ActiveChanged (false,'*)
-                repair_outputs
-                if [ "$power_policy_schema" = 1 ] && command -v xset >/dev/null 2>&1; then
-                    apply_power_policy
-                fi
-                ;;
-        esac
-    done
-) &
-unlock_watcher=$!
-policy_watchers+=("$unlock_watcher")
-# End with the session: when the session bus goes away the unlock watcher
-# exits, and the EXIT trap then stops the remaining watchers.
-wait "$unlock_watcher"
+# Read unlock events in this shell. The dedicated descriptor leaves stdin
+# alone for repair commands and lets the EXIT trap stop the monitor even
+# if the session ends before the first event.
+exec 7< <(exec gdbus monitor --session --dest org.mate.ScreenSaver \
+    --object-path /org/mate/ScreenSaver 2>/dev/null)
+policy_watchers+=("$!")
+event_prefix=
+while :; do
+    read_args=()
+    read_uptime
+    # Check on every event, not just read timeouts: a busy session bus
+    # must not postpone reconciliation. Uptime also catches resume.
+    if [ "$policy_deadline" -ne 0 ] && [ "$now_cs" -ge "$policy_deadline" ]; then
+        apply_power_policy
+        read_uptime
+        policy_deadline=$((now_cs + policy_interval_cs))
+    fi
+    if [ "$portal_deadline" -ne 0 ] && [ "$now_cs" -ge "$portal_deadline" ]; then
+        portal_mount_healthy || "$portal_guard" --repair 7<&- </dev/null
+        read_uptime
+        portal_deadline=$((now_cs + portal_interval_cs))
+    fi
+    next_deadline=$policy_deadline
+    if [ "$portal_deadline" -ne 0 ] &&
+        { [ "$next_deadline" -eq 0 ] || [ "$portal_deadline" -lt "$next_deadline" ]; }; then
+        next_deadline=$portal_deadline
+    fi
+    if [ "$next_deadline" -ne 0 ]; then
+        remaining_cs=$((next_deadline - now_cs))
+        [ "$remaining_cs" -ge 1 ] || remaining_cs=1
+        printf -v read_timeout '%d.%02d' "$((remaining_cs / 100))" "$((remaining_cs % 100))"
+        read_args+=(-t "$read_timeout")
+    fi
+    IFS= read -r -u 7 "${read_args[@]}" event
+    read_status=$?
+    # Bash returns >128 for a timed-out read; EOF still ends the watcher.
+    if [ "$read_status" -gt 128 ]; then
+        event_prefix+=$event
+        continue
+    fi
+    [ "$read_status" -eq 0 ] || break
+    event=$event_prefix$event
+    event_prefix=
+    case "$event" in
+        *'ActiveChanged (false,'*)
+            repair_outputs
+            if [ "$power_policy_schema" = 1 ] && command -v xset >/dev/null 2>&1; then
+                apply_power_policy
+            fi
+            ;;
+    esac
+done
+# EOF on the session bus ends the watcher and triggers cleanup.
 exit 0

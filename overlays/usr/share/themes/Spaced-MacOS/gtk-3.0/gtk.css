@@ -95,3 +95,67 @@ check:checked {
 radio:checked {
     border-radius: 50%;
 }
+
+/* Brhysk's Launchpad (#619): the whole screen over a blurred, dimmed desktop
+ * (Compiz blur behind a translucent window), a small search field at the top
+ * centre and large icons with white names. No categories or session bar. */
+window.brisk-menu.brisk-layout.macos {
+    background-color: #2b2b30;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+window.brisk-menu.brisk-layout.macos.composited {
+    background-color: rgba(28, 28, 32, 0.38);
+}
+window.brisk-menu.brisk-layout.macos entry#layout-search,
+window.brisk-menu.brisk-layout.macos #layout-search {
+    background-image: none;
+    background-color: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 7px;
+    min-height: 24px;
+    box-shadow: none;
+}
+window.brisk-menu.brisk-layout.macos .apps-list,
+window.brisk-menu.brisk-layout.macos .apps-list flowboxchild,
+window.brisk-menu.brisk-layout.macos .apps-list viewport,
+window.brisk-menu.brisk-layout.macos scrolledwindow,
+window.brisk-menu.brisk-layout.macos viewport {
+    background-color: transparent;
+}
+window.brisk-menu.brisk-layout.macos .apps-list button {
+    background: none;
+    border: none;
+    box-shadow: none;
+    border-radius: 16px;
+    padding: 6px;
+}
+window.brisk-menu.brisk-layout.macos .apps-list button label {
+    color: #ffffff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+window.brisk-menu.brisk-layout.macos .apps-list button:hover,
+window.brisk-menu.brisk-layout.macos .apps-list flowboxchild:selected button {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+/* The theme's .view background must not paint a tile behind each app. */
+window.brisk-menu.brisk-layout.macos .apps-list,
+window.brisk-menu.brisk-layout.macos .apps-list.view,
+window.brisk-menu.brisk-layout.macos .apps-list flowboxchild,
+window.brisk-menu.brisk-layout.macos .apps-list button,
+window.brisk-menu.brisk-layout.macos .apps-list button.flat,
+window.brisk-menu.brisk-layout.macos .apps-list box,
+window.brisk-menu.brisk-layout.macos box,
+window.brisk-menu.brisk-layout.macos scrolledwindow,
+window.brisk-menu.brisk-layout.macos viewport {
+    background-color: transparent;
+    background-image: none;
+}
+
+window.brisk-menu.brisk-layout.macos .apps-list * {
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
+}

@@ -1,0 +1,21 @@
+#!/bin/sh
+# At login, say once that updates are ready, with a button that opens Spaced
+# Update (#666). The count comes from the daily check in
+# /etc/cron.daily/spaced-update-check; this one-shot reads a file and exits
+# when the notice closes. Never is absolute: "never" in
+# /etc/spaced-update-autocheck means no notice at all.
+SETTING=${SPACED_UPDATE_AUTOCHECK:-/etc/spaced-update-autocheck}
+PENDING=${SPACED_UPDATE_STATE:-/var/lib/spaced-update}/pending
+[ "$(cat "$SETTING" 2>/dev/null)" = never ] && exit 0
+count=$(cat "$PENDING" 2>/dev/null)
+case "$count" in ''|*[!0-9]*) exit 0 ;; esac
+[ "$count" -gt 0 ] || exit 0
+if [ "$count" -eq 1 ]; then
+    text="1 update is ready to install."
+else
+    text="$count updates are ready to install."
+fi
+choice=$(notify-send --app-name="Spaced Update" --icon=org.spacedlinux.SpacedUpdate \
+    --action=open="Open Spaced Update" "Updates are ready" "$text" 2>/dev/null)
+[ "$choice" = open ] && exec spaced-update
+exit 0

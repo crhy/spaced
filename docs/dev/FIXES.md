@@ -184,11 +184,11 @@ be validated in the source build environment before the ISO is published.
 
 ### Application launchers and shortcuts
 
-- Brisk's four Spaced context actions pass a desktop-file path as an argv
-  element to `spaced-app-action`; never interpolate launcher content into a
-  shell command. Flatpak and Debian package operations remain separate, and
-  icon changes create a per-user desktop override rather than modifying a
-  package-owned file (issue #354).
+- Brhysk Menu's four Spaced context actions run inside the menu itself
+  (crhy/brhysk-menu); the desktop-file path is passed as an argv element,
+  never interpolated into a shell command. Flatpak and Debian package
+  operations remain separate, and icon changes create a per-user desktop
+  override rather than modifying a package-owned file (issue #354).
 - MATE's application chooser must retain desktop-entry launch semantics with
   `gtk-launch <desktop-id>`. The separate file chooser uses
   `spaced-open-target` so executable scripts, shebang scripts and documents

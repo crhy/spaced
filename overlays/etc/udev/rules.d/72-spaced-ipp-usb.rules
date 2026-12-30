@@ -1,0 +1,5 @@
+# Start ipp-usb when an IPP-over-USB printer is plugged in (#648); it exits
+# by itself when the last one is removed. Same devices as Devuan's packaged
+# 71-ipp-usb.rules, whose systemd trigger does nothing on this system.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{ID_USB_INTERFACES}=="*:070104:*", RUN+="/etc/init.d/ipp-usb start"
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{ID_VENDOR_ID}=="03f0", ENV{ID_USB_INTERFACES}=="*:ff0901:*", RUN+="/etc/init.d/ipp-usb start"

@@ -35,11 +35,20 @@ class AudioRestoreTests(unittest.TestCase):
 [ "$LC_ALL" = C ] || exit 1
 case "$1" in
     info) exit 0 ;;
-    get-default-sink) cat "$TEST_STATE/default" ;;
+    get-default-sink)
+        if [ -e "$TEST_STATE/fail-once" ]; then
+            rm "$TEST_STATE/fail-once"
+            exit 1
+        fi
+        cat "$TEST_STATE/default"
+        [ "${FAIL_DEFAULT:-0}" = 0 ] || exit 1 ;;
     get-sink-volume)
         [ "${FAIL_READ:-0}" = 0 ] || exit 1
+        [ "${PARTIAL_VOLUME:-0}" = 0 ] || { echo "Volume: left: 1 / 30%"; exit 1; }
         printf 'Volume: front-left: 32768 / %s%% / -18.06 dB%s\\n' "${VOLUME:-50}" "${RIGHT:+, front-right: 1 / $RIGHT% / x}" ;;
-    get-sink-mute) printf 'Mute: %s\\n' "${MUTE:-no}" ;;
+    get-sink-mute)
+        [ "${FAIL_MUTE:-0}" = 0 ] || { echo "Mute: no"; exit 1; }
+        printf 'Mute: %s\\n' "${MUTE:-no}" ;;
     set-default-sink)
         printf '%s\\n' "$*" >> "$TEST_STATE/commands"
         grep -Fxq -- "$2" "$TEST_STATE/sinks" || exit 1
@@ -119,6 +128,25 @@ esac
         self.state.write_text('85 no unplugged-usb\n')
         self.assertEqual(self.run_helper(), ['set-default-sink unplugged-usb'])
         self.assertEqual(self.state.read_text(), '85 no unplugged-usb\n')
+
+    def test_missing_device_survives_transient_fallback_failure(self):
+        saved = '85 no unplugged-usb\n'
+        self.state.write_text(saved)
+        (self.root / 'fail-once').touch()
+        self.run_helper()
+        self.assertEqual(self.state.read_text(), saved)
+        (self.root / 'fail-once').touch()
+        self.env['NEXT_DEFAULT'] = 'headphones'
+        self.run_helper()
+        self.assertEqual(self.state.read_text(), '50 no headphones\n')
+
+    def test_dummy_fallback_does_not_replace_missing_output(self):
+        saved = '85 no unplugged-usb\n'
+        self.state.write_text(saved)
+        self.default.write_text('auto_null\n')
+        self.env['NEXT_DEFAULT'] = 'speakers'
+        self.run_helper()
+        self.assertEqual(self.state.read_text(), saved)
 
     def test_new_selection_replaces_unavailable_preference(self):
         self.state.write_text('85 no unplugged-usb\n')
@@ -204,6 +232,18 @@ esac
         self.assertIn('alsa_card.usb-PD6 output:iec958-stereo',
                       profiles.read_text())
 
+    def test_unchanged_card_profiles_are_not_replaced(self):
+        saved = self.state.with_name('audio-card-profiles')
+        saved.write_text(self.profiles.read_text())
+        original = self.root / 'original-profiles'
+        os.link(saved, original)
+        self.run_helper()
+        self.assertTrue(saved.samefile(original))
+        self.env['NEXT_PROFILE'] = 'alsa_card.usb-PD6 output:iec958-stereo'
+        self.run_helper()
+        self.assertFalse(saved.samefile(original))
+        self.assertIn(self.env['NEXT_PROFILE'], saved.read_text())
+
     def test_changed_hardware_profile_is_saved(self):
         self.env['NEXT_PROFILE'] = 'alsa_card.usb-PD6 output:iec958-stereo'
         self.run_helper()
@@ -229,6 +269,48 @@ esac
             'set-card-profile alsa_card.usb-PD6 output:iec958-stereo'), 2)
         self.assertIn('alsa_card.usb-PD6 output:iec958-stereo',
                       self.profiles.read_text())
+
+    def test_failed_query_with_partial_output_preserves_balance(self):
+        for failure in ('FAIL_DEFAULT', 'PARTIAL_VOLUME'):
+            with self.subTest(failure=failure):
+                saved = '40 no speakers 40,60\n'
+                self.state.write_text(saved)
+                self.env[failure] = '1'
+                self.run_helper()
+                del self.env[failure]
+                self.assertEqual(self.state.read_text(), saved)
+
+    def test_failed_mute_query_does_not_save_partial_output(self):
+        self.state.write_text('45 yes speakers\n')
+        self.env['FAIL_MUTE'] = '1'
+        self.run_helper()
+        self.assertEqual(self.state.read_text(), '45 yes speakers\n')
+
+    def test_unchanged_sink_state_is_not_replaced(self):
+        self.state.write_text('50 no speakers\n')
+        original = self.root / 'original'
+        os.link(self.state, original)
+        self.run_helper()
+        self.assertTrue(self.state.samefile(original))
+        self.env['RIGHT'] = '65'
+        self.run_helper()
+        self.assertFalse(self.state.samefile(original))
+        self.assertEqual(self.state.read_text(), '50 no speakers 50,65\n')
+
+    def test_incomplete_state_is_repaired_even_if_levels_match(self):
+        self.state.write_text('50 no speakers')
+        self.run_helper()
+        self.assertEqual(self.state.read_text(), '50 no speakers\n')
+
+    def test_equal_channels_keep_compact_state(self):
+        self.env.update(VOLUME='0', RIGHT='0')
+        self.run_helper()
+        self.assertEqual(self.state.read_text(), '0 no speakers\n')
+
+    def test_late_channel_difference_preserves_all_levels(self):
+        self.env.update(VOLUME='50', RIGHT='50% / x, rear-left: 1 / 105')
+        self.run_helper()
+        self.assertEqual(self.state.read_text(), '50 no speakers 50,50,105\n')
 
     def test_a_left_right_balance_is_saved_and_restored(self):
         # issue #570

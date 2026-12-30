@@ -1,0 +1,26 @@
+#!/bin/sh
+# The print queue applet is a 20 MB Python process that wakes about twice a
+# minute for the whole session. At login (mate-session sets
+# DESKTOP_AUTOSTART_ID) it starts only when this computer has a printer: a
+# CUPS queue, including driverless and network ones, or a USB printer plugged
+# in (#649). Started by hand it always runs. When CUPS cannot be asked, it
+# starts as before: a printer must never lose its notifications on a guess.
+real=/usr/bin/system-config-printer-applet
+sysfs=/sys
+
+has_printer() {
+    if queues=$(timeout 5 lpstat -e 2>/dev/null); then
+        [ -n "$queues" ] && return 0
+    else
+        return 0
+    fi
+    for iface in "$sysfs"/bus/usb/devices/*:*; do
+        [ "$(cat "$iface/bInterfaceClass" 2>/dev/null)" = 07 ] && return 0
+    done
+    return 1
+}
+
+if [ -n "${DESKTOP_AUTOSTART_ID:-}" ] && ! has_printer; then
+    exit 0
+fi
+exec "$real" "$@"

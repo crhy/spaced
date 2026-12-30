@@ -1,0 +1,59 @@
+ShellCheck - shell script analysis tool
+version: 0.11.0
+license: GNU General Public License, version 3
+website: https://www.shellcheck.net
+scripts/check.sh: line 2570: warning: command substitution: ignored null byte in input
+overlays/usr/share/applications/spaced-wine-run.desktop: warning: value "Application;" for key "Categories" in group "Desktop Entry" contains a deprecated value "Application"
+overlays/usr/share/applications/spaced-wine-run.desktop: hint: value "Application;" for key "Categories" in group "Desktop Entry" does not contain a registered main category; application might only show up in a "catch-all" section of the application menu
+overlays/usr/local/share/applications/steam.desktop: hint: value "Network;FileTransfer;Game;" for key "Categories" in group "Desktop Entry" contains more than one main category; application might appear more than once in the application menu
+overlays/usr/local/share/applications/steam.desktop: warning: key "X-KDE-RunOnDiscreteGpu" in group "Desktop Entry" is deprecated
+overlays/usr/local/share/applications/mate-volume-control.desktop: hint: value "GTK;Settings;HardwareSettings;AudioVideo;Audio;" for key "Categories" in group "Desktop Entry" contains more than one main category; application might appear more than once in the application menu
+overlays/usr/local/share/applications/mate-volume-control.desktop: hint: value "GTK;Settings;HardwareSettings;AudioVideo;Audio;" for key "Categories" in group "Desktop Entry" contains more than one main category; application might appear more than once in the application menu
+overlays/usr/local/share/applications/mate-user-admin.desktop: hint: value "GTK;Settings;System;" for key "Categories" in group "Desktop Entry" contains more than one main category; application might appear more than once in the application menu
+
+the hermetic test run failed (exit 1):
+ERROR: setUpClass (test_libadwaita_palette.PaletteGeneratorTests)
+ERROR: setUpClass (test_printer_state_reasons_diversion.PrinterStateReasonDiversionTests)
+ERROR: setUpClass (test_update_helper_cleanup_functions_guard.HelperCleanupFunctionsGuardTests)
+ERROR: setUpClass (test_update_helper_session_guard.HelperSessionGuardTests)
+  File "/usr/lib/python3.14/pathlib/__init__.py", line 1012, in mkdir
+    os.mkdir(self, mode)
+    ~~~~~~~~^^^^^^^^^^^^
+FileExistsError: [Errno 17] File exists: '/home/rhy/strata-fleet/repos/spaced/build'
+
+======================================================================
+ERROR: setUpClass (test_update_helper_session_guard.HelperSessionGuardTests)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/rhy/strata-fleet/repos/spaced/tests/test_update_helper_session_guard.py", line 60, in setUpClass
+    BUILD.mkdir(exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/pathlib/__init__.py", line 1012, in mkdir
+    os.mkdir(self, mode)
+    ~~~~~~~~^^^^^^^^^^^^
+FileExistsError: [Errno 17] File exists: '/home/rhy/strata-fleet/repos/spaced/build'
+
+----------------------------------------------------------------------
+Ran 2499 tests in 833.678s
+
+FAILED (errors=4, skipped=36)
+
+header subtitle contrast (Spaced Update):
+  Spaced-Clear           #b0b0b0 on #262626 -> 7.31
+  Spaced-Linux-Dark      #b3b3b3 on #333333 -> 6.25
+  Spaced-Linux-Light     #575757 on #ffffff -> 7.38
+  Spaced-MacOS           #565657 on #ffffff -> 7.49
+  Spaced-Win311          #343434 on #d0d0d0 -> 8.39
+  Spaced-WinXP           #3e3e3c on #f8f7f0 -> 10.32
+  Spaced-Win7            #515960 on #ffffff -> 7.28
+  Spaced-Win7Aero-Dark   #bbc2ca on #19293a -> 8.62
+  Spaced-Ubuntu          #616161 on #ffffff -> 6.31
+  Spaced-Mint            #b2b2b2 on #2f2f2f -> 6.57
+  Spaced-Win11-Light     #575757 on #ffffff -> 7.38
+  Spaced-Win11-Dark      #bcc0c7 on #172742 -> 8.57
+  Spaced-Geoworks        #454543 on #e8e8de -> 8.02
+  Spaced-Android         #b2b6b8 on #28363d -> 6.32
+  Spaced-Hyprland        #bdbdc6 on #1e152c -> 9.93
+  Spaced-HyprSpaced      #bdbdc6 on #1e152c -> 9.93
+A connection to the bus can't be made
+GATE_EXIT 1

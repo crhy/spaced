@@ -39,7 +39,7 @@ class PolicyTests(unittest.TestCase):
         actions = {a.attrib['id']: a for a in ET.parse(POLICY).getroot().findall('action')}
         self.assertEqual(set(actions),
                          {'com.spacedlinux.update', 'com.spacedlinux.update.refresh',
-                          'com.spacedlinux.update.sharing'})
+                          'com.spacedlinux.update.sharing', 'com.spacedlinux.update.autocheck'})
         for action_id, action in actions.items():
             defaults = action.find('defaults')
             self.assertEqual(defaults.findtext('allow_any'), 'auth_admin')
@@ -50,6 +50,9 @@ class PolicyTests(unittest.TestCase):
             if action_id.endswith('.sharing'):
                 self.assertEqual(defaults.findtext('allow_active'), 'auth_admin_keep')
                 filename = 'spaced-peer-limit'
+            if action_id.endswith('.autocheck'):  # #666
+                self.assertEqual(defaults.findtext('allow_active'), 'auth_admin_keep')
+                filename = 'spaced-update-autocheck'
             self.assertEqual(action.find('annotate').text,
                              str(Path('/usr/lib/spaced-linux') / filename))
 
@@ -223,7 +226,8 @@ class SharingDialogTests(unittest.TestCase):
         for current, new in [(2, 0), (0, 8), (8, 2)]:
             def respond(dialog):
                 box = dialog.get_content_area()
-                toggle = next(w for w in box if isinstance(w, gtk.CheckButton))
+                toggle = next(w for w in box if isinstance(w, gtk.CheckButton)
+                              and w.get_label().startswith('Share Spaced updates'))
                 spin = next(c for w in box if isinstance(w, gtk.Box)
                             for c in w if isinstance(c, gtk.SpinButton))
                 self.assertEqual(toggle.get_active(), bool(current))

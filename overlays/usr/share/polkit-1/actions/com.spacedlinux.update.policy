@@ -19,4 +19,10 @@
     <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/spaced-linux/spaced-peer-limit</annotate>
   </action>
+  <action id="com.spacedlinux.update.autocheck">
+    <description>Change automatic update checks</description>
+    <message>Authentication is required to change how this computer checks for updates</message>
+    <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/spaced-linux/spaced-update-autocheck</annotate>
+  </action>
 </policyconfig>

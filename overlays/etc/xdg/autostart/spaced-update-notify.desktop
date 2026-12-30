@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Spaced Update Notice
+Comment=Say when updates are ready to install
+Exec=/usr/lib/spaced-linux/spaced-update-notify
+OnlyShowIn=MATE;
+NoDisplay=true
+X-MATE-Autostart-Phase=Applications
+X-MATE-Autostart-Delay=90

@@ -24,6 +24,7 @@ byte-stable. sysvinit-only project: nothing systemd here.
 import base64
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -39,7 +40,7 @@ AMDGPU_TOP_CACHE = REPO_ROOT / "build/cache/external-artifacts/amdgpu-top_0.11.5
 AMDGPU_TOP_SHA256 = "4c35d39d6ce6e60cdd453a84d2c494b23bae6a2bd4d1ca99f33b82f778e46d82"
 LOCAL_PACKAGES = ("spaced-wallpapers", "spaced-themes",
                   "spaced-mate-default-settings", "spaced-nm-focus",
-                  "spaced-themer", "spaced-meta")
+                  "spaced-themer", "spaced-meta", "spaced-wsdd2")
 
 # One entry per component whose debs and sources build-apt-repo.sh stages.
 # "version" is the control Version the stage-*.sh scripts verify; "file_version"
@@ -106,11 +107,11 @@ COMPONENTS = {
                     "libmatekbd_1.26.1-2+spaced27.1.debian.tar.xz"),
     },
     "SPACED_BRISK_MENU_ARTIFACT_DIR": {
-        "version": "0.6.2-2+spaced12.26.4",
+        "version": "0.7.0-1+spaced{release}",
         "debs": [("mate-applet-brisk-menu", "amd64")],
-        "sources": ("brisk-menu_0.6.2-2+spaced12.26.4.dsc",
-                    "brisk-menu_0.6.2.orig.tar.xz",
-                    "brisk-menu_0.6.2-2+spaced12.26.4.debian.tar.xz"),
+        "sources": ("brisk-menu_0.7.0.dsc",
+                    "brisk-menu_0.7.0.orig.tar.xz",
+                    "brisk-menu_0.7.0-1+spaced{release}.debian.tar.xz"),
     },
     "SPACED_MATE_CONTROL_CENTER_ARTIFACT_DIR": {
         "version": "1.28.1-3+spaced27.1",
@@ -183,6 +184,12 @@ def amdgpu_top_cached():
     return AMDGPU_TOP_CACHE.is_file() and sha256(str(AMDGPU_TOP_CACHE)) == AMDGPU_TOP_SHA256
 
 
+def brisk_fork_commit():
+    """The pinned Brhysk commit, which stage-brisk-menu.sh requires in the deb."""
+    text = (REPO_ROOT / "scripts/iso/build-brisk-menu.sh").read_text(encoding="utf-8")
+    return re.search(r"^FORK_COMMIT=([0-9a-f]{40})$", text, re.M).group(1)
+
+
 def make_deb(out_dir, package, version, arch, control_version=None):
     """Build a minimal .deb named <package>_<version>_<arch>.deb.
 
@@ -201,7 +208,8 @@ def make_deb(out_dir, package, version, arch, control_version=None):
             "Architecture: %s" % arch,
             "Maintainer: Spaced APT atomicity test <apt-atomicity@spaced.lan>",
             "Description: a08-07 fixture",
-        ]) + "\n"
+        ] + (["Spaced-Fork-Commit: %s" % brisk_fork_commit()]
+             if package == "mate-applet-brisk-menu" else [])) + "\n"
         with open(os.path.join(debian, "control"), "w") as fh:
             fh.write(control)
         payload = os.path.join(stage, "usr", "share", "apt-atomicity-test")
@@ -429,6 +437,15 @@ class BuildAtomicCommitTests(unittest.TestCase):
         for env_name in COMPONENTS:
             env[env_name] = self.artifact_dirs[env_name]
         env["SPACED_COMPIZ_ARTIFACT_DIR"] = compiz_artifacts
+        # wsdd2 is compiled by `make marco`; a stand-in binary is enough here (#650).
+        wsdd2 = os.path.join(self.workspace.name, "wsdd2")
+        os.makedirs(wsdd2, exist_ok=True)
+        with open(os.path.join(wsdd2, "wsdd2"), "w") as fh:
+            fh.write("#!/bin/sh\n")
+        os.chmod(os.path.join(wsdd2, "wsdd2"), 0o755)
+        with open(os.path.join(wsdd2, "LICENSE"), "w") as fh:
+            fh.write("GPL-3.0 stand-in\n")
+        env["SPACED_WSDD2_DIR"] = wsdd2
         return env
 
     def make_repo(self, name):

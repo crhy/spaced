@@ -1024,13 +1024,18 @@ class ThemeSwitchTests(unittest.TestCase):
             'apply_for_gtk() { applied+=("$1"); }\n'
             'save_desktop_state() { :; }\n'
             'LAST=Spaced-Linux-Dark\n'
-            + source[start:source.index("done < <(gsettings monitor", start)]
+            'save_setting() { :; }\n'
+            + source[source.index('handle_path() {'):source.index('\n}\n', source.index('handle_path() {')) + 3]
+            + source[start:source.index("done < <(dconf watch", start)]
             + 'done < <(\n'
             '  for theme in A B C D E F G H; do\n'
-            '    printf "%s" "$theme" > "$TEST_STATE/current"; echo change; sleep 0.02\n'
+            '    printf "%s" "$theme" > "$TEST_STATE/current"\n'
+            '    printf "/org/mate/desktop/interface/gtk-theme\\n  x\\n\\n"; sleep 0.02\n'
+            '    printf "/org/mate/panel/general/object-id-list\\n  x\\n\\n"\n'
             '  done\n'
             '  sleep 0.5\n'
-            '  printf Z > "$TEST_STATE/current"; echo change\n'
+            '  printf Z > "$TEST_STATE/current"\n'
+            '  printf "/org/mate/desktop/interface/gtk-theme\\n  x\\n\\n"\n'
             ')\n'
             'printf "%s\\n" "${applied[@]}"\n')
         harness.chmod(0o755)
@@ -1074,6 +1079,13 @@ class ThemeMonitorSupervisionTests(unittest.TestCase):
             '  set) printf "%s\n" "$*" >> "$TEST_STATE/settings-writes" ;;\n'
             'esac\n')
         (self.bin / 'gsettings').chmod(0o755)
+        # #646: the monitor follows its keys with one `dconf watch`; it hands
+        # off to the fake gsettings monitor above (and any later replacement),
+        # so blocking and end-of-stream behave as before.
+        (self.bin / 'dconf').write_text(
+            '#!/bin/bash\n[ "$1" = watch ] || exit 1\n'
+            'exec "$(dirname "$0")/gsettings" monitor dconf-watch\n')
+        (self.bin / 'dconf').chmod(0o755)
         (self.bin / 'logger').write_text(
             '#!/bin/bash\nprintf "%s\n" "$*" >> "$TEST_STATE/logger-calls"\n')
         (self.bin / 'logger').chmod(0o755)
@@ -1183,11 +1195,11 @@ class ThemeMonitorSupervisionTests(unittest.TestCase):
         # after its own login sequence would have run.
         self.assertTrue(self._wait_until(lambda: len(self._logged_exits()) >= 2, 20),
                         'the supervisor never restarted the exiting monitor twice')
-        # The watchers of both children were re-armed (4 per child), so the
-        # restart really did happen before the assertions below are evaluated.
+        # The watch of both children was re-armed (one dconf watch per child,
+        # #646), so the restart really did happen before the assertions below.
         self.assertTrue(self._wait_until(
-            lambda: len(self._lines('monitor-calls')) >= 8, 5),
-            'the restarted monitor never re-armed its gsettings watchers')
+            lambda: len(self._lines('monitor-calls')) >= 2, 5),
+            'the restarted monitor never re-armed its dconf watch')
         self.assertEqual(self._lines('switch-calls'), ['spaced-dark --login'],
                          'a restarted monitor re-ran the full theme switch')
         self.assertEqual(len(self._lines('palette-calls')), 1,
@@ -1248,8 +1260,8 @@ class ThemeMonitorSupervisionTests(unittest.TestCase):
         first = self._proc_children(supervisor.pid)[0]
 
         self.assertTrue(self._wait_until(
-            lambda: len(self._fake_gsettings_procs()) == 4, 30),  # a busy computer starts them slowly
-            'monitor never started all four gsettings watchers')
+            lambda: len(self._fake_gsettings_procs()) == 1, 30),  # a busy computer starts it slowly
+            'monitor never started its dconf watch')
 
         # Kill the monitor out from under the supervisor (simulates a crash).
         os.kill(first, signal.SIGKILL)
@@ -1261,7 +1273,7 @@ class ThemeMonitorSupervisionTests(unittest.TestCase):
             'supervisor did not restart the monitor within 5s')
 
         self.assertTrue(self._wait_until(
-            lambda: len(self._fake_gsettings_procs()) == 4, 30),  # a busy computer starts them slowly
+            lambda: len(self._fake_gsettings_procs()) == 1, 30),  # a busy computer starts it slowly
             'replacement monitor leaked watchers from the killed monitor')
 
         # SIGKILL cannot run the monitor's cleanup trap: its supervisor must.
@@ -1284,6 +1296,32 @@ class ThemeMonitorSupervisionTests(unittest.TestCase):
         used = sum(int(value) for value in fields[11:15]) / os.sysconf('SC_CLK_TCK')
         return used + sum(self._cpu_seconds(child) for child in self._proc_children(pid))
 
+    def test_shared_reader_routes_each_companion_key(self):
+        self._isolated_script()
+        self.env['SPACED_THEME_MONITOR_RESTART'] = '1'
+        (self.bin / 'gsettings').write_text("""#!/bin/bash
+case "$1" in
+    get) echo "$2:$3" ;;
+esac
+""")
+        # #646: one dconf watch stream carries all three companion keys.
+        (self.bin / 'dconf').write_text("""#!/bin/bash
+[ "$1" = watch ] || exit 1
+for path in /org/mate/desktop/interface/icon-theme /org/mate/marco/general/theme \\
+            /org/mate/desktop/background/picture-filename; do
+    printf '%s\\n  %s\\n\\n' "$path" "'example: value'"
+done
+exec sleep 30
+""")
+        self._run_supervisor()
+        for name, expected in (
+                ('icon-theme', 'org.mate.interface:icon-theme'),
+                ('window-theme', 'org.mate.Marco.general:theme'),
+                ('wallpaper', 'org.mate.background:picture-filename')):
+            path = self.state / 'config/spaced' / name
+            self.assertTrue(self._wait_until(path.exists, 5), name)
+            self.assertEqual(path.read_text().strip(), expected)
+
     def test_an_idle_monitor_uses_no_cpu(self):
         # The supervisor watchdog paused by reading /dev/zero, which never
         # blocks: one CPU core ran at 100 % for the whole session.
@@ -1296,14 +1334,12 @@ class ThemeMonitorSupervisionTests(unittest.TestCase):
         self.addCleanup(os.close, fifo_writer)
         supervisor = self._run_supervisor()
         self.assertTrue(self._wait_until(
-            lambda: len(self._fake_gsettings_procs()) == 4, 5),
-            'monitor never started all four gsettings watchers')
+            lambda: len(self._fake_gsettings_procs()) == 1, 5),
+            'monitor never started its dconf watch')
         time.sleep(1)
         self.assertEqual((self.state / 'scans').read_text().splitlines(), ['scan'])
-        # Only the three companion-key wrappers run alongside the main
-        # monitor. A fourth shell used to wake every second to poll its parent.
-        monitor, = self._proc_children(supervisor.pid)
-        self.assertEqual(len(self._proc_children(monitor)), 3)
+        # Every key shares a single event reader: one dconf watch (#646).
+        self.assertEqual(len(self._fake_gsettings_procs()), 1)
         before = self._cpu_seconds(supervisor.pid)
         time.sleep(3)
         used = self._cpu_seconds(supervisor.pid) - before
@@ -1336,8 +1372,8 @@ class ThemeMonitorSupervisionTests(unittest.TestCase):
                 lambda: len(self._proc_children(supervisor.pid)) >= 1, 5),
                 'supervisor never started a monitor child')
             self.assertTrue(self._wait_until(
-                lambda: len(self._fake_gsettings_procs()) == 4, 5),
-                'monitor never started all four gsettings watchers')
+                lambda: len(self._fake_gsettings_procs()) == 1, 5),
+                'monitor never started its dconf watch')
 
             # Kill only the supervisor: the child and its watchers must follow.
             os.kill(supervisor.pid, signal.SIGKILL)
@@ -1662,6 +1698,25 @@ class FlatpakDesktopEntryTests(unittest.TestCase):
             text=True,
             timeout=5,
         )
+
+    def test_flatpak_session_paths_follow_data_home(self):
+        hooks = [BIN.parents[2] / 'etc' / name for name in
+                 ('profile.d/spaced-flatpak-exports.sh', 'X11/Xsession.d/25spaced-flatpak-exports')]
+        for data in ('', str(self.root / 'custom data')):
+            with self.subTest(data=data):
+                env = dict(self.env, XDG_DATA_HOME=data, XDG_DATA_DIRS='/opt/share')
+                export = Path(data or self.root / '.local/share') / 'flatpak/exports/share'
+                (export / 'applications').mkdir(parents=True, exist_ok=True)
+                for hook in hooks:
+                    paths = subprocess.check_output(
+                        ['sh', '-uc', '. "$1"; . "$1"; echo "$XDG_DATA_DIRS"', 'sh', str(hook)],
+                        env=env, text=True).strip().split(':')
+                    self.assertEqual(paths, ['/var/lib/flatpak/exports/share', str(export), '/opt/share'])
+                # The flatpak wrapper no longer refreshes menus itself: Brhysk
+                # follows every XDG_DATA_DIRS entry through GIO's app monitor,
+                # and Flatpak's own triggers update the desktop and MIME
+                # databases (#619, s-bm4b). The paths above are what makes the
+                # user exports visible.
 
     def test_installed_apps_do_not_create_or_overwrite_shortcuts(self):
         visible = self.exports / 'org.example.Visible.desktop'

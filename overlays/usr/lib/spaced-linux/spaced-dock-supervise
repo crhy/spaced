@@ -15,14 +15,17 @@ window_start=$(date +%s)
 scale_factor() {
     f=$(gsettings get org.mate.interface window-scaling-factor 2>/dev/null | awk '{print $NF}')
     case $f in ''|0|*[!0-9]*)
-        dpi=$(xrdb -query 2>/dev/null | awk '/^Xft.dpi:/{print int($2)}')
+        dpi=$(xrdb -query 2>/dev/null | awk '/^Xft[.]dpi:[[:space:]]+[0-9]+/ {print int($2); exit}')
         f=$(( ${dpi:-96} / 96 )) ;;
     esac
     [ "$f" -ge 1 ] 2>/dev/null || f=1
     echo "$f"
 }
 while [ -s "$wanted" ]; do
-    profile=$(cat "$wanted")
+    # The switcher may remove or truncate the file after the size check.
+    # It publishes one newline-terminated path, never a partial profile.
+    IFS= read -r profile 2>/dev/null < "$wanted" || break
+    [ -n "$profile" ] || break
     # Re-apply the theme's dock preset at the desktop's scale on every start, so a 2x
     # desktop gets a 2x dock (the preset keeps 1x values, so this never compounds).
     theme=${profile##*/cairo-dock-}

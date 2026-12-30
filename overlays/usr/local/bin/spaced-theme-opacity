@@ -39,10 +39,10 @@ HYPRLAND_GLASS_CLASSES = (
 HYPRLAND_CLASS_MATCHES = tuple("class=" + name for name in HYPRLAND_GLASS_CLASSES)
 OWNED_MATCHES = {"class=Brisk-menu", "type=Dock", "class=Mate-panel",
                  *HYPRLAND_CLASS_MATCHES}
-# Brisk is exposed to Compiz as one surface, so its two CSS panes cannot have
-# independent compositor opacity.  A light fade lets the blue pane read as
-# glass without washing out the deliberately solid-looking white pane.
-WIN7_RULES = (("class=Brisk-menu", 90), ("type=Dock", 78))
+# The Brhysk menu draws its own glass (an alpha window, #619): Aero's right
+# column and frame are tinted panes over Compiz blur while the white program
+# list stays solid, as on Windows 7.  A whole-window fade would dim the text.
+WIN7_RULES = (("type=Dock", 78),)
 # Hyprland (#445) frosts whole windows, not only their frames: 88 % on the
 # opt-in classes over Compiz blur, so stacked windows read as glass instead
 # of a muddle; everything else stays opaque.
@@ -65,6 +65,10 @@ def clear_rules(blur):
 TRANSLUCENT_THEME_IDS = frozenset({"win7", "win7-aero-dark", "hyprland",
                                    "hyprspaced", "spaced-clear"})
 FROSTED_THEME_IDS = frozenset({"hyprland", "hyprspaced", "spaced-clear"})
+# Themes whose original blurs what is behind the menu (#619): Aero glass,
+# Windows 11 acrylic, Launchpad and GNOME's overview over the wallpaper.
+GLASS_MENU_THEME_IDS = frozenset({"win7", "win7-aero-dark", "win11-light", "win11-dark",
+                                  "macos", "ubuntu"})
 CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
                           "spaced")
 BLUR_MARKER = os.path.join(CONFIG_DIR, "hyprland-enabled-blur")
@@ -264,7 +268,13 @@ def software_rendering(root="/"):
     return len(glob.glob(os.path.join(root, "dev/dri/renderD*"))) <= virtual
 
 
-def skydome_picture(image, gpus=None, max_texture=None, software=None):
+# Software rendering on a screen no wider than this loads the 2k skybox
+# (2048x1024, 8 MB as RGBA) instead of the 4k one (32 MB): the cube cannot
+# show more detail than the screen has pixels (#652).
+SOFTWARE_2K_MAX_WIDTH = 1920
+
+
+def skydome_picture(image, gpus=None, max_texture=None, software=None, width=None):
     """The skydome picture to load for `image`: the 8k sibling when the
     desktop cannot comfortably hold the 16k original, else the original.
     The 16k picture is kept only when the driver accepts a 16384 px texture
@@ -272,14 +282,22 @@ def skydome_picture(image, gpus=None, max_texture=None, software=None):
     falls back to the 8k picture, never guessing.  An image without an 8k
     sibling (Spaced's own space picture) is returned unchanged.
     Without a graphics card the 4k sibling is used: an 8k texture is 128 MB
-    of ordinary memory there, 90 MB more than the 4k one (#610)."""
+    of ordinary memory there, 90 MB more than the 4k one (#610); on a screen
+    at most SOFTWARE_2K_MAX_WIDTH wide the 2k sibling, 24 MB less again
+    (#652).  An unknown width keeps the 4k picture."""
     if not image or not os.path.isfile(image):
         return image
     stem, ext = os.path.splitext(image)
     if software is None:
         software = max_texture is None and software_rendering()
-    if software and os.path.isfile(f"{stem}-4k{ext}"):
-        return f"{stem}-4k{ext}"
+    if software:
+        if width is None:
+            width = screen_width()
+        if (width is not None and width <= SOFTWARE_2K_MAX_WIDTH
+                and os.path.isfile(f"{stem}-2k{ext}")):
+            return f"{stem}-2k{ext}"
+        if os.path.isfile(f"{stem}-4k{ext}"):
+            return f"{stem}-4k{ext}"
     sibling = f"{stem}-8k{ext}"
     if not os.path.isfile(sibling):
         return image
@@ -353,7 +371,7 @@ def enable_imgjpeg_plugin(path=None):
 
 
 def set_skydome(context, theme_id, path=THEMES_JSON, gpus=None,
-                max_texture=None, software=None):
+                max_texture=None, software=None, width=None):
     """Match the cube's background to the theme: a theme carrying a
     skydome_image turns the cube's skydome to that Spaced skybox picture
     (animated as the theme says), a theme without one restores the
@@ -372,7 +390,7 @@ def set_skydome(context, theme_id, path=THEMES_JSON, gpus=None,
         if current and not is_spaced_skybox(current):
             return  # the user's own skydome picture wins
         image, animated = spec if spec is not None else (None, False)
-        image = skydome_picture(image, gpus, max_texture, software)
+        image = skydome_picture(image, gpus, max_texture, software, width)
         if image and os.path.isfile(image):
             screen["skydome"].Value = True
             screen["skydome_image"].Value = image
@@ -620,8 +638,8 @@ def main():
     # On weak built-in graphics at a wide screen blur stays off (#445); the
     # Spaced theme's applications are then a bit denser (CLEAR_GLASS).
     gpus = discover_gpus()
-    blur = frosted
-    if frosted and not force_blur() and blur_on_weak_gpu(gpus, screen_width()):
+    blur = frosted or theme_id in GLASS_MENU_THEME_IDS
+    if blur and not force_blur() and blur_on_weak_gpu(gpus, screen_width()):
         # Weak built-in graphics at a wide screen: blur off, translucency
         # (dock/menu) stays; say why once, only when this actually turns
         # blur off (the marker proves Spaced had it on).

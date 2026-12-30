@@ -2,11 +2,12 @@
 # xdg-document-portal mounts $XDG_RUNTIME_DIR/doc once at start and never
 # re-mounts it, and every Flatpak binds that path into its sandbox at launch,
 # so a lost or missing mount breaks every file portal until the app restarts.
-# The watcher repairs the mount on its first cycle, within milliseconds of
-# login and long before any autostarted app can use a portal, so the repair
-# stays off the login critical path (issue #424: the guard must still sort
-# after 75dbus_dbus-launch and before 99x11-common_start). See
-# usr/lib/spaced-linux/spaced-portal-guard.
+# One repair in the background at login, long before any autostarted app
+# can use a portal, so it stays off the login critical path (issue #424: the
+# guard must still sort after 75dbus_dbus-launch and before
+# 99x11-common_start). The 15-second check during the session runs in
+# spaced-display-repair's loop, not in a resident process of its own (#654).
+# See usr/lib/spaced-linux/spaced-portal-guard.
 if [ -x /usr/lib/spaced-linux/spaced-portal-guard ]; then
-    SPACED_SESSION_PID=$$ /usr/lib/spaced-linux/spaced-portal-guard &
+    /usr/lib/spaced-linux/spaced-portal-guard --repair &
 fi

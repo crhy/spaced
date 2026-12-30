@@ -20,7 +20,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 INIT = ROOT / 'overlays/etc/init.d/spaced-wsdd'
 PATH_LINE = 'PATH=/sbin:/usr/sbin:/bin:/usr/bin'
-DAEMON_LINE = 'DAEMON=/usr/bin/wsdd'
+DAEMON_LINE = 'DAEMON=/usr/lib/spaced-linux/wsdd2'
 
 FAKE_SSD = """#!/bin/sh
 printf 'ssd %s\\n' "$*" >> "$SPACED_WSDD_TEST_CALLS"
@@ -72,6 +72,17 @@ FAKE_TESTPARM = """#!/bin/sh
 printf 'WORKGROUP\\n'
 """
 
+# wsdd2 serving on TCP 3702, unless the test says it is not (#650).
+FAKE_SS = """#!/bin/sh
+printf 'ss %s\\n' "$*" >> "$SPACED_WSDD_TEST_CALLS"
+[ -f "$SPACED_WSDD_TEST_NOT_SERVING" ] && exit 0
+printf 'LISTEN 0 5 0.0.0.0:3702 0.0.0.0:*\\n'
+"""
+
+FAKE_LOGGER = """#!/bin/sh
+printf 'logger %s\\n' "$*" >> "$SPACED_WSDD_TEST_CALLS"
+"""
+
 # No test process holds this pid, so kill -0 reports it dead.
 STALE_PID = 999999
 
@@ -92,14 +103,15 @@ class SpacedWsddInitTests(unittest.TestCase):
         bindir = self.base / 'bin'
         bindir.mkdir()
         for name, body in (('start-stop-daemon', FAKE_SSD), ('pgrep', FAKE_PGREP),
-                           ('testparm', FAKE_TESTPARM)):
+                           ('testparm', FAKE_TESTPARM), ('ss', FAKE_SS), ('logger', FAKE_LOGGER),
+                           ('sleep', '#!/bin/sh\nexec /bin/sleep 0.01\n')):
             script = bindir / name
             script.write_text(body, encoding='utf-8')
             script.chmod(0o755)
-        daemon = bindir / 'wsdd'
+        daemon = bindir / 'wsdd2'
         daemon.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
         daemon.chmod(0o755)
-
+        self.not_serving = self.base / 'not-serving'
         text = INIT.read_text(encoding='utf-8')
         self.assertIn(PATH_LINE, text, 'the init script no longer sets the expected PATH')
         self.assertIn(DAEMON_LINE, text, 'the init script no longer sets the expected DAEMON')
@@ -117,6 +129,7 @@ class SpacedWsddInitTests(unittest.TestCase):
             'SPACED_WSDD_TEST_PGREP_HIT': str(self.pgrephit),
             'SPACED_WSDD_PIDFILE': str(self.pidfile),
             'SPACED_WSDD_LOCK': str(self.lock),
+            'SPACED_WSDD_TEST_NOT_SERVING': str(self.not_serving),
         }
 
     def tearDown(self):
@@ -180,18 +193,37 @@ class SpacedWsddInitTests(unittest.TestCase):
         result = self.run_init('start')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.start_calls(), [])
-        self.assertIn(f'pgrep -f ^python3 {self.daemon_path}', self.call_lines())
+        self.assertIn('pgrep -x wsdd2', self.call_lines())
 
     def test_start_launches_the_daemon_without_holding_the_lock(self):
         result = self.run_init('start')
         self.assertEqual(result.returncode, 0, result.stderr)
         starts = self.start_calls()
         self.assertEqual(len(starts), 1)
-        self.assertIn(f'--startas {self.daemon_path} -- --shortlog --workgroup WORKGROUP',
-                      starts[0])
+        self.assertIn(f'--exec {self.daemon_path} -- -w -G WORKGROUP', starts[0])
         self.assertIn('fd8 closed', self.call_lines())
         self.assertEqual(len(self.sleeper_pids()), 1)
         self.assertEqual(self.pidfile.read_text().strip(), self.sleeper_pids()[0])
+
+    def test_wsdd2_keeps_workgroup_and_unprivileged_wsd_only(self):
+        self.assertEqual(self.run_init('start').returncode, 0)
+        self.assertEqual(self.run_init('start').returncode, 0)
+        start, = self.start_calls()
+        self.assertIn(f'--chuid nobody:nogroup --exec {self.daemon_path} -- -w -G WORKGROUP', start)
+        self.assertIn('fd8 closed', self.call_lines())
+        self.assertNotIn('python3', '\n'.join(self.call_lines()))
+        self.assertEqual(self.run_init('status').returncode, 0)
+        self.assertEqual(self.run_init('stop').returncode, 0)
+
+    def test_a_start_that_is_not_serving_fails_loudly(self):
+        # #650: no Python fallback; a wsdd2 that does not listen on TCP 3702
+        # is a failed start in the log, never a quiet success.
+        self.not_serving.touch()
+        result = self.run_init('start')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(any(line.startswith('logger ') and 'not serving' in line
+                            for line in self.call_lines()))
+        self.assertTrue(any(line.startswith("ss -Hltn sport = :3702") for line in self.call_lines()))
 
     def test_the_lock_directory_is_created_when_missing(self):
         result = self.run_init('start')

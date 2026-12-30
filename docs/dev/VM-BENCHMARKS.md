@@ -252,6 +252,7 @@ operating system, and the ISOs are never committed:
 | `cachyos-desktop-linux-260809.iso` | `cachyos.org/download` |
 | `void-live-x86_64-20250202-xfce.iso` | `docs.voidlinux.org/live/current` |
 | `MX-25.3_Xfce_x64.iso` | `mxlinux.org/download` |
+| `devuan_excalibur_6.1.1_amd64_desktop-live.iso` | `files.devuan.org/devuan_excalibur/desktop-live/` (SHA-256 file beside it) |
 
 Adding a line is the last step, not the first: the image has to be fetched and
 its checksum verified by hand, its terminal shortcut and package manager

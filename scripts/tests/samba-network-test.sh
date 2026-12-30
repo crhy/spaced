@@ -63,7 +63,7 @@ check_local() {
     header "local"
 
     local package
-    for package in samba smbclient caja-share wsdd avahi-daemon libnss-mdns gigolo; do
+    for package in samba smbclient caja-share spaced-wsdd2 avahi-daemon libnss-mdns gigolo; do
         if dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q 'ok installed'; then
             pass "package $package installed"
         else

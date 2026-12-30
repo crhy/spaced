@@ -14,8 +14,11 @@ file in those groups.
   Devuan, historical boot failures and their guards.
 - [NVIDIA-RECOVERY.md](user/NVIDIA-RECOVERY.md) — the GPU driver manager: install,
   rollback, SSH recovery and the error-code table.
-- [MIRRORS.md](user/MIRRORS.md) — where the Spaced mirror is set, how to see it,
-  and how to change it (#451).
+- [agent-desktop.md](user/agent-desktop.md) — install a coding agent on Spaced,
+  customize the desktop with it, and the plan-test-undo loop tied to Spaced
+  Update restore points (#444, #449).
+- [MIRRORS.md](user/MIRRORS.md) — where the Spaced and Devuan mirrors are set,
+  how to see them, and how to change them (#451).
 - [MIGRATION.md](user/MIGRATION.md) — moving a Devuan/Debian/Ubuntu-derivative
   install to Spaced: the readiness check, the app report, and what changes
   (#417).

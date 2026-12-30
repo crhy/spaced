@@ -37,6 +37,10 @@ def all_packages():
 
 
 class LeanImageListTests(unittest.TestCase):
+    def test_bluetooth_has_a_graphical_device_manager(self):
+        self.assertLessEqual({'bluez', 'bluez-tools', 'blueman',
+                              'pulseaudio-module-bluetooth'}, all_packages())
+
     def test_the_removed_packages_are_gone(self):
         packages = all_packages()
         for package in REMOVED:

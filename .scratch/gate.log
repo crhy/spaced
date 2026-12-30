@@ -1,0 +1,17 @@
+ShellCheck - shell script analysis tool
+version: 0.11.0
+license: GNU General Public License, version 3
+website: https://www.shellcheck.net
+scripts/check.sh: line 2570: warning: command substitution: ignored null byte in input
+overlays/usr/share/applications/spaced-wine-run.desktop: warning: value "Application;" for key "Categories" in group "Desktop Entry" contains a deprecated value "Application"
+overlays/usr/share/applications/spaced-wine-run.desktop: hint: value "Application;" for key "Categories" in group "Desktop Entry" does not contain a registered main category; application might only show up in a "catch-all" section of the application menu
+overlays/usr/local/share/applications/steam.desktop: hint: value "Network;FileTransfer;Game;" for key "Categories" in group "Desktop Entry" contains more than one main category; application might appear more than once in the application menu
+overlays/usr/local/share/applications/steam.desktop: warning: key "X-KDE-RunOnDiscreteGpu" in group "Desktop Entry" is deprecated
+overlays/usr/local/share/applications/mate-volume-control.desktop: hint: value "GTK;Settings;HardwareSettings;AudioVideo;Audio;" for key "Categories" in group "Desktop Entry" contains more than one main category; application might appear more than once in the application menu
+overlays/usr/local/share/applications/mate-volume-control.desktop: hint: value "GTK;Settings;HardwareSettings;AudioVideo;Audio;" for key "Categories" in group "Desktop Entry" contains more than one main category; application might appear more than once in the application menu
+overlays/usr/local/share/applications/mate-user-admin.desktop: hint: value "GTK;Settings;System;" for key "Categories" in group "Desktop Entry" contains more than one main category; application might appear more than once in the application menu
+
+Ran 2558 tests in 851.560s
+OK (skipped=36)
+All source checks passed.
+GATE_EXIT 0

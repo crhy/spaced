@@ -3,8 +3,8 @@
 XDG_DATA_DIRS=${XDG_DATA_DIRS:-/usr/local/share:/usr/share}
 
 case ":$XDG_DATA_DIRS:" in
-    *":$HOME/.local/share/flatpak/exports/share:"*) ;;
-    *) XDG_DATA_DIRS="$HOME/.local/share/flatpak/exports/share:$XDG_DATA_DIRS" ;;
+    *":${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/exports/share:"*) ;;
+    *) XDG_DATA_DIRS="${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/exports/share:$XDG_DATA_DIRS" ;;
 esac
 
 case ":$XDG_DATA_DIRS:" in

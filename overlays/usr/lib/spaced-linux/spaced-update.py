@@ -439,6 +439,18 @@ def host(command):
     return command
 
 
+AUTOCHECK_SETTING = "/etc/spaced-update-autocheck"
+
+
+def autocheck_is_never(path=AUTOCHECK_SETTING):
+    """Whether the daily update check and its login notice are off (#666)."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return handle.read().strip() == "never"
+    except OSError:
+        return False
+
+
 def run_capture(command, timeout=60, input_text=None, cancel=None):
     # Without a cancel state the wait is exactly as f620 left it: no deadline
     # on a root helper, because a user-level timeout could only orphan it.
@@ -1411,8 +1423,8 @@ class App(Gtk.Window):
         refresh.set_tooltip_text("Check for updates")
         refresh.connect("clicked", self.do_check)
         sharing = Gtk.Button.new_from_icon_name("preferences-system-symbolic", Gtk.IconSize.BUTTON)
-        sharing.set_tooltip_text("Update sharing")
-        sharing.set_label("Sharing")
+        sharing.set_tooltip_text("Daily update checks and update sharing")
+        sharing.set_label("Settings")
         sharing.connect("clicked", self._sharing_dialog)
         # a01 row 3: the one way out of a wait the user did not ask for. It is
         # shown only while a run is busy and stops the child the run started.
@@ -1691,12 +1703,20 @@ class App(Gtk.Window):
             return self._sharing_error("Could not read the computer’s upload limit.")
         if not 0 <= value <= 1000:
             return self._sharing_error("Invalid upload limit.")
-        dialog = Gtk.Dialog(title="BitTorrent update sharing", transient_for=self, modal=True)
+        dialog = Gtk.Dialog(title="Update settings", transient_for=self, modal=True)
         dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
         dialog.add_button("Save", Gtk.ResponseType.OK)
         box = dialog.get_content_area()
         box.set_border_width(18)
         box.set_spacing(12)
+        # #666: the daily check and its login notice. Off means off: no
+        # check, no notice (/etc/cron.daily/spaced-update-check).
+        was_daily = not autocheck_is_never()
+        daily = Gtk.CheckButton(
+            label="Check for updates every day and tell me when they are ready")
+        daily.set_active(was_daily)
+        box.pack_start(daily, False, False, 0)
+        box.pack_start(Gtk.Separator(), False, False, 0)
         enabled = Gtk.CheckButton(label="Share Spaced updates with other computers")
         enabled.set_active(1 <= value <= 1000)
         box.pack_start(enabled, False, False, 0)
@@ -1724,14 +1744,22 @@ class App(Gtk.Window):
         response = dialog.run()
         new_limit = rate.get_value_as_int() if enabled.get_active() else 0
         new_metered = "metered" if metered.get_active() else "unmetered"
+        new_daily = daily.get_active()
         dialog.destroy()
         if response != Gtk.ResponseType.OK:
             return
+        sharing_changed = (new_limit != value or
+                           new_metered != ("metered" if os.path.exists("/etc/spaced-update-metered")
+                                           else "unmetered"))
 
         def apply():
             try:
-                run_capture(["pkexec", "/usr/lib/spaced-linux/spaced-peer-limit",
-                             str(new_limit), new_metered], timeout=None)
+                if new_daily != was_daily:
+                    run_capture(["pkexec", "/usr/lib/spaced-linux/spaced-update-autocheck",
+                                 "daily" if new_daily else "never"], timeout=None)
+                if sharing_changed:
+                    run_capture(["pkexec", "/usr/lib/spaced-linux/spaced-peer-limit",
+                                 str(new_limit), new_metered], timeout=None)
             except (RuntimeError, OSError) as exc:
                 GLib.idle_add(self._sharing_error, str(exc))
 

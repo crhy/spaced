@@ -548,11 +548,12 @@ class DockPresetTests(unittest.TestCase):
                         str(OVERLAY / "usr/share/spaced-themes/cairo-dock/hyprland.conf"),
                         str(conf)], check=True)
         text = conf.read_text()
-        self.assertIn("#i+ Corner radius\ncorner radius=22\n", text)
-        self.assertIn("launcher size=32;32;", text)
-        self.assertIn("zoom max=1.2", text)
+        # nwg-dock-hyprland's look: 48 px icons, 12 px radius, no magnification.
+        self.assertIn("#i+ Corner radius\ncorner radius=12\n", text)
+        self.assertIn("launcher size=48;48;", text)
+        self.assertIn("zoom max=1\n", text)
         self.assertIn("[Labels]\nstyle=0", text)
-        self.assertIn("corner radius=22", Path(OVERLAY / "usr/share/spaced-themes/cairo-dock/hyprland.conf").read_text())
+        self.assertIn("corner radius=12", Path(OVERLAY / "usr/share/spaced-themes/cairo-dock/hyprland.conf").read_text())
         self.assertIn("y gap=10", Path(OVERLAY / "usr/share/spaced-themes/cairo-dock/hyprland.conf").read_text())
 
     def test_switcher_gives_hyprland_its_own_dock_profile_and_keeps_its_log(self):
@@ -563,6 +564,23 @@ class DockPresetTests(unittest.TestCase):
 
 
 class DockSuperviseTests(unittest.TestCase):
+    def test_empty_or_incomplete_profile_never_starts_a_dock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            wanted = root / "dock-wanted"
+            fake = root / "cairo-dock"
+            fake.write_text('#!/bin/sh\ntouch "$RUNS"\nrm -f "$WANTED"\n')
+            fake.chmod(0o755)
+            env = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}",
+                       RUNS=str(root / "runs"), WANTED=str(wanted))
+            for record in ("\n", "/tmp/partial"):
+                with self.subTest(record=record):
+                    wanted.write_text(record)
+                    subprocess.run([str(OVERLAY / "usr/lib/spaced-linux/spaced-dock-supervise"),
+                                    str(wanted), str(root / "log")], env=env, check=True, timeout=5)
+                    self.assertFalse((root / "runs").exists())
+
+
     def test_dock_is_restarted_while_wanted_and_stops_when_not(self):
         import tempfile
         tmp = Path(tempfile.mkdtemp())
@@ -674,6 +692,32 @@ class ThemeDockPresetTests(unittest.TestCase):
         self.assertEqual("48;48;", self.preset("macos")["Icons"]["launcher size"])
         self.assertEqual("1", self.preset("android")["Icons"]["zoom max"])
 
+    def test_mac_dock_starts_with_the_trash_once(self):
+        # A launcher after a separator: the dock runs without plug-ins (#619).
+        seed = self.preset("macos")["Spaced"]["seed launchers"]
+        trash = (OVERLAY / seed.lstrip("/") / "91-trash.desktop").read_text(encoding="utf-8")
+        self.assertIn("Exec=caja --no-desktop trash:///", trash)
+        separator = (OVERLAY / seed.lstrip("/") / "90-separator.desktop").read_text(encoding="utf-8")
+        self.assertIn("Type=Separator", separator)
+
+    def test_seed_copies_the_trash_once_and_a_removal_sticks(self):
+        import re
+        import tempfile
+        script = (OVERLAY / "usr/local/bin/spaced-switch-theme").read_text(encoding="utf-8")
+        block = re.search(r"\n( +# Launchers only one theme's dock starts with.*?\n        fi\n)", script, re.S).group(1)
+        home = Path(tempfile.mkdtemp())
+        launchers = home / "current_theme/launchers"
+        launchers.mkdir(parents=True)
+        preset = home / "macos.conf"
+        preset.write_text("[Spaced]\nseed launchers=%s\n" % (self.DOCK / "macos-launchers"))
+        run = lambda: subprocess.run(
+            ["bash", "-c", f"dock_config={home}; dock_preset={preset}\n{block}"], check=True)
+        run()
+        self.assertEqual(["90-separator.desktop", "91-trash.desktop"], sorted(p.name for p in launchers.iterdir()))
+        (launchers / "91-trash.desktop").unlink()  # the user removed the Trash
+        run()
+        self.assertFalse((launchers / "91-trash.desktop").exists())
+
 
 class DockHiDpiTests(unittest.TestCase):
     def test_dock_runs_without_gtk_scaling(self):
@@ -698,13 +742,13 @@ class DockScaleTests(unittest.TestCase):
 
     def test_scale_two_doubles_pixel_sizes_only(self):
         text = self.apply("--scale", "2")
-        self.assertIn("launcher size=64;64;", text)
+        self.assertIn("launcher size=96;96;", text)
         self.assertIn("y gap=20", text)
-        self.assertIn("corner radius=44", text)
-        self.assertIn("zoom max=1.2", text)
+        self.assertIn("corner radius=24", text)
+        self.assertIn("zoom max=1\n", text)
 
     def test_no_scale_keeps_the_preset(self):
-        self.assertIn("launcher size=32;32;", self.apply())
+        self.assertIn("launcher size=48;48;", self.apply())
 
     def test_supervisor_reapplies_the_preset_at_the_desktop_scale(self):
         script = (OVERLAY / "usr/lib/spaced-linux/spaced-dock-supervise").read_text()

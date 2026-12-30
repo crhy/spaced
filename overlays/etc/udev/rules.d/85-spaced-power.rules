@@ -1,0 +1,3 @@
+# Battery and charger settings switch by themselves (issue #598).
+# See /usr/lib/spaced-linux/spaced-power-profile.
+SUBSYSTEM=="power_supply", ACTION=="add|change", RUN+="/usr/lib/spaced-linux/spaced-power-profile"

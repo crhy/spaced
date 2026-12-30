@@ -26,6 +26,7 @@ start() {
     [ "$rate" -gt 0 ] || return 0
     install -d -m 0755 "$cache"
     install -d -o spaced-peers -g spaced-peers -m 0700 "$cache/incoming"
+    /usr/bin/python3 -I "$worker" pending || return 0
     start-stop-daemon --start --quiet --oknodo --background --make-pidfile \
         --pidfile "$pid" --chuid spaced-peers:spaced-peers --exec /usr/bin/python3 \
         -- -I "$worker" worker 7>&-

@@ -7,3 +7,6 @@ OnlyShowIn=MATE;
 NoDisplay=true
 X-MATE-Autostart-Phase=Applications
 X-MATE-Autostart-Delay=4
+# The watcher runs inside Caja now (caja-python extension
+# spaced-desktop-icon-repair.py, #651); this separate process is retired.
+Hidden=true

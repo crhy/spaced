@@ -228,6 +228,9 @@ class SpacedClearDefaultProfileTests(unittest.TestCase):
         for name, body in (
             ("logger", "exit 0"),
             ("pgrep", "exit 1"),
+            # #646: the monitor follows its keys with one dconf watch; ending
+            # the stream lets the monitor exit, as the gsettings monitor did.
+            ("dconf", 'case "$1" in watch) exit 0 ;; *) exit 1 ;; esac'),
         ):
             path = self.bin / name
             path.write_text("#!/bin/bash\n" + body + "\n")

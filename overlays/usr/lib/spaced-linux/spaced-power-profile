@@ -1,0 +1,116 @@
+#!/bin/bash
+# spaced-power-profile: battery and charger settings that switch by themselves
+# (issue #598). Run by udev on every power_supply add/change event.
+#
+# On battery:
+#   - each CPU policy's energy_performance_preference -> balance_power
+#     (amd_pstate/intel_pstate active mode; skipped when not offered);
+#   - the ACPI platform profile -> low-power (skipped when not offered);
+#   - every NVIDIA PCI function's runtime power control -> auto, so an idle
+#     discrete card can sleep (the laptop's RTX 3050 Ti in #598).
+# On the charger the values the system had before the first switch are put
+# back exactly, so nothing changes for a desktop or a laptop on its charger.
+# Wi-Fi and sound-chip power saving are not touched: #598 ships a setting
+# only after it is measured to help and to lose nothing.
+#
+# A machine with no battery is left alone. SPACED_ROOT (default /) redirects
+# every path so the tests run against fake /sys trees.
+set -u
+export LC_ALL=C
+
+ROOT=${SPACED_ROOT:-/}
+SYS="$ROOT/sys"
+STATE="$ROOT/run/spaced-power"
+DEFAULTS="$STATE/defaults"
+
+read_first() {
+    local value
+    { value=$(<"$1"); } 2>/dev/null || return 1
+    printf '%s\n' "$value"
+}
+
+# battery, charger or none (no battery: a desktop).
+power_source() {
+    local supply type online battery=0 mains=0 plugged=0
+    for supply in "$SYS"/class/power_supply/*; do
+        [ -d "$supply" ] || continue
+        type=$(read_first "$supply/type") || continue
+        case $type in
+            Battery)
+                [ "$(read_first "$supply/scope" 2>/dev/null)" = Device ] || battery=1 ;;
+            Mains|USB|USB_C|USB_PD|USB_PD_DRP)
+                mains=1
+                online=$(read_first "$supply/online") || continue
+                [ "$online" = 1 ] && plugged=1 ;;
+        esac
+    done
+    if [ "$battery" = 0 ]; then
+        echo none
+    elif [ "$plugged" = 1 ] || [ "$mains" = 0 ]; then
+        echo charger
+    else
+        echo battery
+    fi
+}
+
+# Every file this script may change, with the value it has now.
+current_settings() {
+    local file device
+    for file in "$SYS"/devices/system/cpu/cpufreq/policy*/energy_performance_preference \
+                "$SYS"/firmware/acpi/platform_profile; do
+        [ -w "$file" ] || [ -f "$file" ] || continue
+        printf '%s\t%s\n' "${file#"$ROOT"}" "$(read_first "$file")"
+    done
+    for device in "$SYS"/bus/pci/devices/*; do
+        [ "$(read_first "$device/vendor")" = 0x10de ] || continue
+        file="$device/power/control"
+        [ -f "$file" ] && printf '%s\t%s\n' "${file#"$ROOT"}" "$(read_first "$file")"
+    done
+}
+
+offered() { # offered <choices-file> <value>
+    local choices
+    choices=$(read_first "$1") || return 1
+    [[ " $choices " == *" $2 "* ]]
+}
+
+write_value() { # write_value <path below ROOT> <value>
+    printf '%s\n' "$2" > "$ROOT$1" 2>/dev/null || true
+}
+
+battery_settings() {
+    local path value
+    while IFS=$'\t' read -r path value; do
+        case $path in
+            */energy_performance_preference)
+                offered "$ROOT${path%/*}/energy_performance_available_preferences" balance_power &&
+                    write_value "$path" balance_power ;;
+            */platform_profile)
+                offered "$ROOT${path}_choices" low-power && write_value "$path" low-power ;;
+            */power/control)
+                write_value "$path" auto ;;
+        esac
+    done < "$DEFAULTS"
+}
+
+charger_settings() {
+    local path value
+    while IFS=$'\t' read -r path value; do
+        [ -n "$value" ] && write_value "$path" "$value"
+    done < "$DEFAULTS"
+}
+
+source=$(power_source)
+[ "$source" = none ] && exit 0
+mkdir -p "$STATE" || exit 0
+# Exclusive: udev can deliver the battery and charger events together.
+exec 9>"$STATE/lock" && flock 9
+# The first run records the system's own values; later runs restore them.
+[ -s "$DEFAULTS" ] || current_settings > "$DEFAULTS"
+[ "$(read_first "$STATE/applied" 2>/dev/null)" = "$source" ] && exit 0
+if [ "$source" = battery ]; then
+    battery_settings
+else
+    charger_settings
+fi
+printf '%s\n' "$source" > "$STATE/applied"

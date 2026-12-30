@@ -17,6 +17,8 @@ index, never typed by hand. These tests prove:
 4. the committed file is byte-identical to the generator's output, so a
    hand edit or a stale file fails.
 """
+import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -56,7 +58,11 @@ def stanzas(text):
 
 def repository_binaries():
     """(source, package) for every binary of a patched source in the fixture."""
-    sources = sorted(path.name for path in PATCHES.iterdir() if path.is_dir())
+    fork_sources = [name for line in re.findall(
+        r"^FORK_SOURCES=\(([^)]*)\)", read(GENERATOR), re.M)
+        for name in line.split()]
+    sources = sorted([path.name for path in PATCHES.iterdir() if path.is_dir()]
+                     + fork_sources)
     result = []
     for stanza in stanzas(read(FIXTURE)):
         source = stanza.get("Source", "")
@@ -126,6 +132,29 @@ class PinFileTests(unittest.TestCase):
                       [line.strip() for line in read(CONFFILES).splitlines()],
                       "the pin file must be a conffile of spaced-mate-default-"
                       "settings, or an admin edit is overwritten on upgrade")
+
+    def test_a_patched_package_new_in_this_release_is_pinned(self):
+        # The published index does not list it yet; the release's own
+        # build/local-packages does (#601, the 1.27 glycin/libmatekbd case).
+        with tempfile.TemporaryDirectory() as work:
+            work = Path(work)
+            index = work / "Packages"
+            index.write_text("Package: unrelated\nVersion: 1\n\n", encoding="utf-8")
+            pkg = work / "pkg" / "DEBIAN"
+            pkg.mkdir(parents=True)
+            source = sorted(p.name for p in PATCHES.iterdir() if p.is_dir())[0]
+            (pkg / "control").write_text(
+                f"Package: newbin-from-{source}\nSource: {source}\nVersion: 1\n"
+                "Architecture: all\nMaintainer: t <t@t>\nDescription: t\n", encoding="utf-8")
+            debs = work / "debs"
+            debs.mkdir()
+            subprocess.run(["dpkg-deb", "--root-owner-group", "--build", str(work / "pkg"),
+                            str(debs / "new.deb")], check=True, capture_output=True)
+            out = work / "pins"
+            subprocess.run(["bash", str(GENERATOR), str(index), str(out)], check=True,
+                           capture_output=True, text=True,
+                           env={**os.environ, "SPACED_PIN_LOCAL_DEBS": str(debs)})
+            self.assertIn(f"newbin-from-{source}", read(out))
 
     def test_committed_file_is_the_generated_one(self):
         with tempfile.TemporaryDirectory() as work:

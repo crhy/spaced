@@ -63,7 +63,7 @@ cp -L /etc/resolv.conf "$CHROOT/etc/resolv.conf"
 chroot "$CHROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive \
     apt-get -o APT::Update::Error-Mode=any update
 chroot "$CHROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive \
-    apt-get install -y --no-install-recommends build-essential ca-certificates curl dpkg-dev \
+    apt-get install -y --no-install-recommends build-essential ca-certificates curl dpkg-dev git \
         pkg-config libgtk-3-dev
 chroot "$CHROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive \
     apt-get build-dep -y --no-install-recommends marco
@@ -72,6 +72,8 @@ if ! "$ROOT/scripts/iso/stage-marco.sh" --check 2>/dev/null; then
         bash /workspace/scripts/iso/build-marco.sh --build /workspace/build/marco
 fi
 chroot "$CHROOT" bash /workspace/scripts/iso/build-nm-focus.sh /workspace/build/nm-focus
+# The small Windows discovery responder (#650), from the pinned Devuan source.
+chroot "$CHROOT" bash /workspace/scripts/iso/build-wsdd2.sh /workspace/build/wsdd2
 # The Compiz decorator fix (issue #279) is built in the same chroot.
 if ! "$ROOT/scripts/iso/stage-compiz.sh" --check 2>/dev/null; then
     chroot "$CHROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive \
@@ -143,7 +145,7 @@ if ! "$ROOT/scripts/iso/stage-libmatekbd.sh" --check 2>/dev/null; then
         bash /workspace/scripts/iso/build-libmatekbd.sh --build /workspace/build/libmatekbd
 fi
 if [ -n "${PKEXEC_UID:-}" ]; then
-    chown -R "$PKEXEC_UID" "$ROOT/build/marco/artifacts" "$ROOT/build/nm-focus" "$ROOT/build/compiz" \
+    chown -R "$PKEXEC_UID" "$ROOT/build/marco/artifacts" "$ROOT/build/nm-focus" "$ROOT/build/wsdd2" "$ROOT/build/compiz" \
         "$ROOT/build/compiz-plugins-main" "$ROOT/build/xorg-server" "$ROOT/build/caja" "$ROOT/build/brisk-menu" \
         "$ROOT/build/mate-control-center" "$ROOT/build/mate-panel" "$ROOT/build/elogind" "$ROOT/build/glycin" \
         "$ROOT/build/libmatekbd"

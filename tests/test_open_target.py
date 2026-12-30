@@ -29,6 +29,9 @@ class OpenTargetTests(unittest.TestCase):
             "HOME": str(self.home),
         }
 
+        self.env.pop("XDG_DATA_HOME", None)
+        self.env.pop("XDG_DATA_DIRS", None)
+
     def tearDown(self):
         self.tmp.cleanup()
 
@@ -64,12 +67,43 @@ class OpenTargetTests(unittest.TestCase):
         self.invoke(str(desktop))
         self.assertEqual(self.calls(), ["gio launch " + str(desktop)])
 
+    def test_unregistered_applications_directory_uses_selected_file(self):
+        desktop = self.root / "backup/applications/editor.desktop"
+        desktop.parent.mkdir(parents=True)
+        desktop.touch()
+        (self.applications / desktop.name).touch()
+        self.invoke(str(desktop))
+        self.assertEqual(self.calls(), ["gio launch " + str(desktop)])
+
     def test_bare_id_known_to_gtk_launch(self):
         (self.applications / "knownapp.desktop").write_text(
             "[Desktop Entry]\nName=Known\nType=Application\nExec=x\n"
         )
         self.invoke("knownapp")
         self.assertEqual(self.calls(), ["gtk-launch knownapp"])
+
+    def test_desktop_id_with_suffix_is_resolved_once(self):
+        name = "org.example.Editor.desktop"
+        (self.applications / name).touch()
+        self.invoke(name, cwd=self.root)
+        self.assertEqual(self.calls(), ["gtk-launch org.example.Editor"])
+        # An explicit local file still wins over the installed ID.
+        (self.root / name).touch()
+        self.invoke(name, cwd=self.root)
+        self.assertEqual(self.calls()[-1], "gio launch " + name)
+
+    def test_bare_ids_follow_custom_data_search_paths(self):
+        data = self.root / "user data"
+        shared = self.root / "shared apps"
+        self.env.update(XDG_DATA_HOME=str(data), XDG_DATA_DIRS=f"/missing::{shared}")
+        for name, base in (("native", data), ("sandbox", data / "flatpak/exports/share"),
+                           ("shared", shared)):
+            applications = base / "applications"
+            applications.mkdir(parents=True)
+            (applications / f"{name}.desktop").touch()
+            self.invoke(name)
+        self.assertEqual(self.calls(), ["gtk-launch native", "gtk-launch sandbox",
+                                        "gtk-launch shared"])
 
     def test_executable_file_runs_directly(self):
         script = self.root / "runnable.sh"
@@ -94,6 +128,13 @@ class OpenTargetTests(unittest.TestCase):
         self.invoke(str(script))
         self.assertTrue(self.marker("marker-plain"))
         self.assertEqual(self.calls(), [])
+
+    def test_non_executable_script_with_crlf_shebang(self):
+        script = self.root / "windows script.py"
+        script.write_bytes(b"#!/usr/bin/env python3\r\nprint('ready')\r\n")
+        result = self.invoke(str(script))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "ready\n")
 
     def test_plain_file_opens_with_xdg(self):
         document = self.root / "notes.txt"

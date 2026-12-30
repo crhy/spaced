@@ -14,7 +14,9 @@ sys=${SPACED_SYS_DIR:-/sys}
 
 "$hwclock" --rtc="$dev" --systz
 
-if [ "$(cat "$sys/class/rtc/${dev##*/}/hctosys" 2>/dev/null)" != 1 ]; then
+# Read the kernel flag in this shell, even during early udev startup.
+if ! IFS= read -r initialized 2>/dev/null < "$sys/class/rtc/${dev##*/}/hctosys" ||
+    [ "$initialized" != 1 ]; then
     timeout 3 "$hwclock" --rtc="$dev" --hctosys
 fi
 exit 0

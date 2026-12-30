@@ -119,8 +119,8 @@ fi
 ''')
         # xprop: replays a canned list of root-window property events.
         self._tool("xprop", '''
-if [ "$1" = "-root" ] && [ "$2" = "-spy" ]; then
-  cat "$TEST_XPROP_LINES" 2>/dev/null
+if [ "$*" = "-root -spy -len 1 RESOURCE_MANAGER" ]; then
+  grep '^RESOURCE_MANAGER' "$TEST_XPROP_LINES"
 fi
 exit 0
 ''')
@@ -262,6 +262,32 @@ exit 0
 
     # -- the event handling the watcher promises ----------------------------
 
+    def test_xprop_is_a_direct_child_and_stops_on_logout(self):
+        self._tool("xprop", """
+echo "$PPID $$" > "$HOME/monitor-pids"
+exec sleep 60
+""")
+        self.assert_direct_monitor()
+
+    def test_scale_monitor_runs_without_a_resident_relay_shell(self):
+        self._tool("gsettings", """
+if [ "$1" = get ]; then echo 1; exit 0; fi
+echo "$PPID $$" > "$HOME/monitor-pids"
+exec sleep 60
+""")
+        self.assert_direct_monitor()
+
+    def assert_direct_monitor(self):
+        self.start_watcher()
+        pids = self.home / "monitor-pids"
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and not (pids.exists() and pids.stat().st_size):
+            time.sleep(0.02)
+        parent, monitor = map(int, pids.read_text().split())
+        self.assertEqual(parent, self.proc.pid)
+        self._stop_watcher()
+        self.assertFalse(Path(f"/proc/{monitor}").exists())
+
     def test_a_burst_of_events_is_acted_on_once(self):
         # Clicking through scales in Preferences fires several events a
         # second; the watcher must settle and apply the final scale once.
@@ -284,6 +310,41 @@ exit 0
         self.assertEqual("", self.log_text())
         self.assertTrue((self.home / ".themes/Spaced-Hyprland/metacity-1"
                          / ".spaced-frame-scale").is_file())
+
+    def test_duplicate_dpi_uses_first_valid_value_for_dock_and_frames(self):
+        self._tool("gsettings", "echo 'uint32 0'")
+        self._tool("xrdb", "printf 'Xft.dpi: invalid\\nXft.dpi: 192.0\\nXft.dpi: 96\\n'")
+        dock = OVERLAY / "usr/lib/spaced-linux/spaced-dock-supervise"
+        for path, name in ((WATCHER_SRC, "effective_scale"), (dock, "scale_factor")):
+            with self.subTest(name=name):
+                source = path.read_text()
+                start = source.index(name + "() {")
+                function = source[start:source.index("\n}", start) + 2]
+                result = subprocess.run(["bash" if path == WATCHER_SRC else "sh",
+                                         "-uc", function + "\n" + name],
+                                        env=dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}"),
+                                        text=True, capture_output=True)
+                self.assertEqual(result.stdout.strip(), "2", result.stderr)
+
+    def test_failed_refresh_retries_on_next_event_at_same_scale(self):
+        self._tool("spaced-window-frame-scale", """
+if [ ! -e "$TEST_LOG" ]; then
+    echo failed >> "$TEST_LOG"
+    exit 1
+fi
+echo succeeded >> "$TEST_LOG"
+""")
+        self.start_watcher(before="2", after="1")
+        deadline = time.monotonic() + 5
+        while "failed" not in self.log_text() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertIn("failed", self.log_text())
+        fifo = self.runtime / "spaced-frame-scale-watch-_99.fifo"
+        with fifo.open("w") as stream:
+            stream.write("retry\n")
+        self.assertTrue(self.wait_for_restart(timeout=5))
+        self.assertEqual(self.log_text().splitlines(),
+                         ["failed", "succeeded", "decorator-restart --refresh"])
 
     def test_the_auto_scale_follows_xft_dpi(self):
         # With window-scaling-factor on auto (0) the effective scale is
@@ -324,8 +385,7 @@ class FrameScaleWatchPackagingTests(unittest.TestCase):
         # Both triggers are present and nothing polls.
         self.assertIn("gsettings monitor org.mate.interface "
                       "window-scaling-factor", text)
-        self.assertIn("xprop -root -spy", text)
-        self.assertIn("RESOURCE_MANAGER*", text)
+        self.assertIn("xprop -root -spy -len 1 RESOURCE_MANAGER", text)
         self.assertIn('read -r -u 3 -t "$SETTLE_SECONDS"', text)
         # The singleton lock and the no-orphan cleanup.
         self.assertIn("flock -n 8", text)

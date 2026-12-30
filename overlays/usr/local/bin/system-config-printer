@@ -1,0 +1,13 @@
+#!/bin/sh
+# Opening the Printers app also starts the print queue applet when it is not
+# running yet (#649): a printer added now gets its job notifications right
+# away, not only from the next login. The applet itself is not needed to add a
+# printer; the Printers app does that alone.
+applet=/usr/local/bin/system-config-printer-applet
+real=/usr/bin/system-config-printer
+
+if ! pgrep -u "$(id -u)" -f '/usr/share/system-config-printer/applet.py' >/dev/null 2>&1; then
+    # Started by hand: the applet wrapper runs it without the printer check.
+    env -u DESKTOP_AUTOSTART_ID setsid "$applet" >/dev/null 2>&1 </dev/null &
+fi
+exec "$real" "$@"

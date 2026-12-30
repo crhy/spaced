@@ -293,3 +293,112 @@ check:checked {
 radio:checked {
     border-radius: 50%;
 }
+
+/* Brhysk's Windows XP Start menu (#619), after XP's Luna Start menu: a blue
+ * header with the user's picture, the white pinned column with "All Programs",
+ * the light-blue places column and the blue bottom bar with Log Off and Turn
+ * Off Computer. Opaque, as XP's menu was. */
+window.brisk-menu.brisk-layout.winxp {
+    background-color: #2161d9;
+    border: 1px solid #0831d9;
+    border-radius: 7px 7px 0 0;
+    padding: 0;
+}
+window.brisk-menu.brisk-layout.winxp #layout-user {
+    background-image: linear-gradient(to bottom, #1d5bd4, #3d82f2 12%, #2364dc 80%, #1747b6);
+    border-radius: 6px 6px 0 0;
+    padding: 6px 8px;
+}
+window.brisk-menu.brisk-layout.winxp #layout-user label {
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 13pt;
+    text-shadow: 1px 1px 1px #0f3a9f;
+}
+window.brisk-menu.brisk-layout.winxp .user-picture {
+    border: 2px solid #ffffff;
+    border-radius: 3px;
+    background-color: #ffffff;
+}
+window.brisk-menu.brisk-layout.winxp #layout-start-left,
+window.brisk-menu.brisk-layout.winxp #layout-start-left viewport,
+window.brisk-menu.brisk-layout.winxp .apps-list {
+    background-color: #ffffff;
+    border-top: 2px solid #e59700;
+}
+window.brisk-menu.brisk-layout.winxp .apps-list {
+    border: none;
+}
+window.brisk-menu.brisk-layout.winxp .apps-list flowboxchild,
+window.brisk-menu.brisk-layout.winxp .apps-list button,
+window.brisk-menu.brisk-layout.winxp #layout-side button,
+window.brisk-menu.brisk-layout.winxp .all-apps {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    border-radius: 0;
+    padding: 3px 6px;
+}
+window.brisk-menu.brisk-layout.winxp .apps-list label {
+    color: #000000;
+}
+window.brisk-menu.brisk-layout.winxp .apps-list button:hover,
+window.brisk-menu.brisk-layout.winxp .apps-list flowboxchild:selected button,
+window.brisk-menu.brisk-layout.winxp #layout-side button:hover,
+window.brisk-menu.brisk-layout.winxp .all-apps:hover {
+    background-color: #316ac5;
+}
+window.brisk-menu.brisk-layout.winxp .apps-list button:hover label,
+window.brisk-menu.brisk-layout.winxp .apps-list flowboxchild:selected label,
+window.brisk-menu.brisk-layout.winxp #layout-side button:hover label,
+window.brisk-menu.brisk-layout.winxp .all-apps:hover label {
+    color: #ffffff;
+}
+window.brisk-menu.brisk-layout.winxp .all-apps label {
+    color: #000000;
+    font-weight: bold;
+}
+window.brisk-menu.brisk-layout.winxp .all-apps image {
+    color: #2e9c18;
+}
+window.brisk-menu.brisk-layout.winxp #layout-side {
+    background-color: #d3e5fa;
+    border-left: 1px solid #95bdee;
+    border-top: 2px solid #e59700;
+    padding: 6px 4px;
+    min-width: 170px;
+}
+window.brisk-menu.brisk-layout.winxp #layout-side label {
+    color: #0a246a;
+    font-weight: bold;
+}
+window.brisk-menu.brisk-layout.winxp #layout-side separator {
+    background-color: #95bdee;
+    margin: 2px 6px;
+}
+window.brisk-menu.brisk-layout.winxp #layout-session {
+    background-image: linear-gradient(to bottom, #3c83f4, #1f5cd6 50%, #1a50c4);
+    padding: 6px 8px;
+}
+window.brisk-menu.brisk-layout.winxp #layout-session button {
+    background: none;
+    border: none;
+    box-shadow: none;
+}
+window.brisk-menu.brisk-layout.winxp #layout-session button label {
+    color: #ffffff;
+}
+window.brisk-menu.brisk-layout.winxp #layout-session button:hover {
+    background-color: rgba(255, 255, 255, 0.18);
+    border-radius: 3px;
+}
+window.brisk-menu.brisk-layout.winxp entry#layout-search,
+window.brisk-menu.brisk-layout.winxp #layout-search {
+    background-image: none;
+    background-color: #ffffff;
+    color: #000000;
+    border: 1px solid #0831d9;
+    border-radius: 0;
+    min-height: 22px;
+}

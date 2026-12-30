@@ -9,7 +9,8 @@
     },
     "display": {
         "separator": " → ",
-        "color": "#aaaaaa"
+        "color": "#aaaaaa",
+        "disableLinewrap": true
     },
     "modules": [
         "title",

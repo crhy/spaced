@@ -7,34 +7,18 @@ remote_dir=/usr/share/flatpak/remotes.d
 
 [[ -x $real_flatpak ]] || exit 0
 
-remote_present() {
-    "$real_flatpak" remotes --user --columns=name 2>/dev/null |
-        grep -Fxq "$1"
-}
-
 add_missing_remotes() {
-    local missing=0 name registered=''
+    local name registered failed=0
 
+    # Read both names in one call. A failed query may have partial output.
+    registered=$("$real_flatpak" remotes --user --columns=name 2>/dev/null) || return 1
     for name in flathub spaced-github; do
-        if remote_present "$name"; then
-            registered="$registered $name"
-            continue
-        fi
-        missing=1
-        if "$real_flatpak" remote-add --user --if-not-exists "$name" \
-            "$remote_dir/$name.flatpakrepo" >/dev/null 2>&1; then
-            # --if-not-exists only fails when the remote really is absent.
-            registered="$registered $name"
-        fi
+        # Match a whole line so flathub-beta cannot stand in for flathub.
+        [[ $'\n'$registered$'\n' == *$'\n'"$name"$'\n'* ]] && continue
+        "$real_flatpak" remote-add --user --if-not-exists "$name" \
+            "$remote_dir/$name.flatpakrepo" >/dev/null 2>&1 || failed=1
     done
-
-    # Reuse what the loop already learned. The old final check started the
-    # flatpak CLI twice more on every login, and nine more times per retry
-    # round on a machine that never gets network.
-    for name in flathub spaced-github; do
-        [[ " $registered " == *" $name "* ]] || return "$missing"
-    done
-    return 0
+    return "$failed"
 }
 
 # NetworkManager may still be connecting when desktop autostart runs. Flatpak
@@ -52,6 +36,9 @@ while [ "$elapsed" -lt 180 ]; do
     [ "$delay" -lt 30 ] && delay=$((delay * 2))
     [ "$delay" -gt 30 ] && delay=30
 done
+
+# Check once after the last wait before reporting a failure.
+add_missing_remotes && exit 0
 
 logger -t spaced-enable-flatpak-remotes \
     "Flathub or spaced-github could not be registered during login"

@@ -35,7 +35,7 @@ try:
         themes = json.load(source)["themes"]
     for theme in themes:
         if theme["id"] == sys.argv[2]:
-            for key in ("name", "gtk_theme", "wallpaper", "panel_layout", "panel_position", "panel_size", "panel_color", "panel_opacity", "panel_dark", "cairo_dock", "dark", "hot_corner", "button_layout"):
+            for key in ("name", "gtk_theme", "wallpaper", "panel_layout", "panel_position", "panel_size", "panel_color", "panel_opacity", "panel_dark", "cairo_dock", "dark", "hot_corner", "button_layout", "menu_layout"):
                 print(f"{key}={shlex.quote(str(theme.get(key, '')))}")
             break
     else:
@@ -85,11 +85,15 @@ if [ "$KEEP_USER_CHANGES" = false ]; then
     fi
 fi
 
-# Keep applications that support MATE's dark preference aligned with the
-# selected metatheme. Brisk is the principal consumer on this desktop.
-if gsettings writable com.solus-project.brisk-menu dark-theme >/dev/null 2>&1; then
-    brisk_dark=${panel_dark:-$dark}
-    gsettings set com.solus-project.brisk-menu dark-theme "${brisk_dark,,}" 2>/dev/null || true
+# #619: the Brhysk menu takes the layout of the system the theme recreates
+# (Windows XP two columns, Windows 11 centred grid, ...). Like the panel, the
+# layout belongs to the user once a theme is applied; the key is new in 1.27,
+# so a system updated from 12.26 takes it once (marker menu-layout-applied).
+if gsettings get com.solus-project.brisk-menu layout >/dev/null 2>&1; then
+    if [ "$KEEP_USER_CHANGES" = false ] || [ ! -e "$STATE_DIR/menu-layout-applied" ]; then
+        gsettings set com.solus-project.brisk-menu layout "${menu_layout:-default}" 2>/dev/null &&
+            { mkdir -p "$STATE_DIR" && : > "$STATE_DIR/menu-layout-applied"; } 2>/dev/null || true
+    fi
 fi
 
 # Toolkit-level dark preference. GTK apps that honor the GNOME/MATE color
@@ -274,10 +278,12 @@ PY
 # Stop only the dock that spaced-dock-supervise runs, known by its exact options.
 # One that the user started is not Spaced's to close (issue #583).
 stop_spaced_dock() {
-    local pid
-    for pid in $(pgrep -u "$(id -u)" -a -x cairo-dock | awk '/ -c -f -a -d / {print $1}'); do
+    local pid args base="${XDG_CONFIG_HOME:-$HOME/.config}/cairo-dock"
+    while read -r pid args; do
+        [[ $pid =~ ^[1-9][0-9]*$ ]] || continue
+        [[ $args =~ ^"cairo-dock -c -f -a -d $base"(-[[:alnum:]_-]+)?$ ]] || continue
         kill "$pid" 2>/dev/null || true
-    done
+    done < <(pgrep -u "$EUID" -a -x cairo-dock)
 }
 
 if [ "$cairo_dock" = True ]; then
@@ -300,7 +306,7 @@ if [ "$cairo_dock" = True ]; then
             dock_running_here=true
             break
         fi
-    done < <(pgrep -u "$(id -u)" -a -x cairo-dock)
+    done < <(pgrep -u "$EUID" -a -x cairo-dock)
     if command -v cairo-dock >/dev/null 2>&1 && [ "$dock_running_here" = false ]; then
         if [ "$THEME_ID" = android ] && [ -f "$shared_theme/cairo-dock.conf" ] &&
            [ ! -e "$dock_config/current_theme" ] && [ ! -L "$dock_config/current_theme" ]; then
@@ -344,6 +350,16 @@ if [ "$cairo_dock" = True ]; then
             done
             touch "$dock_config/current_theme/.spaced-launchers-v2"
         fi
+        # Launchers only one theme's dock starts with (the macOS Trash, #619):
+        # copied into each profile once; removing one in the dock sticks.
+        if [ -d "$dock_config/current_theme/launchers" ] && [ -f "$dock_preset" ] &&
+           [ ! -e "$dock_config/current_theme/.spaced-seed-v1" ]; then
+            seed=$(sed -n 's/^seed launchers=//p' "$dock_preset")
+            if [ -n "$seed" ] && [ -d "$seed" ]; then
+                cp -n "$seed"/*.desktop "$dock_config/current_theme/launchers/" 2>/dev/null || true
+            fi
+            touch "$dock_config/current_theme/.spaced-seed-v1"
+        fi
         if [ -f "$dock_config/current_theme/cairo-dock.conf" ]; then
             if [ -f "$dock_preset" ]; then
                 /usr/lib/spaced-linux/spaced-dock-preset "$dock_preset" \
@@ -355,7 +371,7 @@ if [ "$cairo_dock" = True ]; then
         # theme's profile is stopped; the supervisor brings it back with this one.
         printf '%s\n' "$dock_config" > "$dock_wanted"
         stop_spaced_dock
-        if ! pgrep -u "$(id -u)" -f /usr/lib/spaced-linux/spaced-dock-supervise >/dev/null; then
+        if ! pgrep -u "$EUID" -f /usr/lib/spaced-linux/spaced-dock-supervise >/dev/null; then
             # The software backend avoids the black/error overlay seen with forced
             # OpenGL under QEMU while remaining lighter than a full dock plug-in set.
             # Issue #213: the background dock must not inherit the per-user switch
@@ -416,7 +432,9 @@ if command -v flatpak >/dev/null 2>&1; then
     fi
     # GTK3 follows XSettings; GTK4/libadwaita follows color-scheme. Forcing a
     # GTK3 theme through GTK_THEME breaks GTK4 CSS and must not be recreated.
-    /usr/local/bin/spaced-flatpak-theme-migration || true
+    if [ ! -e "$STATE_DIR/flatpak-theme-10.26.1" ]; then
+      /usr/local/bin/spaced-flatpak-theme-migration || true
+    fi
 fi
 
 logger -t spaced-switch-theme "Applied desktop extras for $name"

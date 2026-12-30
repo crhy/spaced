@@ -121,3 +121,98 @@ check:checked {
 radio:checked {
     border-radius: 50%;
 }
+
+/* Brhysk's Windows 11 Start menu, dark (#619): as the light theme, on dark
+ * acrylic. Acrylic only under a compositor. */
+window.brisk-menu.brisk-layout.win11 {
+    background-color: #202020;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 8px;
+}
+window.brisk-menu.brisk-layout.win11.composited {
+    background-color: rgba(32, 32, 36, 0.97);
+}
+window.brisk-menu.brisk-layout.win11 entry#layout-search,
+window.brisk-menu.brisk-layout.win11 #layout-search {
+    background-image: none;
+    background-color: #2d2d2d;
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 2px solid #4cc2ff;
+    border-radius: 16px;
+    min-height: 30px;
+    margin: 12px 20px 4px;
+}
+window.brisk-menu.brisk-layout.win11 #layout-heading {
+    margin: 8px 24px 0;
+}
+window.brisk-menu.brisk-layout.win11 #layout-heading .heading {
+    font-weight: bold;
+    color: #ffffff;
+}
+window.brisk-menu.brisk-layout.win11 .all-apps {
+    background-color: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 4px;
+    padding: 1px 8px;
+    font-size: 9pt;
+}
+window.brisk-menu.brisk-layout.win11 .all-apps label,
+window.brisk-menu.brisk-layout.win11 .all-apps image {
+    color: #ffffff;
+}
+window.brisk-menu.brisk-layout.win11 .apps-list,
+window.brisk-menu.brisk-layout.win11 .apps-list flowboxchild,
+window.brisk-menu.brisk-layout.win11 .apps-list viewport {
+    background-color: transparent;
+}
+window.brisk-menu.brisk-layout.win11 .apps-list button {
+    background: none;
+    border: none;
+    box-shadow: none;
+    border-radius: 4px;
+    padding: 8px 2px;
+}
+window.brisk-menu.brisk-layout.win11 .apps-list button label {
+    color: #ffffff;
+    font-size: 9pt;
+}
+window.brisk-menu.brisk-layout.win11 .apps-list button:hover,
+window.brisk-menu.brisk-layout.win11 .apps-list flowboxchild:selected button {
+    background-color: rgba(255, 255, 255, 0.06);
+}
+window.brisk-menu.brisk-layout.win11 #layout-session {
+    background-color: rgba(0, 0, 0, 0.18);
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 0 0 8px 8px;
+    padding: 10px 32px;
+    margin: 0 -12px -12px;
+}
+window.brisk-menu.brisk-layout.win11 #layout-session button {
+    background: none;
+    border: none;
+    box-shadow: none;
+    border-radius: 4px;
+}
+window.brisk-menu.brisk-layout.win11 #layout-session label {
+    color: #ffffff;
+}
+/* The theme's .view background must not paint a tile behind each app. */
+window.brisk-menu.brisk-layout.win11 .apps-list,
+window.brisk-menu.brisk-layout.win11 .apps-list.view,
+window.brisk-menu.brisk-layout.win11 .apps-list flowboxchild,
+window.brisk-menu.brisk-layout.win11 .apps-list button,
+window.brisk-menu.brisk-layout.win11 .apps-list button.flat,
+window.brisk-menu.brisk-layout.win11 .apps-list box,
+window.brisk-menu.brisk-layout.win11 box,
+window.brisk-menu.brisk-layout.win11 scrolledwindow,
+window.brisk-menu.brisk-layout.win11 viewport {
+    background-color: transparent;
+    background-image: none;
+}
+
+window.brisk-menu.brisk-layout.win11 .apps-list * {
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
+}

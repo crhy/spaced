@@ -96,6 +96,14 @@ class PortalGuardTests(unittest.TestCase):
         self.assertFalse(called.exists())
         self.assertEqual(self.calls_text(), '')
 
+    def test_healthy_check_does_not_list_shared_documents(self):
+        self.healthy_mounts()
+        ls = self.base / 'bin' / 'ls'
+        ls.write_text('#!/bin/sh\necho ls >> "$SPACED_TEST_CALLS"\n')
+        ls.chmod(0o755)
+        self.assertEqual(self.run_repair().returncode, 0)
+        self.assertEqual(self.calls_text(), '')
+
     def test_missing_mount_restarts_portal_and_logs(self):
         self.doc.mkdir()  # the plain empty directory a lost mount leaves
         self.assertEqual(self.run_repair().returncode, 0)
@@ -168,59 +176,29 @@ class PortalGuardTests(unittest.TestCase):
             time.sleep(0.2)
         self.fail('guard outlived the end of its parent session')
 
-    def test_xsession_fragment_repairs_in_background_then_keeps_watching(self):
+    def test_xsession_fragment_repairs_once_in_background_and_stays_off_resident(self):
+        # #654: the login repair is a one-shot in the background; the 15 s
+        # check runs in spaced-display-repair's loop, so no guard stays up.
         self.doc.mkdir()  # mount missing at login: Brave-style, repaired once
         script = XSESSION.read_text(encoding='utf-8').replace(
             '/usr/lib/spaced-linux/spaced-portal-guard', str(GUARD))
-        # Keep the fake session (the guard's parent) alive the way an X
-        # session lives on after login, and mark where the fragment ends so
-        # the blocking behaviour can be measured.
-        script += '\necho FRAGMENT_DONE\nsleep 10\n'
-        proc = subprocess.Popen(['sh', '-ec', script], env=self.env,
-                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                text=True)
-        try:
-            line = proc.stdout.readline()
-            self.assertEqual(line.strip(), 'FRAGMENT_DONE')
-            # The repair must not sit on the login path: the fragment returns
-            # before the watcher's first repair cycle can log (the repair
-            # waits at least a second for the mount), so at this point the
-            # log must still be empty. A synchronous fragment would have
-            # already logged here.
-            self.assertNotIn('repaired', self.log_text(),
-                             'the fragment blocked the login on the portal repair')
-            deadline = time.monotonic() + 15
-            while time.monotonic() < deadline:
-                if 'repaired document portal mount' in self.log_text():
-                    break
-                time.sleep(0.2)
-            self.assertIn('portal', self.calls_text())
-            self.assertEqual(self.log_text().count('repaired document portal mount'), 1)
-        finally:
-            proc.stdout.close()
-            proc.terminate()
-            proc.wait(timeout=15)
-        # The background watcher must be shut down after the test.
-        lock = self.rt / 'spaced-portal-guard.lock'
-        deadline = time.monotonic() + 5
-        pid = None
+        self.assertIn(f'{GUARD} --repair &', script)
+        script += '\necho FRAGMENT_DONE\n'
+        proc = subprocess.run(['sh', '-ec', script], env=self.env, capture_output=True,
+                              text=True, timeout=30)
+        self.assertEqual(proc.stdout.strip(), 'FRAGMENT_DONE')
+        deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
-            if lock.exists() and lock.read_text().strip().isdigit():
-                pid = int(lock.read_text().strip())
+            if 'repaired document portal mount' in self.log_text():
                 break
-            time.sleep(0.1)
-        self.assertIsNotNone(pid)
-        try:
-            os.kill(pid, 15)
-            deadline = time.monotonic() + 5
-            while time.monotonic() < deadline:
-                try:
-                    os.kill(pid, 0)
-                except (ProcessLookupError, FileNotFoundError):
-                    break
-                time.sleep(0.1)
-        except (ProcessLookupError, FileNotFoundError):
-            pass  # the guard already noticed the fake session ending and left
+            time.sleep(0.2)
+        self.assertEqual(self.log_text().count('repaired document portal mount'), 1)
+        self.assertIn('portal', self.calls_text())
+        time.sleep(0.5)
+        lock = self.rt / 'spaced-portal-guard.lock'
+        self.assertFalse(lock.exists() and lock.read_text().strip().isdigit()
+                         and os.path.exists(f'/proc/{lock.read_text().strip()}'),
+                         'a resident guard loop is still running')
 
     def test_the_guard_runs_after_the_session_bus_fragment(self):
         # #424: at position 27 the guard started the document portal before

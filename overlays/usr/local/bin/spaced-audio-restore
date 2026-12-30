@@ -8,6 +8,7 @@ state_dir=${XDG_CONFIG_HOME:-$HOME/.config}/spaced
 state_file=$state_dir/audio-state
 profile_state_file=$state_dir/audio-card-profiles
 unavailable_default=''
+awaiting_fallback=false
 
 wait_for_pulse() {
     for _ in {1..30}; do
@@ -18,18 +19,25 @@ wait_for_pulse() {
 }
 
 read_current() {
-    local sink text volume mute channels
-    sink=$(pactl get-default-sink 2>/dev/null || true)
+    local sink text mute level volume='' channels='' unequal=''
+    sink=$(pactl get-default-sink 2>/dev/null) || return 1
     case "$sink" in ''|auto_null) return 1 ;; esac
-    text=$(pactl get-sink-volume "$sink" 2>/dev/null)
+    text=$(pactl get-sink-volume "$sink" 2>/dev/null) || return 1
     # Every channel, so a left/right balance comes back too (issue #570).
-    channels=$(grep -o '[0-9]\+%' <<< "$text" | tr -d '%' | paste -sd,)
-    volume=${channels%%,*}
-    mute=$(pactl get-sink-mute "$sink" 2>/dev/null | awk '{print $2; exit}')
-    [[ "$volume" =~ ^[0-9]+$ ]] || return 1
-    case "$mute" in yes|no) ;; *) return 1 ;; esac
+    while [[ $text =~ ([0-9]+)% ]]; do
+        level=${BASH_REMATCH[1]}
+        text=${text#*"$level%"}
+        [ -n "$volume" ] || volume=$level
+        [ "$level" = "$volume" ] || unequal=1
+        channels+=${channels:+,}$level
+    done
+    [ -n "$volume" ] || return 1
+    text=$(pactl get-sink-mute "$sink" 2>/dev/null) || return 1
+    # LC_ALL=C gives a single "Mute: yes" or "Mute: no" line.
+    [[ $text =~ ^Mute:[[:blank:]]+(yes|no)[[:blank:]]*$ ]] || return 1
+    mute=${BASH_REMATCH[1]}
     # The fourth field exists only for channels that differ.
-    [ "$(tr ',' '\n' <<< "$channels" | sort -u | wc -l)" -gt 1 ] || channels=''
+    [ -n "$unequal" ] || channels=''
     printf '%s %s %s%s\n' "$volume" "$mute" "$sink" "${channels:+ $channels}"
 }
 
@@ -61,8 +69,23 @@ restore_profiles() {
     done < "$profile_state_file"
 }
 
+write_state_if_changed() {
+    local file=$1 current=$2 temporary=$1.tmp
+    # Compare the complete record, including its final newline.
+    # Read one byte past the expected newline to catch stale trailing data.
+    local previous=''
+    if [ -f "$file" ] && [ ! -L "$file" ] &&
+        ! IFS= read -r -d '' -n "$((${#current} + 2))" previous 2>/dev/null < "$file" &&
+        [ "$previous" = "$current"$'\n' ]; then
+        return 0
+    fi
+    mkdir -p "$state_dir" || return 0
+    printf '%s\n' "$current" > "$temporary" || return 0
+    mv "$temporary" "$file"
+}
+
 save_profiles() {
-    local card profile extra current temporary
+    local card profile extra current sorted
     declare -A profiles=()
     if [ -r "$profile_state_file" ]; then
         while read -r card profile extra; do
@@ -81,26 +104,31 @@ save_profiles() {
         profiles["$card"]=$profile
     done <<< "$current"
     ((${#profiles[@]})) || return 0
-    mkdir -p "$state_dir" || return 0
-    temporary=$profile_state_file.tmp
-    for card in "${!profiles[@]}"; do
-        printf '%s %s\n' "$card" "${profiles[$card]}"
-    done | sort > "$temporary" || return 0
-    mv "$temporary" "$profile_state_file"
+    sorted=$(
+        for card in "${!profiles[@]}"; do
+            printf '%s %s\n' "$card" "${profiles[$card]}"
+        done | sort
+    ) || return 0
+    write_state_if_changed "$profile_state_file" "$sorted"
 }
 
 save_current() {
-    local current temporary volume mute sink _
+    local current volume mute sink _
     current=$(read_current) || return 0
     read -r volume mute sink _ <<< "$current"
+    # A missing or dummy default at login is not a user selection. Learn
+    # the first real fallback before tracking subsequent output changes.
+    if "$awaiting_fallback"; then
+        awaiting_fallback=false
+        if [ "$sink" != "$saved_sink" ]; then
+            unavailable_default=$sink
+        fi
+    fi
     if [ -n "$unavailable_default" ]; then
         [ "$sink" != "$unavailable_default" ] || return 0
         unavailable_default=''
     fi
-    mkdir -p "$state_dir" || return 0
-    temporary=$state_file.tmp
-    printf '%s\n' "$current" > "$temporary" || return 0
-    mv "$temporary" "$state_file"
+    write_state_if_changed "$state_file" "$current"
 }
 
 save_state() {
@@ -133,8 +161,10 @@ if { read -r saved_volume saved_mute saved_sink saved_channels < "$state_file"; 
         if [ "$saved_mute" = yes ]; then mute=1; else mute=0; fi
         pactl set-sink-mute "$target" "$mute" >/dev/null 2>&1 || true
     else
-        unavailable_default=$(pactl get-default-sink 2>/dev/null) || exit 0
-        [ -n "$unavailable_default" ] || exit 0
+        unavailable_default=$(pactl get-default-sink 2>/dev/null) || unavailable_default=''
+        case "$unavailable_default" in
+            ''|auto_null) awaiting_fallback=true ;;
+        esac
     fi
 else
     # Start a new profile at 50%. Later logins restore the saved choice,

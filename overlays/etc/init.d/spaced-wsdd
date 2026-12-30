@@ -8,12 +8,14 @@
 # Default-Start:     2 3 4 5
 # Default-Stop:      0 1 6
 # Short-Description: Announce this computer to Windows Network browsing
-# Description:       Runs wsdd in host mode so Windows 10/11 list this
-#                    computer and its shared folders under Network (#297).
+# Description:       Runs wsdd2 so Windows 10/11 list this computer and
+#                    its shared folders under Network (#297). wsdd2 is the
+#                    only responder (#650): about 29 MB less than the
+#                    Python wsdd it replaces, which Spaced no longer ships.
 ### END INIT INFO
 
 PATH=/sbin:/usr/sbin:/bin:/usr/bin
-DAEMON=/usr/bin/wsdd
+DAEMON=/usr/lib/spaced-linux/wsdd2
 PIDFILE=${SPACED_WSDD_PIDFILE:-/run/spaced-wsdd.pid}
 LOCKFILE=${SPACED_WSDD_LOCK:-/run/lock/spaced-wsdd.lock}
 [ -x "$DAEMON" ] || exit 0
@@ -23,6 +25,15 @@ workgroup() {
     printf '%s\n' "${name:-WORKGROUP}"
 }
 
+# wsdd2 serves WSD metadata on TCP 3702.
+wsdd2_serving() {
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        [ -n "$(ss -Hltn 'sport = :3702' 2>/dev/null)" ] && return 0
+        sleep 0.5
+    done
+    return 1
+}
+
 wsdd_running() {
     if [ -s "$PIDFILE" ]; then
         pid=$(cat "$PIDFILE" 2>/dev/null)
@@ -30,7 +41,7 @@ wsdd_running() {
             return 0
         fi
     fi
-    pgrep -f "^python3 $DAEMON" >/dev/null 2>&1
+    pgrep -x wsdd2 >/dev/null 2>&1
 }
 
 case "${1:-}" in
@@ -46,12 +57,19 @@ case "${1:-}" in
         if wsdd_running; then
             exit 0
         fi
-        # wsdd's ports are unprivileged, so it never needs root.
-        # 8>&- keeps the daemon from inheriting the lock descriptor, which
-        # would lock out every later start for the daemon's whole life.
+        # wsdd2's ports are unprivileged, so it never needs root. Stay in
+        # the foreground for PID tracking; -w restricts it to WSD, without a
+        # second LLMNR responder. 8>&- keeps the daemon from inheriting the
+        # lock descriptor, which would lock out every later start for the
+        # daemon's whole life.
         start-stop-daemon --start --quiet --oknodo --background --make-pidfile \
-            --pidfile "$PIDFILE" --chuid nobody:nogroup --exec /usr/bin/python3 \
-            --startas "$DAEMON" -- --shortlog --workgroup "$(workgroup)" 8>&- || exit 1
+            --pidfile "$PIDFILE" --chuid nobody:nogroup --exec "$DAEMON" \
+            -- -w -G "$(workgroup)" 8>&- || exit 1
+        # A start that is not serving fails loudly instead of looking fine.
+        if ! wsdd2_serving; then
+            logger -t spaced-wsdd "wsdd2 started but is not serving on TCP 3702" 2>/dev/null || true
+            exit 1
+        fi
         ;;
     stop)
         start-stop-daemon --stop --quiet --oknodo --retry TERM/5/KILL/2 --pidfile "$PIDFILE" || exit 1

@@ -52,6 +52,7 @@ SETTINGS_PATHS=(
     etc/cron.daily/spaced-peer-cache
     etc/init.d/spaced-peers
     etc/cron.daily/spaced-prune-crashes
+    etc/cron.daily/spaced-update-check
     etc/default/spaced-first-boot-snapshot
     etc/dpkg/dpkg.cfg.d/spaced-firmware
     etc/fastfetch
@@ -92,10 +93,13 @@ SETTINGS_PATHS=(
     etc/brave/policies/recommended/spaced-defaults.json
     etc/xdg/autostart/spaced-audio-restore.desktop
     etc/xdg/autostart/spaced-boot-fallback-notice.desktop
+    etc/udev/rules.d/72-spaced-ipp-usb.rules
     etc/udev/rules.d/85-hwclock.rules
+    etc/udev/rules.d/85-spaced-power.rules
     etc/xdg/autostart/spaced-desktop-icon-repair-before-caja.desktop
     etc/xdg/autostart/spaced-desktop-icon-repair.desktop
     etc/xdg/autostart/spaced-display-repair.desktop
+    etc/xdg/autostart/spaced-update-notify.desktop
     etc/xdg/autostart/spaced-enable-flatpak-remotes.desktop
     etc/xdg/autostart/spaced-first-login-repair.desktop
     etc/xdg/autostart/spaced-flatpak-desktop-entries.desktop
@@ -131,6 +135,7 @@ SETTINGS_PATHS=(
     usr/share/caja-python/extensions/spaced-change-theme.py
     usr/share/caja-python/extensions/spaced-set-wallpaper.py
     usr/share/caja-python/extensions/spaced-open-terminal.py
+    usr/share/caja-python/extensions/spaced-desktop-icon-repair.py
     usr/share/fastfetch/logos/spaced-linux.txt
     usr/share/flatpak/remotes.d/flathub.flatpakrepo
     usr/share/glib-2.0/schemas/90_spaced-linux.gschema.override
@@ -366,6 +371,19 @@ stage_nm_focus() {
     rm -rf -- "$stage"
 }
 
+# wsdd2 is compiled by `make marco` in the isolated Ceres chroot from the
+# pinned Devuan source plus patches/wsdd2 (#650).
+stage_wsdd2() {
+    local stage dir=${SPACED_WSDD2_DIR:-$ROOT/build/wsdd2}
+    [[ -x $dir/wsdd2 ]] || { echo "Missing wsdd2: $dir/wsdd2. Run make marco first." >&2; exit 1; }
+    stage=$(new_stage spaced-wsdd2)
+    install -Dm0755 "$dir/wsdd2" "$stage/usr/lib/spaced-linux/wsdd2"
+    install -Dm0644 "$dir/LICENSE" "$stage/usr/share/doc/spaced-wsdd2/LICENSE.wsdd2"
+    fix_perms "$stage"
+    build spaced-wsdd2 "$stage"
+    rm -rf -- "$stage"
+}
+
 # The spacedthemer component (per-workspace wallpaper and Conky theming) is
 # vendored under packages/spaced-themer and is self-contained, so there are no
 # overlay paths to stage. It installs but stays OFF by default: the package
@@ -399,7 +417,7 @@ runtime.update({'linux-image-amd64', 'linux-headers-amd64', 'sysvinit-core',
 # Apps a user may want to replace are only recommended: removing one must not take
 # spaced-meta with it (issue #525). APT installs a recommendation that is new in
 # a release once, and never brings back one that the user has removed.
-replaceable = {'eom', 'pluma', 'engrampa', 'unrar-free', 'atril', 'mate-calc', 'mozo', 'yelp',
+replaceable = {'eom', 'pluma', 'engrampa', 'unrar-free', 'atril', 'mate-calc', 'mozo', 'blueman', 'yelp',
                'mate-user-guide', 'mate-user-admin', 'mintstick', 'gdebi', 'gdebi-core', 'gigolo', 'btop', 'nvtop',
                'fastfetch', 'amdgpu-top', 'hplip', 'system-config-printer', 'cairo-dock-core'}
 unknown = replaceable - runtime
@@ -423,6 +441,7 @@ stage_wallpapers
 stage_themes
 stage_desktop_defaults
 stage_nm_focus
+stage_wsdd2
 stage_spaced_themer
 stage_meta
 "$ROOT/scripts/iso/stage-amdgpu-top.sh"

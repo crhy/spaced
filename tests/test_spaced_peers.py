@@ -5,13 +5,14 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
@@ -43,6 +44,8 @@ class TransportTests(unittest.TestCase):
         self.line = f"'{p.ORIGIN}{filename}' {self.name} {len(self.data)} MD5Sum:unused"
         self.expires = time.time() + 30 * 86400
         self.job = p.plan([self.line], [self.record], self.expires)[self.digest]
+        # Queue tests must never invoke an init script on the test host.
+        self.wake = self.enterContext(patch.object(p, 'wake_worker'))
 
     def test_new_and_upgraded_systems_default_to_two_mb_per_second(self):
         p.LIMIT.unlink()
@@ -50,7 +53,7 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(p.session_settings(p.limit())['upload_rate_limit'], 2000000)
         self.assertFalse(p.LIMIT.exists())
 
-    def test_the_idle_worker_sleeps_until_the_cache_changes(self):
+    def test_cache_watch_sleeps_until_the_cache_changes(self):
         # Issue #610: it looked for work every second for as long as the
         # computer ran.
         watch = p.CacheWatch(p.CACHE)
@@ -64,22 +67,58 @@ class TransportTests(unittest.TestCase):
         watch.wait(10)
         self.assertLess(time.monotonic() - start, 2)
 
-    def test_the_idle_worker_leaves_the_network_question_alone(self):
-        waits = []
+    def test_the_idle_worker_exits_without_network_or_wait(self):
+        stale = p.CACHE / 'incoming' / (self.digest + '.progress')
+        stale.touch()
+        with patch.object(p, 'metered') as metered, \
+                patch.object(p.os, 'geteuid', return_value=1000), \
+                patch.object(p.CacheWatch, 'wait') as wait, \
+                patch.object(p, 'new_session') as session:
+            p.worker()
+        metered.assert_not_called()
+        wait.assert_not_called()
+        session.assert_not_called()
+        self.assertFalse(stale.exists())
 
-        class Stop(Exception):
-            pass
+    def test_queued_seed_resumes_after_metered_pause_then_exits_on_expiry(self):
+        path = p.CACHE / (self.digest + '.json')
+        path.write_text(json.dumps(self.job))
+        waits = []
 
         def wait(_self, seconds):
             waits.append(seconds)
-            if len(waits) == 3:
-                raise Stop
-        with patch.object(p, 'metered') as metered, \
-                patch.object(p.os, 'geteuid', return_value=1000), \
-                patch.object(p.CacheWatch, 'wait', wait):
-            self.assertRaises(Stop, p.worker)
-        metered.assert_not_called()
-        self.assertEqual(waits, [15, 15, 15])
+            self.assertTrue(p.wanted()[self.digest][1])
+            if seconds == 5:
+                path.write_text(json.dumps(dict(self.job, expires=1)))
+
+        with patch.object(p.os, 'geteuid', return_value=1000), \
+                patch.object(p, 'metered', side_effect=[True, False]) as metered, \
+                patch.object(p.time, 'monotonic', side_effect=[0, 0, 16, 16]), \
+                patch.object(p.CacheWatch, 'wait', wait), \
+                patch.dict(sys.modules, libtorrent=Mock()), \
+                patch.object(p, 'new_session') as session, \
+                patch.object(p, 'add_package') as add:
+            p.worker()
+        self.assertEqual(waits, [15, 5])
+        self.assertEqual(metered.call_count, 2)
+        add.assert_called_once()
+        session.return_value.remove_torrent.assert_called_once_with(add.return_value)
+        self.assertTrue(path.exists())
+
+    def test_download_worker_exits_when_request_ends(self):
+        request = p.CACHE / 'request.json'
+        request.write_text(json.dumps(dict(jobs={self.digest: self.job}, until=self.expires)))
+        with patch.object(p.os, 'geteuid', return_value=1000), \
+                patch.object(p, 'metered', return_value=False), \
+                patch.object(p.time, 'sleep', side_effect=lambda _: p.atomic(request, b'{}')), \
+                patch.dict(sys.modules, libtorrent=Mock()), \
+                patch.object(p, 'new_session') as session, \
+                patch.object(p, 'add_package') as add:
+            add.return_value.status.return_value.total_done = 1
+            add.return_value.status.return_value.is_seeding = False
+            p.worker()
+        session.return_value.remove_torrent.assert_called_once_with(add.return_value)
+        self.assertFalse(list((p.CACHE / 'incoming').iterdir()))
 
     def test_metered_connections_pause_sharing_unless_allowed(self):
         # issue #524: 1 and 3 are NetworkManager's "yes" and "guessed yes".
@@ -108,7 +147,8 @@ class TransportTests(unittest.TestCase):
         # stubbed service commands. Never start a daemon on the test host.
         worker = self.root / 'worker.py'
         worker.write_text(Path(p.__file__).read_text().replace(
-            "Path('/etc/spaced-update-upload')", f"Path({str(p.LIMIT)!r})"))
+            "Path('/etc/spaced-update-upload')", f"Path({str(p.LIMIT)!r})").replace(
+            "Path('/var/cache/spaced-peers')", f"Path({str(p.CACHE)!r})"))
         script = (ROOT / 'overlays/etc/init.d/spaced-peers').read_text()
         script = script.replace('/run/lock/spaced-peers.lock', str(self.root / 'lock'))
         script = script.replace('/run/spaced-peers.pid', str(self.root / 'pid'))
@@ -126,15 +166,62 @@ class TransportTests(unittest.TestCase):
             stub.chmod(0o755)
         script = script.replace('PATH=/usr/sbin:/usr/bin:/sbin:/bin',
                                 f'PATH={bin_dir}:/usr/sbin:/usr/bin:/sbin:/bin')
-        for setting, expected in [(None, ['--stop', '--start']), ('0', ['--stop']),
-                                  ('8', ['--stop', '--start']), ('invalid', ['--stop'])]:
+        for setting, queued, expected in [
+                (None, False, ['--stop']), (None, True, ['--stop', '--start']),
+                ('0', True, ['--stop']), ('8', True, ['--stop', '--start']),
+                ('8', False, ['--stop']), ('invalid', True, ['--stop']),
+                ('2', 'download', ['--stop', '--start']),
+                ('2', 'expired', ['--stop'])]:
             if setting is None:
-                p.LIMIT.unlink()
+                p.LIMIT.unlink(missing_ok=True)
             else:
                 p.LIMIT.write_text(setting)
+            queue = p.CACHE / (self.digest + '.json')
+            request = p.CACHE / 'request.json'
+            queue.unlink(missing_ok=True)
+            request.unlink(missing_ok=True)
+            if queued == 'download':
+                request.write_text(json.dumps(dict(jobs={self.digest: self.job}, until=self.expires)))
+            elif queued == 'expired':
+                queue.write_text(json.dumps(dict(self.job, expires=1)))
+            elif queued:
+                queue.write_text(json.dumps(self.job))
             result = subprocess.run(['sh', '-ec', script, 'sh', 'restart'],
                                     capture_output=True, text=True, check=True)
             self.assertEqual(result.stdout.splitlines(), expected)
+
+    def test_update_attempts_peer_download_with_worker_stopped_and_keeps_apt_fallback(self):
+        helper = (ROOT / 'overlays/usr/lib/spaced-linux/spaced-update-helper').read_text()
+        block = helper.split('peer_helper=', 1)[1].split("step 35 'Installing APT upgrades'", 1)[0]
+        peer = self.root / 'peer.py'
+        peer.write_text('import os, sys\n'
+                        'with open(os.environ["PEER_LOG"], "a") as log:\n'
+                        '    log.write(sys.argv[1] + "\\n")\n'
+                        'raise SystemExit(int(os.environ["PEER_FAIL"]))\n')
+        service = self.root / 'service'
+        service.write_text('#!/bin/sh\necho status >> "$PEER_LOG"\nexit 1\n')
+        service.chmod(0o755)
+        block = ('peer_helper=' + block).replace('/usr/lib/spaced-linux/spaced_peers.py',
+                                                 shlex.quote(str(peer)))
+        block = block.replace('/etc/init.d/spaced-peers', shlex.quote(str(service)))
+        block = block.replace('/usr/bin/python3', shlex.quote(sys.executable))
+        script = '''set -euo pipefail
+unset SPACED_UPDATE_TEST
+TRANSACTION=(dist-upgrade spaced-meta)
+apt_run() { echo "$*" >> "$PEER_LOG"; }
+apt_run_status() { apt_run "$@"; }
+log() { :; }
+''' + block
+        log = self.root / 'peer-log'
+        for failure in ('0', '1'):
+            log.write_text('')
+            subprocess.run(['bash', '-c', script], check=True, capture_output=True, text=True,
+                           env=dict(os.environ, PEER_LOG=str(log), PEER_FAIL=failure))
+            calls = log.read_text().splitlines()
+            self.assertIn('prepare', calls)
+            self.assertNotIn('status', calls)
+            self.assertIn('-y --download-only dist-upgrade spaced-meta', calls)
+            self.assertEqual('collect' in calls, failure == '0')
 
     def test_release_binds_index_and_expiry(self):
         data = self.index.read_bytes()
@@ -205,12 +292,15 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(dest.read_bytes(), b'old')
 
     def test_fallback_then_seed_and_expire(self):
+        queued = []
+        self.wake.side_effect = lambda: queued.append(p.wanted())
         with patch.object(p, 'signed_packages', return_value=([self.record], self.expires)), \
                 patch.object(p, 'WAIT', 0):
             p.prepare([self.line])
         self.assertFalse(list(p.ARCHIVES.iterdir()))
         (p.ARCHIVES / self.name).write_bytes(self.data)
         p.collect()
+        self.assertEqual([jobs[self.digest][1] for jobs in queued], [False, True])
         self.assertTrue(p.wanted()[self.digest][1])
         with patch.object(p.time, 'time', return_value=time.time() + p.TTL + 2):
             self.assertFalse(p.wanted())
@@ -223,6 +313,22 @@ class TransportTests(unittest.TestCase):
             p.prepare([self.line])
         self.assertFalse((p.CACHE / 'request.json').exists())
         self.assertEqual((p.ARCHIVES / self.name).read_bytes(), self.data)
+        self.wake.assert_not_called()
+
+    def test_collect_without_a_verified_archive_does_not_start_worker(self):
+        (p.CACHE / 'request.json').write_text(json.dumps(dict(jobs={self.digest: self.job})))
+        (p.ARCHIVES / self.name).write_bytes(b'tampered')
+        p.collect()
+        self.wake.assert_not_called()
+        self.assertFalse(p.wanted())
+
+    def test_sharing_off_means_no_index_fetch_and_no_worker(self):
+        p.LIMIT.write_text('0')
+        with patch.object(p, 'signed_packages') as verify:
+            p.prepare([self.line])
+        verify.assert_not_called()
+        self.wake.assert_not_called()
+        self.assertFalse((p.CACHE / 'request.json').exists())
 
     def test_no_index_work_for_unrelated_downloads(self):
         with patch.object(p, 'signed_packages') as verify:
@@ -274,11 +380,19 @@ class TransportTests(unittest.TestCase):
                 patch.object(p, 'session_settings', return_value=config), \
                 patch.object(p, 'add_package', side_effect=connect_local), \
                 patch.object(p.os, 'geteuid', return_value=1000):
-            worker = threading.Thread(target=p.worker, daemon=True)
-            worker.start()
+            workers = []
+
+            def start():
+                worker = threading.Thread(target=p.worker, daemon=True)
+                workers.append(worker)
+                worker.start()
+
+            self.wake.side_effect = start
             try:
                 p.prepare([self.line])
                 self.assertEqual((p.ARCHIVES / self.name).read_bytes(), self.data)
+                workers[-1].join(5)
+                self.assertFalse(workers[-1].is_alive())
                 p.collect()
                 for _ in range(100):
                     if handles and handles[-1][1] and handles[-1][0].status().is_seeding:
@@ -288,5 +402,7 @@ class TransportTests(unittest.TestCase):
                 self.assertTrue(handles[-1][0].status().is_seeding)
             finally:
                 p.LIMIT.write_text('0')
-                worker.join(5)
-            self.assertFalse(worker.is_alive())
+                for worker in workers:
+                    worker.join(5)
+            self.assertEqual(len(workers), 2)
+            self.assertTrue(all(not worker.is_alive() for worker in workers))

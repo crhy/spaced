@@ -300,6 +300,20 @@ def watched_icon_target(file, config):
 
 def watch():
     """Repair after monitor, desktop-file, or Caja metadata changes."""
+    from gi.repository import GLib
+
+    monitors = start_watching()  # kept: a collected monitor stops reporting
+    if monitors is None:
+        return 0
+    GLib.MainLoop().run()
+    return 0
+
+
+def start_watching():
+    """Connect the monitors to the running GLib main loop and return them
+    (the caller keeps them alive), or None without a display. Caja runs this
+    inside its own loop through the caja-python extension (#651); watch()
+    runs it in a process of its own."""
     import gi
 
     gi.require_version("Gdk", "3.0")
@@ -309,9 +323,8 @@ def watch():
     if display is None:
         if not repair_run_marker().exists():
             repair_once()
-        return 0
+        return None
     screen = display.get_default_screen()
-    loop = GLib.MainLoop()
     pending = 0
     waiting = set()   # everything named since the last run: files, "metadata", ALL
     ALL = object()
@@ -384,8 +397,7 @@ def watch():
     # above still catch anything that changes from here on.
     if not repair_run_marker().exists():
         repair_once()
-    loop.run()
-    return 0
+    return monitors
 
 
 def repair_once():

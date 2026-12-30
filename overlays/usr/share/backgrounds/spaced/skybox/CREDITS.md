@@ -30,4 +30,5 @@ credit is required; the lines are kept anyway.
 - win7-dark-moonlit.jpg - Kloofendal 38d Partly Cloudy (Pure Sky), Poly
   Haven, CC0, day-for-night graded with a synthetic moon and star field
 The `-4k.jpg` files are the same pictures scaled to 4096x2048, for computers
-without a graphics card.
+without a graphics card; the `-2k.jpg` files are scaled to 2048x1024 for those
+computers on a screen at most 1920 pixels wide (#652).

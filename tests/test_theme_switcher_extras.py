@@ -302,5 +302,22 @@ class DockVisibilityTests(SwitcherHarness):
         self.assertEqual(wanted.read_text().strip(), str(android.parent))
 
 
+class SwitcherMigrationTests(SwitcherHarness):
+    def test_completed_theme_migration_does_not_launch(self):
+        self.env["XDG_DATA_HOME"] = str(self.root / "data")
+        flatpak = self.bin / "flatpak"
+        flatpak.write_text("#!/bin/sh\nexit 0\n")
+        flatpak.chmod(0o755)
+        stub = self.bin / "spaced-flatpak-theme-migration"
+        stub.write_text('#!/bin/sh\necho run >> "$TEST_STATE/migration"\n')
+        marker = self.config / "spaced/flatpak-theme-10.26.1"
+        for completed in (False, True):
+            if completed:
+                marker.touch()
+            result = self.switch("spaced-clear")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual((self.state / "migration").read_text(), "run\n")
+
+
 if __name__ == "__main__":
     unittest.main()

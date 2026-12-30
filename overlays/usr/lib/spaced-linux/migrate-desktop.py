@@ -423,12 +423,29 @@ def migrate_menu_editor(path):
         content = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         return
-    updated = content
-    for old_launcher in ("menulibre.desktop", "alacarte.desktop"):
-        updated = updated.replace(
-            f"<Filename>{old_launcher}</Filename>",
-            "<Filename>mozo.desktop</Filename>",
-        )
+    # Preserve the DOCTYPE, comments and user formatting. Only Layout
+    # siblings describe positions. Include and Exclude are separate rules.
+    in_layout = seen = False
+
+    def replace(match):
+        nonlocal in_layout, seen
+        token = match.group()
+        if token.startswith("<!--"):
+            return token
+        if token.startswith(("<Layout", "</Layout")):
+            in_layout = token.startswith("<Layout") and not token.endswith("/>")
+            seen = False
+            return token
+        if in_layout and seen:
+            return ""
+        seen = True
+        return "<Filename>mozo.desktop</Filename>"
+
+    updated = re.sub(
+        r"<!--.*?-->|</?Layout\b[^>]*>|"
+        r"<Filename>\s*(?:menulibre|alacarte|mozo)\.desktop\s*</Filename>",
+        replace, content, flags=re.DOTALL,
+    )
     if updated != content:
         atomic_write(path, updated)
 

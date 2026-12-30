@@ -41,8 +41,10 @@ class Harness(unittest.TestCase):
 
 
 class FlatpakTests(Harness):
-    def install(self, *args, uid=1000):
-        self.command('real', 'case $1 in remotes) echo flathub;; *) echo "$*" >> "$LOG";; esac')
+    def install(self, *args, uid=1000, long_list=False):
+        extra = 'printf "%01048576d" 1' if long_list else ':'
+        self.command('real', 'case $1 in remotes) touch "$HOME/queried"; echo flathub; '
+                     + extra + ';; *) echo "$*" >> "$LOG";; esac')
         text = (BIN / 'flatpak').read_text()
         text = re.sub(r'(?m)^real_flatpak=.*$', f'real_flatpak={self.bin}/real', text)
         self.assertIn(f'{self.bin}/real', text)
@@ -50,6 +52,7 @@ class FlatpakTests(Harness):
         script.write_text(text.replace('EUID', str(uid)))
         for name in ('update-desktop-database', 'xdg-desktop-menu'):
             self.command(name, 'exit 0')
+        (self.root / 'queried').unlink(missing_ok=True)
         (self.root / 'log').unlink(missing_ok=True)
         result = self.run_script('bash', script, *args)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -62,6 +65,20 @@ class FlatpakTests(Harness):
                          'install --system flathub org.a.B')
         self.assertEqual(self.install('install', '-y', 'org.a.B'), 'install --user -y org.a.B')
 
+    def test_existing_remote_at_start_of_long_list_is_not_added_again(self):
+        # More than a pipe buffer follows the match. An early reader exit
+        # gives the writer SIGPIPE and makes the pipeline fail under pipefail.
+        self.assertEqual(self.install('install', 'flathub', 'org.a.B', long_list=True),
+                         'install --user flathub org.a.B')
+
+    def test_only_user_installs_check_per_user_remotes(self):
+        for options in (('--system',), ('--installation=extra',),
+                        ('--installation', 'extra'), ('--user',)):
+            with self.subTest(options=options):
+                args = ('install', *options, 'flathub', 'org.a.B')
+                self.assertEqual(self.install(*args), ' '.join(args))
+                self.assertEqual((self.root / 'queried').exists(), options == ('--user',))
+
     def test_an_explicit_or_unknown_place_is_left_alone(self):
         for args in (('install', '--system', 'flathub', 'org.a.B'),
                      ('install', '--installation=extra', 'flathub', 'org.a.B'),
@@ -70,21 +87,7 @@ class FlatpakTests(Harness):
             self.assertEqual(self.install(*args), ' '.join(args))
 
 
-class UninstallTests(Harness):
-    def uninstall(self, status, output=''):
-        desktop = self.root / 'eom.desktop'
-        desktop.write_text('[Desktop Entry]\nName=Eye of MATE\nExec=eom\n')
-        self.command('dpkg-query', f'echo "eom: {desktop}"')
-        self.command('zenity', 'echo "$*" >> "$LOG"')
-        self.command('pkexec', f'echo "{output}"; exit {status}')
-        self.run_script('bash', BIN / 'spaced-app-action', 'uninstall', desktop)
-        return self.log()
-
-    def test_the_result_is_always_shown(self):
-        self.assertIn('was removed', self.uninstall(0))
-        self.assertIn('could not be removed. Spaced Update: Refusing removal of a core',
-                      self.uninstall(100, 'Spaced Update: Refusing removal of a core package'))
-
+class MetaDependencyTests(Harness):
     def test_replaceable_apps_are_only_recommended(self):
         build = (ROOT / 'scripts/iso/build-local-packages.sh').read_text()
         code = build.split("DEBIAN/control\" <<'PY'\n", 1)[1].split('\nPY\n', 1)[0]
@@ -95,7 +98,7 @@ class UninstallTests(Harness):
                       if re.match(r'[A-Z][\w-]*: ', line))
         depends = {item.split()[0] for item in fields['Depends'].split(', ')}
         recommends = {item.split()[0] for item in fields['Recommends'].split(', ')}
-        self.assertLessEqual({'eom', 'pluma', 'atril', 'mate-calc'}, recommends)
+        self.assertLessEqual({'eom', 'pluma', 'atril', 'mate-calc', 'blueman'}, recommends)
         self.assertFalse((depends & recommends) - {'fonts-noto-cjk'})
         self.assertLessEqual({'mate-panel', 'lightdm', 'network-manager', 'cups', 'logrotate',
                               'linux-image-amd64'}, depends)
@@ -217,11 +220,14 @@ class DockTests(SwitcherHarness):
         function = script.split('stop_spaced_dock() {', 1)[1].split('\n}', 1)[0]
         (self.bin / 'pgrep').write_text(
             '#!/bin/bash\necho "101 cairo-dock -o"\n'
-            'echo "102 cairo-dock -c -f -a -d /home/u/.config/cairo-dock"\n')
+            'echo "103 cairo-dock --verbose -c -f -a -d $XDG_CONFIG_HOME/cairo-dock"\n'
+            'echo "104 cairo-dock -c -f -a -d /tmp/custom"\n'
+            'echo "105 cairo-dock -c -f -a -d $XDG_CONFIG_HOME/cairo-dock-android"\n'
+            'echo "102 cairo-dock -c -f -a -d $XDG_CONFIG_HOME/cairo-dock"\n')
         result = subprocess.run(
             ['bash', '-c', 'kill() { echo "kill $*"; }\nstop_spaced_dock() {' + function + '\n}\nstop_spaced_dock'],
             env=self.env, capture_output=True, text=True)
-        self.assertEqual(result.stdout, 'kill 102\n', result.stderr)
+        self.assertEqual(result.stdout, 'kill 105\nkill 102\n', result.stderr)
         self.assertNotIn('pkill -u "$(id -u)" -x cairo-dock', script)
 
 

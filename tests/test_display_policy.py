@@ -226,7 +226,8 @@ esac''')
   list-schemas) cat "$TEST_STATE/schemas" ;;
   get)
     case "$2 $3" in
-      "org.mate.power-manager sleep-display-"*) cat "$TEST_STATE/timeout" ;;
+      "org.mate.power-manager sleep-display-battery") echo 0 ;;
+      "org.mate.power-manager sleep-display-ac") cat "$TEST_STATE/timeout" ;;
       "org.mate.screensaver idle-activation-enabled") cat "$TEST_STATE/idle" ;;
       *) exit 1 ;;
     esac ;;
@@ -234,23 +235,17 @@ esac''')
     printf '%s\\n' "$*" >> "$TEST_STATE/settings-writes"
     [ "$2 $3" = 'org.mate.screensaver idle-activation-enabled' ] || exit 1
     printf '%s\\n' "$4" > "$TEST_STATE/idle" ;;
-  monitor)
-    case "$2 $3" in
-      "org.mate.power-manager sleep-display-ac")
-        printf 'sleep-display-ac changed\\n'
-        : > "$TEST_STATE/ac-first-line"
-        while [ ! -e "$TEST_STATE/ac-emit" ]; do sleep 0.05; done
-        printf 'sleep-display-ac changed\\n'
-        exec sleep 300 ;;
-      "org.mate.power-manager sleep-display-battery")
-        printf 'sleep-display-battery changed\\n'
-        exec sleep 300 ;;
-      "org.mate.screensaver idle-activation-enabled")
-        printf 'idle-activation-enabled changed\\n'
-        exec sleep 300 ;;
-    esac ;;
   *) exit 1 ;;
 esac''')
+        # #646: one dconf watch carries the power-manager and screensaver keys.
+        self.command('dconf', '''[ "$1" = watch ] || exit 1
+printf '/org/mate/power-manager/sleep-display-battery\\n  uint32 0\\n\\n'
+printf '/org/mate/power-manager/sleep-display-ac\\n  uint32 1800\\n\\n'
+printf '/org/mate/power-manager/sleep-computer-ac\\n  uint32 0\\n\\n'
+printf '/org/mate/screensaver/idle-activation-enabled\\n  true\\n\\n'
+while [ ! -e "$TEST_STATE/ac-emit" ]; do sleep 0.05; done
+printf '/org/mate/power-manager/sleep-display-ac\\n  uint32 0\\n\\n'
+exec sleep 300''')
         self.command('gdbus', 'exec sleep 300')
         self.write('timeout', '1800\n')
         self.write('idle', 'true\n')
@@ -259,12 +254,15 @@ esac''')
                                    env=self.env, stdout=subprocess.DEVNULL,
                                    stderr=subprocess.DEVNULL, start_new_session=True)
         self.addCleanup(self.stop_watcher, watcher)
-        # Wait for the first (spurious) monitor line to be consumed: with the
-        # timeout unchanged the watcher must not touch idle activation.
+        # Login and both unchanged timeouts each reapply DPMS once. Ignore
+        # extra screensaver commands on hosts currently running on battery.
+        def dpms_count():
+            return sum(line in ('+dpms', '-dpms') for line in self.writes('xset-writes'))
+
         deadline = time.monotonic() + 5
-        while time.monotonic() < deadline and not (self.state / 'ac-first-line').exists():
+        while time.monotonic() < deadline and dpms_count() < 3:
             time.sleep(0.05)
-        self.assertTrue((self.state / 'ac-first-line').exists(), 'watcher never read the monitor')
+        self.assertEqual(dpms_count(), 3)
         self.assertEqual(self.writes(), [], 'a spurious monitor line must not change idle')
         # A real change 1800 -> 0: poke the monitor and expect the transition.
         self.write('timeout', '0\n')
@@ -303,6 +301,19 @@ esac''')
         except subprocess.TimeoutExpired:
             pass
 
+    def test_unlock_monitor_is_direct_and_repairs_only_on_unlock(self):
+        self.write('schemas', '')
+        self.command('xrandr', 'echo probe >> "$TEST_STATE/probes"')
+        self.command('gdbus', """echo "$PPID" > "$TEST_STATE/bus-parent"
+echo 'org.mate.ScreenSaver.ActiveChanged (true,)'
+echo 'org.mate.ScreenSaver.ActiveChanged (false,)'""")
+        watcher = subprocess.Popen([str(BIN / 'spaced-display-repair'), '--watch'],
+                                   env=self.env, start_new_session=True)
+        self.addCleanup(self.stop_watcher, watcher)
+        self.assertEqual(watcher.wait(timeout=5), 0)
+        self.assertEqual(self.writes('probes'), ['probe', 'probe'])
+        self.assertEqual(self.writes('bus-parent'), [str(watcher.pid)])
+
     def test_watch_mode_cleanup_ends_its_monitor_children(self):
         # Logout must not leave the gsettings/gdbus monitors that the watchers
         # forked holding a session-bus connection: the cleanup kills the
@@ -316,11 +327,11 @@ esac''')
       "org.mate.screensaver idle-activation-enabled") cat "$TEST_STATE/idle" ;;
       *) exit 1 ;;
     esac ;;
-  monitor)
-    printf '%s\\n' "$$" >> "$TEST_STATE/monitor-pids"
-    exec sleep 300 ;;
   *) exit 1 ;;
 esac''')
+        self.command('dconf', '''[ "$1" = watch ] || exit 1
+printf '%s\\n' "$$" >> "$TEST_STATE/monitor-pids"
+exec sleep 300''')
         self.command('gdbus', '''case "$1" in
   monitor)
     printf '%s\\n' "$$" >> "$TEST_STATE/monitor-pids"
@@ -332,12 +343,13 @@ esac''')
                                    stderr=subprocess.DEVNULL,
                                    start_new_session=True)
         self.addCleanup(self.stop_watcher, watcher)
-        # Two sleep-display monitors, one screensaver monitor, one gdbus monitor.
+        # #646: one dconf watch for both settings, one gdbus monitor.
         deadline = time.monotonic() + 5
-        while time.monotonic() < deadline and len(self.monitor_pids()) < 4:
+        while time.monotonic() < deadline and len(self.monitor_pids()) < 2:
             time.sleep(0.1)
+        time.sleep(0.5)  # a third monitor would have started by now
         started = self.monitor_pids()
-        self.assertEqual(len(started), 4, 'watch mode never started all four monitors')
+        self.assertEqual(len(started), 2, 'expected one settings watch and one bus monitor')
         watcher.send_signal(signal.SIGTERM)
         watcher.wait(timeout=5)
         deadline = time.monotonic() + 3
@@ -345,6 +357,135 @@ esac''')
             time.sleep(0.1)
         self.assertEqual(self.live_pids(started), [],
                          'stopping the watcher left a gsettings/gdbus monitor alive')
+
+    def start_deadline_watcher(self, monitor, clock=None):
+        # Exercise the real loop with a two-second interval, without adding a
+        # production environment override or making every check take minutes.
+        source = (BIN / 'spaced-display-repair').read_text()
+        self.assertEqual(source.count('policy_interval_cs=30000'), 1)
+        source = source.replace('policy_interval_cs=30000', 'policy_interval_cs=200')
+        if clock is not None:
+            source = source.replace('< /proc/uptime', f'< "{clock}"')
+        executable = self.state / 'display-repair'
+        executable.write_text(source)
+        executable.chmod(0o755)
+        self.command('xset', '''if [ "$1" = -dpms ]; then
+    read -r uptime _ < /proc/uptime
+    echo "$uptime" >> "$TEST_STATE/reconcile-times"
+    echo disabled > "$TEST_STATE/dpms"
+fi''')
+        self.command('xrandr', 'echo probe >> "$TEST_STATE/probes"')
+        self.command('gdbus', monitor)
+        watcher = subprocess.Popen([str(executable), '--watch'], env=self.env,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                   text=True, start_new_session=True)
+        self.addCleanup(watcher.stderr.close)
+        self.addCleanup(self.stop_watcher, watcher)
+        return watcher
+
+    def wait_for_writes(self, name, count, timeout=7):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if len(self.writes(name)) >= count:
+                return self.writes(name)
+            time.sleep(0.01)
+        self.fail(f'expected {count} lines in {name}, got {self.writes(name)}')
+
+    def check_periodic_deadline(self, monitor):
+        watcher = self.start_deadline_watcher(monitor)
+        self.wait_for_writes('reconcile-times', 1)
+        # Model a driver restoring DPMS after hotplug without a settings change.
+        self.write('dpms', 'enabled\n')
+        times = list(map(float, self.wait_for_writes('reconcile-times', 3)))
+        self.assertIsNone(watcher.poll(), 'the event monitor must remain alive')
+        for earlier, later in zip(times, times[1:]):
+            self.assertGreaterEqual(later - earlier, 1.99)
+            self.assertLessEqual(later - earlier, 3.0,
+                                 'repair missed its deadline by more than one second')
+        self.assertEqual((self.state / 'dpms').read_text(), 'disabled\n')
+        self.assertEqual(self.writes(), [], 'periodic repair changed user settings')
+        self.assertEqual(self.writes('probes'), ['probe'])
+
+    def portal_watcher(self, healthy):
+        # #654: the document portal check runs in this loop; the guard is
+        # only called to repair. Short interval and fake paths for the test.
+        runtime = self.state / 'runtime'
+        (runtime / 'doc').mkdir(parents=True)
+        mounts = self.state / 'mounts'
+        line = f'portal {runtime}/doc fuse.portal rw 0 0\n' if healthy else ''
+        mounts.write_text('proc /proc proc rw 0 0\n' + line)
+        guard = self.fakebin / 'portal-guard'
+        guard.write_text('#!/bin/bash\necho "$1" >> "$TEST_STATE/portal-repairs"\n')
+        guard.chmod(0o755)
+        source = (BIN / 'spaced-display-repair').read_text()
+        for old, new in (('portal_interval_cs=1500', 'portal_interval_cs=20'),
+                         ('portal_guard=/usr/lib/spaced-linux/spaced-portal-guard', f'portal_guard={guard}'),
+                         ('portal_mounts=/proc/self/mounts', f'portal_mounts={mounts}')):
+            self.assertEqual(source.count(old), 1)
+            source = source.replace(old, new)
+        executable = self.state / 'display-repair-portal'
+        executable.write_text(source)
+        executable.chmod(0o755)
+        self.command('gdbus', 'exec sleep 300')
+        env = dict(self.env, XDG_RUNTIME_DIR=str(runtime))
+        watcher = subprocess.Popen([str(executable), '--watch'], env=env,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                   text=True, start_new_session=True)
+        self.addCleanup(watcher.stderr.close)
+        self.addCleanup(self.stop_watcher, watcher)
+        return watcher
+
+    def test_a_lost_portal_mount_is_repaired_from_this_loop(self):
+        watcher = self.portal_watcher(healthy=False)
+        repairs = self.wait_for_writes('portal-repairs', 2)
+        self.assertEqual(set(repairs), {'--repair'})
+        self.assertIsNone(watcher.poll())
+
+    def test_a_healthy_portal_mount_runs_nothing(self):
+        watcher = self.portal_watcher(healthy=True)
+        time.sleep(1.0)
+        self.assertEqual(self.writes('portal-repairs'), [])
+        self.assertIsNone(watcher.poll())
+
+    def test_deadline_repeats_on_a_quiet_bus(self):
+        self.check_periodic_deadline('exec sleep 300')
+
+    def test_event_flood_cannot_starve_the_deadline(self):
+        self.check_periodic_deadline('''while :; do
+    printf '%s\\n' 'org.mate.ScreenSaver.ActiveChanged (true,)'
+done''')
+
+    def test_unlock_split_across_a_timeout_is_not_lost(self):
+        self.start_deadline_watcher('''printf '%s' 'org.mate.ScreenSaver.ActiveChanged (fa'
+sleep 2.5
+printf '%s\\n' 'lse,)'
+exec sleep 300''')
+        self.wait_for_writes('probes', 2)
+        self.wait_for_writes('reconcile-times', 3)
+        self.assertEqual(self.writes('probes'), ['probe', 'probe'])
+
+    def test_resume_elapsed_uptime_is_reconciled_on_next_event(self):
+        # Suspend advances Linux uptime even though no bus events are read.
+        # Model that advance without touching the host clock or session.
+        clock = self.state / 'uptime'
+        clock.write_text('1000.00 0.00\n')
+        self.start_deadline_watcher('''echo ready > "$TEST_STATE/bus-ready"
+while [ ! -e "$TEST_STATE/resumed" ]; do sleep 0.01; done
+echo 'org.mate.ScreenSaver.ActiveChanged (true,)'
+exec sleep 300''', clock=clock)
+        self.wait_for_writes('bus-ready', 1)
+        self.write('dpms', 'enabled\n')
+        clock.write_text('1301.00 0.00\n')
+        started = time.monotonic()
+        (self.state / 'resumed').touch()
+        self.wait_for_writes('reconcile-times', 2, timeout=1)
+        self.assertLess(time.monotonic() - started, 1)
+        self.assertEqual((self.state / 'dpms').read_text(), 'disabled\n')
+
+    def test_deadline_read_still_exits_on_bus_eof(self):
+        watcher = self.start_deadline_watcher('exit 0')
+        self.assertEqual(watcher.wait(timeout=5), 0, watcher.stderr.read())
+        self.assertEqual(len(self.writes('reconcile-times')), 1)
 
     def test_first_login_does_not_override_auto_or_explicit_scaling(self):
         self.command('python3', 'exit 0')

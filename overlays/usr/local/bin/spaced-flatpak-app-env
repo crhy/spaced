@@ -13,6 +13,13 @@ marker="$state_dir/flatpak-app-env-11.26.3"
 # apply the override. This costs no fork and touches no application.
 [ -x "$flatpak_binary" ] || exit 0
 
+# Leave linked overrides to their owner, as in the FreeCAD migration.
+override_dir="${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/overrides"
+if [ -L "$override_dir" ] || [ -L "$override_dir/com.orcaslicer.OrcaSlicer" ]; then
+    printf '%s\n' 'OrcaSlicer workaround: keeping symlinked Flatpak overrides.' >&2
+    exit 1
+fi
+
 # Record completion only after success. A temporary failure must not leave an
 # account permanently without the workaround; retry on the next login/install.
 mkdir -p "$state_dir"

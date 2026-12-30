@@ -349,6 +349,7 @@ Run `make check` before committing theme or documentation changes.
 
 For maintenance across the distribution, see [CONTRIBUTING.md](CONTRIBUTING.md),
 the [documentation index](docs/README.md), the [user upgrade guide](docs/user/UPGRADE.md),
+the [agentic desktop guide](docs/user/agent-desktop.md),
 the [subsystem map](docs/dev/SUBSYSTEMS.md),
 [Compiz architecture and upstream strategy](docs/dev/COMPIZ.md), and
 [10.26.6 post-release issue audit](docs/releases/10.26.6/10.26.6-POST-RELEASE-AUDIT.md).

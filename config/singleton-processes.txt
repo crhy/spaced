@@ -16,7 +16,7 @@
 #                 new duplicates outside this list still get noticed.
 
 # --- singletons: more than one instance fails the gate ---
-wsdd	args	python3 /usr/bin/wsdd	# The 12.26.1 duplicate: the rc link and the NetworkManager dispatcher both started it; the spaced-wsdd flock (r1262b) must leave exactly one.
+wsdd	args	(?:python3 /usr/bin/wsdd|/usr/(?:sbin|lib/spaced-linux)/wsdd2)(?: |$)	# The 12.26.1 duplicate: the rc link and the NetworkManager dispatcher both started it; the spaced-wsdd flock (r1262b) must leave exactly one.
 dbus-daemon --session	argsU	dbus-daemon .*--session	# One session bus per login session; 12.26.1 autolaunched a second one on every boot (r1262a/r1262b).
 dbus-launch	args	dbus-launch	# The session's dbus-launch; the autolaunched second dbus-launch was the 12.26.1 duplicate.
 xdg-permission-store	args	xdg-permission-store	# One per session; 12.26.1 ran a second one with the autolaunched bus, every boot.
@@ -37,7 +37,7 @@ smbd	main	smbd	# The Samba server's main process; smbd notifyd/cleanupd and conn
 nmbd	comm	nmbd	# The NetBIOS name server; not resident on the live ISO, one when installed.
 avahi-daemon	main	avahi-daemon	# The mDNS daemon's main process; its chroot helper is a child, not a second daemon.
 NetworkManager	comm	NetworkManager	# One network manager; the spaced wrapper waits out stale D-Bus name owners (12.26 restart race).
-spaced-portal-guard	args	spaced-portal-guard	# The document-portal watcher from Xsession.d; its sleep and repair children are not instances.
+spaced-portal-guard	args	spaced-portal-guard	# The one-shot login repair from Xsession.d (the 15 s check lives in spaced-display-repair since #654); its sleep and repair children are not instances.
 spaced-theme-monitor	args	spaced-theme-monitor --supervise	# Count the instance the repo launches (XDG autostart --supervise); it supervises one child and watcher subshells, which a bare name match would double-count.
 spaced-gpu-helper	args	spaced-gpu-helper	# The gpu-guard watchdog from init.d; it exits when no GPU trial is pending, so a healthy boot runs none.
 spaced-first-boot-snapshot	args	spaced-first-boot-snapshot	# The first-boot restore-point daemon from init.d; resident only while a fresh install snapshots.
@@ -47,7 +47,7 @@ kworker	allow	kworker*	# Kernel worker threads, one per CPU and event queue; the
 getty	allow	getty*	# One per tty and serial console.
 bash	allow	bash	# Shells running session scripts, and the gate's own capture pipeline.
 sh	allow	sh	# /bin/sh session scripts.
-sleep	allow	sleep	# The portal-guard 15 s cycle and session waits.
+sleep	allow	sleep	# Session waits (the portal-guard 15 s cycle is gone, #654).
 ps	allow	ps	# The gate's own process listing.
 sshd	allow	sshd	# The SSH listener the gate connects through.
 sshd-session	allow	sshd-session	# The gate's own SSH session processes.

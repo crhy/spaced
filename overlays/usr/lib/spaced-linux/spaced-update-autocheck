@@ -1,0 +1,10 @@
+#!/bin/sh
+# Narrow pkexec entry point (#666): turn the daily update check and its login
+# notice on ("daily") or off ("never") for this computer.
+set -eu
+[ "$#" -eq 1 ] || exit 2
+case "$1" in
+    daily) rm -f /etc/spaced-update-autocheck ;;
+    never) printf 'never\n' > /etc/spaced-update-autocheck ;;
+    *) exit 2 ;;
+esac

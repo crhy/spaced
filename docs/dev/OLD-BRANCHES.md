@@ -1,0 +1,38 @@
+# What is still worth something on the old branches
+
+Issue #598: rhY wants everything on main and no forgotten branches. This table
+compares every `strata/*` and `parked/*` branch on origin (skipping `s601*`,
+`s-*` and `compiz/*`) with `origin/main` **by content, not by hash**: a branch
+counts as "already there" when main carries the same change in the same or a
+better form, whatever the commit hash. No branch is deleted here; Claude deletes
+after checking this table.
+
+| Branch | Tip | Verdict | Reason (evidence on main) |
+|--------|-----|---------|---------------------------|
+| parked/br1-spaced-brisk-two-menus-003141 | b9df6ab8 | already there, same form | `patches/brisk-menu/0004-per-instance-apps-backend.patch` on main is byte-identical to the branch's; `patches/brisk-menu/README.md` and `scripts/iso/build-brisk-menu.sh` carry the #595 entry. The branch's own test harness (`tests/brisk-two-menus.c`, `tests/test_brisk_two_menus.py`) failed its gate on the branch and was not ported. |
+| parked/f619-spaced-update-pkexec-group-timeout-125905 | ebc6e3be | outdated | Replaced by f620's design: CHANGELOG a01 row 4 — "No Spaced Update step is given a GUI timeout any more (a01 row 4, fixed by f620) … the helper bounds its own wait", and a01 row 3 — "A root helper that has already started is never killed". `overlays/usr/lib/spaced-linux/spaced-update.py` on main has no `killpg`; f619's kill-the-pkexec-group-on-timeout contradicts the shipped design. |
+| parked/f641-spaced-update-idle-watchdog-cancel-232412 | 4b3e8b1a | outdated | Replaced by main's a01 row 3 idle stop: `spaced-update.py` `IDLE_STOP_SECONDS = 1800` and `_last_activity` refreshed in `run_flatpak_update` ("a01 row 3: flatpak reports no progress of its own, so a hung remote is the one thing that can hold this step forever") — the same 30-minute silent bound as f641's `child_idle_watchdog`, centralised and with Cancel tracking. CHANGELOG a01 row 3. |
+| parked/r1262n-kernel-wakeups-upstream-report-115640 | 9f851151 | outdated | The shipped sysctl is on main in `overlays/etc/sysctl.d/70-spaced-memory.conf` (`vm.compaction_proactiveness = 0`, guarded by `tests/test_memory_policy.py`), not the branch's `60-spaced-idle-compaction.conf`. Idle measurement is covered by `docs/benchmarks/1.27-idle.md` (#610) and `docs/benchmarks/12.26.2-idle-regain.md`; issue #424 is closed. The branch's upstream drafts (`docs/upstream/2026-12-kernel-idle-wakeups-debian.md`, `-devuan.md`) exist only on the branch. |
+| parked/rel3b-spaced-screen-fit-repair-122618 | 2937f1df | already there, same form | `scripts/screen-fit-gate.sh` on main opens "Task rel3 gate (repaired by rel3b)", carries `config/gui-apps.txt` field 5 and `PYTHONDONTWRITEBYTECODE`; `tests/test_screen_fit_apps.py` is on main. The sound-manager fix is on main too ("Sound Manager fits a 1366x768 screen", 55389320); the workspaces-settings pin is superseded by Spaced Workspaces 1.7.0 (#621), which main ships from `packages/spaced-themer/`. |
+| parked/u-caja1-sharp-wallpaper-for-master-062022 | 6f06dc84 | already there, same form | `patches/caja/0004-hidpi-desktop-wallpaper-device-resolution.patch` on main is the sharp-wallpaper fix (#460), listed in `patches/README.md`. The branch's revision for caja master (56e0e747) failed its gate and was not ported. |
+| strata/f629-spaced-home-traverse-shares | 3bd12853 | already there, better form | The a08-04 usershare gate is on main in `packages/spaced-meta/DEBIAN/postinst` (`shares=/var/lib/samba/usershares` check before running `spaced-home-traverse`, marker left unwritten when no share exists) with `tests/test_meta_postinst_home_traverse.py`; CHANGELOG a08-04. Main's placement also covers the Calamares path the branch's in-script gate misses. |
+| strata/f635-spaced-nvidia-interrupted-recovery-dialog | 0deb7318 | already there, better form | `overlays/usr/lib/spaced-linux/spaced-nvidia-postboot.py` on main has `interrupted_transaction(run_dir)` and the declined-prompt acknowledgement (#535); CHANGELOG: "Graphics recovery is offered at login after an interrupted NVIDIA install". |
+| strata/f644-spaced-xdg-user-dirs | b211254f | outdated | `overlays/etc/profile.d/spaced-xdg-user-dirs.sh` on main is better: root/service exclusion (#575), `${HOME}`/`\$HOME`/`\040` expansion, `XDG_CONFIG_HOME`; guarded by `tests/test_xdg_user_dirs.py` and `tests/test_xdg_user_dirs_fallback.py`. |
+| strata/f647-spaced-apt-conffiles | 7cd68f06 | already there, same form | `packages/spaced-mate-default-settings/DEBIAN/conffiles` declares `/etc/apt/sources.list.d/spaced-apt.list`; `scripts/spaced-upgrade-testing.sh` writes its own `spaced-testing.list`; CHANGELOG a08-06. |
+| strata/f653-spaced-prune-protect | 53ba3ccd | already there, same form | `scripts/prune-apt-repo.sh` on main has `--protect`/`--protect-from`; `tests/test_prune_apt_repo.py` and the CHANGELOG entry are on main. |
+| strata/f659-spaced-theme-palette-path | 1753ad99 | outdated | Main rejects non-single-component theme names at the CLI in `overlays/usr/local/bin/spaced-theme-palette` (exit 2 with usage, a03-7) — cleaner than the branch's `SystemExit` inside `palette_for`; `tests/test_libadwaita_palette.py` `test_a_theme_name_that_leaves_the_root_is_rejected` is on main. CHANGELOG a03-7. |
+| strata/f665-spaced-theme-registry-repair | f096993f | already there, better form — test ported | The fix is on main in `overlays/usr/local/bin/spaced-switch-theme` (exit 3, "Cannot read the theme registry", also catching `TypeError`); CHANGELOG a03-5. The branch's regression test was **not** on main, so it is ported here as `tests/test_desktop_theme_registry.py` (adapted to main's message; fails on the pre-a03-5 switcher, passes on main). |
+| strata/f671-spaced-compiz-marker-lifecycle | 3150ade9 | already there, same form | `overlays/usr/local/bin/spaced-window-manager` on main keys the sentinel on the boot id (`spaced-window-manager-no-compiz-$(id -u)-$boot_id`); `tests/test_desktop_reliability.py` `WindowManagerNoticeTests` covers the marker lifecycle; CHANGELOG a02-12. |
+| strata/f674-spaced-update-local-remotes | 397e52bd | outdated | Main's `enumerate_flatpak` in `spaced-update.py` splits `file:` remotes into `manual` and `no-enumerate` into `optional` (#458) and skips optional failures — the same demotion as f674's local-remote check, with `manual_apps` stats; `tests/test_flatpak_update_versions.py` (`test_bundle_origins_do_not_hide_network_failures_or_runtime_updates`) is on main. |
+| strata/h451b-spaced-mirrors-devuan | 38598f42 | **still useful — ported** | Main's `spaced-mirrors` had no Devuan show/set: `spaced-repair-devuan-mirror` only rewrites the retired `mirror.hootsoftware.com` URI, and `docs/user/MIRRORS.md` covered only the Spaced mirror. Ported to this branch as one commit (b80c9f68): `set-devuan` + Devuan `show`, `docs/user/MIRRORS.md` section, CHANGELOG bullet, `scripts/tests/test-spaced-mirrors.sh` (passes). |
+| strata/sb8-spaced-agent-desktop-docs | 39b12fb0 | **still useful — ported** | Main had no agentic-desktop guide. Ported to this branch as one commit (da11522d): `docs/user/agent-desktop.md` with links adapted to the docs reorganisation, linked from `README.md` and `docs/README.md`. |
+
+## Ported onto this branch (strata/s-branches1-what-is-left-on-old-branches)
+
+1. b80c9f68 — h451b: `spaced-mirrors` shows and sets the Devuan mirror (#451), with its test.
+2. da11522d — sb8: agentic desktop user guide (#444, #449).
+3. 5f13e9ff — f665: theme-registry regression test (the fix itself is already on main).
+
+Everything else on the list is already on main in the same or a better form, or
+was replaced by a later design; the branches can be deleted once Claude checks
+this table.

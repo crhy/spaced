@@ -38,7 +38,6 @@ network:
   - avahi-daemon
   - libnss-mdns
   - smbclient
-  - wsdd
   - samba
   - caja-share
 bluetooth:
@@ -81,6 +80,7 @@ applications:
   - mate-calc
   - mate-screensaver
   - mozo
+  - blueman
   - mate-utils
   - yelp
   - mate-user-guide

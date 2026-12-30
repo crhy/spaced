@@ -97,8 +97,9 @@ class NoTimeoutOnRootHelpersTests(unittest.TestCase):
                              "a pkexec run_capture call must state its timeout")
             self.assertIsNone(timeouts[0].value.value,
                               "the GUI must never time out a root helper")
-        self.assertEqual(found, 4,
-                         "expected refresh, cleanup-plan, restore-source and sharing pkexec calls")
+        self.assertEqual(found, 5,
+                         "expected refresh, cleanup-plan, restore-source, sharing and "
+                         "daily-check (#666) pkexec calls")
 
     def test_nothing_is_ever_killed(self):
         tree = parse_source()

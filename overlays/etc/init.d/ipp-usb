@@ -6,15 +6,19 @@
 # Default-Start:     2 3 4 5
 # Default-Stop:      0 1 6
 # Short-Description: Serve IPP-over-USB printers to CUPS and the network
-# Description:       Runs ipp-usb in standalone mode so USB-only
-#                    AirPrint/IPP printers are discovered and served without
-#                    vendor drivers (issue #495). The Debian package ships
-#                    only a systemd unit and its udev rule triggers that
-#                    unit, so on this sysvinit distribution the settings
-#                    package starts the daemon through this script.
+# Description:       Runs ipp-usb so USB-only AirPrint/IPP printers are
+#                    discovered and served without vendor drivers (issue
+#                    #495). Only while such a printer is plugged in (#648):
+#                    at boot it starts when one is present, the udev rule
+#                    72-spaced-ipp-usb.rules starts it on hotplug, and the
+#                    daemon's udev mode exits when the last one is removed.
+#                    Devuan's ipp-usb package ships only a systemd unit, so on
+#                    this sysvinit distribution the settings package starts
+#                    the daemon through this script.
 ### END INIT INFO
 
 PATH=/sbin:/usr/sbin:/bin:/usr/bin
+SYSFS=/sys
 DAEMON=/usr/sbin/ipp-usb
 PIDFILE=/run/ipp-usb.pid
 LOCKFILE=/run/lock/ipp-usb.lock
@@ -28,8 +32,24 @@ ipp_usb_running() {
     start-stop-daemon --status --exec "$DAEMON"
 }
 
+# An IPP-over-USB interface (7/1/4), or HP's non-standard 255/9/1 one: the
+# same devices Devuan's packaged 71-ipp-usb.rules matches (#648).
+ipp_usb_device_present() {
+    for iface in "$SYSFS"/bus/usb/devices/*:*; do
+        [ -r "$iface/bInterfaceClass" ] || continue
+        class="$(cat "$iface/bInterfaceClass")/$(cat "$iface/bInterfaceSubClass")/$(cat "$iface/bInterfaceProtocol")"
+        [ "$class" = 07/01/04 ] && return 0
+        [ "$class" = ff/09/01 ] &&
+            [ "$(cat "${iface%:*}/idVendor" 2>/dev/null)" = 03f0 ] && return 0
+    done
+    return 1
+}
+
 case "${1:-}" in
     start)
+        # Nothing to serve: no resident daemon (#648). Plugging a printer in
+        # runs this again through 72-spaced-ipp-usb.rules.
+        ipp_usb_device_present || exit 0
         # The daemon logs under /var/log/ipp-usb and keeps its lock and
         # control sockets under /var/ipp-usb. The package leaves both to
         # systemd-tmpfiles, which this distribution does not run, so the
@@ -43,11 +63,12 @@ case "${1:-}" in
         if ipp_usb_running; then
             exit 0
         fi
-        # ipp-usb needs root for raw USB access. 8>&- keeps the daemon from
+        # ipp-usb needs root for raw USB access. Its udev mode is standalone
+        # mode that exits when the last printer is unplugged. 8>&- keeps the daemon from
         # inheriting the lock descriptor, which would lock out every later
         # start for the daemon's whole life.
         start-stop-daemon --start --quiet --oknodo --background --make-pidfile \
-            --pidfile "$PIDFILE" --exec "$DAEMON" -- standalone 8>&- || exit 1
+            --pidfile "$PIDFILE" --exec "$DAEMON" -- udev 8>&- || exit 1
         ;;
     stop)
         start-stop-daemon --stop --quiet --oknodo --retry TERM/5/KILL/2 --pidfile "$PIDFILE" || exit 1

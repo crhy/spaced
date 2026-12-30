@@ -42,7 +42,7 @@ effective_scale() {
     local f dpi
     f=$(gsettings get org.mate.interface window-scaling-factor 2>/dev/null | awk '{print $NF}')
     case $f in ''|0|*[!0-9]*)
-        dpi=$(xrdb -query 2>/dev/null | awk '/^Xft.dpi:/{print int($2)}')
+        dpi=$(xrdb -query 2>/dev/null | awk '/^Xft[.]dpi:[[:space:]]+[0-9]+/ {print int($2); exit}')
         f=$(( ${dpi:-96} / 96 )) ;;
     esac
     [ "$f" -ge 1 ] 2>/dev/null || f=1
@@ -55,12 +55,13 @@ rescale_if_changed() {
     local current
     current=$(effective_scale)
     [ "$current" = "$last_scale" ] && return 0
-    last_scale="$current"
     logger -t spaced-frame-scale-watch \
         "desktop scale changed to $current; refreshing window frames" 2>/dev/null || true
     /usr/lib/spaced-linux/spaced-window-frame-scale \
         --export-root "${XDG_DATA_HOME:-$HOME/.local/share}/themes" \
-        >/dev/null 2>&1 || true
+        >/dev/null 2>&1 || return 0
+    # On failure leave the previous scale in place for the next event.
+    last_scale="$current"
     # Ask the display's supervisor to replace only its own decorator.
     # If the supervisor is missing, this starts it normally.
     setsid /usr/local/bin/spaced-window-decorator --refresh \
@@ -74,17 +75,13 @@ rm -f "$fifo"
 mkfifo "$fifo" 2>/dev/null || exit 0
 exec 3<>"$fifo"
 
-(
-    while IFS= read -r _; do printf 'gsettings\n' >&3; done < <(
-        gsettings monitor org.mate.interface window-scaling-factor 2>/dev/null)
-) 8>&- &
+# The reader only needs a line per event. Let the monitor write directly
+# to the FIFO instead of keeping a shell alive to rename every line.
+gsettings monitor org.mate.interface window-scaling-factor >&3 3>&- 8>&- 2>/dev/null &
 scale_watch=$!
-(
-    xprop -root -spy 2>/dev/null |
-        while IFS= read -r line; do
-            case "$line" in RESOURCE_MANAGER*) printf 'xprop\n' >&3 ;; esac
-        done
-) 8>&- &
+# Subscribe only to the X resources property. One byte is enough to
+# trigger a scale check without forwarding the entire resource database.
+xprop -root -spy -len 1 RESOURCE_MANAGER >&3 3>&- 8>&- 2>/dev/null &
 xprop_watch=$!
 
 # No orphans: when the watcher exits its two monitors must exit too. Kill the
@@ -116,8 +113,8 @@ trap 'exit 143' HUP INT TERM
 # fire several events per second, so only the settled scale is applied.
 SETTLE_SECONDS=${SPACED_FRAME_SCALE_SETTLE_SECONDS:-1.5}
 while :; do
-    IFS= read -r -u 3 line || break
-    while IFS= read -r -u 3 -t "$SETTLE_SECONDS" line; do :; done
+    IFS= read -r -u 3 _ || break
+    while IFS= read -r -u 3 -t "$SETTLE_SECONDS" _; do :; done
     rescale_if_changed
 done
 

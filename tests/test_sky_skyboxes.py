@@ -5,6 +5,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 # The helper scripts have no .py suffix and are loaded with SourceFileLoader;
@@ -198,7 +199,7 @@ class SkySkyboxTests(unittest.TestCase):
         for theme_id, (name, _start, _end) in SKY_THEMES.items():
             context = FakeContext()
             self.module.set_skydome(context, theme_id, str(self.registry),
-                                    gpus=[], software=True)
+                                    gpus=[], software=True, width=3840)
             sibling = SKYBOX / (Path(name).stem + "-4k.jpg")
             with self.subTest(theme=theme_id):
                 self.assertTrue(sibling.is_file())
@@ -206,8 +207,30 @@ class SkySkyboxTests(unittest.TestCase):
                                  self.screen(context)["skydome_image"].Value)
         space = str(SKYBOX / "spaced-space.jpg")
         self.assertEqual(str(SKYBOX / "spaced-space-4k.jpg"),
-                         self.module.skydome_picture(space, software=True))
+                         self.module.skydome_picture(space, software=True, width=3840))
         self.assertEqual(space, self.module.skydome_picture(space, software=False))
+
+    def test_a_small_screen_without_a_graphics_card_gets_the_2k_picture(self):
+        # Issue #652: 2048x1024 is 8 MB as a texture, 24 MB less than the 4k one.
+        for theme_id, (name, _start, _end) in SKY_THEMES.items():
+            stem = Path(name).stem
+            small = SKYBOX / (stem + "-2k.jpg")
+            with self.subTest(theme=theme_id):
+                self.assertTrue(small.is_file())
+                self.assertEqual((2048, 1024), jpeg_size(small))
+                context = FakeContext()
+                self.module.set_skydome(context, theme_id, str(self.registry),
+                                        gpus=[], software=True, width=1920)
+                self.assertEqual(str(small), self.screen(context)["skydome_image"].Value)
+        space = str(SKYBOX / "spaced-space.jpg")
+        self.assertEqual(str(SKYBOX / "spaced-space-4k.jpg"),
+                         self.module.skydome_picture(space, software=True, width=2560))
+        # An unknown width keeps the 4k picture: never guess.
+        with mock.patch.object(self.module, "screen_width", return_value=None):
+            self.assertEqual(str(SKYBOX / "spaced-space-4k.jpg"),
+                             self.module.skydome_picture(space, software=True))
+        # A graphics card never gets the small picture.
+        self.assertNotIn("-2k", self.module.skydome_picture(space, software=False, width=1280))
 
     def test_only_a_certain_lack_of_3d_counts_as_software_rendering(self):
         with tempfile.TemporaryDirectory() as tmp:

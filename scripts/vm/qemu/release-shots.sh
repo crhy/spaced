@@ -233,7 +233,7 @@ PY
 # Close every application window; the panel and the desktop window stay.
 close_windows() {
     guest_gui <<'EOS' || true
-for w in $(wmctrl -l | grep -vE ' (Desktop|Bottom Panel)$' | awk '{print $1}'); do
+for w in $(wmctrl -l | grep -vE ' (Desktop|(Top|Bottom|Left|Right) Panel)$' | awk '{print $1}'); do
     xdotool windowclose "$w" 2>/dev/null
 done
 EOS

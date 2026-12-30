@@ -48,12 +48,13 @@ class BenchSweepTests(unittest.TestCase):
 
     def test_matrix_is_the_popular_distro_sweep(self):
         entries = matrix_entries()
-        self.assertEqual(len(entries), 9,
-                         'the sweep measures Spaced plus eight live ISOs')
+        self.assertEqual(len(entries), 10,
+                         'the sweep measures Spaced plus nine live ISOs')
         self.assertEqual(entries[0][0], 'spaced-linux')
         labels = [entry[0] for entry in entries]
         # rhY 2026-11-21: "make sure we test VOID and MX linux as well".
-        for wanted in ('void', 'mx'):
+        # rhY 2026-12-30: compare with stock Devuan, the base Spaced is built on.
+        for wanted in ('void', 'mx', 'devuan'):
             self.assertIn(wanted, labels)
         for entry in entries:
             self.assertTrue(entry[1].startswith(ISO_DIR + '/'),
@@ -80,7 +81,7 @@ class BenchSweepTests(unittest.TestCase):
                                            'BENCH_FREE_MIN_GB': '999999'})
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
             self.assertIn('REFUSED:', result.stdout)
-            self.assertIn('RESULT: measured=0 skipped=9', result.stdout)
+            self.assertIn('RESULT: measured=0 skipped=10', result.stdout)
 
     def test_runner_taps_the_boot_menu_before_typing_into_the_desktop(self):
         # A live ISO menu swipes at Tab/F2 and stops booting on a stray key:

@@ -66,13 +66,6 @@ save_desktop_state() {
     save_setting org.mate.background picture-filename wallpaper
 }
 
-watch_setting() {
-    local schema="$1" key="$2" name="$3"
-    while IFS= read -r _; do
-        save_setting "$schema" "$key" "$name"
-    done < <(gsettings monitor "$schema" "$key" 2>/dev/null)
-}
-
 # Cache the theme table for ordinary switches. Package upgrades can add a new
 # preset while this monitor is already running, so retry an unknown GTK theme
 # after reloading the registry instead of requiring a logout.
@@ -151,11 +144,11 @@ kill_stale_gsettings_monitors() {
 # watchers, never re-theme the desktop over and over.
 supervise() {
     local child_pid='' status delay cutoff
-    local -a restarts=() kept=()
+    local -a restarts=() kept=() restart_env=()
     # Linux delivers TERM on supervisor death, including SIGKILL. setpriv
     # and setsid both exec in place, keeping this shell as the parent.
     local -a child_env=(SPACED_THEME_MONITOR_CHILD=1 SPACED_THEME_MONITOR_SUPERVISOR_PID=$$)
-    local t
+    local t now
     supervise_stop() {
         # Each monitor owns a session/process group. Its watcher wrappers may
         # outlive a SIGKILLed monitor, so clean the group, not just its leader.
@@ -167,7 +160,7 @@ supervise() {
     }
     trap 'supervise_stop; exit 0' HUP INT TERM
     while :; do
-        setsid setpriv --pdeathsig TERM env "${child_env[@]}" "$0" 8>&- &
+        setsid setpriv --pdeathsig TERM env "${child_env[@]}" "${restart_env[@]}" "$0" 8>&- &
         child_pid=$!
         wait "$child_pid"
         status=$?
@@ -176,9 +169,15 @@ supervise() {
         # The next child belongs to the same session: it must not repeat the
         # login sequence (stale watcher sweep, restores, full theme switch,
         # palette publish, state save).
-        child_env+=(SPACED_THEME_MONITOR_RESTART=1)
-        restarts+=("$(date +%s)")
-        cutoff=$(( $(date +%s) - 600 ))
+        restart_env=(SPACED_THEME_MONITOR_RESTART=1)
+        # Use one uptime sample so wall-clock corrections cannot alter backoff.
+        if read -r now _ 2>/dev/null < /proc/uptime; then
+            now=${now%%.*}
+        else
+            now=$SECONDS
+        fi
+        restarts+=("$now")
+        cutoff=$(( now - 600 ))
         kept=()
         for t in "${restarts[@]}"; do
             [ "$t" -ge "$cutoff" ] && kept+=("$t")
@@ -252,16 +251,14 @@ else
 fi
 
 # No orphans: when the monitor exits, its gsettings watchers must exit too.
-# Each watcher is a subshell whose own `gsettings monitor` is its child, so kill
-# the children (pkill -P) before the watcher. The main gtk-theme watcher is a
-# process substitution; its pid is captured in the loop (main_watch_pid) and
-# killed here. Log every exit: the signal name from the HUP/INT/TERM traps, or
-# the exit status from the EXIT trap. This is how the next failure gets explained.
+# The three companion monitors share one writer. The GTK monitor stays
+# separate so companion changes cannot reset the theme debounce timer.
+companion_pids=()
 main_watch_pid=''
 # shellcheck disable=SC2317,SC2329  # invoked via monitor_signal from the HUP/INT/TERM traps below
 cleanup_monitor() {
     local wpid pids=()
-    for wpid in "${icon_watch_pid:-}" "${window_theme_watch_pid:-}" "${wallpaper_watch_pid:-}"; do
+    for wpid in "${companion_pids[@]}"; do
         [ -n "$wpid" ] || continue
         pkill -P "$wpid" 2>/dev/null
         pids+=("$wpid")
@@ -269,7 +266,7 @@ cleanup_monitor() {
     if [ "${#pids[@]}" -gt 0 ]; then
         kill "${pids[@]}" 2>/dev/null
         # A killed child is still a zombie until its parent collects it. This
-        # monitor owns the watcher wrappers, so reap every one before exiting.
+        # monitor owns the watchers, so reap every one before exiting.
         for wpid in "${pids[@]}"; do
             wait "$wpid" 2>/dev/null || true
         done
@@ -294,29 +291,64 @@ trap 'monitor_signal TERM' TERM
 # shellcheck disable=SC2154  # st is assigned inside this trap string, which shellcheck does not parse
 trap 'st=$?; cleanup_monitor; logger -t spaced-theme-monitor "monitor exiting (status $st)" 2>/dev/null || true' EXIT
 
-# Persist the companion keys even when MATE writes them after gtk-theme.
-watch_setting org.mate.interface icon-theme icon-theme 8>&- &
-icon_watch_pid=$!
-watch_setting org.mate.Marco.general theme window-theme 8>&- &
-window_theme_watch_pid=$!
-watch_setting org.mate.background picture-filename wallpaper 8>&- &
-wallpaper_watch_pid=$!
+# One dconf watch carries every key this monitor follows (#646): gtk-theme,
+# and the companion keys MATE may write after it, which are persisted as they
+# arrive. It replaces four gsettings monitors and a companion subshell. dconf
+# prints a changed key's path, its value and a blank line; a reset directory
+# arrives as its own path ending in "/".
+# Returns 0 when the path means gtk-theme may have changed.
+handle_path() {
+    local path=$1 gtk=1
+    case "$path" in
+        */)
+            [[ /org/mate/desktop/interface/icon-theme == "$path"* ]] &&
+                save_setting org.mate.interface icon-theme icon-theme
+            [[ /org/mate/marco/general/theme == "$path"* ]] &&
+                save_setting org.mate.Marco.general theme window-theme
+            [[ /org/mate/desktop/background/picture-filename == "$path"* ]] &&
+                save_setting org.mate.background picture-filename wallpaper
+            [[ /org/mate/desktop/interface/gtk-theme == "$path"* ]] && gtk=0
+            ;;
+        /org/mate/desktop/interface/gtk-theme) gtk=0 ;;
+        /org/mate/desktop/interface/icon-theme) save_setting org.mate.interface icon-theme icon-theme ;;
+        /org/mate/marco/general/theme) save_setting org.mate.Marco.general theme window-theme ;;
+        /org/mate/desktop/background/picture-filename)
+            save_setting org.mate.background picture-filename wallpaper ;;
+    esac
+    return "$gtk"
+}
 
 # Use dconf's change notification instead of waking up every two seconds, and
 # let a burst of changes settle before doing any work. Clicking through themes
 # in Appearance Preferences used to start a full desktop-extras run per click;
 # only the theme the user actually stopped on needs to be applied (issue #181).
 SETTLE_SECONDS=${SPACED_THEME_SETTLE_SECONDS:-1.5}
+settle_us=$(awk -v s="$SETTLE_SECONDS" 'BEGIN { printf "%d", s * 1000000 }')
+now_us() { now=${EPOCHREALTIME/./}; }
 pending=''
+deadline=0
 while :; do
     # Capture the main watcher's pid once (the process substitution feeding this
     # loop); $! is set to it as soon as the loop starts.
     main_watch_pid="${main_watch_pid:-$!}"
     if [ -n "$pending" ]; then
-        IFS= read -r -t "$SETTLE_SECONDS" _
-        status=$?
+        # Only gtk-theme changes move the deadline: other MATE settings on the
+        # same stream must not postpone applying the theme.
+        now_us
+        left=$((deadline - now))
+        if [ "$left" -gt 0 ]; then
+            printf -v wait_for '%d.%06d' "$((left / 1000000))" "$((left % 1000000))"
+            IFS= read -r -t "$wait_for" line
+            status=$?
+        else
+            status=142
+        fi
         if [ "$status" -eq 0 ]; then
-            pending="$(get_gtk)"
+            if [[ $line == /* ]] && handle_path "$line"; then
+                pending="$(get_gtk)"
+                now_us
+                deadline=$((now + settle_us))
+            fi
             continue
         fi
         # Anything above 128 is the read timing out: the choice has settled.
@@ -330,9 +362,14 @@ while :; do
         fi
         [ "$status" -gt 128 ] || break
     else
-        IFS= read -r _ || break
-        pending="$(get_gtk)"
+        IFS= read -r line || break
+        [[ $line == /* ]] || continue
+        if handle_path "$line"; then
+            pending="$(get_gtk)"
+            now_us
+            deadline=$((now + settle_us))
+        fi
     fi
-done < <(gsettings monitor org.mate.interface gtk-theme 2>/dev/null 8>&-)
+done < <(dconf watch /org/mate/ 2>/dev/null 8>&-)
 
 exit 0

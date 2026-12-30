@@ -102,3 +102,9 @@ palette='#000000:#cc0000:#4e9a06:#c4a000:#3465a4:#75507b:#06989a:#d3d7cf:#555753
 # MATE's old /themes/ page has been retired (#608).
 [org.mate.control-center.appearance]
 more-themes-url='https://www.mate-look.org/browse?cat=135'
+
+# Pinned apps a new account starts with (#619): every Start menu, Pinned list
+# and Mint favourites strip Spaced recreates shipped with some; an empty list
+# showed a blank menu on the live system. Users pin and unpin freely after.
+[com.solus-project.brisk-menu]
+favourites=['caja.desktop', 'mate-terminal.desktop', 'pluma.desktop', 'mate-calc.desktop', 'eom.desktop', 'atril.desktop', 'org.spacedlinux.Monitor.desktop', 'spaced-update.desktop', 'matecc.desktop', 'spaced-welcome.desktop']
