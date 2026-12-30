@@ -91,7 +91,7 @@ class AppActionTests(Harness):
     def setUp(self):
         super().setUp()
         self.desktop = self.root / 'editor.desktop'
-        self.command('zenity', 'echo "$*" > "$LOG"; exit 1')
+        self.command('zenity', 'echo "$*" > "$LOG"; [[ $1 != --question ]]')
         self.command('dpkg-query', 'echo "editor: $2"')
         self.command('flatpak', 'exit 0')
 
@@ -103,6 +103,24 @@ class AppActionTests(Harness):
         self.assertIn('Command: Not declared', self.log())
         self.assertIn('Type: Debian package (editor)', self.log())
         self.assertIn('Name: Editor', self.log())
+
+
+    def test_update_query_distinguishes_failure_from_no_updates(self):
+        self.command('apt', 'echo "$LISTING"; exit "$STATUS"')
+        self.command('flatpak', '[[ $1 == info ]] && exit 0; echo "$LISTING"; exit "$STATUS"')
+        for key, match in (('', 'editor/stable 2 amd64'),
+                           ('X-Flatpak=org.example.Editor', 'org.example.Editor')):
+            self.desktop.write_text(f'[Desktop Entry]\nName=Editor\n{key}\n')
+            for status, listing, expected in (
+                    (1, '', '--error'), (1, match, '--error'),
+                    (0, '', 'No update found'), (0, match, 'Update available')):
+                with self.subTest(key=key, status=status, listing=listing):
+                    result = self.run_script('bash', BIN / 'spaced-app-action',
+                                             'check-updates', self.desktop,
+                                             STATUS=str(status), LISTING=listing)
+                    self.assertIn(expected, self.log())
+                    if status:
+                        self.assertNotEqual(result.returncode, 0)
 
 
 class ChangeIconTests(Harness):

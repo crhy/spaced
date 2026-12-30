@@ -91,13 +91,19 @@ Launcher: $desktop_file" 2>/dev/null
     check-updates)
         update_available=false
         if [[ -n $flatpak_scope ]]; then
-            if flatpak remote-ls "$flatpak_scope" --updates --columns=application 2>/dev/null |
-                    grep -Fxq "$flatpak_id"; then
+            if ! listing=$(flatpak remote-ls "$flatpak_scope" --updates --columns=application 2>/dev/null); then
+                show_error "Flatpak could not check for updates to $name. Try again later."
+                exit 1
+            fi
+            if grep -Fxq -- "$flatpak_id" <<< "$listing"; then
                 update_available=true
             fi
         elif [[ -n $native_package ]]; then
-            if apt list --upgradable 2>/dev/null |
-                    awk -F/ -v package="$native_package" '$1 == package { found=1 } END { exit !found }'; then
+            if ! listing=$(apt list --upgradable 2>/dev/null); then
+                show_error "APT could not check for updates to $name. Try again later."
+                exit 1
+            fi
+            if awk -F/ -v package="$native_package" '$1 == package { found=1 } END { exit !found }' <<< "$listing"; then
                 update_available=true
             fi
         else
