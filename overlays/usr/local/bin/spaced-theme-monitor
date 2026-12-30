@@ -161,7 +161,7 @@ supervise() {
     # Linux delivers TERM on supervisor death, including SIGKILL. setpriv
     # and setsid both exec in place, keeping this shell as the parent.
     local -a child_env=(SPACED_THEME_MONITOR_CHILD=1 SPACED_THEME_MONITOR_SUPERVISOR_PID=$$)
-    local t
+    local t now
     supervise_stop() {
         # Each monitor owns a session/process group. Its watcher wrappers may
         # outlive a SIGKILLed monitor, so clean the group, not just its leader.
@@ -183,8 +183,14 @@ supervise() {
         # login sequence (stale watcher sweep, restores, full theme switch,
         # palette publish, state save).
         restart_env=(SPACED_THEME_MONITOR_RESTART=1)
-        restarts+=("$(date +%s)")
-        cutoff=$(( $(date +%s) - 600 ))
+        # Use one uptime sample so wall-clock corrections cannot alter backoff.
+        if read -r now _ 2>/dev/null < /proc/uptime; then
+            now=${now%%.*}
+        else
+            now=$SECONDS
+        fi
+        restarts+=("$now")
+        cutoff=$(( now - 600 ))
         kept=()
         for t in "${restarts[@]}"; do
             [ "$t" -ge "$cutoff" ] && kept+=("$t")
