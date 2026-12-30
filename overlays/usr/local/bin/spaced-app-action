@@ -16,9 +16,20 @@ fi
 
 desktop_file=$(readlink -f -- "$desktop_file")
 desktop_id=$(basename "$desktop_file" .desktop)
-name=$(sed -n 's/^Name=//p' "$desktop_file" | head -n 1)
-command_line=$(sed -n 's/^Exec=//p' "$desktop_file" | head -n 1)
-flatpak_id=$(sed -n 's/^X-Flatpak=//p' "$desktop_file" | head -n 1)
+# Only the main group describes the application. Desktop actions have
+# their own names and commands, even when the main entry omits Exec.
+name='' command_line='' flatpak_id=''
+in_entry=false
+while IFS= read -r line || [[ -n $line ]]; do
+    line=${line%$'\r'}
+    case "$line" in
+        '[Desktop Entry]') in_entry=true ;;
+        '['*) in_entry=false ;;
+        Name=*) if "$in_entry"; then name=${line#*=}; fi ;;
+        Exec=*) if "$in_entry"; then command_line=${line#*=}; fi ;;
+        X-Flatpak=*) if "$in_entry"; then flatpak_id=${line#*=}; fi ;;
+    esac
+done < "$desktop_file"
 [[ -n $name ]] || name=$desktop_id
 
 flatpak_scope=

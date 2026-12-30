@@ -87,6 +87,24 @@ class FlatpakTests(Harness):
             self.assertEqual(self.install(*args), ' '.join(args))
 
 
+class AppActionTests(Harness):
+    def setUp(self):
+        super().setUp()
+        self.desktop = self.root / 'editor.desktop'
+        self.command('zenity', 'echo "$*" > "$LOG"; exit 1')
+        self.command('dpkg-query', 'echo "editor: $2"')
+        self.command('flatpak', 'exit 0')
+
+    def test_properties_ignore_secondary_action_fields(self):
+        self.desktop.write_text('[Desktop Entry]\nName=Editor\nDBusActivatable=true\n'
+                                '[Desktop Action New]\nName=New\nExec=editor --new\n'
+                                'X-Flatpak=org.example.Other\n')
+        self.run_script('bash', BIN / 'spaced-app-action', 'properties', self.desktop)
+        self.assertIn('Command: Not declared', self.log())
+        self.assertIn('Type: Debian package (editor)', self.log())
+        self.assertIn('Name: Editor', self.log())
+
+
 class ChangeIconTests(Harness):
     def test_icon_and_launcher_use_the_same_data_home(self):
         desktop = self.root / 'editor.desktop'
