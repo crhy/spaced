@@ -29,6 +29,9 @@ class OpenTargetTests(unittest.TestCase):
             "HOME": str(self.home),
         }
 
+        self.env.pop("XDG_DATA_HOME", None)
+        self.env.pop("XDG_DATA_DIRS", None)
+
     def tearDown(self):
         self.tmp.cleanup()
 
@@ -70,6 +73,19 @@ class OpenTargetTests(unittest.TestCase):
         )
         self.invoke("knownapp")
         self.assertEqual(self.calls(), ["gtk-launch knownapp"])
+
+    def test_bare_ids_follow_custom_data_search_paths(self):
+        data = self.root / "user data"
+        shared = self.root / "shared apps"
+        self.env.update(XDG_DATA_HOME=str(data), XDG_DATA_DIRS=f"/missing::{shared}")
+        for name, base in (("native", data), ("sandbox", data / "flatpak/exports/share"),
+                           ("shared", shared)):
+            applications = base / "applications"
+            applications.mkdir(parents=True)
+            (applications / f"{name}.desktop").touch()
+            self.invoke(name)
+        self.assertEqual(self.calls(), ["gtk-launch native", "gtk-launch sandbox",
+                                        "gtk-launch shared"])
 
     def test_executable_file_runs_directly(self):
         script = self.root / "runnable.sh"
