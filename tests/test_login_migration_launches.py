@@ -40,3 +40,10 @@ class LoginLaunches(unittest.TestCase):
                 (apps / marker).touch()
                 self.assertEqual(launches(), theme + (['freecad-flatpak-env']
                                                       if name == 'flatpak-app-env' else []))
+            marker = home / 'config/spaced/flatpak-theme-10.26.1'
+            self.assertIn(marker.name, (BIN / 'spaced-flatpak-theme-migration').read_text())
+            marker.parent.mkdir(parents=True)
+            marker.touch()
+            self.assertEqual(launches(), [])
+            (apps / 'flatpak-app-env-11.26.3').unlink()
+            self.assertEqual(launches(), ['flatpak-app-env'])

@@ -416,7 +416,9 @@ if command -v flatpak >/dev/null 2>&1; then
     fi
     # GTK3 follows XSettings; GTK4/libadwaita follows color-scheme. Forcing a
     # GTK3 theme through GTK_THEME breaks GTK4 CSS and must not be recreated.
-    /usr/local/bin/spaced-flatpak-theme-migration || true
+    if [ ! -e "$STATE_DIR/flatpak-theme-10.26.1" ]; then
+      /usr/local/bin/spaced-flatpak-theme-migration || true
+    fi
 fi
 
 logger -t spaced-switch-theme "Applied desktop extras for $name"
