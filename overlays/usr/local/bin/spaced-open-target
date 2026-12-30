@@ -72,6 +72,8 @@ fi
 # An existing non-executable script: run its shebang interpreter with the file.
 if [ -f "$target" ]; then
     IFS= read -r first_line < "$target" || first_line=""
+    # Strip the CR left by read on scripts saved with Windows line endings.
+    first_line=${first_line%$'\r'}
     case "$first_line" in
         \#!*)
             read -r -a interp <<<"${first_line#\#!}"

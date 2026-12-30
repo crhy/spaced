@@ -129,6 +129,13 @@ class OpenTargetTests(unittest.TestCase):
         self.assertTrue(self.marker("marker-plain"))
         self.assertEqual(self.calls(), [])
 
+    def test_non_executable_script_with_crlf_shebang(self):
+        script = self.root / "windows script.py"
+        script.write_bytes(b"#!/usr/bin/env python3\r\nprint('ready')\r\n")
+        result = self.invoke(str(script))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "ready\n")
+
     def test_plain_file_opens_with_xdg(self):
         document = self.root / "notes.txt"
         document.write_text("just text\n")
