@@ -311,6 +311,21 @@ exec sleep 60
         self.assertTrue((self.home / ".themes/Spaced-Hyprland/metacity-1"
                          / ".spaced-frame-scale").is_file())
 
+    def test_duplicate_dpi_uses_first_valid_value_for_dock_and_frames(self):
+        self._tool("gsettings", "echo 'uint32 0'")
+        self._tool("xrdb", "printf 'Xft.dpi: invalid\\nXft.dpi: 192.0\\nXft.dpi: 96\\n'")
+        dock = OVERLAY / "usr/lib/spaced-linux/spaced-dock-supervise"
+        for path, name in ((WATCHER_SRC, "effective_scale"), (dock, "scale_factor")):
+            with self.subTest(name=name):
+                source = path.read_text()
+                start = source.index(name + "() {")
+                function = source[start:source.index("\n}", start) + 2]
+                result = subprocess.run(["bash" if path == WATCHER_SRC else "sh",
+                                         "-uc", function + "\n" + name],
+                                        env=dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}"),
+                                        text=True, capture_output=True)
+                self.assertEqual(result.stdout.strip(), "2", result.stderr)
+
     def test_the_auto_scale_follows_xft_dpi(self):
         # With window-scaling-factor on auto (0) the effective scale is
         # Xft.dpi/96, which is what a resolution change moves; the watcher

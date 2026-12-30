@@ -15,7 +15,7 @@ window_start=$(date +%s)
 scale_factor() {
     f=$(gsettings get org.mate.interface window-scaling-factor 2>/dev/null | awk '{print $NF}')
     case $f in ''|0|*[!0-9]*)
-        dpi=$(xrdb -query 2>/dev/null | awk '/^Xft.dpi:/{print int($2)}')
+        dpi=$(xrdb -query 2>/dev/null | awk '/^Xft[.]dpi:[[:space:]]+[0-9]+/ {print int($2); exit}')
         f=$(( ${dpi:-96} / 96 )) ;;
     esac
     [ "$f" -ge 1 ] 2>/dev/null || f=1
