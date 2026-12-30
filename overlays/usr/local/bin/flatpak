@@ -29,8 +29,9 @@ ensure_remote() {
     local name=$1
     local descriptor="/usr/share/flatpak/remotes.d/$name.flatpakrepo"
 
+    # Drain the list so an early match cannot cause SIGPIPE under pipefail.
     "$real_flatpak" remotes --user --columns=name 2>/dev/null |
-        grep -Fxq "$name" && return 0
+        grep -Fx -- "$name" >/dev/null && return 0
     [[ -r $descriptor ]] || {
         printf 'flatpak: missing signed remote definition: %s\n' "$descriptor" >&2
         return 1
@@ -143,5 +144,5 @@ curl \
     --output "$bundle_file" \
     "$bundle_url"
 
-args[$bundle_index]=$bundle_file
+args[bundle_index]=$bundle_file
 run_install "${args[@]}"

@@ -41,8 +41,10 @@ class Harness(unittest.TestCase):
 
 
 class FlatpakTests(Harness):
-    def install(self, *args, uid=1000):
-        self.command('real', 'case $1 in remotes) touch "$HOME/queried"; echo flathub;; *) echo "$*" >> "$LOG";; esac')
+    def install(self, *args, uid=1000, long_list=False):
+        extra = 'printf "%01048576d" 1' if long_list else ':'
+        self.command('real', 'case $1 in remotes) touch "$HOME/queried"; echo flathub; '
+                     + extra + ';; *) echo "$*" >> "$LOG";; esac')
         text = (BIN / 'flatpak').read_text()
         text = re.sub(r'(?m)^real_flatpak=.*$', f'real_flatpak={self.bin}/real', text)
         self.assertIn(f'{self.bin}/real', text)
@@ -62,6 +64,12 @@ class FlatpakTests(Harness):
         self.assertEqual(self.install('install', 'flathub', 'org.a.B', uid=0),
                          'install --system flathub org.a.B')
         self.assertEqual(self.install('install', '-y', 'org.a.B'), 'install --user -y org.a.B')
+
+    def test_existing_remote_at_start_of_long_list_is_not_added_again(self):
+        # More than a pipe buffer follows the match. An early reader exit
+        # gives the writer SIGPIPE and makes the pipeline fail under pipefail.
+        self.assertEqual(self.install('install', 'flathub', 'org.a.B', long_list=True),
+                         'install --user flathub org.a.B')
 
     def test_only_user_installs_check_per_user_remotes(self):
         for options in (('--system',), ('--installation=extra',),
