@@ -46,6 +46,7 @@ automated runtime test, the table says so and relies on the source guard.
 | mate-control-center/0004 | Wallpaper thumbnails came from the 128 px cache on HiDPI screens | none filed | https://github.com/mate-desktop/mate-control-center/pull/854, open (2026-12-24); drop when the distro package carries it | guard test |
 | mate-control-center/0005 | The theme in use was not recognised: two "Custom" themes | #608 | https://github.com/mate-desktop/mate-control-center/pull/856, open (2026-12-27); drop when the distro package carries it | guard test; VM check, see patches/mate-control-center/README.md |
 | mate-panel/0001 | An applet whose factory goes away mid-session stays gone until restart | #594 | https://github.com/mate-desktop/mate-panel/pull/1633, open (2026-12-24); drop when the distro package carries it | tests/test_mate_panel_applet_retry.py; scripts/tests/panel-race; guard test |
+| wsdd2/soap-utf8 | Metadata requests with "charset=utf-8" in Content-Type got HTTP 400, so Windows showed the computer without its name and workgroup | #650 | upstream repository gone; Debian bug against wsdd2 prepared 2026-12-30 (send pending); drop when Debian/Devuan carry it | WSD probe in docs/benchmarks/1.27-wsd-trial.md; guard test |
 
 `patches/xorg-server/` carries no local patch: the rebuild is based on Devuan's
 ABI-fixed `2:21.1.26-1devuan1` rebase (xserver merge request 2355 restores the
