@@ -55,12 +55,13 @@ rescale_if_changed() {
     local current
     current=$(effective_scale)
     [ "$current" = "$last_scale" ] && return 0
-    last_scale="$current"
     logger -t spaced-frame-scale-watch \
         "desktop scale changed to $current; refreshing window frames" 2>/dev/null || true
     /usr/lib/spaced-linux/spaced-window-frame-scale \
         --export-root "${XDG_DATA_HOME:-$HOME/.local/share}/themes" \
-        >/dev/null 2>&1 || true
+        >/dev/null 2>&1 || return 0
+    # On failure leave the previous scale in place for the next event.
+    last_scale="$current"
     # Ask the display's supervisor to replace only its own decorator.
     # If the supervisor is missing, this starts it normally.
     setsid /usr/local/bin/spaced-window-decorator --refresh \
@@ -112,8 +113,8 @@ trap 'exit 143' HUP INT TERM
 # fire several events per second, so only the settled scale is applied.
 SETTLE_SECONDS=${SPACED_FRAME_SCALE_SETTLE_SECONDS:-1.5}
 while :; do
-    IFS= read -r -u 3 line || break
-    while IFS= read -r -u 3 -t "$SETTLE_SECONDS" line; do :; done
+    IFS= read -r -u 3 _ || break
+    while IFS= read -r -u 3 -t "$SETTLE_SECONDS" _; do :; done
     rescale_if_changed
 done
 

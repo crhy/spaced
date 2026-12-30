@@ -326,6 +326,26 @@ exec sleep 60
                                         text=True, capture_output=True)
                 self.assertEqual(result.stdout.strip(), "2", result.stderr)
 
+    def test_failed_refresh_retries_on_next_event_at_same_scale(self):
+        self._tool("spaced-window-frame-scale", """
+if [ ! -e "$TEST_LOG" ]; then
+    echo failed >> "$TEST_LOG"
+    exit 1
+fi
+echo succeeded >> "$TEST_LOG"
+""")
+        self.start_watcher(before="2", after="1")
+        deadline = time.monotonic() + 5
+        while "failed" not in self.log_text() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertIn("failed", self.log_text())
+        fifo = self.runtime / "spaced-frame-scale-watch-_99.fifo"
+        with fifo.open("w") as stream:
+            stream.write("retry\n")
+        self.assertTrue(self.wait_for_restart(timeout=5))
+        self.assertEqual(self.log_text().splitlines(),
+                         ["failed", "succeeded", "decorator-restart --refresh"])
+
     def test_the_auto_scale_follows_xft_dpi(self):
         # With window-scaling-factor on auto (0) the effective scale is
         # Xft.dpi/96, which is what a resolution change moves; the watcher
