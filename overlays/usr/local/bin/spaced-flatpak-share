@@ -14,7 +14,8 @@ state=${XDG_CONFIG_HOME:-$HOME/.config}/spaced
 marker=$state/flatpak-shared-v1
 [ -x "$real_flatpak" ] || exit 0
 [ -e "$marker" ] && exit 0
-printf '%s\n' ${SPACED_USER_GROUPS:-$(id -nG 2>/dev/null)} | grep -qx sudo || exit 0
+groups=${SPACED_USER_GROUPS:-$(id -nG 2>/dev/null)}
+case " $groups " in *" sudo "*) ;; *) exit 0 ;; esac
 
 notify() { command -v notify-send >/dev/null 2>&1 && notify-send -i system-software-install "$@" 2>/dev/null; true; }
 
