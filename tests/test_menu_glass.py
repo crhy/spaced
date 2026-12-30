@@ -5,6 +5,7 @@ whole-window opacity rule would also fade the text, so Windows 7 has none.
 """
 import importlib.machinery
 import importlib.util
+import sys
 import unittest
 from pathlib import Path
 
@@ -14,6 +15,8 @@ THEMES = ROOT / "overlays/usr/share/themes"
 
 
 def load():
+    # Loading a script from the overlay must not leave bytecode in the image.
+    sys.dont_write_bytecode = True
     loader = importlib.machinery.SourceFileLoader("spaced_theme_opacity", str(SCRIPT))
     spec = importlib.util.spec_from_loader(loader.name, loader)
     module = importlib.util.module_from_spec(spec)
