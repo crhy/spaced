@@ -102,6 +102,14 @@ save_current() {
         [ "$sink" != "$unavailable_default" ] || return 0
         unavailable_default=''
     fi
+    # Skip duplicate notifications only for a complete, single-line record.
+    # Read one byte past the expected newline to catch stale trailing data.
+    local previous=''
+    if [ -f "$state_file" ] && [ ! -L "$state_file" ] &&
+        ! IFS= read -r -d '' -n "$((${#current} + 2))" previous 2>/dev/null < "$state_file" &&
+        [ "$previous" = "$current"$'\n' ]; then
+        return 0
+    fi
     mkdir -p "$state_dir" || return 0
     temporary=$state_file.tmp
     printf '%s\n' "$current" > "$temporary" || return 0

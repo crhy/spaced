@@ -230,6 +230,22 @@ esac
         self.assertIn('alsa_card.usb-PD6 output:iec958-stereo',
                       self.profiles.read_text())
 
+    def test_unchanged_sink_state_is_not_replaced(self):
+        self.state.write_text('50 no speakers\n')
+        original = self.root / 'original'
+        os.link(self.state, original)
+        self.run_helper()
+        self.assertTrue(self.state.samefile(original))
+        self.env['RIGHT'] = '65'
+        self.run_helper()
+        self.assertFalse(self.state.samefile(original))
+        self.assertEqual(self.state.read_text(), '50 no speakers 50,65\n')
+
+    def test_incomplete_state_is_repaired_even_if_levels_match(self):
+        self.state.write_text('50 no speakers')
+        self.run_helper()
+        self.assertEqual(self.state.read_text(), '50 no speakers\n')
+
     def test_equal_channels_keep_compact_state(self):
         self.env.update(VOLUME='0', RIGHT='0')
         self.run_helper()
