@@ -91,18 +91,21 @@ done
 if [[ $install_command == true ]]; then
     scope=--user
     (( EUID == 0 )) && scope=--system
+    remote_scope=$scope
     named_remote='' install_index=-1 operands=()
     for index in "${!args[@]}"; do
         case ${args[$index]} in
-            --user|--system|--installation|--installation=*) scope='' ;;
+            --user|--system|--installation|--installation=*)
+                remote_scope=${args[$index]}
+                scope='' ;;
             install) (( install_index >= 0 )) || install_index=$index ;;
             flathub|spaced-github) named_remote=${args[$index]}; operands+=("${args[$index]}") ;;
             -*) ;;
             *) operands+=("${args[$index]}") ;;
         esac
     done
-    # Root gets the system-wide remotes; its own folder needs none.
-    [[ -z $named_remote || $scope == --system ]] || ensure_remote "$named_remote"
+    # Only per-user installs need a per-user remote, including explicit --user.
+    [[ -z $named_remote || $remote_scope != --user ]] || ensure_remote "$named_remote"
     # Both remotes exist for the system and for each user, and Flatpak then asks
     # which one to use, even with -y (issue #521). Answer it: the user's own, or
     # the system for root. Another remote may exist in one place only: leave it.

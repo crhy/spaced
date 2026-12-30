@@ -42,7 +42,7 @@ class Harness(unittest.TestCase):
 
 class FlatpakTests(Harness):
     def install(self, *args, uid=1000):
-        self.command('real', 'case $1 in remotes) echo flathub;; *) echo "$*" >> "$LOG";; esac')
+        self.command('real', 'case $1 in remotes) touch "$HOME/queried"; echo flathub;; *) echo "$*" >> "$LOG";; esac')
         text = (BIN / 'flatpak').read_text()
         text = re.sub(r'(?m)^real_flatpak=.*$', f'real_flatpak={self.bin}/real', text)
         self.assertIn(f'{self.bin}/real', text)
@@ -50,6 +50,7 @@ class FlatpakTests(Harness):
         script.write_text(text.replace('EUID', str(uid)))
         for name in ('update-desktop-database', 'xdg-desktop-menu'):
             self.command(name, 'exit 0')
+        (self.root / 'queried').unlink(missing_ok=True)
         (self.root / 'log').unlink(missing_ok=True)
         result = self.run_script('bash', script, *args)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -61,6 +62,14 @@ class FlatpakTests(Harness):
         self.assertEqual(self.install('install', 'flathub', 'org.a.B', uid=0),
                          'install --system flathub org.a.B')
         self.assertEqual(self.install('install', '-y', 'org.a.B'), 'install --user -y org.a.B')
+
+    def test_only_user_installs_check_per_user_remotes(self):
+        for options in (('--system',), ('--installation=extra',),
+                        ('--installation', 'extra'), ('--user',)):
+            with self.subTest(options=options):
+                args = ('install', *options, 'flathub', 'org.a.B')
+                self.assertEqual(self.install(*args), ' '.join(args))
+                self.assertEqual((self.root / 'queried').exists(), options == ('--user',))
 
     def test_an_explicit_or_unknown_place_is_left_alone(self):
         for args in (('install', '--system', 'flathub', 'org.a.B'),
