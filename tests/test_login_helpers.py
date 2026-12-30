@@ -72,8 +72,7 @@ class NoCompizDialogLoopTests(unittest.TestCase):
 
 
 class FlatpakRemoteCallTests(unittest.TestCase):
-    """a02-6: both remotes already present must cost two flatpak calls, not
-    four, and a machine that cannot add them must still keep retrying."""
+    """One remote listing per round, including retries on offline machines."""
 
     HELPER = BIN / 'spaced-enable-flatpak-remotes'
 
@@ -127,14 +126,22 @@ esac
         return subprocess.run([*prefix, str(self.helper)], env=env,
                               capture_output=True, text=True, timeout=15)
 
-    def test_two_existing_remotes_cost_two_flatpak_calls(self):
+    def test_two_existing_remotes_cost_one_flatpak_call(self):
         self.remotes.write_text('flathub\nspaced-github\n')
         result = self.run_helper()
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.calls()
-        self.assertLessEqual(len(calls), 2, f'login work regressed: {calls}')
+        self.assertEqual(calls, ['remotes --user --columns=name'])
         self.assertTrue(calls, 'the remotes were never checked')
         self.assertEqual({call.split()[0] for call in calls}, {'remotes'})
+
+    def test_only_missing_remote_is_added_with_exact_name_matching(self):
+        self.remotes.write_text('flathub-beta\nspaced-github\n')
+        result = self.run_helper()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls(), ['remotes --user --columns=name',
+                         'remote-add --user --if-not-exists flathub '
+                         '/usr/share/flatpak/remotes.d/flathub.flatpakrepo'])
 
     def test_missing_remotes_are_registered_without_extra_queries(self):
         result = self.run_helper()
@@ -144,7 +151,7 @@ esac
         calls = self.calls()
         self.assertEqual(sorted({call.split()[0] for call in calls}),
                          ['remote-add', 'remotes'])
-        self.assertLessEqual(len(calls), 4, f'each remote is queried twice: {calls}')
+        self.assertEqual(len(calls), 3, calls)
 
     def test_unregistrable_remotes_keep_the_retry_loop_running(self):
         timeout = shutil.which('timeout')
