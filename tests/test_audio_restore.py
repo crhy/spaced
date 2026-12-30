@@ -206,6 +206,18 @@ esac
         self.assertIn('alsa_card.usb-PD6 output:iec958-stereo',
                       profiles.read_text())
 
+    def test_unchanged_card_profiles_are_not_replaced(self):
+        saved = self.state.with_name('audio-card-profiles')
+        saved.write_text(self.profiles.read_text())
+        original = self.root / 'original-profiles'
+        os.link(saved, original)
+        self.run_helper()
+        self.assertTrue(saved.samefile(original))
+        self.env['NEXT_PROFILE'] = 'alsa_card.usb-PD6 output:iec958-stereo'
+        self.run_helper()
+        self.assertFalse(saved.samefile(original))
+        self.assertIn(self.env['NEXT_PROFILE'], saved.read_text())
+
     def test_changed_hardware_profile_is_saved(self):
         self.env['NEXT_PROFILE'] = 'alsa_card.usb-PD6 output:iec958-stereo'
         self.run_helper()
