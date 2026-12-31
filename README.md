@@ -6,7 +6,13 @@
 
 <h1 align="center">Spaced Linux 1.27 preview</h1>
 
-<p align="center"><strong>Spaced. Polished. Agile. Compiz. Efficient. Devuan.</strong></p>
+<p align="center">
+  <a href="artwork/spaced-acronym-blueprint.png">
+    <img src="artwork/spaced-acronym-blueprint.jpg" alt="Blueprint drawing of the Spaced logo, with the letters S, P, A, C, E, D spelling Spaced, Polished, Agentic, Compiz, Efficient, Devuan" width="560">
+  </a>
+</p>
+
+<p align="center"><strong>Spaced. Polished. Agentic. Compiz. Efficient. Devuan.</strong></p>
 
 <p align="center">
   A beautiful, familiar, systemd-free Linux desktop for beginners, power users,<br>
