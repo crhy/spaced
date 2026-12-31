@@ -85,3 +85,28 @@ upstream compiz-core has an equivalent fix.
 The seventh patch lets the window decorator run without a session bus: it used
 the NULL connection and libdbus ended the program. It now logs the reason and
 draws the default shadow. Drop it when upstream compiz-core has it.
+
+The eighth patch makes Compiz start faster. While Compiz set up an option, it
+looked up each of the option's settings (default, minimum, maximum, grab rules)
+by searching the plugin's whole metadata file again, and the installed files
+carry every translation of every description. With bigboy's 32 plugins that was
+64% of Compiz's start-up work. Compiz now finds the option once and reads its
+settings from there, in the same order as before, so the results are the same:
+all 1069 options, values and metadata, compared byte for byte. Start-up work
+went from 2,767 to 1,295 million instructions, and on a Ryzen 7 7800X3D Compiz
+goes idle after 160 ms of CPU time instead of 260 ms (more saved on slower
+machines). Because #601 depended on Compiz's start-up timing, the 12.26.5
+packages went through 80 logins with `scripts/tests/panel-race`: none broken,
+against 4 of 40 with the 12.26.1 Compiz beside them. The measurements are in
+[Compiz performance](../../docs/dev/COMPIZ-PERFORMANCE.md). Drop it when
+upstream compiz-core has it.
+
+The ninth patch logs X errors instead of dropping them. Compiz counted them
+for its own checks and printed them only when built with `DEBUG`, so nothing in
+`~/.xsession-errors` showed a request failing. Most are harmless races (a window
+destroyed while Compiz still works on it), so each kind of error is logged once
+with the request and the resource, then again at 10, 100, 1000, ... errors of
+that kind. 3000 windows created and destroyed as fast as possible cause about
+33,000 errors, which make 10 log lines; a quiet start logs one. Reproduce with
+`scripts/tests/compiz-errors/x-errors.sh`. Drop it when upstream compiz-core has
+it.

@@ -1,0 +1,313 @@
+From ceb824ba5807493ade874bdbe6c2b55cce0a6713 Mon Sep 17 00:00:00 2001
+From: rhY Thornton <21183395+crhy@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 21:17:32 -0800
+Subject: [PATCH] metadata: Look up an option's children below the option's
+ nodes
+
+initOptionFromMetadataPath () found an option with a "//option" search
+through the plugin's display or screen section, and then looked up each
+of the option's children (default, type, min, max, passive_grab,
+allowed, ...) as "<path>/<element>", which searched the whole section
+again, in every metadata document until one had the child.  A plugin's
+first metadata document is the one built from its option info, which
+has no defaults, so nearly every lookup went on to the installed XML
+file, and those carry every translation of every option's descriptions.
+With 32 plugins, that was 64% of the instructions Compiz ran at
+start-up.
+
+Find the option's nodes in each document once, and look its children up
+below them, document by document in the same order as before, so the
+results do not change.  Search for options with descendant::option
+instead of //option: it selects the same nodes, but libxml2 does not
+build a node set of every node in the section first, which makes each
+search about 3 times faster.
+
+Measured with callgrind, Debian's 0.8.18 metadata and a 32-plugin
+profile: setting up options went from 1,778 to 307 million
+instructions, and the whole start-up from 2,767 to 1,295 million.  On a
+Ryzen 7 7800X3D, Compiz now goes idle after 160-170 ms of CPU time
+instead of 260 ms.  The values and metadata of all 1069 options, as the
+dbus plugin reports them, are byte for byte the same.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/metadata.c | 184 ++++++++++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 167 insertions(+), 17 deletions(-)
+
+diff --git a/src/metadata.c b/src/metadata.c
+index 1d22423..0380ab2 100644
+--- a/src/metadata.c
++++ b/src/metadata.c
+@@ -373,6 +373,136 @@ initXPathFromMetadataPath (CompXPath	 *xPath,
+     return FALSE;
+ }
+ 
++/* While initOptionFromMetadataPath () sets up an option, the nodes that the
++   option's path matches in each of the metadata's documents.  The option's
++   children (default, type, min, max, precision, ...) used to be looked up as
++   "<path>/<element>", which searched the whole display or screen section of
++   every document again for each child.  The documents installed with Compiz
++   carry every translation of every option's descriptions, so that was more
++   than half of Compiz's start-up time.  The children are now looked up below
++   these nodes, document by document in the same order, which gives the same
++   results. */
++static CompMetadata	 *currentOptionMetadata = NULL;
++static const xmlChar	 *currentOptionPath = NULL;
++static xmlXPathObjectPtr *currentOptionObj = NULL;
++
++static void
++finiCurrentOption (void)
++{
++    int i;
++
++    for (i = 0; i < currentOptionMetadata->nDoc; i++)
++	if (currentOptionObj[i])
++	    xmlXPathFreeObject (currentOptionObj[i]);
++
++    free (currentOptionObj);
++
++    currentOptionObj	  = NULL;
++    currentOptionPath	  = NULL;
++    currentOptionMetadata = NULL;
++}
++
++/* Finds the nodes that path matches in each of the metadata's documents and
++   returns the first of them, or NULL if no document has the option. */
++static xmlNodePtr
++initCurrentOption (CompMetadata  *metadata,
++		   const xmlChar *path)
++{
++    xmlXPathContextPtr ctx;
++    xmlXPathObjectPtr  obj;
++    xmlNodePtr	       node = NULL;
++    int		       i;
++
++    currentOptionObj = calloc (metadata->nDoc, sizeof (xmlXPathObjectPtr));
++    if (!currentOptionObj)
++	return NULL;
++
++    currentOptionMetadata = metadata;
++    currentOptionPath	  = path;
++
++    for (i = 0; i < metadata->nDoc; i++)
++    {
++	ctx = xmlXPathNewContext (metadata->doc[i]);
++	if (!ctx)
++	    continue;
++
++	obj = xmlXPathEvalExpression (path, ctx);
++	if (obj)
++	{
++	    if (obj->nodesetval && obj->nodesetval->nodeNr)
++	    {
++		if (!node)
++		    node = *obj->nodesetval->nodeTab;
++
++		currentOptionObj[i] = obj;
++	    }
++	    else
++	    {
++		xmlXPathFreeObject (obj);
++	    }
++	}
++
++	xmlXPathFreeContext (ctx);
++    }
++
++    if (!node)
++	finiCurrentOption ();
++
++    return node;
++}
++
++static Bool
++initXPathFromCurrentOption (CompXPath	  *xPath,
++			    const xmlChar *element)
++{
++    xmlXPathContextPtr ctx;
++    xmlXPathObjectPtr  obj;
++    xmlNodeSetPtr      nodes;
++    int		       i, j;
++
++    for (i = 0; i < currentOptionMetadata->nDoc; i++)
++    {
++	if (!currentOptionObj[i])
++	    continue;
++
++	nodes = currentOptionObj[i]->nodesetval;
++
++	for (j = 0; j < nodes->nodeNr; j++)
++	{
++	    ctx = xmlXPathNewContext (currentOptionMetadata->doc[i]);
++	    if (!ctx)
++		continue;
++
++	    ctx->node = nodes->nodeTab[j];
++
++	    obj = xmlXPathEvalExpression (element, ctx);
++	    if (obj)
++	    {
++		if (obj->nodesetval && obj->nodesetval->nodeNr)
++		{
++		    xPath->ctx = ctx;
++		    xPath->obj = obj;
++		    xPath->doc = currentOptionMetadata->doc[i];
++
++		    return TRUE;
++		}
++
++		xmlXPathFreeObject (obj);
++	    }
++
++	    xmlXPathFreeContext (ctx);
++	}
++    }
++
++    return FALSE;
++}
++
++static Bool
++isCurrentOptionPath (const xmlChar *path)
++{
++    return currentOptionObj && xmlStrEqual (path, currentOptionPath);
++}
++
+ static Bool
+ initXPathFromMetadataPathElement (CompXPath	*xPath,
+ 				  CompMetadata  *metadata,
+@@ -381,6 +511,9 @@ initXPathFromMetadataPathElement (CompXPath	*xPath,
+ {
+     char str[1024];
+ 
++    if (isCurrentOptionPath (path))
++	return initXPathFromCurrentOption (xPath, element);
++
+     snprintf (str, 1024, "%s/%s", path, element);
+ 
+     return initXPathFromMetadataPath (xPath, metadata, BAD_CAST str);
+@@ -815,7 +948,24 @@ stringFromMetadataPathElement (CompMetadata *metadata,
+ 			       const char   *path,
+ 			       const char   *element)
+ {
+-    char str[1024];
++    CompXPath xPath;
++    char      str[1024];
++    char      *v = NULL;
++
++    if (isCurrentOptionPath (BAD_CAST path))
++    {
++	if (!initXPathFromCurrentOption (&xPath, BAD_CAST element))
++	    return NULL;
++
++	xPath.obj = xmlXPathConvertString (xPath.obj);
++
++	if (xPath.obj->type == XPATH_STRING && xPath.obj->stringval)
++	    v = strdup ((char *) xPath.obj->stringval);
++
++	finiXPath (&xPath);
++
++	return v;
++    }
+ 
+     snprintf (str, 1024, "%s/%s", path, element);
+ 
+@@ -977,7 +1127,7 @@ initOptionFromMetadataPath (CompDisplay   *d,
+ 			    CompOption	  *option,
+ 			    const xmlChar *path)
+ {
+-    CompXPath	    xPath, xDefaultPath;
++    CompXPath	    xDefaultPath;
+     xmlNodePtr	    node, defaultNode;
+     xmlDocPtr	    defaultDoc;
+     xmlChar	    *name, *type;
+@@ -985,11 +1135,10 @@ initOptionFromMetadataPath (CompDisplay   *d,
+     CompActionState state = 0;
+     Bool	    helper = FALSE;
+ 
+-    if (!initXPathFromMetadataPath (&xPath, metadata, path))
++    node = initCurrentOption (metadata, path);
++    if (!node)
+ 	return FALSE;
+ 
+-    node = *xPath.obj->nodesetval->nodeTab;
+-
+     type = xmlGetProp (node, BAD_CAST "type");
+     if (type)
+     {
+@@ -1103,7 +1252,7 @@ initOptionFromMetadataPath (CompDisplay   *d,
+     if (defaultDoc)
+ 	finiXPath (&xDefaultPath);
+ 
+-    finiXPath (&xPath);
++    finiCurrentOption ();
+ 
+     return TRUE;
+ }
+@@ -1116,7 +1265,8 @@ compInitScreenOptionFromMetadata (CompScreen   *s,
+ {
+     char str[1024];
+ 
+-    sprintf (str, "/compiz/%s/screen//option[@name=\"%s\"]", m->path, name);
++    sprintf (str, "/compiz/%s/screen/descendant::option[@name=\"%s\"]",
++	     m->path, name);
+ 
+     return initOptionFromMetadataPath (s->display, m, o, BAD_CAST str);
+ }
+@@ -1211,7 +1361,8 @@ compInitDisplayOptionFromMetadata (CompDisplay  *d,
+ {
+     char str[1024];
+ 
+-    sprintf (str, "/compiz/%s/display//option[@name=\"%s\"]", m->path, name);
++    sprintf (str, "/compiz/%s/display/descendant::option[@name=\"%s\"]",
++	     m->path, name);
+ 
+     return initOptionFromMetadataPath (d, m, o, BAD_CAST str);
+ }
+@@ -1362,8 +1513,8 @@ compGetShortScreenOptionDescription (CompMetadata *m,
+ {
+     char str[1024];
+ 
+-    sprintf (str, "/compiz/%s/screen//option[@name=\"%s\"]/short/child::text()",
+-	     m->path, o->name);
++    sprintf (str, "/compiz/%s/screen/descendant::option[@name=\"%s\"]"
++	     "/short/child::text()", m->path, o->name);
+ 
+     return compGetStringFromMetadataPath (m, str);
+ }
+@@ -1374,8 +1525,8 @@ compGetLongScreenOptionDescription (CompMetadata *m,
+ {
+     char str[1024];
+ 
+-    sprintf (str, "/compiz/%s/screen//option[@name=\"%s\"]/long/child::text()",
+-	     m->path, o->name);
++    sprintf (str, "/compiz/%s/screen/descendant::option[@name=\"%s\"]"
++	     "/long/child::text()", m->path, o->name);
+ 
+     return compGetStringFromMetadataPath (m, str);
+ }
+@@ -1387,9 +1538,8 @@ compGetShortDisplayOptionDescription (CompMetadata *m,
+ {
+     char str[1024];
+ 
+-    sprintf (str,
+-	     "/compiz/%s/display//option[@name=\"%s\"]/short/child::text()",
+-	     m->path, o->name);
++    sprintf (str, "/compiz/%s/display/descendant::option[@name=\"%s\"]"
++	     "/short/child::text()", m->path, o->name);
+ 
+     return compGetStringFromMetadataPath (m, str);
+ }
+@@ -1401,8 +1551,8 @@ compGetLongDisplayOptionDescription (CompMetadata *m,
+ {
+     char str[1024];
+ 
+-    sprintf (str, "/compiz/%s/display//option[@name=\"%s\"]/long/child::text()",
+-	     m->path, o->name);
++    sprintf (str, "/compiz/%s/display/descendant::option[@name=\"%s\"]"
++	     "/long/child::text()", m->path, o->name);
+ 
+     return compGetStringFromMetadataPath (m, str);
+ }
+-- 
+2.55.0
+

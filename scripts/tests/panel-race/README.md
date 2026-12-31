@@ -15,8 +15,13 @@ stay 1 pixel wide after login. Nothing here touches the desktop you are using.
   `PROFILE=bigboy` and `COMPIZ_PROFILE_DIR=compiz-profile` it uses bigboy's
   plugin set), mate-settings-daemon and mate-panel (`PANEL_LIBS` puts a GTK
   build in front for the panel only) on a 3840x2160 screen, then 1920x1080
-  `DELAY` seconds later. `FREEZE=SECONDS` stops Compiz while the panel starts,
-  as Compiz's busy start-up does on real hardware. Prints one line from
+  `DELAY` seconds later. `FREEZE=SECONDS` stops Compiz while the panel starts
+  (with a wrapper script as `COMPIZ_BIN` it stops the wrapper, not Compiz).
+  It does not reproduce #601: in 120 logins with the 12.26.1 Compiz, a 2 s stop
+  right after start or right after Compiz became the window manager never broke
+  an applet, while plain logins broke about one in ten. The stale event has to
+  land between an applet's creation and its first resize, and a long stop moves
+  it past that. Prints one line from
   `applet-widths.py`: every applet's real window width against its slot,
   `BROKEN` where they differ.
 - `applet-widths.py`: the check on its own, for any display.

@@ -36,3 +36,6 @@ spaced-apt/
 
 # Scratch space for tasks and probes (downloaded sources, copied settings); never committed.
 out/
+
+# Private homes of the panel race harness
+/scripts/tests/panel-race/work/
