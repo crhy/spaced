@@ -46,6 +46,11 @@ installer, boot the installed disk alone, and check that the Spaced Update
      dpkg is configuring, then undo that interrupted update the same way and
      require the same restored state again.
 
+SPACED_UNDO_CYCLES=N repeats steps 2-5 (update, undo, reboot, verify) N times
+on the same installed system before step 6 (#660); every cycle also requires
+every file under /home to be unchanged (sha256, caches excluded). With N > 1
+the first failed cycle ends the run.
+
 Exit codes: 0 = PASS, 1 = FAIL, 2 = could not run.
 Artifacts: build/vm-tests/undo-update/<iso-name>/
 USAGE
@@ -75,6 +80,7 @@ FIRST_BOOT_SNAPSHOT_TIMEOUT=${SPACED_FIRST_BOOT_SNAPSHOT_TIMEOUT:-1200}
 SERVE_TIMEOUT=${SPACED_UNDO_SERVE_TIMEOUT:-600}
 UPDATE_TIMEOUT=${SPACED_UNDO_UPDATE_TIMEOUT:-1800}
 UNDO_TIMEOUT=${SPACED_UNDO_APPLY_TIMEOUT:-2400}
+CYCLES=${SPACED_UNDO_CYCLES:-1}
 # The interrupted update must be caught while dpkg is configuring; the wait
 # covers the helper's apt-get update, its restore point and the unpack before
 # that state is reachable, exactly like UPDATE_TIMEOUT.
@@ -107,7 +113,7 @@ OUT=${SPACED_UNDO_DIR:-$PROJECT_ROOT/build/vm-tests/undo-update/$ISO_NAME}
 for value in "$SSH_PORT" "$VNC_DISPLAY" "$RAM" "$CPUS" "$BOOT_TIMEOUT" \
              "$DESKTOP_TIMEOUT" "$INSTALL_TIMEOUT" "$DISK_BOOT_TIMEOUT" \
              "$FIRST_BOOT_SNAPSHOT_TIMEOUT" "$SERVE_TIMEOUT" "$UPDATE_TIMEOUT" \
-             "$UNDO_TIMEOUT" "$INTERRUPT_TIMEOUT" "$POLL" "$GUI_SCALE" "$WALK_TRIES"; do
+             "$UNDO_TIMEOUT" "$INTERRUPT_TIMEOUT" "$POLL" "$GUI_SCALE" "$WALK_TRIES" "$CYCLES"; do
     [[ "$value" =~ ^[0-9]+$ ]] || { echo "Invalid numeric VM setting: $value" >&2; exit 2; }
 done
 for tool in qemu-system-x86_64 qemu-img sshpass ssh python3 tesseract \
@@ -451,87 +457,114 @@ packages_list > "$OUT/packages-before.txt"
 BEFORE_LINES=$(wc -l < "$OUT/packages-before.txt")
 echo "Pre-update package list: $BEFORE_LINES packages"
 
-# ---------------------------------------------------------------------------
-# 4. Update through the shipped helper, then undo it.
-# ---------------------------------------------------------------------------
-UPDATE=$(cat <<UPDATE
-set -e
-$HELPER apt-install $PROBE_PACKAGE
-printf 'PROBE_VERSION=%s\n' "\$(dpkg-query -W -f='\${Version}' $PROBE_PACKAGE)"
+# Steps 4 and 5 run SPACED_UNDO_CYCLES times (#660) on the same installed
+# system: every cycle updates through the real helper, undoes, reboots and must
+# find the packages, the probe and every home file exactly as before.
+home_sums() {
+    guest_ssh "cd /home && find . -xdev -type f ! -path '*/.cache/*' ! -path '*/.local/state/*' \
+        ! -name '.xsession-errors*' ! -name '.ICEauthority' ! -name '.Xauthority' -print0 2>/dev/null |
+        sort -z | xargs -0 -r sha256sum" 2>/dev/null
+}
+home_sums > "$OUT/home-before.sha256"
+: > "$OUT/packages.diff"
+for CYCLE in $(seq 1 "$CYCLES"); do
+    C=""
+    [ "$CYCLE" -eq 1 ] || C="-c$CYCLE"
+    [ "$CYCLES" -eq 1 ] || echo "== update/undo cycle $CYCLE of $CYCLES"
+    # ---------------------------------------------------------------------------
+    # 4. Update through the shipped helper, then undo it.
+    # ---------------------------------------------------------------------------
+    UPDATE=$(cat <<UPDATE
+    set -e
+    $HELPER apt-install $PROBE_PACKAGE
+    printf 'PROBE_VERSION=%s\n' "\$(dpkg-query -W -f='\${Version}' $PROBE_PACKAGE)"
 UPDATE
-)
-if ! run_guest_job update "$UPDATE_TIMEOUT" "$UPDATE"; then
-    echo "FAIL: the Spaced Update helper did not complete the probe upgrade" >&2
-    exit 1
-fi
-if ! grep -qF "$RESTORE_POINT_LINE" "$OUT/update.log"; then
-    echo "FAIL: the update did not take a restore point (see $OUT/update.log)" >&2
-    grep -E 'SPACED_STEP|restore point|Timeshift|E:' "$OUT/update.log" | tail -20 >&2 || true
-    exit 1
-fi
-UPDATED=$(sed -n 's/^PROBE_VERSION=//p' "$OUT/update.log" | tail -1)
-if [ "$UPDATED" = "$PROBE_NEW" ]; then
-    pass "the update installed probe $PROBE_NEW"
-else
-    fail "the update left probe at '$UPDATED', expected $PROBE_NEW"
-fi
-packages_list > "$OUT/packages-after-update.txt"
-
-if ! run_guest_job undo-plan 120 "$HELPER undo-plan"; then
-    echo "FAIL: undo-plan found no marked update snapshot" >&2
-    exit 1
-fi
-SNAPSHOT=$(sed -n 's/^UNDO_SNAPSHOT //p' "$OUT/undo-plan.log" | tail -1)
-if [ -z "$SNAPSHOT" ]; then
-    echo "FAIL: undo-plan printed no snapshot name" >&2
-    cat "$OUT/undo-plan.log" >&2
-    exit 1
-fi
-echo "Undo snapshot: $SNAPSHOT"
-
-UNDO_APPLY_REBOOTED=no
-if ! run_undo_apply_job undo-apply "$UNDO_TIMEOUT" "$HELPER undo-apply $SNAPSHOT"; then
-    echo "FAIL: undo-apply did not restore $SNAPSHOT" >&2
-    exit 1
-fi
-
-if [ "$UNDO_APPLY_REBOOTED" = yes ]; then
-    echo "The undo rebooted into the restored system itself"
-else
-    echo "Rebooting into the restored system"
-    BOOT_BEFORE=$(read_boot_id)
-    guest_ssh 'reboot' >/dev/null 2>&1 || true
-    if ! wait_for_reboot "$BOOT_BEFORE" "$DISK_BOOT_TIMEOUT"; then
-        echo "The installed system did not come back after the undo reboot" >&2
-        exit 2
+    )
+    if ! run_guest_job "update$C" "$UPDATE_TIMEOUT" "$UPDATE"; then
+        echo "FAIL: the Spaced Update helper did not complete the probe upgrade" >&2
+        exit 1
     fi
-fi
-echo "Restored system is up: boot_id=$(read_boot_id)"
+    if ! grep -qF "$RESTORE_POINT_LINE" "$OUT/update$C.log"; then
+        echo "FAIL: the update did not take a restore point (see $OUT/update.log)" >&2
+        grep -E 'SPACED_STEP|restore point|Timeshift|E:' "$OUT/update$C.log" | tail -20 >&2 || true
+        exit 1
+    fi
+    UPDATED=$(sed -n 's/^PROBE_VERSION=//p' "$OUT/update$C.log" | tail -1)
+    if [ "$UPDATED" = "$PROBE_NEW" ]; then
+        pass "the update installed probe $PROBE_NEW"
+    else
+        fail "the update left probe at '$UPDATED', expected $PROBE_NEW"
+    fi
+    packages_list > "$OUT/packages-after-update$C.txt"
 
-# ---------------------------------------------------------------------------
-# 5. The system must be exactly where the update found it.
-# ---------------------------------------------------------------------------
-AFTER=$(probe_version || true)
-if [ "$AFTER" = "$PROBE_OLD" ]; then
-    pass "probe is back at $PROBE_OLD after the undo"
-else
-    fail "probe version after the undo is '$AFTER', expected $PROBE_OLD"
-fi
+    if ! run_guest_job "undo-plan$C" 120 "$HELPER undo-plan"; then
+        echo "FAIL: undo-plan found no marked update snapshot" >&2
+        exit 1
+    fi
+    SNAPSHOT=$(sed -n 's/^UNDO_SNAPSHOT //p' "$OUT/undo-plan$C.log" | tail -1)
+    if [ -z "$SNAPSHOT" ]; then
+        echo "FAIL: undo-plan printed no snapshot name" >&2
+        cat "$OUT/undo-plan$C.log" >&2
+        exit 1
+    fi
+    echo "Undo snapshot: $SNAPSHOT"
 
-MARKER_AFTER=$(probe_marker || true)
-if [ "$MARKER_AFTER" = "$PROBE_OLD" ]; then
-    pass "the probe's version marker file is back at $PROBE_OLD after the undo"
-else
-    fail "the probe's version marker file reads '$MARKER_AFTER' after the undo, expected $PROBE_OLD"
-fi
+    UNDO_APPLY_REBOOTED=no
+    if ! run_undo_apply_job "undo-apply$C" "$UNDO_TIMEOUT" "$HELPER undo-apply $SNAPSHOT"; then
+        echo "FAIL: undo-apply did not restore $SNAPSHOT" >&2
+        exit 1
+    fi
 
-packages_list > "$OUT/packages-after-undo.txt"
-if diff -q "$OUT/packages-before.txt" "$OUT/packages-after-undo.txt" > "$OUT/packages.diff" 2>&1; then
-    pass "the full dpkg-query -W list is unchanged after the undo"
-else
-    fail "the package list changed after the undo (see $OUT/packages.diff)"
-    head -20 "$OUT/packages.diff" | sed 's/^/       | /' || true
-fi
+    if [ "$UNDO_APPLY_REBOOTED" = yes ]; then
+        echo "The undo rebooted into the restored system itself"
+    else
+        echo "Rebooting into the restored system"
+        BOOT_BEFORE=$(read_boot_id)
+        guest_ssh 'reboot' >/dev/null 2>&1 || true
+        if ! wait_for_reboot "$BOOT_BEFORE" "$DISK_BOOT_TIMEOUT"; then
+            echo "The installed system did not come back after the undo reboot" >&2
+            exit 2
+        fi
+    fi
+    echo "Restored system is up: boot_id=$(read_boot_id)"
+
+    # ---------------------------------------------------------------------------
+    # 5. The system must be exactly where the update found it.
+    # ---------------------------------------------------------------------------
+    AFTER=$(probe_version || true)
+    if [ "$AFTER" = "$PROBE_OLD" ]; then
+        pass "probe is back at $PROBE_OLD after the undo"
+    else
+        fail "probe version after the undo is '$AFTER', expected $PROBE_OLD"
+    fi
+
+    MARKER_AFTER=$(probe_marker || true)
+    if [ "$MARKER_AFTER" = "$PROBE_OLD" ]; then
+        pass "the probe's version marker file is back at $PROBE_OLD after the undo"
+    else
+        fail "the probe's version marker file reads '$MARKER_AFTER' after the undo, expected $PROBE_OLD"
+    fi
+
+    packages_list > "$OUT/packages-after-undo$C.txt"
+    if diff -q "$OUT/packages-before.txt" "$OUT/packages-after-undo$C.txt" >> "$OUT/packages.diff" 2>&1; then
+        pass "the full dpkg-query -W list is unchanged after the undo"
+    else
+        fail "the package list changed after the undo (see $OUT/packages.diff)"
+        head -20 "$OUT/packages.diff" | sed 's/^/       | /' || true
+    fi
+
+    home_sums > "$OUT/home-after$C.sha256"
+    if cmp -s "$OUT/home-before.sha256" "$OUT/home-after$C.sha256"; then
+        pass "every home file is unchanged after the undo${C:+ (cycle $CYCLE)}"
+    else
+        fail "home files changed after the undo${C:+ (cycle $CYCLE)} (see $OUT/home-after$C.sha256)"
+    fi
+    if [ "$CYCLES" -gt 1 ] && [ "$FAILED" -ne 0 ]; then
+        echo "RESULT: FAIL at update/undo cycle $CYCLE of $CYCLES"
+        exit 1
+    fi
+done
+[ "$CYCLES" -eq 1 ] || echo "== $CYCLES update/undo cycles passed"
 
 # ---------------------------------------------------------------------------
 # 6. The interrupted update: kill the helper while dpkg is configuring the
