@@ -285,12 +285,13 @@ run_load() {
         # The first-boot "Fresh install" snapshot may still be running: wait for
         # it, as Spaced Update does, instead of colliding with its lock.
         for _w in $(seq 1 120); do pgrep -x timeshift >/dev/null || break; sleep 5; done
+        ts_start=$(date +%s)
         if timeout 1200 timeshift --create --comments "Spaced soak" --tags O --snapshot-device "$dev" \
                 --rsync --yes --scripted --quiet >> "$DIR/timeshift.log" 2>&1; then
             snap=$(timeshift --list --snapshot-device "$dev" 2>/dev/null | grep -F 'Spaced soak' |
                    grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}' | head -n1)
             if [ -n "$snap" ]; then
-                log "timeshift-snapshot $snap"
+                log "timeshift-snapshot $snap took=$(( $(date +%s) - ts_start ))s"
                 timeshift --delete --snapshot "$snap" --snapshot-device "$dev" --yes --scripted \
                     >> "$DIR/timeshift.log" 2>&1 && log "timeshift-deleted $snap"
             else
@@ -308,18 +309,24 @@ run_load() {
     as_user setsid -f flatpak run com.brave.Browser --no-first-run --no-default-browser-check \
         --new-window "${SITES[@]}" </dev/null >/dev/null 2>&1
     if win=$(brave_window 180); then log "brave-window $win"; else log "brave-missing"; fi
+    local tab=0 shot
+    mkdir -p "$DIR/screens"
     while [ "$(date +%s)" -lt "$end" ]; do
         round=$((round + 1))
+        log "round-start $round"
+        # The system as this round starts: load, free memory, swap, disk.
+        log "system round=$round load1=$(cut -d' ' -f1 /proc/loadavg) mem_avail_mb=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo) swap_used_mb=$(awk '/SwapTotal/{t=$2}/SwapFree/{f=$2}END{print int((t-f)/1024)}' /proc/meminfo) root_used_pct=$(df --output=pcent / | tail -1 | tr -dc 0-9) procs=$(find /proc -maxdepth 1 -name '[0-9]*' | wc -l)"
         # Every site once per round: next tab, reload, read the title.
         for _ in "${SITES[@]}"; do
             [ "$(date +%s)" -lt "$end" ] || break
             win=$(brave_window 10) || { log "brave-missing"; break; }
             as_user xdotool windowactivate --sync "$win" key --clearmodifiers ctrl+Tab >/dev/null 2>&1
+            tab=$(( (tab + 1) % ${#SITES[@]} ))
             sleep 1
             as_user xdotool key --clearmodifiers F5 >/dev/null 2>&1
             sleep 6
             title=$(as_user xdotool getwindowname "$win" 2>/dev/null | sed 's/ - Brave$//')
-            if site_title_ok "$title"; then log "site-ok $title"; else log "site-bad ${title:-<none>}"; fi
+            if site_title_ok "$title"; then log "site-ok ${SITES[$tab]} | $title"; else log "site-bad ${SITES[$tab]} | ${title:-<none>}"; fi
         done
         # Brutal Chess: engine against engine; a new game every six minutes.
         if ! pgrep -x brutalchess >/dev/null || [ $(( $(date +%s) - chess_since )) -ge 360 ]; then
@@ -419,6 +426,14 @@ run_load() {
             as_user xdotool key ctrl+q >/dev/null 2>&1; log "calc-used"
         else
             log "calc-missing"
+        fi
+        # What the screen looked like at the end of the round (640 px wide).
+        shot="/home/$U/.soak-shot.png"
+        if as_user python3 -c 'import sys, gi; gi.require_version("Gdk", "3.0"); from gi.repository import Gdk, GdkPixbuf
+w = Gdk.get_default_root_window(); g = w.get_geometry(); p = Gdk.pixbuf_get_from_window(w, 0, 0, g.width, g.height)
+p.scale_simple(640, int(640 * g.height / g.width), GdkPixbuf.InterpType.BILINEAR).savev(sys.argv[1], "png", [], [])' "$shot" &&
+           mv "$shot" "$DIR/screens/round-$round.png"; then
+            log "screenshot screens/round-$round.png"
         fi
     done
     pkill -u "$U" -x brutalchess 2>/dev/null

@@ -116,6 +116,30 @@ class RealNetworkTest(unittest.TestCase):
         self.assertIn('--network-conf "$NETWORK_CONF"', gate)
 
 
+class SoakReportTest(unittest.TestCase):
+    def test_the_report_has_every_section_and_the_details(self):
+        _patterns, required = analyze.load_workload(str(WORKLOAD))
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, 'workload.log').write_text(
+                '10:00:00 load start: 20 minutes, 13 sites\n'
+                '10:00:01 round-start 1\n'
+                '10:00:01 system round=1 load1=1.20 mem_avail_mb=2100 swap_used_mb=0 root_used_pct=31 procs=230\n'
+                '10:00:09 site-ok https://spacedlinux.com/ | Spaced Linux\n'
+                '10:00:30 samba-copied 40 files round 1 41.5 MB/s\n'
+                '10:00:31 regress-FAIL panel-applets windows=7 thin=2 start=7\n'
+                '10:02:00 screenshot screens/round-1.png\n'
+                '10:02:01 round-start 2\n', encoding='utf-8')
+            Path(tmp, 'actions.log').write_text('gio: Operation not supported\n', encoding='utf-8')
+            Path(tmp, 'last.rss').write_text('100 51200\n', encoding='utf-8')
+            samples = [(1, '', str(Path(tmp, 'last.rss'))), (1200, '', str(Path(tmp, 'last.rss')))]
+            report = '\n'.join(analyze.soak_report(tmp, samples, {}, {'100': 'caja'}, required))
+        for text in ('## Rounds', '| 1 | 10:00:01 | 120 s | 1.20 | 2100 |', '[screens/round-1.png]',
+                     '## Regression checks', '| panel-applets | 0 | **1** |',
+                     '| https://spacedlinux.com/ | 1 | 0 | Spaced Linux |',
+                     'median 41.5', '| caja | 100 | 50.0 |', 'gio: Operation not supported'):
+            self.assertIn(text, report)
+
+
 class LoadScriptTest(unittest.TestCase):
     def test_it_parses_and_uses_brave_not_firefox(self):
         subprocess.run(['bash', '-n', str(LOAD)], check=True)

@@ -197,6 +197,146 @@ def workload_checks(guest_dir, required):
     return failures, lines
 
 
+def soak_report(guest_dir, samples, series, names, required):
+    """The detailed human report of a soak under load (report.md)."""
+    import statistics
+    log = []
+    path = os.path.join(guest_dir, 'workload.log')
+    if os.path.isfile(path):
+        with open(path, encoding='utf-8', errors='replace') as handle:
+            log = [raw.rstrip('\n') for raw in handle if raw.strip()]
+    out = ['# Spaced Linux soak report', '']
+    if not log:
+        return out + ['The desktop load left no workload.log: the soak ran idle.']
+
+    def lines_of(action):
+        return [line for line in log if len(line.split()) > 1 and line.split()[1] == action]
+
+    rounds = lines_of('round-start')
+    out += ['## Overview', '',
+            '| | |', '|---|---|',
+            '| load started | %s |' % (lines_of('load')[0].split()[0] if lines_of('load') else '?'),
+            '| last action | %s |' % log[-1].split()[0],
+            '| rounds completed | %d |' % len(rounds),
+            '| samples | %d over %.1f minutes |' % (len(samples), (samples[-1][0] - samples[0][0]) / 60.0),
+            '']
+
+    # Per round: start, length, the system state and the screenshot.
+    out += ['## Rounds', '', '| round | start | length | load1 | free MB | swap MB | disk % | processes | screen |',
+            '|---|---|---|---|---|---|---|---|---|']
+    def clock(line):
+        h, m, sec = (int(x) for x in line.split()[0].split(':'))
+        return h * 3600 + m * 60 + sec
+    systems = {}
+    for line in lines_of('system'):
+        fields = dict(part.split('=', 1) for part in line.split()[2:] if '=' in part)
+        systems[fields.get('round')] = fields
+    shots = {line.split()[2].split('-')[-1].split('.')[0]: line.split()[2] for line in lines_of('screenshot')}
+    for index, line in enumerate(rounds):
+        number = line.split()[2]
+        length = (clock(rounds[index + 1]) - clock(line)) % 86400 if index + 1 < len(rounds) else None
+        sysf = systems.get(number, {})
+        out.append('| %s | %s | %s | %s | %s | %s | %s | %s | %s |' % (
+            number, line.split()[0], '%d s' % length if length is not None else 'last',
+            sysf.get('load1', '?'), sysf.get('mem_avail_mb', '?'), sysf.get('swap_used_mb', '?'),
+            sysf.get('root_used_pct', '?'), sysf.get('procs', '?'),
+            '[%s](guest/%s)' % (shots[number], shots[number]) if number in shots else '-'))
+    out.append('')
+
+    # Every action, required or not, failures included.
+    counts = {}
+    for line in log:
+        parts = line.split()
+        if len(parts) > 1 and not parts[1].startswith('regress-'):
+            counts[parts[1]] = counts.get(parts[1], 0) + 1
+    out += ['## Actions', '', '| action | count | required | |', '|---|---|---|---|']
+    for action in sorted(counts):
+        need = required.get(action)
+        flag = '' if need is None else ('ok' if counts[action] >= need else '**TOO FEW**')
+        if any(word in action for word in ('failed', 'missing', 'bad')):
+            flag = '**problem**'
+        out.append('| %s | %d | %s | %s |' % (action, counts[action], need if need is not None else '', flag))
+    out.append('')
+
+    # Regression checks: passes, failures and the last detail of each.
+    checks = {}
+    for line in log:
+        parts = line.split()
+        if len(parts) > 2 and parts[1] in ('regress-ok', 'regress-FAIL'):
+            entry = checks.setdefault(parts[2], {'ok': 0, 'fail': 0, 'detail': '', 'fail_detail': ''})
+            entry['ok' if parts[1] == 'regress-ok' else 'fail'] += 1
+            entry['detail'] = ' '.join(parts[3:])
+            if parts[1] == 'regress-FAIL':
+                entry['fail_detail'] = ' '.join(parts[3:])
+    out += ['## Regression checks (bugs that shipped before)', '',
+            '| check | passed | failed | last detail | a failure said |', '|---|---|---|---|---|']
+    for name in sorted(checks):
+        entry = checks[name]
+        out.append('| %s | %d | %s | %s | %s |' % (name, entry['ok'],
+                   '**%d**' % entry['fail'] if entry['fail'] else '0',
+                   entry['detail'].replace('|', '/'), entry['fail_detail'].replace('|', '/')))
+    out.append('')
+
+    # Websites: each URL, how often its page loaded, and the title it showed.
+    sites = {}
+    for line in lines_of('site-ok') + lines_of('site-bad'):
+        rest = line.split(None, 2)[2]
+        url, _sep, title = rest.partition(' | ')
+        entry = sites.setdefault(url, {'ok': 0, 'bad': 0, 'title': ''})
+        entry['ok' if line.split()[1] == 'site-ok' else 'bad'] += 1
+        entry['title'] = title or entry['title']
+    if sites:
+        out += ['## Websites in Brave', '', '| site | loaded | failed | last title |', '|---|---|---|---|']
+        for url in sorted(sites):
+            entry = sites[url]
+            out.append('| %s | %d | %s | %s |' % (url, entry['ok'], '**%d**' % entry['bad'] if entry['bad'] else '0',
+                                                   entry['title'].replace('|', '/')))
+        out.append('')
+
+    # The real network and the throughput.
+    found = lines_of('real-printer-found') + lines_of('real-samba-found') + lines_of('real-network')
+    if found:
+        out += ['## Real network', ''] + ['- %s' % ' '.join(line.split()[1:]) for line in found] + ['']
+    speeds = []
+    for line in lines_of('samba-copied'):
+        parts = line.split()
+        try:
+            speeds.append(float(parts[parts.index('MB/s') - 1]))
+        except (ValueError, IndexError):
+            pass
+    out += ['## Throughput and long jobs', '']
+    if speeds:
+        out.append('- Samba copy (80 MB there and back): min %.1f, median %.1f, max %.1f MB/s over %d rounds'
+                   % (min(speeds), statistics.median(speeds), max(speeds), len(speeds)))
+    for action in ('timeshift-snapshot', 'timeshift-deleted', 'timeshift-failed', 'update-checked',
+                   'update-check-failed', 'chess-game', 'pluma-saved', 'terminal-ran'):
+        for line in lines_of(action)[-1:]:
+            out.append('- %s: %s' % (action, ' '.join(line.split()[2:]) or 'yes'))
+    out.append('')
+
+    # Memory at the end: the largest processes, load processes marked.
+    last_rss = {}
+    with open(samples[-1][2], encoding='utf-8', errors='replace') as handle:
+        for raw in handle:
+            parts = raw.split()
+            if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+                last_rss[parts[0]] = int(parts[1])
+    out += ['## Largest processes at the end', '', '| process | pid | RSS MB |', '|---|---|---|']
+    for pid, rss in sorted(last_rss.items(), key=lambda item: -item[1])[:20]:
+        out.append('| %s | %s | %.1f |' % (names.get(pid, '?'), pid, rss / 1024.0))
+    out.append('')
+
+    # What went wrong inside the actions (stderr), last 40 lines.
+    errors = os.path.join(guest_dir, 'actions.log')
+    if os.path.isfile(errors):
+        with open(errors, encoding='utf-8', errors='replace') as handle:
+            tail = [raw.rstrip('\n') for raw in handle][-40:]
+        if tail:
+            out += ['## Errors the actions printed (last 40 lines)', '', '```'] + tail + ['```', '']
+    out += ['## Full timeline', '', 'guest/workload.log (%d lines); screenshots in guest/screens/.' % len(log)]
+    return out
+
+
 def memory_checks(samples, series, names, report_dir):
     """The growth and budget verdicts. Returns (failures, lines)."""
     failures = []
@@ -489,6 +629,16 @@ def main():
                         'enough to judge anything' % len(samples))
     if not os.path.isfile(os.path.join(args.guest, 'DONE')):
         failures.append('the guest never finished its soak window (no DONE marker)')
+
+    if args.workload:
+        _patterns, required_for_report = load_workload(args.workload)
+        report = soak_report(args.guest, samples, series, names, required_for_report)
+        report_md = '\n'.join(report) + '\n'
+        with open(os.path.join(args.report, 'report.md'), 'w', encoding='utf-8') as handle:
+            handle.write(report_md)
+        lines.append('== soak report (also %s)' % os.path.join(args.report, 'report.md'))
+        lines.extend(report)
+        lines.append('')
 
     lines.append('== verdict')
     if failures:
