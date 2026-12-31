@@ -87,23 +87,49 @@ brave_window() { # Brave's main window: the visible one whose name ends in "Brav
     return 1
 }
 
+# engrampa_run RESULT ARGS...: Engrampa from the command line, as a file
+# manager's "Compress" and "Extract Here" call it. Done when RESULT exists and
+# Engrampa has quit; a dialog it leaves open after that is closed with Return
+# and noted ("archive-dialog"), as a person would close it.
+engrampa_run() {
+    local result=$1 _i
+    shift
+    as_user setsid -f engrampa "$@" </dev/null >/dev/null 2>&1
+    for _i in $(seq 1 90); do
+        sleep 1
+        [ -e "$result" ] || continue
+        pgrep -u "$U" -x engrampa >/dev/null || return 0
+        if win=$(window_of engrampa 1); then
+            log "archive-dialog $(as_user xprop -id "$win" _NET_WM_NAME 2>/dev/null | sed -n 's/.*= "\(.*\)"$/\1/p')"
+            as_user xdotool windowactivate --sync "$win" key Return >/dev/null 2>&1
+        fi
+    done
+    pkill -u "$U" -x engrampa
+    return 1
+}
+
 # --- regression checks: each one is a bug that shipped in an earlier build ---
 
-panel_windows() { # the panel's embedded applet windows: "WxH" per line
-    local panel
-    for panel in $(as_user xdotool search --class mate-panel 2>/dev/null); do
-        as_user xwininfo -tree -id "$panel" 2>/dev/null | grep -oE ' [0-9]+x[0-9]+\+' | tr -d ' +'
-    done
+# The panel applets, read like scripts/tests/panel-race/matrix-check.py:
+# "class width" for every applet window in the window tree.
+APPLET_CLASSES='brisk-menu|wnck-applet|clock-applet|notification-area-applet|mate-volume-control-applet'
+applet_windows() {
+    as_user xwininfo -root -tree 2>/dev/null |
+        sed -nE 's/^ +0x[0-9a-f]+ "[^"]*": \("('"$APPLET_CLASSES"')" "[^"]*"\) +([0-9]+)x[0-9]+.*/\1 \2/p'
 }
-APPLETS_AT_START=0
-# #601 applets stay 1 pixel wide; #594 an applet vanishes mid-session.
+APPLETS_AT_START=''
+# #601 applets stay 1 pixel wide; #594 an applet vanishes mid-session. Every
+# applet present at the start must still be there, and the Menu, clock and
+# volume applets at least 16 px wide (the window list may be 1 px).
 applets_ok() {
-    local sizes thin count
-    sizes=$(panel_windows)
-    thin=$(printf '%s\n' "$sizes" | grep -cE '^1x' || true)
-    count=$(printf '%s\n' "$sizes" | grep -c x || true)
-    DETAIL="windows=$count thin=$thin start=$APPLETS_AT_START"
-    [ "$thin" -eq 0 ] && [ "$count" -ge "$APPLETS_AT_START" ] && [ "$count" -gt 0 ]
+    local now cls missing='' narrow=''
+    now=$(applet_windows)
+    for cls in $APPLETS_AT_START; do
+        printf '%s\n' "$now" | grep -q "^$cls " || missing="$missing $cls"
+    done
+    narrow=$(printf '%s\n' "$now" | awk '$1 ~ /^(brisk-menu|clock-applet|mate-volume-control-applet)$/ && $2 < 16 {printf " %s=%spx", $1, $2}')
+    DETAIL="applets=[$(printf '%s\n' "$now" | awk '{printf "%s=%s ", $1, $2}')] missing=[${missing# }] narrow=[${narrow# }]"
+    [ -z "$missing" ] && [ -z "$narrow" ] && [ -n "$now" ]
 }
 # #398 the theme monitor dies; #504 it spins a core at 100 %.
 TM_TICKS=0; TM_AT=0
@@ -123,12 +149,20 @@ theme_monitor_ok() {
 # #513 the tray crashes after a program used its own D-Bus session.
 tray_ok() {
     as_user dbus-run-session -- notify-send "soak" "private bus" >/dev/null 2>&1; sleep 2
-    DETAIL=$(as_user python3 -c 'import gi; gi.require_version("Gdk", "3.0"); from gi.repository import Gdk
-Gdk.init([]); print("owner" if Gdk.selection_owner_get(Gdk.atom_intern("_NET_SYSTEM_TRAY_S0", False)) else "none")' 2>/dev/null)
-    [ "$DETAIL" = owner ]
+    # Who owns the tray selection, asked of Xlib directly (GDK only sees its
+    # own windows).
+    DETAIL=$(as_user python3 -c 'import ctypes, os
+x = ctypes.CDLL("libX11.so.6"); x.XOpenDisplay.restype = ctypes.c_void_p
+x.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]; x.XInternAtom.restype = ctypes.c_ulong
+x.XGetSelectionOwner.argtypes = [ctypes.c_void_p, ctypes.c_ulong]; x.XGetSelectionOwner.restype = ctypes.c_ulong
+d = x.XOpenDisplay(os.environ["DISPLAY"].encode())
+owner = x.XGetSelectionOwner(d, x.XInternAtom(d, b"_NET_SYSTEM_TRAY_S0", 0))
+print("owner=0x%x" % owner if owner else "none")' 2>/dev/null)
+    [ "${DETAIL#owner=}" != "$DETAIL" ]
 }
 # #436 Flatpak apps fail to start: the document portal is not mounted.
-doc_portal_ok() { DETAIL="/run/user/$(id -u "$U")/doc"; mountpoint -q "$DETAIL"; }
+# (A user's FUSE mount cannot be stat()ed by root, so /proc/mounts is asked.)
+doc_portal_ok() { DETAIL="/run/user/$(id -u "$U")/doc"; grep -q " $DETAIL fuse" /proc/mounts; }
 # #540 only the last copied file gets its icon; #412/#389/#406 new desktop
 # items land below the panel, out of sight.
 desktop_icons_ok() {
@@ -270,7 +304,7 @@ run_load() {
     local minutes=${1:-20} end games=0 round=0 win chess_since=0 title
     end=$(( $(date +%s) + minutes * 60 ))
     log "load start: ${minutes} minutes, ${#SITES[@]} sites"
-    APPLETS_AT_START=$(panel_windows | grep -c x || true)
+    APPLETS_AT_START=$(applet_windows | awk '{print $1}' | sort -u | tr '\n' ' ')
     DESKTOP_BEFORE=$(find "/home/$U/Desktop" -mindepth 1 -maxdepth 1 -printf "%f\n" 2>/dev/null | sort | tr '\n' ' ')
     LOG_KB_START=$(du -sk /var/log 2>/dev/null | awk '{print $1}')
     CRASH_START=$(find /var/crash -type f 2>/dev/null | wc -l)
@@ -287,9 +321,11 @@ run_load() {
         for _w in $(seq 1 120); do pgrep -x timeshift >/dev/null || break; sleep 5; done
         ts_start=$(date +%s)
         if timeout 1200 timeshift --create --comments "Spaced soak" --tags O --snapshot-device "$dev" \
-                --rsync --yes --scripted --quiet >> "$DIR/timeshift.log" 2>&1; then
-            snap=$(timeshift --list --snapshot-device "$dev" 2>/dev/null | grep -F 'Spaced soak' |
-                   grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}' | head -n1)
+                --rsync --yes --scripted > "$DIR/timeshift-create.log" 2>&1; then
+            cat "$DIR/timeshift-create.log" >> "$DIR/timeshift.log"
+            # Timeshift names the snapshot in its own output ("Tagged snapshot 'NAME'").
+            snap=$(sed -n "s/^Tagged snapshot '\([0-9_-]*\)'.*/\1/p" "$DIR/timeshift-create.log" | tail -n1)
+            [ -n "$snap" ] && ! timeshift --list --snapshot-device "$dev" 2>/dev/null | grep -q "$snap" && snap=
             if [ -n "$snap" ]; then
                 log "timeshift-snapshot $snap took=$(( $(date +%s) - ts_start ))s"
                 timeshift --delete --snapshot "$snap" --snapshot-device "$dev" --yes --scripted \
@@ -325,13 +361,13 @@ run_load() {
             sleep 1
             as_user xdotool key --clearmodifiers F5 >/dev/null 2>&1
             sleep 6
-            title=$(as_user xdotool getwindowname "$win" 2>/dev/null | sed 's/ - Brave$//')
+            title=$(as_user xprop -id "$win" _NET_WM_NAME 2>/dev/null | sed -n 's/^_NET_WM_NAME(UTF8_STRING) = "\(.*\)"$/\1/p' | sed 's/ - Brave$//')
             if site_title_ok "$title"; then log "site-ok ${SITES[$tab]} | $title"; else log "site-bad ${SITES[$tab]} | ${title:-<none>}"; fi
         done
         # Brutal Chess: engine against engine; a new game every six minutes.
         if ! pgrep -x brutalchess >/dev/null || [ $(( $(date +%s) - chess_since )) -ge 360 ]; then
             pkill -u "$U" -x brutalchess 2>/dev/null; sleep 1
-            as_user setsid -f brutalchess -l faile brutal -z 800x600 </dev/null >/dev/null 2>&1
+            as_user setsid -f /usr/games/brutalchess -l faile brutal -z 800x600 </dev/null >/dev/null 2>&1
             chess_since=$(date +%s)
             if window_of brutalchess 30 >/dev/null || pgrep -x brutalchess >/dev/null; then
                 games=$((games + 1)); log "chess-game $games"
@@ -370,9 +406,10 @@ run_load() {
         t_share=$(date +%s.%N)
         if ACTION_TIMEOUT=300 as_user bash -c "gio mount --anonymous $SHARE_URI 2>&1 | grep -v -i 'already mounted' >&2; gio info $SHARE_URI >/dev/null &&
                 gio mkdir $SHARE_URI/round-$round && gio copy ~/soak-files/* $SHARE_URI/round-$round/ &&
-                mkdir -p ~/soak-back && gio copy $SHARE_URI/round-$round/* ~/soak-back/ &&
+                mkdir -p ~/soak-back && for f in \$(gio list $SHARE_URI/round-$round/); do gio copy $SHARE_URI/round-$round/\$f ~/soak-back/ || exit 1; done &&
                 (cd ~/soak-back && sha256sum -c --quiet ../soak-files.sha256) &&
-                gio remove $SHARE_URI/round-$round/* && gio remove $SHARE_URI/round-$round && rm -rf ~/soak-back" >/dev/null 2>&1; then
+                for f in \$(gio list $SHARE_URI/round-$round/); do gio remove $SHARE_URI/round-$round/\$f || exit 1; done &&
+                gio remove $SHARE_URI/round-$round && rm -rf ~/soak-back" >/dev/null; then
             # #363 SMB transfers were far slower than they should be: 80 MB there
             # and back must stay above 5 MB/s on this loopback share.
             mbps=$(awk -v a="$t_share" -v b="$(date +%s.%N)" 'BEGIN{printf "%.1f", 160/(b-a)}')
@@ -383,15 +420,16 @@ run_load() {
             log "samba-copy-failed round $round"
         fi
         # An archive made and unpacked in Engrampa.
-        # shellcheck disable=SC2016  # expanded by the user's own shell
-        if as_user bash -c 'rm -rf ~/soak.tar.gz ~/soak-unpacked; engrampa --add-to=$HOME/soak.tar.gz ~/soak-files </dev/null &&
-                mkdir -p ~/soak-unpacked && engrampa --force --extract-to=$HOME/soak-unpacked ~/soak.tar.gz </dev/null &&
-                (cd ~/soak-unpacked/soak-files && sha256sum -c --quiet ../../soak-files.sha256) &&
-                rm -rf ~/soak.tar.gz ~/soak-unpacked' >/dev/null 2>&1; then
-            log "archive-made"
+        as_user rm -rf "/home/$U/soak.tar.gz" "/home/$U/soak-unpacked"
+        as_user mkdir -p "/home/$U/soak-unpacked"
+        if engrampa_run "/home/$U/soak.tar.gz" --add-to="/home/$U/soak.tar.gz" "/home/$U/soak-files" &&
+           engrampa_run "/home/$U/soak-unpacked/soak-files" --force --extract-to="/home/$U/soak-unpacked" "/home/$U/soak.tar.gz" &&
+           as_user bash -c 'cd ~/soak-unpacked/soak-files && sha256sum -c --quiet ../../soak-files.sha256' >/dev/null; then
+            log "archive-made $(stat -c %s "/home/$U/soak.tar.gz") bytes"
         else
             log "archive-failed"
         fi
+        as_user rm -rf "/home/$U/soak.tar.gz" "/home/$U/soak-unpacked"
         as_user rm -rf "/home/$U/soak-files" >/dev/null 2>&1
         # Regression checks for this round.
         check panel-applets applets_ok
@@ -419,7 +457,15 @@ run_load() {
         if win=$(window_of caja 20); then sleep 4; as_user xdotool windowactivate --sync "$win" key ctrl+w >/dev/null 2>&1; log "caja-browsed"; else log "caja-missing"; fi
         img=$(find /usr/share/backgrounds -type f \( -name '*.jpg' -o -name '*.png' \) | shuf -n1)
         as_user setsid -f eom "$img" </dev/null >/dev/null 2>&1
-        if win=$(window_of eom 20); then sleep 5; as_user xdotool windowactivate --sync "$win" key ctrl+w >/dev/null 2>&1; log "eom-viewed ${img##*/}"; else log "eom-missing"; fi
+        if win=$(window_of eom 20); then
+            sleep 5; as_user xdotool windowactivate --sync "$win" key --clearmodifiers ctrl+w >/dev/null 2>&1; sleep 2
+            # Closing its only window ends the viewer; one that stays is closed
+            # the way the window manager would, so windows never pile up.
+            pgrep -u "$U" -x eom >/dev/null && pkill -u "$U" -x eom
+            log "eom-viewed ${img##*/}"
+        else
+            log "eom-missing"
+        fi
         as_user setsid -f mate-calc </dev/null >/dev/null 2>&1
         if win=$(window_of mate-calc 20); then
             as_user xdotool windowactivate --sync "$win" type --delay 60 '12*34+56=' >/dev/null 2>&1; sleep 2
