@@ -47,6 +47,11 @@ SITES=(
 )
 
 log() { printf '%s %s\n' "$(date -u +%H:%M:%S)" "$*" >> "$WLOG"; }
+# A regression check: "regress-ok NAME detail" or "regress-FAIL NAME detail".
+# Every FAIL fails the soak (analyze-soak.py), and every check must pass at
+# least as often as config/soak-workload.txt requires.
+check() { local name=$1; shift; if "$@"; then log "regress-ok $name $DETAIL"; else log "regress-FAIL $name $DETAIL"; fi; }
+DETAIL=''
 
 session_env() {
     local pid
@@ -66,6 +71,94 @@ window_of() { # window_of CLASS SECONDS -> window id
         sleep 1
     done
     return 1
+}
+
+# --- regression checks: each one is a bug that shipped in an earlier build ---
+
+panel_windows() { # the panel's embedded applet windows: "WxH" per line
+    local panel
+    for panel in $(as_user xdotool search --class mate-panel 2>/dev/null); do
+        as_user xwininfo -tree -id "$panel" 2>/dev/null | grep -oE ' [0-9]+x[0-9]+\+' | tr -d ' +'
+    done
+}
+APPLETS_AT_START=0
+# #601 applets stay 1 pixel wide; #594 an applet vanishes mid-session.
+applets_ok() {
+    local sizes thin count
+    sizes=$(panel_windows)
+    thin=$(printf '%s\n' "$sizes" | grep -cE '^1x' || true)
+    count=$(printf '%s\n' "$sizes" | grep -c x || true)
+    DETAIL="windows=$count thin=$thin start=$APPLETS_AT_START"
+    [ "$thin" -eq 0 ] && [ "$count" -ge "$APPLETS_AT_START" ] && [ "$count" -gt 0 ]
+}
+# #398 the theme monitor dies; #504 it spins a core at 100 %.
+TM_TICKS=0; TM_AT=0
+theme_monitor_ok() {
+    local pid ticks now pct
+    pid=$(pgrep -u "$U" -f spaced-theme-monitor | head -n1)
+    [ -n "$pid" ] || { DETAIL="not running"; return 1; }
+    ticks=$(awk '{print $14+$15}' "/proc/$pid/stat"); now=$(date +%s)
+    pct=0
+    if [ "$TM_AT" -gt 0 ] && [ "$now" -gt "$TM_AT" ]; then
+        pct=$(( (ticks - TM_TICKS) * 100 / ($(getconf CLK_TCK) * (now - TM_AT)) ))
+    fi
+    TM_TICKS=$ticks; TM_AT=$now
+    DETAIL="pid=$pid cpu=${pct}%"
+    [ "$pct" -lt 20 ]
+}
+# #513 the tray crashes after a program used its own D-Bus session.
+tray_ok() {
+    as_user dbus-run-session -- notify-send "soak" "private bus" >/dev/null 2>&1; sleep 2
+    DETAIL=$(as_user python3 -c 'import gi; gi.require_version("Gdk", "3.0"); from gi.repository import Gdk
+Gdk.init([]); print("owner" if Gdk.selection_owner_get(Gdk.atom_intern("_NET_SYSTEM_TRAY_S0", False)) else "none")' 2>/dev/null)
+    [ "$DETAIL" = owner ]
+}
+# #436 Flatpak apps fail to start: the document portal is not mounted.
+doc_portal_ok() { DETAIL="/run/user/$(id -u "$U")/doc"; mountpoint -q "$DETAIL"; }
+# #540 only the last copied file gets its icon; #412/#389/#406 new desktop
+# items land below the panel, out of sight.
+desktop_icons_ok() {
+    local f pos x y bad=0 n=0 h
+    h=$(as_user xdotool getdisplaygeometry 2>/dev/null | awk '{print $2}')
+    for f in 1 2 3 4 5; do as_user cp /etc/os-release "/home/$U/Desktop/soak-$f.txt"; done
+    sleep 8
+    for f in 1 2 3 4 5; do
+        pos=$(as_user gio info -a metadata::caja-icon-position "/home/$U/Desktop/soak-$f.txt" 2>/dev/null |
+              sed -n 's/.*metadata::caja-icon-position: //p')
+        n=$((n + 1)); x=${pos%%,*}; y=${pos##*,}
+        if [ -z "$pos" ] || [ "${y:-99999}" -ge "$(( ${h:-800} - 48 ))" ] || [ "${x:-0}" -lt 0 ]; then bad=$((bad + 1)); fi
+    done
+    as_user rm -f "/home/$U/Desktop"/soak-?.txt
+    DETAIL="files=$n misplaced_or_unplaced=$bad screen_h=${h:-?}"
+    [ "$bad" -eq 0 ]
+}
+# #442 opening a network folder creates a desktop icon.
+DESKTOP_BEFORE=''
+no_share_icon_ok() { local now; now=$(find "/home/$U/Desktop" -mindepth 1 -maxdepth 1 -printf "%f\n" 2>/dev/null | sort | tr '\n' ' '); DETAIL="desktop=[$now]"; [ "$now" = "$DESKTOP_BEFORE" ]; }
+# #583/#606 Cairo-Dock: a dock theme starts it, the next theme closes it.
+dock_theme_ok() {
+    local up=no gone=no
+    as_user gsettings set org.mate.interface gtk-theme Spaced-MacOS >/dev/null 2>&1
+    for _i in $(seq 1 30); do pgrep -u "$U" -x cairo-dock >/dev/null && { up=yes; break; }; sleep 1; done
+    as_user gsettings set org.mate.interface gtk-theme Spaced-Clear >/dev/null 2>&1
+    for _i in $(seq 1 30); do pgrep -u "$U" -x cairo-dock >/dev/null || { gone=yes; break; }; sleep 1; done
+    DETAIL="dock_started=$up dock_closed=$gone"
+    [ "$up" = yes ] && [ "$gone" = yes ]
+}
+# #456 Asian texts do not display: no CJK font.
+cjk_fonts_ok() { DETAIL=$(fc-list :lang=ja family 2>/dev/null | head -n1); [ -n "$DETAIL" ]; }
+# #590 the lock screen has no picture.
+lock_picture_ok() {
+    DETAIL=$(as_user gsettings get org.mate.screensaver picture-filename 2>/dev/null | tr -d "'")
+    [ -z "$DETAIL" ] || [ -f "$DETAIL" ]
+}
+# #527 logs grow without a limit; #557 crash files fill the disk.
+LOG_KB_START=0; CRASH_START=0
+logs_ok() {
+    local kb crashes
+    kb=$(du -sk /var/log 2>/dev/null | awk '{print $1}'); crashes=$(find /var/crash -type f 2>/dev/null | wc -l)
+    DETAIL="var_log_growth_kb=$((kb - LOG_KB_START)) crash_files=$((crashes - CRASH_START))"
+    [ $((kb - LOG_KB_START)) -lt 51200 ] && [ $((crashes - CRASH_START)) -eq 0 ]
 }
 
 install_load() {
@@ -106,6 +199,13 @@ run_load() {
     local minutes=${1:-20} end games=0 round=0 win chess_since=0 title
     end=$(( $(date +%s) + minutes * 60 ))
     log "load start: ${minutes} minutes, ${#SITES[@]} sites"
+    APPLETS_AT_START=$(panel_windows | grep -c x || true)
+    DESKTOP_BEFORE=$(find "/home/$U/Desktop" -mindepth 1 -maxdepth 1 -printf "%f\n" 2>/dev/null | sort | tr '\n' ' ')
+    LOG_KB_START=$(du -sk /var/log 2>/dev/null | awk '{print $1}')
+    CRASH_START=$(find /var/crash -type f 2>/dev/null | wc -l)
+    theme_monitor_ok >/dev/null 2>&1
+    check cjk-fonts cjk_fonts_ok
+    check lock-picture lock_picture_ok
     # Once per soak, in the background: a Timeshift snapshot of the system
     # disk (as Spaced Update takes before an update), listed and deleted again,
     # and a package refresh through the Spaced Update helper.
@@ -186,12 +286,18 @@ run_load() {
         else
             log "local-copy-failed"
         fi
+        t_share=$(date +%s.%N)
         if as_user bash -c "gio mount --anonymous $SHARE_URI >/dev/null 2>&1; gio info $SHARE_URI >/dev/null &&
                 gio mkdir $SHARE_URI/round-$round && gio copy ~/soak-files/* $SHARE_URI/round-$round/ &&
                 mkdir -p ~/soak-back && gio copy $SHARE_URI/round-$round/* ~/soak-back/ &&
                 (cd ~/soak-back && sha256sum -c --quiet ../soak-files.sha256) &&
                 gio remove $SHARE_URI/round-$round/* && gio remove $SHARE_URI/round-$round && rm -rf ~/soak-back" >/dev/null 2>&1; then
-            log "samba-copied 40 files round $round"
+            # #363 SMB transfers were far slower than they should be: 80 MB there
+            # and back must stay above 5 MB/s on this loopback share.
+            mbps=$(awk -v a="$t_share" -v b="$(date +%s.%N)" 'BEGIN{printf "%.1f", 160/(b-a)}')
+            log "samba-copied 40 files round $round ${mbps} MB/s"
+            DETAIL="${mbps} MB/s"; check samba-speed awk -v m="$mbps" 'BEGIN{exit !(m >= 5)}'
+            check no-share-icon no_share_icon_ok
         else
             log "samba-copy-failed round $round"
         fi
@@ -206,6 +312,14 @@ run_load() {
             log "archive-failed"
         fi
         as_user rm -rf "/home/$U/soak-files" >/dev/null 2>&1
+        # Regression checks for this round.
+        check panel-applets applets_ok
+        check theme-monitor theme_monitor_ok
+        check tray tray_ok
+        check doc-portal doc_portal_ok
+        check desktop-icons desktop_icons_ok
+        check dock-theme dock_theme_ok
+        check logs-and-crashes logs_ok
         # A theme switch and back, through the setting Appearance changes.
         as_user gsettings set org.mate.interface gtk-theme Spaced-Dark >/dev/null 2>&1; sleep 8
         as_user gsettings set org.mate.interface gtk-theme Spaced-Clear >/dev/null 2>&1; sleep 8

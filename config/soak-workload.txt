@@ -33,3 +33,18 @@ require timeshift-deleted 1
 require update-checked 1
 require sound-played 3
 require notified 3
+
+# Regression checks (scripts/vm/soak/guest-desktop-load.sh): each re-creates a
+# bug that shipped before. Any "regress-FAIL" fails the soak; each check must
+# also pass this often.
+require regress-ok:cjk-fonts 1
+require regress-ok:lock-picture 1
+require regress-ok:panel-applets 3
+require regress-ok:theme-monitor 3
+require regress-ok:tray 3
+require regress-ok:doc-portal 3
+require regress-ok:desktop-icons 3
+require regress-ok:dock-theme 3
+require regress-ok:logs-and-crashes 3
+require regress-ok:samba-speed 3
+require regress-ok:no-share-icon 3

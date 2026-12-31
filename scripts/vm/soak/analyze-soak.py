@@ -164,8 +164,16 @@ def workload_checks(guest_dir, required):
         with open(path, encoding='utf-8', errors='replace') as handle:
             for raw in handle:
                 parts = raw.split()
-                if len(parts) >= 2:
-                    counts[parts[1]] = counts.get(parts[1], 0) + 1
+                if len(parts) < 2:
+                    continue
+                key = parts[1]
+                # Regression checks count per check: "regress-ok:panel-applets".
+                if key in ('regress-ok', 'regress-FAIL') and len(parts) >= 3:
+                    key = '%s:%s' % (key, parts[2])
+                    if parts[1] == 'regress-FAIL':
+                        failures.append('regression check %s failed: %s'
+                                        % (parts[2], ' '.join(parts[3:]) or 'no detail'))
+                counts[key] = counts.get(key, 0) + 1
     else:
         failures.append('the desktop load left no workload.log')
     for action, minimum in sorted(required.items()):

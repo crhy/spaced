@@ -69,6 +69,27 @@ class LoadProofTest(unittest.TestCase):
         self.assertEqual(self.proof(text), [])
 
 
+class RegressionCheckTest(unittest.TestCase):
+    def run_checks(self, text):
+        _patterns, required = analyze.load_workload(str(WORKLOAD))
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, 'workload.log').write_text(text, encoding='utf-8')
+            return analyze.workload_checks(tmp, required)[0]
+
+    def test_a_failed_regression_check_fails_the_soak(self):
+        failures = self.run_checks('00:00:01 regress-FAIL panel-applets windows=7 thin=2\n')
+        self.assertTrue(any('panel-applets failed: windows=7 thin=2' in f for f in failures))
+
+    def test_every_past_bug_has_a_check_in_the_load(self):
+        text = LOAD.read_text(encoding='utf-8')
+        for name, issue in (('panel-applets', '#601'), ('theme-monitor', '#398'), ('tray', '#513'),
+                            ('doc-portal', '#436'), ('desktop-icons', '#540'), ('dock-theme', '#583'),
+                            ('no-share-icon', '#442'), ('samba-speed', '#363'), ('cjk-fonts', '#456'),
+                            ('lock-picture', '#590'), ('logs-and-crashes', '#527')):
+            self.assertIn('check %s ' % name, text)
+            self.assertIn(issue, text)
+
+
 class LoadScriptTest(unittest.TestCase):
     def test_it_parses_and_uses_brave_not_firefox(self):
         subprocess.run(['bash', '-n', str(LOAD)], check=True)
