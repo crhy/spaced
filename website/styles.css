@@ -20,3 +20,5 @@ img{max-width:100%;height:auto}
 .bench-preview{fill:#8fd6b5}
 .why+.bench-note{margin:36px 0 0;font-size:1.02rem}
 @media(max-width:700px){.bench-summary table{min-width:0;font-size:.95rem}.bench-summary th,.bench-summary td{padding:12px 9px}}
+
+.boot-video .heading{max-width:860px}.boot-player{display:block;width:100%;height:auto;aspect-ratio:16/9;border:1px solid var(--line);border-radius:18px;background:#000;box-shadow:0 35px 90px rgba(0,0,0,.5);margin:8px 0 14px}@media(max-width:560px){.boot-player{border-radius:12px}}
