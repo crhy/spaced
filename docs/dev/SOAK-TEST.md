@@ -76,7 +76,10 @@ Every action has a timeout (120 s, 300 s for Samba) and logs what it printed to
 - takes a Timeshift snapshot of the system disk the way Spaced Update does
   (`timeshift --create --rsync --scripted --snapshot-device <root>`), finds it
   by the name Timeshift prints, and deletes it again; up to five tries a minute
-  apart, each failed try recording its evidence;
+  apart, each failed try recording its evidence. This step is reported, not
+  required: on the soak rig a second snapshot after the first-boot one fails
+  with "Backup location not mounted" (crhy/spaced#672); Spaced Update's restore
+  points are proven by the undo-update gate on a real Calamares install;
 - refreshes the package lists through the Spaced Update helper
   (`spaced-update-helper apt-refresh`).
 
@@ -149,8 +152,8 @@ Each one re-creates, under load, a bug that shipped in an earlier build.
 - **Kernel:** an oops, a segfault, or an OOM kill in `dmesg`.
 - **Regression checks:** any `regress-FAIL` line.
 - **Proof of load:** fewer action lines than `config/soak-workload.txt` requires
-  (for example 10 pages loaded, 2 chess games, 3 Samba round trips, 1 Timeshift
-  snapshot taken and deleted). `require-if` lines apply only when the trigger
+  (for example 10 pages loaded, 2 chess games, 3 Samba round trips, the first
+  restore point present). `require-if` lines apply only when the trigger
   happened (the real-network checks only when the host found such devices).
 
 ## The report
@@ -177,7 +180,7 @@ to fix next:
 | v4 | no memory failures; Brave's titles all "Untitled" | Brave's first start under autologin sat behind GNOME Keyring's "Choose password for new keyring" dialog: Brave now starts with `--password-store=basic` |
 | v5 | 48 pages loaded, every check passing; Compiz +94 MB | Compiz calibrated to the software-GL rig (above) |
 | v6 | 4 load actions left | Brutal Chess's parser rejects "faile" (it is only in its help text); Engrampa's command line always opens dialogs, so archives use 7-Zip |
-| v7 | see the 1.27 release record | |
+| v7 | everything passed except the soak's own Timeshift snapshot ("Backup location not mounted" after the first-boot snapshot) | that step became reported, not required, with its evidence in the report (crhy/spaced#672); a leftover Engrampa block removed |
 
 Two findings matter beyond the soak:
 
