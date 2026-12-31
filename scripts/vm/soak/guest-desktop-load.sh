@@ -353,12 +353,20 @@ run_load() {
         DETAIL="complete=$(cat "$fb/complete" 2>/dev/null || echo no) attempts=$(cat "$fb/attempts" 2>/dev/null || echo 0)"
         check first-restore-point test -e "$fb/complete"
         ts_start=$(date +%s)
-        # One retry: the first-boot snapshot unmounts its backup location as
-        # it finishes, and a create that starts in that moment is refused.
-        if timeout 1200 timeshift --create --comments "Spaced soak" --tags O --snapshot-device "$dev" \
-                --rsync --yes --scripted > "$DIR/timeshift-create.log" 2>&1 ||
-           { sleep 20; timeout 1200 timeshift --create --comments "Spaced soak" --tags O --snapshot-device "$dev" \
-                --rsync --yes --scripted > "$DIR/timeshift-create.log" 2>&1; }; then
+        # Up to five tries a minute apart, with Timeshift's debug output; every
+        # failed try leaves its evidence (mounts, /run/timeshift, the config).
+        ts_ok=no
+        for try in 1 2 3 4 5; do
+            if timeout 1200 timeshift --create --comments "Spaced soak" --tags O --snapshot-device "$dev" \
+                    --rsync --yes --scripted --debug > "$DIR/timeshift-create.log" 2>&1; then
+                ts_ok=yes; break
+            fi
+            { echo "== try $try failed ($(date -u +%T)), device $dev"; cat "$DIR/timeshift-create.log"
+              findmnt -R /run/timeshift 2>&1; findmnt "$dev" 2>&1; ls -la /run/timeshift 2>&1
+              cat /etc/timeshift/timeshift.json 2>&1; } >> "$DIR/timeshift-failures.log"
+            sleep 60
+        done
+        if [ "$ts_ok" = yes ]; then
             cat "$DIR/timeshift-create.log" >> "$DIR/timeshift.log"
             # Timeshift names the snapshot in its own output ("Tagged snapshot 'NAME'").
             snap=$(sed -n "s/^Tagged snapshot '\([0-9_-]*\)'.*/\1/p" "$DIR/timeshift-create.log" | tail -n1)
@@ -406,10 +414,12 @@ run_load() {
             title=$(as_user xprop -id "$win" _NET_WM_NAME 2>/dev/null | sed -n 's/^_NET_WM_NAME(UTF8_STRING) = "\(.*\)"$/\1/p' | sed 's/ - Brave$//')
             if site_title_ok "$title"; then log "site-ok ${SITES[$tab]} | $title"; else log "site-bad ${SITES[$tab]} | ${title:-<none>}"; fi
         done
-        # Brutal Chess: engine against engine; a new game every six minutes.
+        # Brutal Chess: its Brutal engine against its Random player (its parser
+        # takes brutal, human, random, test or xboard; "faile" only appears in
+        # the help text); a new game every six minutes.
         if ! pgrep -x brutalchess >/dev/null || [ $(( $(date +%s) - chess_since )) -ge 360 ]; then
             pkill -u "$U" -x brutalchess 2>/dev/null; sleep 1
-            as_user setsid -f /usr/games/brutalchess --player1=faile --player2=brutal </dev/null >/dev/null 2>&1
+            as_user setsid -f /usr/games/brutalchess --player1=brutal --player2=random </dev/null >/dev/null 2>&1
             chess_since=$(date +%s)
             if window_of brutalchess 30 >/dev/null || pgrep -x brutalchess >/dev/null; then
                 games=$((games + 1)); log "chess-game $games"
@@ -462,9 +472,17 @@ run_load() {
             log "samba-copy-failed round $round"
         fi
         # An archive made and unpacked in Engrampa.
-        # "Add to archive" on an archive that exists (a new one opens Engrampa's
-        # Compress dialog, which a script cannot answer reliably).
-        as_user rm -rf "/home/$U/soak.tar.gz" "/home/$U/soak-unpacked"
+        # An archive made, listed, unpacked and checked with 7-Zip (Engrampa's
+        # command line always opens its Compress/Extract dialogs).
+        # shellcheck disable=SC2016  # expanded by the user's own shell
+        if as_user bash -c 'rm -rf ~/soak.7z ~/soak-unpacked && cd ~ && 7z a -bd -y soak.7z soak-files >/dev/null &&
+                7z l soak.7z | grep -q "soak-files/file-40.bin" && 7z x -bd -y -o"$HOME/soak-unpacked" soak.7z >/dev/null &&
+                (cd ~/soak-unpacked/soak-files && sha256sum -c --quiet ../../soak-files.sha256)' >/dev/null; then
+            log "archive-made $(stat -c %s "/home/$U/soak.7z") bytes"
+        else
+            log "archive-failed"
+        fi
+        as_user rm -rf "/home/$U/soak.7z" "/home/$U/soak-unpacked"
         as_user mkdir -p "/home/$U/soak-unpacked"
         as_user tar -czf "/home/$U/soak.tar.gz" -C "/home/$U" soak-notes.txt
         if engrampa_add "/home/$U/soak.tar.gz" "/home/$U/soak-files" &&

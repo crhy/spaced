@@ -337,6 +337,11 @@ def soak_report(guest_dir, samples, series, names, required):
             tail = [raw.rstrip('\n') for raw in handle][-40:]
         if tail:
             out += ['## Errors the actions printed (last 40 lines)', '', '```'] + tail + ['```', '']
+    failures_log = os.path.join(guest_dir, 'timeshift-failures.log')
+    if os.path.isfile(failures_log):
+        with open(failures_log, encoding='utf-8', errors='replace') as handle:
+            tail = [raw.rstrip('\n') for raw in handle][-60:]
+        out += ['## Timeshift tries that failed (last 60 lines)', '', '```'] + tail + ['```', '']
     out += ['## Full timeline', '', 'guest/workload.log (%d lines); screenshots in guest/screens/.' % len(log)]
     return out
 

@@ -166,7 +166,7 @@ class LoadScriptTest(unittest.TestCase):
         text = LOAD.read_text(encoding='utf-8')
         self.assertIn('flatpak install --system -y --noninteractive flathub com.brave.Browser', text)
         self.assertNotIn('firefox', text.lower())
-        self.assertIn('brutalchess --player1=faile --player2=brutal', text)
+        self.assertIn('brutalchess --player1=brutal --player2=random', text)
         for site in ('https://spacedlinux.com/', 'https://rhydesk.com/', 'https://coinkitty.org/'):
             self.assertIn(site, text)
         # rhY's list for the soak: Samba copy and paste, Caja, Pluma, local
