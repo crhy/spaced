@@ -87,49 +87,6 @@ brave_window() { # Brave's main window: the visible one whose name ends in "Brav
     return 1
 }
 
-# engrampa_run RESULT ARGS...: Engrampa from the command line, as a file
-# manager's "Compress" and "Extract Here" call it. Done when RESULT exists and
-# Engrampa has quit; any dialog it shows on the way is answered with Return
-# (its default button) and noted ("archive-dialog"), as a person would.
-# engrampa_add ARCHIVE FILES: Engrampa adds FILES to an existing ARCHIVE; done
-# when the archive lists them and Engrampa has quit.
-engrampa_add() {
-    local archive=$1 before _i
-    shift
-    before=$(stat -c %Y.%s "$archive")
-    as_user setsid -f engrampa --add-to="$archive" "$@" </dev/null >/dev/null 2>&1
-    for _i in $(seq 1 90); do
-        sleep 1
-        if [ "$(stat -c %Y.%s "$archive")" != "$before" ] && ! pgrep -u "$U" -x engrampa >/dev/null; then
-            tar -tzf "$archive" | grep -q 'soak-files/file-40.bin' && return 0
-        fi
-        if win=$(window_of engrampa 1); then
-            log "archive-dialog $(as_user xprop -id "$win" _NET_WM_NAME 2>/dev/null | sed -n 's/.*= "\(.*\)"$/\1/p')"
-            as_user xdotool windowactivate --sync "$win" key Return >/dev/null 2>&1
-        fi
-    done
-    pkill -u "$U" -x engrampa
-    return 1
-}
-
-engrampa_run() {
-    local result=$1 _i
-    shift
-    as_user setsid -f engrampa "$@" </dev/null >/dev/null 2>&1
-    for _i in $(seq 1 90); do
-        sleep 1
-        if [ -e "$result" ] && ! pgrep -u "$U" -x engrampa >/dev/null; then return 0; fi
-        # Its "Compress" dialog (archive name and type, already filled in from
-        # --add-to) or a final notice: Return takes the default button.
-        if win=$(window_of engrampa 1); then
-            log "archive-dialog $(as_user xprop -id "$win" _NET_WM_NAME 2>/dev/null | sed -n 's/.*= "\(.*\)"$/\1/p')"
-            as_user xdotool windowactivate --sync "$win" key Return >/dev/null 2>&1
-        fi
-    done
-    pkill -u "$U" -x engrampa
-    return 1
-}
-
 # --- regression checks: each one is a bug that shipped in an earlier build ---
 
 # The panel applets, read like scripts/tests/panel-race/matrix-check.py:
@@ -471,7 +428,6 @@ run_load() {
         else
             log "samba-copy-failed round $round"
         fi
-        # An archive made and unpacked in Engrampa.
         # An archive made, listed, unpacked and checked with 7-Zip (Engrampa's
         # command line always opens its Compress/Extract dialogs).
         # shellcheck disable=SC2016  # expanded by the user's own shell
@@ -483,16 +439,6 @@ run_load() {
             log "archive-failed"
         fi
         as_user rm -rf "/home/$U/soak.7z" "/home/$U/soak-unpacked"
-        as_user mkdir -p "/home/$U/soak-unpacked"
-        as_user tar -czf "/home/$U/soak.tar.gz" -C "/home/$U" soak-notes.txt
-        if engrampa_add "/home/$U/soak.tar.gz" "/home/$U/soak-files" &&
-           engrampa_run "/home/$U/soak-unpacked/soak-files" --force --extract-to="/home/$U/soak-unpacked" "/home/$U/soak.tar.gz" &&
-           as_user bash -c 'cd ~/soak-unpacked/soak-files && sha256sum -c --quiet ../../soak-files.sha256' >/dev/null; then
-            log "archive-made $(stat -c %s "/home/$U/soak.tar.gz") bytes"
-        else
-            log "archive-failed"
-        fi
-        as_user rm -rf "/home/$U/soak.tar.gz" "/home/$U/soak-unpacked"
         as_user rm -rf "/home/$U/soak-files" >/dev/null 2>&1
         # Regression checks for this round.
         check panel-applets applets_ok

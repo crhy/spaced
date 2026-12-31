@@ -176,8 +176,11 @@ class LoadScriptTest(unittest.TestCase):
                        'theme-switched', 'unlocked', 'update-checked', 'sound-played'):
             self.assertIn('log "%s' % action, text)
         workload = WORKLOAD.read_text(encoding='utf-8')
-        for action in ('samba-copied', 'timeshift-snapshot', 'chess-game', 'site-ok'):
+        for action in ('samba-copied', 'chess-game', 'site-ok', 'regress-ok:first-restore-point'):
             self.assertIn('require %s ' % action, workload)
+        # The soak's own snapshot is reported, not required, and says why.
+        self.assertNotIn('require timeshift-snapshot', workload)
+        self.assertIn('Backup location not mounted', workload)
 
     def test_the_release_gate_soaks_twenty_minutes_under_load(self):
         gate = (ROOT / 'scripts/release-gate.sh').read_text(encoding='utf-8')
