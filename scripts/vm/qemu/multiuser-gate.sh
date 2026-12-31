@@ -175,14 +175,18 @@ FAILED=0
 GATE_CONF=/etc/lightdm/lightdm.conf.d/90-spaced-multiuser-gate.conf
 SHARED_APP=org.spaced.GateShared
 
-# Log USER in on the seat (LightDM autologin, then a restart) and wait for
-# their panel. Only this gate's drop-in is written; it is removed at the end.
+# Log USER in on the seat: a LightDM autologin drop-in, then a reboot, so init
+# starts LightDM as on a real computer. (A "service lightdm restart" from SSH
+# leaves LightDM in a state where elogind stops it at the next login, which
+# no real desktop ever does.) The drop-in is removed at the end.
 login_as() {
-    local user=$1 started=$SECONDS
+    local user=$1 started=$SECONDS old
+    old=$(read_boot_id)
     guest_ssh "install -d /etc/lightdm/lightdm.conf.d &&
         printf '[Seat:*]\nautologin-user=%s\nautologin-user-timeout=0\n' '$user' > $GATE_CONF &&
-        service lightdm restart" >/dev/null 2>&1 || return 1
-    while (( SECONDS - started < SESSION_TIMEOUT )); do
+        (sleep 1; reboot) >/dev/null 2>&1 &" >/dev/null 2>&1 || return 1
+    wait_for_ssh "$DISK_BOOT_TIMEOUT" "$old" || return 1
+    while (( SECONDS - started < SESSION_TIMEOUT + DISK_BOOT_TIMEOUT )); do
         guest_ssh "pgrep -u '$user' -x mate-panel >/dev/null" 2>/dev/null && return 0
         sleep "$POLL"
     done
@@ -323,9 +327,10 @@ done
 if [ "$greeter_ok" = yes ]; then
     sleep 5
     gui_shot "$OUT/screens/switch-greeter.png" >/dev/null 2>&1 || true
-    guest_ssh "gpid=\$(pgrep -f lightdm-gtk-greeter | head -n1);
-        genv=\$(tr '\\0' '\\n' < /proc/\$gpid/environ | grep -E '^(DISPLAY|XAUTHORITY)=' | tr '\\n' ' ');
-        env \$genv xdotool type --delay 80 '$BOB_PASSWORD' && env \$genv xdotool key Return" >/dev/null 2>&1 || true
+    # Root types into the greeter with the X server's own authority file.
+    gdisp=$(guest_ssh "for p in \$(pgrep -f lightdm-gtk-greeter); do tr '\\0' '\\n' < /proc/\$p/environ | sed -n 's/^DISPLAY=//p'; done | tail -n1" | tr -d '[:space:]')
+    guest_ssh "DISPLAY=$gdisp XAUTHORITY=/var/run/lightdm/root/$gdisp xdotool type --delay 90 '$BOB_PASSWORD' &&
+        DISPLAY=$gdisp XAUTHORITY=/var/run/lightdm/root/$gdisp xdotool key Return" >/dev/null 2>&1 || true
 fi
 switched=no
 for _ in $(seq 1 $((SESSION_TIMEOUT / POLL))); do
