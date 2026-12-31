@@ -316,11 +316,29 @@ echo "== soak guest booting (4 GB, ${CPUS} vCPU, VNC :$VNC_PORT)"
 # steps all get generous timeouts because a loaded host slows the guest down. A
 # failure here is not the end of the gate: phase 3 still has to leave a
 # summary.txt behind, so the verdict is recorded and the run continues.
+# The real network: QEMU's NAT lets the guest reach the LAN by address but not
+# hear its broadcasts, so the host discovers the real printers and Samba hosts
+# (avahi) and hands the list to the guest, which adds the printers as real
+# queues and browses the shares read-only (guest-desktop-load.sh). A host with
+# no LAN devices hands over an empty list and those checks do not apply.
+NETWORK_CONF="$WORK_DIR/real-network.conf"
+: > "$NETWORK_CONF"
+if command -v avahi-browse >/dev/null 2>&1; then
+    timeout 15 avahi-browse -rtp _ipp._tcp 2>/dev/null | awk -F';' '$1=="=" && $3=="IPv4" {
+        rp="ipp/print"; if (match($0, /"rp=[^"]*"/)) rp=substr($0, RSTART+4, RLENGTH-5)
+        name=$4; gsub(/\\032/, "-", name); gsub(/[^A-Za-z0-9_-]/, "", name)
+        print "printer " name " " $8 " " rp }' | sort -u >> "$NETWORK_CONF" || true
+    timeout 15 avahi-browse -rtp _smb._tcp 2>/dev/null | awk -F';' '$1=="=" && $3=="IPv4" && $8 !~ /^127\./ {
+        print "smb " $8 }' | sort -u >> "$NETWORK_CONF" || true
+fi
+echo "== real network for the guest: $(grep -c '^printer ' "$NETWORK_CONF") printer(s), $(grep -c '^smb ' "$NETWORK_CONF") Samba host(s)"
+sed 's/^/   /' "$NETWORK_CONF"
+
 # The desktop load installs Brave and Brutal Chess in the prepare step.
 LOAD_ARGS=()
 PREPARE_TIMEOUT=420
 if [ "$SOAK_DESKTOP_LOAD" = 1 ]; then
-    LOAD_ARGS=(--desktop-load "$GUEST_LOAD")
+    LOAD_ARGS=(--desktop-load "$GUEST_LOAD" --network-conf "$NETWORK_CONF")
     PREPARE_TIMEOUT=2400
 fi
 set +e

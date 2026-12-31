@@ -90,6 +90,32 @@ class RegressionCheckTest(unittest.TestCase):
             self.assertIn(issue, text)
 
 
+class RealNetworkTest(unittest.TestCase):
+    def failures(self, text):
+        _patterns, required = analyze.load_workload(str(WORKLOAD))
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, 'workload.log').write_text(text, encoding='utf-8')
+            return [f for f in analyze.workload_checks(tmp, required)[0] if 'real-' in f]
+
+    def test_no_real_network_means_no_real_network_checks(self):
+        self.assertEqual(self.failures('00:00:01 real-network none\n'), [])
+
+    def test_a_found_printer_must_keep_working(self):
+        found = self.failures('00:00:01 real-printer-found real-Brother 192.168.88.175\n')
+        self.assertTrue(any('regress-ok:real-printer' in f for f in found))
+        ok = '00:00:01 real-printer-found real-Brother 192.168.88.175\n' + \
+             '00:00:02 regress-ok real-printer queue=real-Brother\n' * 3
+        self.assertEqual(self.failures(ok), [])
+
+    def test_the_real_printer_is_never_printed_on(self):
+        text = LOAD.read_text(encoding='utf-8')
+        self.assertIn('lp -d "$q" -H hold', text)
+        self.assertIn('cancel "$id"', text)
+        gate = (ROOT / 'scripts/vm/soak-gate.sh').read_text(encoding='utf-8')
+        self.assertIn('avahi-browse -rtp _ipp._tcp', gate)
+        self.assertIn('--network-conf "$NETWORK_CONF"', gate)
+
+
 class LoadScriptTest(unittest.TestCase):
     def test_it_parses_and_uses_brave_not_firefox(self):
         subprocess.run(['bash', '-n', str(LOAD)], check=True)

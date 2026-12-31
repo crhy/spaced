@@ -239,6 +239,7 @@ def main():
     parser.add_argument('--script', required=True)
     parser.add_argument('--sampler', required=True)
     parser.add_argument('--desktop-load', default='')
+    parser.add_argument('--network-conf', default='')
     parser.add_argument('--minutes', required=True)
     parser.add_argument('--out', required=True)
     parser.add_argument('--printer-host', default='10.0.2.2')
@@ -259,6 +260,8 @@ def main():
         guest.push(args.sampler, '/usr/local/sbin/spaced-soak-sampler.sh')
         if args.desktop_load:
             guest.push(args.desktop_load, '/usr/local/sbin/spaced-soak-desktop-load.sh')
+        if args.network_conf and os.path.getsize(args.network_conf) > 0:
+            guest.push(args.network_conf, '/var/tmp/spaced-soak-network.conf')
         guest.push(args.script, '/tmp/spaced-soak.sh')
         print('SERIAL: guest-side scripts are in place', flush=True)
 

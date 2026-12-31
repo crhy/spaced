@@ -48,3 +48,9 @@ require regress-ok:dock-theme 3
 require regress-ok:logs-and-crashes 3
 require regress-ok:samba-speed 3
 require regress-ok:no-share-icon 3
+
+# The real network the soak host found (avahi): every real printer is added as
+# a queue and takes a held job each round (cancelled, never printed); every
+# real Samba host lists its shares and one is browsed read-only.
+require-if real-printer-found regress-ok:real-printer 3
+require-if real-samba-found regress-ok:real-samba 3

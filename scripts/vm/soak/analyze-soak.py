@@ -136,7 +136,10 @@ def fit_slope_per_30min(points, origin):
 
 
 def load_workload(path):
-    """(process patterns, {action: minimum}) from config/soak-workload.txt."""
+    """(process patterns, {action: minimum}) from config/soak-workload.txt.
+
+    "require-if TRIGGER ACTION MIN" applies only when the guest logged TRIGGER
+    (e.g. the host found a real printer); it is stored as "TRIGGER?ACTION"."""
     patterns, required = [], {}
     if not path:
         return patterns, required
@@ -147,6 +150,8 @@ def load_workload(path):
                 patterns.append(parts[1])
             elif len(parts) == 3 and parts[0] == 'require' and parts[2].isdigit():
                 required[parts[1]] = int(parts[2])
+            elif len(parts) == 4 and parts[0] == 'require-if' and parts[3].isdigit():
+                required['%s?%s' % (parts[1], parts[2])] = int(parts[3])
     return patterns, required
 
 
@@ -177,6 +182,11 @@ def workload_checks(guest_dir, required):
     else:
         failures.append('the desktop load left no workload.log')
     for action, minimum in sorted(required.items()):
+        if '?' in action:
+            trigger, action = action.split('?', 1)
+            if not counts.get(trigger):
+                lines.append('%-14s (not applicable: no %s)' % (action, trigger))
+                continue
         got = counts.get(action, 0)
         lines.append('%-14s %4d (need %d) %s' % (action, got, minimum,
                                                   'ok' if got >= minimum else 'TOO FEW'))

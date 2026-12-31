@@ -6,6 +6,8 @@
 #
 #   install          Brave from Flathub (the browser Spaced Welcome installs)
 #                    and Brutal Chess from the Devuan archive
+#                    and the real network the host found: its printers become
+#                    real queues (lpadmin, driverless), its Samba hosts are noted
 #   run MINUTES      for MINUTES, in rounds: Brave with rhY's websites open,
 #                    cycled and reloaded; Brutal Chess, engine against engine;
 #                    writing and saving in Pluma; files copied to a Samba share
@@ -161,6 +163,60 @@ logs_ok() {
     [ $((kb - LOG_KB_START)) -lt 51200 ] && [ $((crashes - CRASH_START)) -eq 0 ]
 }
 
+# --- the real network (the host's avahi discovery, pushed as a list) ---------
+NETCONF=/var/tmp/spaced-soak-network.conf
+real_network_setup() {
+    local kind a b c
+    [ -s "$NETCONF" ] || { log "real-network none"; return 0; }
+    service cups start >/dev/null 2>&1 || true
+    while read -r kind a b c <&3; do
+        case $kind in
+            printer)
+                if timeout 90 lpadmin -p "real-$a" -E -v "ipp://$b/$c" -m everywhere >> "$DIR/load-install.log" 2>&1; then
+                    log "real-printer-found real-$a $b"
+                else
+                    log "real-printer-add-failed real-$a $b"
+                fi ;;
+            smb) log "real-samba-found $a" ;;
+        esac
+    done 3< "$NETCONF"
+}
+# A real printer stays reachable and its queue takes jobs: a held job is
+# queued and cancelled again, so nothing is printed (no paper is used).
+real_printer_ok() {
+    local q=$1 id state
+    state=$(LC_ALL=C lpstat -p "$q" 2>/dev/null | head -n1)
+    id=$(LC_ALL=C lp -d "$q" -H hold -t "Spaced soak (held, never printed)" /etc/os-release 2>/dev/null |
+         grep -oE "$q-[0-9]+" | head -n1)
+    DETAIL="queue=$q state=[${state:-none}] held_job=${id:-none}"
+    [ -n "$id" ] || return 1
+    LC_ALL=C lpstat -o "$q" 2>/dev/null | grep -q "^$id " || { cancel "$id" 2>/dev/null; return 1; }
+    cancel "$id" 2>/dev/null
+    case $state in *disabled*|"") return 1 ;; esac
+}
+# A real Samba host lists its shares, and one of them can be browsed through
+# GVFS as the user, the way Caja opens it. Read-only: nothing is written.
+real_samba_ok() {
+    local ip=$1 shares share n browsed=none
+    shares=$(LC_ALL=C smbclient -N -g -L "$ip" 2>/dev/null | awk -F'|' '$1=="Disk" && $2 !~ /\$$/ && $2 != "nobody" {print $2}')
+    for share in $(printf '%s\n' "$shares" | grep -x -m1 Public; printf '%s\n' "$shares" | grep -v -x Public | head -n2); do
+        n=$(as_user bash -c "gio mount --anonymous 'smb://$ip/$share' >/dev/null 2>&1; gio list 'smb://$ip/$share/' 2>/dev/null | wc -l")
+        if [ "${n:-0}" -gt 0 ]; then browsed="$share($n)"; break; fi
+    done
+    DETAIL="host=$ip shares=$(printf '%s\n' "$shares" | grep -c . || true) browsed=$browsed"
+    [ -n "$shares" ] && [ "$browsed" != none ]
+}
+real_network_round() {
+    local kind a b c
+    [ -s "$NETCONF" ] || return 0
+    while read -r kind a b c <&3; do
+        case $kind in
+            printer) check real-printer real_printer_ok "real-$a" ;;
+            smb) check real-samba real_samba_ok "$a" ;;
+        esac
+    done 3< "$NETCONF"
+}
+
 install_load() {
     mkdir -p "$DIR"
     export DEBIAN_FRONTEND=noninteractive
@@ -184,6 +240,7 @@ install_load() {
     fi
     service smbd restart >/dev/null 2>&1 || service samba restart >/dev/null 2>&1 || true
     if smbclient -N -L 127.0.0.1 2>/dev/null | grep -q soak; then log "install-ok samba-share"; else log "install-failed samba-share"; fi
+    real_network_setup
     session_env >/dev/null || log "no-session for $U"
     echo LOAD-INSTALL-DONE
 }
@@ -320,6 +377,7 @@ run_load() {
         check desktop-icons desktop_icons_ok
         check dock-theme dock_theme_ok
         check logs-and-crashes logs_ok
+        real_network_round
         # A theme switch and back, through the setting Appearance changes.
         as_user gsettings set org.mate.interface gtk-theme Spaced-Dark >/dev/null 2>&1; sleep 8
         as_user gsettings set org.mate.interface gtk-theme Spaced-Clear >/dev/null 2>&1; sleep 8
