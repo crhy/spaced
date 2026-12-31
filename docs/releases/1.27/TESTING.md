@@ -147,8 +147,9 @@ which 1.27's shell changes at once; it now finds it by its process
 
 ## Issues
 
-Closed for 1.27 with their evidence on each issue: #619, #644, #646–#652,
-#654, #659, #660, #662, #663, #666, #667, #669, #670, #645. Moved: #658 (OCR,
-recording and pickers) to 1.27.1, #304 to 2.27. Still open: #641, #657 and #610
-(see Benchmarks), #643 (the installed benchmark exists; its paired run is
-in Benchmarks), #598 (battery life needs the laptop).
+Closed for 1.27 with their evidence on each issue: #610, #619, #643, #644,
+#646–#652, #654, #657, #659, #660, #662, #663, #666, #667, #669, #670, #645.
+Moved to 1.27.1: #641 (idle memory is 761 MiB against a 750 MiB target; its
+boot, 100-boot and 50-rollback goals are met), #658 (OCR, recording and
+pickers). Moved to 2.27: #304. Still open: #598 (battery life needs the
+laptop). Found during the release and filed for 1.27.1: #672, #674–#679.
