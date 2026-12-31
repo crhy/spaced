@@ -223,6 +223,7 @@ session_checks() { # session_checks USER ROLE
         *caja.desktop*) pass "$role $user starts with the default pinned apps" ;;
         *) fail "$role $user starts with the default pinned apps (got: $pins)" ;;
     esac
+    # shellcheck disable=SC2016  # expands in the user's session, not here
     dirs=$(in_session "$user" 'printf %s "$XDG_DATA_DIRS"' 2>/dev/null)
     case ":$dirs:" in
         *:/var/lib/flatpak/exports/share:*|*:/var/lib/flatpak/exports/share/:*) pass "$role $user's session reads the shared app installation" ;;
