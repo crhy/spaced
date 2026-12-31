@@ -6,7 +6,7 @@
 
 <h1 align="center">Spaced Linux 1.27 preview</h1>
 
-<p align="center"><strong>Spaced. Polished. Agile. Compiz. Efficient. Devuan.</strong></p>
+<p align="center"><strong>Spaced. Polished. Agentic. Compiz. Efficient. Devuan.</strong></p>
 
 <p align="center">
   A beautiful, familiar, systemd-free Linux desktop for beginners, power users,<br>

@@ -43,6 +43,13 @@ file in those groups.
   delivery and validation for each subsystem.
 - [ROADMAP.md](dev/ROADMAP.md) — the open findings of the 11.26.1 release audit,
   sorted by area and priority, for later releases.
+- [RELEASE-GATE.md](dev/RELEASE-GATE.md) — the release gate: its four lanes, every
+  step and what it proves, how to run it and its long versions (100 boots,
+  50 update/undo cycles).
+- [SOAK-TEST.md](dev/SOAK-TEST.md) — the 20-minute soak of a desktop in use: the
+  rig, the load (Brave, Brutal Chess, Samba, Timeshift, real printers and
+  shares), the regression checks, the verdict rules, the report, and how it was
+  built.
 - [VM-BENCHMARKS.md](dev/VM-BENCHMARKS.md) — the cross-OS benchmark probe, ISO matrix,
   comparator and what #424 still leaves unmeasured.
 - [MATE-theming.md](dev/MATE-theming.md) — canonical theming guide: component
@@ -83,6 +90,8 @@ file in those groups.
   investigation for #198, #200 and #202.
 - [DISPLAY-REGRESSIONS.md](dev/DISPLAY-REGRESSIONS.md) — display and idle regression
   investigation for #189, #201 and #204.
+- [releases/1.27/TESTING.md](releases/1.27/TESTING.md) — how 1.27 was tested: the
+  gate report, the soak, the long runs and the benchmarks, with every command.
 - [RELEASE-CHECKLIST.md](dev/RELEASE-CHECKLIST.md) — the maintainer's numbered
   release pass, from a clean tree to the deployed website.
 - [GPU-MANAGER.md](dev/GPU-MANAGER.md) — the Spaced GPU Manager working-tree

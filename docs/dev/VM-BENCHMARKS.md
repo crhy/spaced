@@ -46,6 +46,61 @@ others' with one. Measured the same way, Debian MATE takes 25 seconds and Spaced
 12.26.4 takes 34. Rows of `run-bench.sh` that mix `ssh` and typed ready points
 must not be compared for the same reason.
 
+## The installed benchmark: `scripts/vm/bench/installed-bench.sh` (1.27, #643)
+
+```
+bash scripts/vm/bench/installed-bench.sh 10 1.27=disk-1.27.qcow2 12.26.4=disk-12.26.4.qcow2
+```
+
+Each `DISK` is an installed Spaced system whose test user has signed in once
+(the multi-user gate leaves one at `build/vm-tests/multiuser/<iso>/disk.qcow2`).
+No disk is ever written: a prepared overlay per label adds LightDM autologin,
+and every run boots its own throwaway overlay on top of it. Runs alternate
+between the labels, one VM at a time, on a pinned rig: 4 vCPUs, 8 GiB, virtio
+disk, std VGA, user networking, QEMU's BIOS. Per run it records, unrounded:
+
+| Column | How |
+|---|---|
+| `desktop_s` | QEMU start to the first screen frame that matches the settled desktop (whole screen and, on their own, the top and bottom panel strips), with frames every 250 ms over QMP |
+| `ready_s` | QEMU start to `mate-panel`, `caja` and `compiz` all running |
+| `used_mib` | MemTotal − MemAvailable at guest uptime 300 s |
+| `pids` | numeric `/proc` entries at 300 s |
+| `ctxt_s` | context switches per second over the next 300 s (`/proc/stat`) |
+| `cpu_pct` | busy share of all vCPUs over the same window: user+nice+system+irq+softirq+steal minus guest and guest_nice, so no idle, no iowait and no double-counted guest ticks |
+| `terminal_s` | `mate-terminal` launch to its window mapped, after the idle window |
+
+Results: `results.tsv` (one row per run) and `summary.txt` (median, p95, worst
+per label). A run with any value missing fails the batch and keeps its files.
+
+## The lock trace: `scripts/vm/bench/lock-idle-trace.sh` (#645)
+
+```
+bash scripts/vm/bench/lock-idle-trace.sh DISK 180
+```
+
+One installed boot with autologin; from uptime 300 s it measures four windows
+(unlocked, locked, blanked with `xset dpms force off`, unlocked again after
+typing the password into the unlock dialog). Per window and process (Compiz,
+Xorg, mate-screensaver): context switches/s from `/proc/PID/status`, CPU
+jiffies/s and PSS. On 1.27 every process is quieter locked, blanked and after
+the unlock than before it (results on #645).
+
+## Windows 11 and macOS (1.27, for fun)
+
+- **Windows 11:** the Windows 11 Enterprise LTSC 2024 evaluation (build 26100,
+  Microsoft's evaluation center), installed in the same VM rig and measured the
+  same way. LTSC has no Store or consumer apps, so it is lighter than Windows 11
+  Home or Pro, which flatters Windows.
+- **macOS:** Apple's license allows macOS in a VM only on Apple hardware, so
+  macOS is not measured on our rig. `scripts/vm/bench/mac-idle-probe.sh` reads
+  the same numbers on any Mac (restart, sign in, open Terminal, run it; it
+  waits until 5 minutes of uptime): time to the Dock, Activity Monitor's
+  "Memory Used", process count and idle CPU. Request for Mac owners:
+  https://github.com/crhy/spaced/discussions/671. Until results come in, the
+  website shows published figures and says so: 15–30 s to a usable desktop and
+  about 3–4 GB used after a fresh boot on Apple Silicon (guides linked on the
+  page).
+
 ## The probe: `scripts/vm/bench/guest-probe.sh`
 
 The probe prints `INFO: <metric>=<value>` lines for the machine it runs on. It

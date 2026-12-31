@@ -1,0 +1,113 @@
+# How Spaced Linux 1.27 was tested
+
+Everything here can be rerun from this repository. Methods are described in
+[docs/dev/RELEASE-GATE.md](../../dev/RELEASE-GATE.md),
+[docs/dev/SOAK-TEST.md](../../dev/SOAK-TEST.md) and
+[docs/dev/VM-BENCHMARKS.md](../../dev/VM-BENCHMARKS.md). All VM tests ran on
+bigboy (AMD Ryzen 7 7800X3D, 96 GB, Spaced 12.26.3, QEMU/KVM) unless noted.
+
+## The release build
+
+| | |
+|---|---|
+| commit | `2e6d29789867e587c0a52277734055995bfbccd6` on `release/1.27` |
+| ISO | `spaced-linux-1.27-amd64.iso`, SHA-256 `c185ba2d63b17f0755dbcc5aefe9904df39474d5fef838f005c6d3942331d482` |
+| built and gated with | `SPACED_SUDO_PW=... make release VERSION=1.27` |
+| gate report | `build/release-gate/1.27/report.md` (copied below) |
+
+Gate verdict **PASS**, generated 2026-12-31 16:46 UTC. The steps ran one after
+another (`SPACED_GATE_LANES=0`) on a host doing nothing else; see RELEASE-GATE.md
+for why the parallel lanes were not used for this run.
+
+| step | result |
+|------|--------|
+| check.sh (run 1) | PASS |
+| check.sh (run 2) | PASS |
+| printing-gate | PASS |
+| screen-fit-gate | PASS |
+| panel-logins | PASS |
+| iso-smoke-kvm | PASS |
+| iso-smoke-kvm-efi | PASS |
+| live-checks | PASS |
+| network-services-gate | PASS |
+| published-upgrade-network-gate | PASS |
+| reboot-loop | PASS |
+| idle-duplicates-gate | PASS |
+| install-encrypted | PASS |
+| install-reuse-home | PASS |
+| undo-update-gate | PASS |
+| boot-fallback-gate | PASS |
+| multiuser-gate | PASS |
+| boot-streak (3 boots) | PASS |
+| soak-gate (20 min, desktop in use) | PASS |
+
+## Beyond the gate
+
+These are the long versions of the gate's short runs, plus measurements, run on
+the 1.27 candidate ISO (`67ca9546…`, commit `360e415c`, the same system the
+release was built from apart from the Compiz rebuild and test-only changes):
+
+| Test | Result | Command | Issue |
+|---|---|---|---|
+| 100 boots in a row of one installed system | **100 / 100**; reboot to panel median 14 s, p95 26 s, worst 41 s (host also running the gate) | `bash scripts/vm/qemu/installed-boot-streak.sh DISK 100` | [#659](https://github.com/crhy/spaced/issues/659) |
+| the streak fails on a bad boot | boot 1 PASS, boot 2 FAIL (terminal made unrunnable), exit 1 | `SPACED_STREAK_BREAK_AT=2 bash scripts/vm/qemu/installed-boot-streak.sh DISK 3` | #659 |
+| 50 update/undo cycles, then an interrupted update undone | **50 / 50**, interrupted undo PASS; ~3 min per cycle; 1,099 packages and every home file identical each time | `SPACED_UNDO_CYCLES=50 bash scripts/vm/qemu/undo-update-gate.sh ISO` | [#660](https://github.com/crhy/spaced/issues/660) |
+| multi-user | **19 / 19** (12.26.4 for comparison: 16 / 19; it lacks the #669 Users app and new accounts' pinned apps) | `bash scripts/vm/qemu/multiuser-gate.sh ISO` | [#669](https://github.com/crhy/spaced/issues/669), [#670](https://github.com/crhy/spaced/issues/670) |
+| live reboots from the MATE menu | 61 / 61 (stopped there to free memory for the gate) | `SPACED_REBOOT_TRIGGER=desktop bash scripts/vm/qemu/reboot-loop.sh ISO 100` | #409 |
+| lock, blank, unlock: Compiz, Xorg, mate-screensaver | quieter locked and after unlock than before (Compiz 3.9 → 0.8 switches/s, Xorg 6.3 → 0.9, mate-screensaver 4.1 → 0.2); Compiz memory flat (148.7 → 146.7 MiB) | `bash scripts/vm/bench/lock-idle-trace.sh DISK 180` | [#645](https://github.com/crhy/spaced/issues/645) |
+| Bazaar installs for all users | Calculator from Bazaar's Install button lands in the system installation, user installation empty (1.27 live VM) | see [#670](https://github.com/crhy/spaced/issues/670) | #670 |
+
+`DISK` is the installed disk the multi-user gate leaves behind
+(`build/vm-tests/multiuser/<iso-name>/disk.qcow2`).
+
+## The soak
+
+The gate's soak (`SOAK_MINUTES=20`) on the release ISO: **PASS**, no memory
+growth, no budget overrun, no dead service, no duplicate singleton, no kernel
+oops or OOM.
+
+| | |
+|---|---|
+| window | 16:25:14 to 16:45:37 UTC, 7 rounds, 40 samples over 19.5 minutes |
+| guest | 4 GB, 4 vCPUs; load average 3.8 to 6.5; free memory never under 1,869 MB |
+| pages loaded in Brave | 88, none failed (13 sites, 6 or 7 loads each) |
+| chess games | 4 |
+| Samba round trips (80 MB) | 7; min 42.2, median 68.9, max 75.5 MB/s |
+| other actions | 6 or 7 each of Pluma saves, local copies, archives, Caja, Eye of MATE, calculator, sounds, notifications, theme switches, lock/unlock |
+| real network | the Brother HL-L2480DW (192.168.88.175) and two Samba hosts found and used |
+| regression checks | all 14 passed every time they ran (panel applets, theme monitor, tray, document portal, desktop icons, no share icon, dock theme, Samba speed, logs and crashes, CJK fonts, lock picture, first restore point, real printer, real Samba) |
+| largest Spaced processes at the end | Compiz 221 MB (budget 600), Xorg 135 MB |
+| log growth | `/var/log` +328 KB, no crash files |
+
+Two things in the report are known and did not count against the verdict:
+
+- `timeshift-missing`: the soak's own second Timeshift snapshot failed on the
+  rig, as in every earlier run ([#672](https://github.com/crhy/spaced/issues/672));
+  the first restore point itself was made (`first-restore-point` passed).
+- The page titles in the report's website table are shifted by one tab (each
+  site shows its neighbour's title): a bug in how the report pairs tabs with
+  sites, not in Brave or the pages. Every load succeeded.
+
+## Benchmarks
+
+Live session on the release ISO (`scripts/vm/bench`, same rig as the published
+numbers; two runs, host busy with the gate, so boot times are not used):
+
+| | 1.27 | 1.27 preview |
+|---|---|---|
+| memory used at idle | 803 to 808 MiB | 895 MiB |
+| processes | 187 to 189 | 208 |
+| idle CPU | 0.0 % | |
+
+The context-switch rate (54.7/s) was measured on a loaded host and will be
+remeasured on a quiet one. The installed benchmark (boot time and idle
+activity, 1.27 against 12.26.4, 10 runs each) follows here once it has run on
+a quiet host.
+
+## Issues
+
+Closed for 1.27 with their evidence on each issue: #619, #644, #646–#652,
+#654, #659, #660, #662, #663, #666, #667, #669, #670, #645. Moved: #658 (OCR,
+recording and pickers) to 1.27.1, #304 to 2.27. Still open: #641, #657 and #610
+(see Benchmarks), #643 (the installed benchmark exists; its full paired run is
+in Benchmarks), #598 (battery life needs the laptop).
