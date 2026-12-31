@@ -124,6 +124,21 @@ something on screen still changes until about 14 s (the frame the clock stops
 on is the one that matches the desktop 20 s after it was ready). What changes is
 being traced from a frame-by-frame recording.
 
+**What changes on screen until 14 s:** NetworkManager's "Connection
+Established" popup. 1.27's desktop is up before the wired connection finishes,
+so nm-applet is already running and announces it; 12.26.4's desktop came after
+the connection, so it never did ([#677](https://github.com/crhy/spaced/issues/677)).
+
+### The website's boot figure
+
+The website's installed chart times power on to the first frame with the
+wallpaper and the panel (median of 5). Read the same way from five frame
+recordings of 1.27 (`scripts/website/record-boot-video.sh`, 20 frames a second,
+2026-12-31): 7.90, 7.90, 7.60, 7.89, 7.85 s, **median 7.89 s** (the 1.27
+preview: 10.26 s). The recordings use `virtio-vga` at 1920x1080 where the
+website's rig used plain VGA (QEMU shows plain VGA's screen as black once X
+starts at that size).
+
 Two notes on the run: the host's Strata coding agent resumed for part of the
 batch (the rounds alternate, so both systems saw the same host), and the first
 start failed because the terminal probe looked for the window by its title,
