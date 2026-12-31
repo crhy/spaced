@@ -112,8 +112,14 @@ run_all_steps() {
     # refuses it; the gate presses MATE's Restart.
     run_step "reboot-loop" env SPACED_REBOOT_TRIGGER=desktop bash $vm/reboot-loop.sh "$ISO" 5
     run_step "idle-duplicates-gate" bash $vm/idle-duplicates-gate.sh "$ISO"
-    run_step "undo-update-gate" bash $vm/undo-update-gate.sh "$ISO"
+    # Two update/undo cycles on one installed system, home files included (#660).
+    run_step "undo-update-gate" env SPACED_UNDO_CYCLES=2 bash $vm/undo-update-gate.sh "$ISO"
     run_step "boot-fallback-gate" bash $vm/boot-fallback-gate.sh "$ISO"
+    # Users, rights, logins, shared apps, switching and deletion (#669, #670),
+    # then three consecutive boots of the disk it installed (#659).
+    run_step "multiuser-gate" bash $vm/multiuser-gate.sh "$ISO"
+    run_step "boot-streak (3 boots)" bash $vm/installed-boot-streak.sh \
+        "$ROOT/build/vm-tests/multiuser/spaced-linux-$VERSION-amd64/disk.qcow2" 3
     run_step "soak-gate (full length)" env SOAK_MINUTES=60 bash scripts/vm/soak-gate.sh
 }
 

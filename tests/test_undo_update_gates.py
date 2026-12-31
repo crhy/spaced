@@ -205,7 +205,7 @@ class UndoGateRegressionTests(unittest.TestCase):
         source = read(GATES[0])
         serve = source.index('run_guest_job serve')
         capture = source.index('packages_list > "$OUT/packages-before.txt"')
-        update = source.index('run_guest_job update')
+        update = source.index('run_guest_job "update$C"')
         self.assertLess(serve, capture)
         self.assertLess(capture, update)
 
@@ -243,7 +243,7 @@ class UndoGateRegressionTests(unittest.TestCase):
         # whole timeout on a restore that already finished.
         source = read(GATES[0])
         wait = source.index('run_undo_apply_job()')
-        self.assertLess(wait, source.index('run_undo_apply_job undo-apply '))
+        self.assertLess(wait, source.index('run_undo_apply_job "undo-apply$C" '))
         self.assertIn('wait_for_reboot "$boot_before" "$DISK_BOOT_TIMEOUT"', source)
         # The probe's version marker is 4 bytes in both versions and dpkg keeps
         # the archive mtime, so identical mtimes make rsync's quick check skip

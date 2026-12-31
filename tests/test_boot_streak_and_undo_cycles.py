@@ -58,3 +58,28 @@ class UndoCycleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InstalledBenchTests(unittest.TestCase):
+    """#643 installed benchmark and #645 lock trace keep their contract."""
+
+    def test_both_parse(self):
+        for name in ("installed-bench.sh", "lock-idle-trace.sh"):
+            subprocess.run(["bash", "-n", str(ROOT / "scripts/vm/bench" / name)], check=True)
+
+    def test_the_benchmark_pins_its_rig_and_measures_every_metric(self):
+        text = (ROOT / "scripts/vm/bench/installed-bench.sh").read_text(encoding="utf-8")
+        self.assertIn("RAM=${SPACED_BENCH_RAM:-8192}", text)
+        self.assertIn("CPUS=4", text)
+        self.assertIn("time.sleep(max(0.0, 0.25", text)
+        for column in ("desktop_s", "ready_s", "used_mib", "pids", "ctxt_s", "cpu_pct", "terminal_s"):
+            self.assertIn(column, text)
+        self.assertIn("busy=user+nice+system+irq+softirq+steal-guest-guest_nice", text)
+        self.assertIn("is missing a value; files kept", text)
+
+    def test_the_lock_trace_unlocks_like_a_person_and_checks_it(self):
+        text = (ROOT / "scripts/vm/bench/lock-idle-trace.sh").read_text(encoding="utf-8")
+        self.assertIn("mate-screensave", text)
+        self.assertIn("still locked: cannot measure unlocked2", text)
+        for window in ("measure unlocked", "measure locked", "measure blanked", "measure unlocked2"):
+            self.assertIn(window, text)

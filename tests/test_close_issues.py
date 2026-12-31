@@ -51,6 +51,8 @@ GATE_STEPS = (
     'scripts/vm/qemu/idle-duplicates-gate.sh',
     'scripts/vm/qemu/undo-update-gate.sh',
     'scripts/vm/qemu/boot-fallback-gate.sh',
+    'scripts/vm/qemu/multiuser-gate.sh',
+    'scripts/vm/qemu/installed-boot-streak.sh',
 )
 
 
