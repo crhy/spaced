@@ -91,8 +91,15 @@ while f is None and time.monotonic() - t0 < 30:
     except OSError:
         f = None; time.sleep(0.02)
 n = 0
+nxt = 0.0
 while not os.path.exists(stop):
+    # 20 frames a second: unthrottled, QEMU writes ~125 raw 6 MB frames a
+    # second (750 MB/s), which fills a disk within a minute.
+    wait = nxt - (time.monotonic() - t0)
+    if wait > 0:
+        time.sleep(wait)
     t = time.monotonic() - t0
+    nxt = t + 0.05
     # Raw frames straight from QEMU, converted after the take, so capturing is
     # all the loop does (converting while capturing halved the frame rate).
     path = os.path.join(out, '%05d_%09.3f.ppm' % (n, t))

@@ -239,7 +239,9 @@ for run in $(seq 1 "$RUNS"); do
             term=$(guest_ssh "pid=\$(pgrep -u '$USER_NAME' -x mate-panel | head -n1)
                 env_args=\$(tr '\\0' '\\n' < /proc/\$pid/environ | grep -E '^(DISPLAY|XAUTHORITY|DBUS_SESSION_BUS_ADDRESS|XDG_RUNTIME_DIR|HOME)=' | tr '\\n' ' ')
                 s=\$(date +%s.%N); runuser -u '$USER_NAME' -- env \$env_args setsid -f mate-terminal --disable-factory --title=bench-terminal </dev/null >/dev/null 2>&1
-                for i in \$(seq 1 300); do runuser -u '$USER_NAME' -- env \$env_args xdotool search --onlyvisible --name bench-terminal >/dev/null 2>&1 && break; sleep 0.05; done
+                # Found by its process, not its title: from 1.27 the shell renames the
+                # window (user@host: dir) as soon as it starts.
+                for i in \$(seq 1 300); do tp=\$(pgrep -n -u '$USER_NAME' -f 'title=bench-terminal'); [ -n \"\$tp\" ] && runuser -u '$USER_NAME' -- env \$env_args xdotool search --onlyvisible --pid \"\$tp\" >/dev/null 2>&1 && break; sleep 0.05; done
                 e=\$(date +%s.%N); pkill -u '$USER_NAME' -f 'title=bench-terminal' || true
                 [ \$i -lt 300 ] && echo \"\$s \$e\" | awk '{printf \"%.3f\\n\", \$2-\$1}'" </dev/null 2>/dev/null || true)
         fi
