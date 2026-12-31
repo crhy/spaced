@@ -100,14 +100,40 @@ numbers; two runs, host busy with the gate, so boot times are not used):
 | idle CPU | 0.0 % | |
 
 The context-switch rate (54.7/s) was measured on a loaded host and will be
-remeasured on a quiet one. The installed benchmark (boot time and idle
-activity, 1.27 against 12.26.4, 10 runs each) follows here once it has run on
-a quiet host.
+remeasured on a quiet one. 
+
+### Installed: 1.27 against 12.26.4
+
+`bash scripts/vm/bench/installed-bench.sh 5 1.27=DISK 12.26.4=DISK`, 2026-12-31,
+5 rounds, the two systems taking turns. 1.27's disk is the one the gate's
+multi-user check leaves behind; 12.26.4's is a Calamares install of the
+published 12.26.4 ISO. Median (range) of 5 boots each:
+
+| | 1.27 | 12.26.4 | |
+|---|---|---|---|
+| ready: panel, Caja and Compiz running | **6.97 s** (6.93–7.59) | 12.37 s (12.37–12.38) | 5.4 s sooner |
+| memory in use at 5 minutes | **761 MiB** (757–768) | 1,223 MiB (1,211–1,228) | 462 MiB less |
+| processes | **188** (186–188) | 208 (207–208) | 20 fewer |
+| context switches per second, minutes 5–10 | **68.6** (68.4–71.3) | 214.6 (207.4–222.8) | 3.1x quieter |
+| busy CPU, minutes 5–10 | **0.06 %** (0.04–0.14) | 0.13 % (0.09–0.44) | |
+| a terminal opens in | **0.31 s** (0.28–0.32) | 0.47 s (0.45–0.48) | |
+| screen settled on the final desktop | 14.06 s (13.82–14.35) | **11.32 s** (10.81–12.06) | 2.7 s later |
+
+The last row is the one where 1.27 is behind: the desktop is up sooner, but
+something on screen still changes until about 14 s (the frame the clock stops
+on is the one that matches the desktop 20 s after it was ready). What changes is
+being traced from a frame-by-frame recording.
+
+Two notes on the run: the host's Strata coding agent resumed for part of the
+batch (the rounds alternate, so both systems saw the same host), and the first
+start failed because the terminal probe looked for the window by its title,
+which 1.27's shell changes at once; it now finds it by its process
+(`3c08d6b7`). Raw rows: [bench/results.tsv](bench/results.tsv), [bench/summary.txt](bench/summary.txt).
 
 ## Issues
 
 Closed for 1.27 with their evidence on each issue: #619, #644, #646–#652,
 #654, #659, #660, #662, #663, #666, #667, #669, #670, #645. Moved: #658 (OCR,
 recording and pickers) to 1.27.1, #304 to 2.27. Still open: #641, #657 and #610
-(see Benchmarks), #643 (the installed benchmark exists; its full paired run is
+(see Benchmarks), #643 (the installed benchmark exists; its paired run is
 in Benchmarks), #598 (battery life needs the laptop).

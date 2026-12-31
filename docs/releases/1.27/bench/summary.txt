@@ -1,0 +1,16 @@
+== 1.27
+  desktop_s   n= 5 median=14.0620 p95=14.3470 worst=14.3470 min=13.8180
+  ready_s     n= 5 median=6.9670 p95=7.5910 worst=7.5910 min=6.9260
+  used_mib    n= 5 median=760.6910 p95=767.6170 worst=767.6170 min=756.8670
+  pids        n= 5 median=188.0000 p95=188.0000 worst=188.0000 min=186.0000
+  ctxt_s      n= 5 median=68.6410 p95=71.3143 worst=71.3143 min=68.4377
+  cpu_pct     n= 5 median=0.0617 p95=0.1358 worst=0.1358 min=0.0400
+  terminal_s  n= 5 median=0.3050 p95=0.3210 worst=0.3210 min=0.2770
+== 12.26.4
+  desktop_s   n= 5 median=11.3150 p95=12.0600 worst=12.0600 min=10.8140
+  ready_s     n= 5 median=12.3700 p95=12.3770 worst=12.3770 min=12.3670
+  used_mib    n= 5 median=1223.2190 p95=1227.5390 worst=1227.5390 min=1210.9180
+  pids        n= 5 median=208.0000 p95=208.0000 worst=208.0000 min=207.0000
+  ctxt_s      n= 5 median=214.6200 p95=222.8392 worst=222.8392 min=207.4100
+  cpu_pct     n= 5 median=0.1250 p95=0.4353 worst=0.4353 min=0.0892
+  terminal_s  n= 5 median=0.4690 p95=0.4810 worst=0.4810 min=0.4500
