@@ -89,16 +89,17 @@ brave_window() { # Brave's main window: the visible one whose name ends in "Brav
 
 # engrampa_run RESULT ARGS...: Engrampa from the command line, as a file
 # manager's "Compress" and "Extract Here" call it. Done when RESULT exists and
-# Engrampa has quit; a dialog it leaves open after that is closed with Return
-# and noted ("archive-dialog"), as a person would close it.
+# Engrampa has quit; any dialog it shows on the way is answered with Return
+# (its default button) and noted ("archive-dialog"), as a person would.
 engrampa_run() {
     local result=$1 _i
     shift
     as_user setsid -f engrampa "$@" </dev/null >/dev/null 2>&1
     for _i in $(seq 1 90); do
         sleep 1
-        [ -e "$result" ] || continue
-        pgrep -u "$U" -x engrampa >/dev/null || return 0
+        if [ -e "$result" ] && ! pgrep -u "$U" -x engrampa >/dev/null; then return 0; fi
+        # Its "Compress" dialog (archive name and type, already filled in from
+        # --add-to) or a final notice: Return takes the default button.
         if win=$(window_of engrampa 1); then
             log "archive-dialog $(as_user xprop -id "$win" _NET_WM_NAME 2>/dev/null | sed -n 's/.*= "\(.*\)"$/\1/p')"
             as_user xdotool windowactivate --sync "$win" key Return >/dev/null 2>&1
@@ -127,7 +128,9 @@ applets_ok() {
     for cls in $APPLETS_AT_START; do
         printf '%s\n' "$now" | grep -q "^$cls " || missing="$missing $cls"
     done
-    narrow=$(printf '%s\n' "$now" | awk '$1 ~ /^(brisk-menu|clock-applet|mate-volume-control-applet)$/ && $2 < 16 {printf " %s=%spx", $1, $2}')
+    # Each applet has inner windows too: its own width is its widest window.
+    narrow=$(printf '%s\n' "$now" | awk '$1 ~ /^(brisk-menu|clock-applet|mate-volume-control-applet)$/ {if ($2 > w[$1]) w[$1] = $2}
+        END {for (c in w) if (w[c] < 16) printf " %s=%spx", c, w[c]}')
     DETAIL="applets=[$(printf '%s\n' "$now" | awk '{printf "%s=%s ", $1, $2}')] missing=[${missing# }] narrow=[${narrow# }]"
     [ -z "$missing" ] && [ -z "$narrow" ] && [ -n "$now" ]
 }
@@ -287,6 +290,7 @@ install_load() {
         printf '\n[soak]\n   path = %s\n   guest ok = yes\n   read only = no\n' "$SHARE_DIR" >> /etc/samba/smb.conf
     fi
     service smbd restart >/dev/null 2>&1 || service samba restart >/dev/null 2>&1 || true
+    for _i in $(seq 1 15); do smbclient -N -L 127.0.0.1 2>/dev/null | grep -q soak && break; sleep 1; done
     if smbclient -N -L 127.0.0.1 2>/dev/null | grep -q soak; then log "install-ok samba-share"; else log "install-failed samba-share"; fi
     real_network_setup
     session_env >/dev/null || log "no-session for $U"
@@ -315,13 +319,17 @@ run_load() {
     # disk (as Spaced Update takes before an update), listed and deleted again,
     # and a package refresh through the Spaced Update helper.
     (
-        dev=$(findmnt -no SOURCE /)
+        dev=$(findmnt -no SOURCE / | sed 's/\[.*\]$//')
         # The first-boot "Fresh install" snapshot may still be running: wait for
         # it, as Spaced Update does, instead of colliding with its lock.
         for _w in $(seq 1 120); do pgrep -x timeshift >/dev/null || break; sleep 5; done
         ts_start=$(date +%s)
+        # One retry: the first-boot snapshot unmounts its backup location as
+        # it finishes, and a create that starts in that moment is refused.
         if timeout 1200 timeshift --create --comments "Spaced soak" --tags O --snapshot-device "$dev" \
-                --rsync --yes --scripted > "$DIR/timeshift-create.log" 2>&1; then
+                --rsync --yes --scripted > "$DIR/timeshift-create.log" 2>&1 ||
+           { sleep 20; timeout 1200 timeshift --create --comments "Spaced soak" --tags O --snapshot-device "$dev" \
+                --rsync --yes --scripted > "$DIR/timeshift-create.log" 2>&1; }; then
             cat "$DIR/timeshift-create.log" >> "$DIR/timeshift.log"
             # Timeshift names the snapshot in its own output ("Tagged snapshot 'NAME'").
             snap=$(sed -n "s/^Tagged snapshot '\([0-9_-]*\)'.*/\1/p" "$DIR/timeshift-create.log" | tail -n1)
@@ -342,7 +350,10 @@ run_load() {
             log "update-check-failed"
         fi
     ) &
-    as_user setsid -f flatpak run com.brave.Browser --no-first-run --no-default-browser-check \
+    # --password-store=basic: with autologin no keyring is unlocked at login, and
+    # Brave's first start would otherwise sit behind "Choose password for new
+    # keyring" (a person who logs in with a password never sees it).
+    as_user setsid -f flatpak run com.brave.Browser --no-first-run --no-default-browser-check --password-store=basic \
         --new-window "${SITES[@]}" </dev/null >/dev/null 2>&1
     if win=$(brave_window 180); then log "brave-window $win"; else log "brave-missing"; fi
     local tab=0 shot
@@ -367,7 +378,7 @@ run_load() {
         # Brutal Chess: engine against engine; a new game every six minutes.
         if ! pgrep -x brutalchess >/dev/null || [ $(( $(date +%s) - chess_since )) -ge 360 ]; then
             pkill -u "$U" -x brutalchess 2>/dev/null; sleep 1
-            as_user setsid -f /usr/games/brutalchess -l faile brutal -z 800x600 </dev/null >/dev/null 2>&1
+            as_user setsid -f /usr/games/brutalchess --player1=faile --player2=brutal -z 800x600 </dev/null >/dev/null 2>&1
             chess_since=$(date +%s)
             if window_of brutalchess 30 >/dev/null || pgrep -x brutalchess >/dev/null; then
                 games=$((games + 1)); log "chess-game $games"
