@@ -168,3 +168,19 @@ class PinFileTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class EveryRebuiltSourceIsPinnedTests(unittest.TestCase):
+    """A rebuilt package without its pin turned the tree dirty mid-release
+    (mate-user-admin, 2026-12-30): the APT step regenerates the file."""
+
+    def test_every_patched_source_has_its_pin_committed(self):
+        root = Path(__file__).resolve().parents[1]
+        pins = (root / "overlays/etc/apt/preferences.d/spaced-patched-packages").read_text(encoding="utf-8")
+        # wsdd2 ships as Spaced's own package spaced-wsdd2: no Devuan package
+        # of that name exists to pin against.
+        spaced_named = {"wsdd2"}
+        for patches in sorted((root / "patches").iterdir()):
+            if not (patches / "sources.sha256").is_file() or patches.name in spaced_named:
+                continue
+            with self.subTest(source=patches.name):
+                self.assertIn(f"Rebuilt from patches/{patches.name};", pins)

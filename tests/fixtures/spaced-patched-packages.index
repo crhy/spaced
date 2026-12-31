@@ -219,6 +219,12 @@ Source: mate-panel
 Architecture: all
 Filename: dists/spaced/main/binary-amd64/mate-panel-common_1.27.1-6+spaced12.26.4_all.deb
 
+Package: mate-user-admin
+Version: 1.7.0-2+spaced27.1
+Source: mate-user-admin
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/mate-user-admin_1.7.0-2+spaced27.1_amd64.deb
+
 Package: xnest
 Version: 2:21.1.25-2devuan1+spaced11.26
 Source: xorg-server
