@@ -54,3 +54,14 @@ require regress-ok:no-share-icon 3
 # real Samba host lists its shares and one is browsed read-only.
 require-if real-printer-found regress-ok:real-printer 3
 require-if real-samba-found regress-ok:real-samba 3
+
+# Growth limits for the desktop load (MB over the 30-minute scale), instead of
+# the 20 MB default: "growth-limit NAME MB". The soak VM draws with software GL
+# (virtio-vga without 3D), so Compiz keeps the textures of Brave's constantly
+# redrawn pages in its own memory: 94 MB over the 30-minute scale in a healthy
+# 20-minute run, while bigboy's hardware-rendered Compiz sat at 91 MB total
+# after eight days. 200 MB still catches a leak at twice that rate, and its
+# 600 MB budget (config/memory-budgets.txt) is the hard ceiling. The idle soak
+# keeps the 20 MB limit.
+growth-limit compiz 200
+require regress-ok:first-restore-point 1

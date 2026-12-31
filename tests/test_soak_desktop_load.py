@@ -116,6 +116,26 @@ class RealNetworkTest(unittest.TestCase):
         self.assertIn('--network-conf "$NETWORK_CONF"', gate)
 
 
+class GrowthLimitTest(unittest.TestCase):
+    def test_compiz_has_a_wider_limit_only_under_the_load_and_a_hard_budget(self):
+        _patterns, required = analyze.load_workload(str(WORKLOAD))
+        self.assertEqual(required['growth-limit:compiz'], 200)
+        budgets = dict((n, b) for n, b, _c in analyze.load_budgets(str(BUDGETS)))
+        self.assertEqual(budgets['compiz'], 600)
+
+    def test_compiz_growing_faster_than_the_load_limit_still_fails(self):
+        pid = '7'
+        points = [(T0 + o, int((150 + 10 * o / 60.0) * 1024)) for o in OFFSETS]  # 300 MB/30 min
+        with tempfile.TemporaryDirectory() as tmp:
+            last_ps = os.path.join(tmp, 'last.ps')
+            Path(last_ps).write_text('7 1 user compiz compiz\n', encoding='utf-8')
+            failures, _lines = analyze.memory_checks(
+                [(T0 + o, last_ps, '') for o in OFFSETS], {pid: points}, {pid: 'compiz'},
+                {'budgets': str(BUDGETS), 'lifecycle': '', 'report': tmp, 'workload': [],
+                 'growth_limits': {'compiz': 200 * 1024}})
+        self.assertTrue(any(f.startswith('memory growth: compiz') for f in failures))
+
+
 class SoakReportTest(unittest.TestCase):
     def test_the_report_has_every_section_and_the_details(self):
         _patterns, required = analyze.load_workload(str(WORKLOAD))

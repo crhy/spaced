@@ -152,6 +152,8 @@ def load_workload(path):
                 required[parts[1]] = int(parts[2])
             elif len(parts) == 4 and parts[0] == 'require-if' and parts[3].isdigit():
                 required['%s?%s' % (parts[1], parts[2])] = int(parts[3])
+            elif len(parts) == 3 and parts[0] == 'growth-limit' and parts[2].isdigit():
+                required['growth-limit:%s' % parts[1]] = int(parts[2])
     return patterns, required
 
 
@@ -182,6 +184,8 @@ def workload_checks(guest_dir, required):
     else:
         failures.append('the desktop load left no workload.log')
     for action, minimum in sorted(required.items()):
+        if action.startswith('growth-limit:'):
+            continue
         if '?' in action:
             trigger, action = action.split('?', 1)
             if not counts.get(trigger):
@@ -353,6 +357,9 @@ def memory_checks(samples, series, names, report_dir):
         window = 'the whole soak (%d minutes) less a %d-second warm-up' % (
             round(span / 60), WARMUP_S)
     lines.append('window: %s' % window)
+    for name, limit in sorted(report_dir.get('growth_limits', {}).items()):
+        lines.append('limit for %s under the desktop load: %.0f MB (config/soak-workload.txt)'
+                     % (name, limit / 1024.0))
     alive_at_end = set()
     with open(samples[-1][1], encoding='utf-8', errors='replace') as handle:
         for raw in handle:
@@ -377,12 +384,13 @@ def memory_checks(samples, series, names, report_dir):
         workload = is_workload(names.get(pid, '?'), report_dir.get('workload', []))
         growth_rows.append((pid, names.get(pid, '?') + (' (load)' if workload else ''),
                             slope, recent_slope, peak, pid in alive_at_end))
-        if slope > GROWTH_LIMIT_KB and recent_slope > GROWTH_LIMIT_KB \
+        limit_kb = report_dir.get('growth_limits', {}).get(names.get(pid, '?'), GROWTH_LIMIT_KB)
+        if slope > limit_kb and recent_slope > limit_kb \
                 and pid in alive_at_end and not workload:
             failures.append('memory growth: %s (pid %s) gained %.1f MB over '
                             '%s, above the %.0f MB limit'
                             % (names.get(pid, '?'), pid, slope / 1024.0, window,
-                               GROWTH_LIMIT_KB / 1024.0))
+                               limit_kb / 1024.0))
     growth_rows.sort(key=lambda row: -row[2])
     lines.append('%-18s %-8s %14s %16s %12s %s'
                  % ('process', 'pid', 'MB/30min', 'MB/30min recent', 'peak MB',
@@ -596,8 +604,10 @@ def main():
             sys.exit('missing %s' % path)
     os.makedirs(args.report, exist_ok=True)
     patterns, required = load_workload(args.workload)
+    growth_limits = {key.split(':', 1)[1]: value * 1024 for key, value in required.items()
+                     if key.startswith('growth-limit:')}
     report_dir = {'budgets': args.budgets, 'lifecycle': args.lifecycle,
-                  'report': args.report, 'workload': patterns}
+                  'report': args.report, 'workload': patterns, 'growth_limits': growth_limits}
 
     samples = read_samples(args.guest)
     names = process_names(args.guest, samples)

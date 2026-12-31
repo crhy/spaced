@@ -30,3 +30,10 @@
 # catches the regression it exists for.
 cups-browsed	1024	LAN IPP discovery; the 3.2 GB leak of issue s1228s, held to 100 MB by scripts/printing-gate.sh case j over three minutes, scaled eight-fold for an hour and rounded up
 cupsd	512	The CUPS scheduler itself; it spools every job the soak prints, so its peak is the size of the print load, not of the daemon. A round, generous ceiling: the soak's print load is a dozen small pages
+
+# --- compositor ---------------------------------------------------------------
+# compiz: 383 MB peak in a 20-minute soak of a desktop in use on the gate's
+# software-rendered (virtio-vga, no 3D) VM, where window textures live in the
+# compositor's own memory; bigboy's hardware-rendered Compiz sat at 91 MB after
+# eight days. 600 MB is the ceiling a healthy Compiz must never reach.
+compiz	600	software GL in the soak VM keeps textures in process memory; 91 MB on real hardware

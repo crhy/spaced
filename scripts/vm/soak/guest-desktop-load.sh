@@ -91,6 +91,27 @@ brave_window() { # Brave's main window: the visible one whose name ends in "Brav
 # manager's "Compress" and "Extract Here" call it. Done when RESULT exists and
 # Engrampa has quit; any dialog it shows on the way is answered with Return
 # (its default button) and noted ("archive-dialog"), as a person would.
+# engrampa_add ARCHIVE FILES: Engrampa adds FILES to an existing ARCHIVE; done
+# when the archive lists them and Engrampa has quit.
+engrampa_add() {
+    local archive=$1 before _i
+    shift
+    before=$(stat -c %Y.%s "$archive")
+    as_user setsid -f engrampa --add-to="$archive" "$@" </dev/null >/dev/null 2>&1
+    for _i in $(seq 1 90); do
+        sleep 1
+        if [ "$(stat -c %Y.%s "$archive")" != "$before" ] && ! pgrep -u "$U" -x engrampa >/dev/null; then
+            tar -tzf "$archive" | grep -q 'soak-files/file-40.bin' && return 0
+        fi
+        if win=$(window_of engrampa 1); then
+            log "archive-dialog $(as_user xprop -id "$win" _NET_WM_NAME 2>/dev/null | sed -n 's/.*= "\(.*\)"$/\1/p')"
+            as_user xdotool windowactivate --sync "$win" key Return >/dev/null 2>&1
+        fi
+    done
+    pkill -u "$U" -x engrampa
+    return 1
+}
+
 engrampa_run() {
     local result=$1 _i
     shift
@@ -320,9 +341,17 @@ run_load() {
     # and a package refresh through the Spaced Update helper.
     (
         dev=$(findmnt -no SOURCE / | sed 's/\[.*\]$//')
-        # The first-boot "Fresh install" snapshot may still be running: wait for
-        # it, as Spaced Update does, instead of colliding with its lock.
-        for _w in $(seq 1 120); do pgrep -x timeshift >/dev/null || break; sleep 5; done
+        # The first-boot "Fresh install" snapshot sleeps two minutes and then
+        # runs Timeshift: wait until it has finished (its own state files), so
+        # the two never collide. Its result is also #574's check: the first
+        # restore point must exist.
+        fb=/var/lib/spaced-linux/first-boot-snapshot
+        for _w in $(seq 1 180); do
+            { [ -e "$fb/complete" ] || [ ! -e "$fb/pending" ]; } && ! pgrep -x timeshift >/dev/null && break
+            sleep 5
+        done
+        DETAIL="complete=$(cat "$fb/complete" 2>/dev/null || echo no) attempts=$(cat "$fb/attempts" 2>/dev/null || echo 0)"
+        check first-restore-point test -e "$fb/complete"
         ts_start=$(date +%s)
         # One retry: the first-boot snapshot unmounts its backup location as
         # it finishes, and a create that starts in that moment is refused.
@@ -356,7 +385,9 @@ run_load() {
     as_user setsid -f flatpak run com.brave.Browser --no-first-run --no-default-browser-check --password-store=basic \
         --new-window "${SITES[@]}" </dev/null >/dev/null 2>&1
     if win=$(brave_window 180); then log "brave-window $win"; else log "brave-missing"; fi
-    local tab=0 shot
+    # Brave opens its sites as tabs with the last one in front, so the first
+    # Ctrl+Tab lands on the first site.
+    local tab=$(( ${#SITES[@]} - 1 )) shot
     mkdir -p "$DIR/screens"
     while [ "$(date +%s)" -lt "$end" ]; do
         round=$((round + 1))
@@ -378,7 +409,7 @@ run_load() {
         # Brutal Chess: engine against engine; a new game every six minutes.
         if ! pgrep -x brutalchess >/dev/null || [ $(( $(date +%s) - chess_since )) -ge 360 ]; then
             pkill -u "$U" -x brutalchess 2>/dev/null; sleep 1
-            as_user setsid -f /usr/games/brutalchess --player1=faile --player2=brutal -z 800x600 </dev/null >/dev/null 2>&1
+            as_user setsid -f /usr/games/brutalchess --player1=faile --player2=brutal </dev/null >/dev/null 2>&1
             chess_since=$(date +%s)
             if window_of brutalchess 30 >/dev/null || pgrep -x brutalchess >/dev/null; then
                 games=$((games + 1)); log "chess-game $games"
@@ -431,9 +462,12 @@ run_load() {
             log "samba-copy-failed round $round"
         fi
         # An archive made and unpacked in Engrampa.
+        # "Add to archive" on an archive that exists (a new one opens Engrampa's
+        # Compress dialog, which a script cannot answer reliably).
         as_user rm -rf "/home/$U/soak.tar.gz" "/home/$U/soak-unpacked"
         as_user mkdir -p "/home/$U/soak-unpacked"
-        if engrampa_run "/home/$U/soak.tar.gz" --add-to="/home/$U/soak.tar.gz" "/home/$U/soak-files" &&
+        as_user tar -czf "/home/$U/soak.tar.gz" -C "/home/$U" soak-notes.txt
+        if engrampa_add "/home/$U/soak.tar.gz" "/home/$U/soak-files" &&
            engrampa_run "/home/$U/soak-unpacked/soak-files" --force --extract-to="/home/$U/soak-unpacked" "/home/$U/soak.tar.gz" &&
            as_user bash -c 'cd ~/soak-unpacked/soak-files && sha256sum -c --quiet ../../soak-files.sha256' >/dev/null; then
             log "archive-made $(stat -c %s "/home/$U/soak.tar.gz") bytes"
