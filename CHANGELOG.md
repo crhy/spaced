@@ -51,6 +51,7 @@
 - The release refuses a Brhysk Menu package built from any commit but the pinned one: its version does not change with a new pin, and a build left from an older pin was taken into a test ISO.
 - Apps are shared by everyone on the computer (#670): an app installed from the terminal goes to the system installation, so every account sees it; administrators are not asked for a password, a standard user is asked for an administrator's. At the next login, apps an administrator installed for themselves move to the shared installation (their data stays theirs).
 - The Users app sets any password you choose (#669): the strength check is advice, not a lock.
+- Laptops wait a minute without input before dimming the screen on battery instead of 10 seconds (#667). Spaced Welcome 0.1.25 installs apps for every user (#670).
 - The Mac OS X dock ends with a separator and the Trash, and the Hyprland dock follows nwg-dock-hyprland: 48 px icons, a 12 px radius, no magnification and an outline on the active window (#619).
 - `fastfetch` no longer breaks its logo in a narrow terminal: long lines are cut at the edge instead of wrapping under the logo.
 - Windows network discovery uses the small native `wsdd2` instead of the Python `wsdd` (#650): about 29 MB less memory, the same name and workgroup in Windows' Network view. A start that does not serve fails loudly in the log.
