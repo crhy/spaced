@@ -10,12 +10,36 @@ bigboy (AMD Ryzen 7 7800X3D, 96 GB, Spaced 12.26.3, QEMU/KVM) unless noted.
 
 | | |
 |---|---|
-| commit | `GATE_COMMIT` on `release/1.27` |
-| ISO | `spaced-linux-1.27-amd64.iso`, SHA-256 `GATE_ISO_SHA256` |
+| commit | `2e6d29789867e587c0a52277734055995bfbccd6` on `release/1.27` |
+| ISO | `spaced-linux-1.27-amd64.iso`, SHA-256 `c185ba2d63b17f0755dbcc5aefe9904df39474d5fef838f005c6d3942331d482` |
 | built and gated with | `SPACED_SUDO_PW=... make release VERSION=1.27` |
 | gate report | `build/release-gate/1.27/report.md` (copied below) |
 
-GATE_REPORT_TABLE
+Gate verdict **PASS**, generated 2026-12-31 16:46 UTC. The steps ran one after
+another (`SPACED_GATE_LANES=0`) on a host doing nothing else; see RELEASE-GATE.md
+for why the parallel lanes were not used for this run.
+
+| step | result |
+|------|--------|
+| check.sh (run 1) | PASS |
+| check.sh (run 2) | PASS |
+| printing-gate | PASS |
+| screen-fit-gate | PASS |
+| panel-logins | PASS |
+| iso-smoke-kvm | PASS |
+| iso-smoke-kvm-efi | PASS |
+| live-checks | PASS |
+| network-services-gate | PASS |
+| published-upgrade-network-gate | PASS |
+| reboot-loop | PASS |
+| idle-duplicates-gate | PASS |
+| install-encrypted | PASS |
+| install-reuse-home | PASS |
+| undo-update-gate | PASS |
+| boot-fallback-gate | PASS |
+| multiuser-gate | PASS |
+| boot-streak (3 boots) | PASS |
+| soak-gate (20 min, desktop in use) | PASS |
 
 ## Beyond the gate
 
@@ -38,11 +62,47 @@ release was built from apart from the Compiz rebuild and test-only changes):
 
 ## The soak
 
-SOAK_RESULTS
+The gate's soak (`SOAK_MINUTES=20`) on the release ISO: **PASS**, no memory
+growth, no budget overrun, no dead service, no duplicate singleton, no kernel
+oops or OOM.
+
+| | |
+|---|---|
+| window | 16:25:14 to 16:45:37 UTC, 7 rounds, 40 samples over 19.5 minutes |
+| guest | 4 GB, 4 vCPUs; load average 3.8 to 6.5; free memory never under 1,869 MB |
+| pages loaded in Brave | 88, none failed (13 sites, 6 or 7 loads each) |
+| chess games | 4 |
+| Samba round trips (80 MB) | 7; min 42.2, median 68.9, max 75.5 MB/s |
+| other actions | 6 or 7 each of Pluma saves, local copies, archives, Caja, Eye of MATE, calculator, sounds, notifications, theme switches, lock/unlock |
+| real network | the Brother HL-L2480DW (192.168.88.175) and two Samba hosts found and used |
+| regression checks | all 14 passed every time they ran (panel applets, theme monitor, tray, document portal, desktop icons, no share icon, dock theme, Samba speed, logs and crashes, CJK fonts, lock picture, first restore point, real printer, real Samba) |
+| largest Spaced processes at the end | Compiz 221 MB (budget 600), Xorg 135 MB |
+| log growth | `/var/log` +328 KB, no crash files |
+
+Two things in the report are known and did not count against the verdict:
+
+- `timeshift-missing`: the soak's own second Timeshift snapshot failed on the
+  rig, as in every earlier run ([#672](https://github.com/crhy/spaced/issues/672));
+  the first restore point itself was made (`first-restore-point` passed).
+- The page titles in the report's website table are shifted by one tab (each
+  site shows its neighbour's title): a bug in how the report pairs tabs with
+  sites, not in Brave or the pages. Every load succeeded.
 
 ## Benchmarks
 
-BENCH_RESULTS
+Live session on the release ISO (`scripts/vm/bench`, same rig as the published
+numbers; two runs, host busy with the gate, so boot times are not used):
+
+| | 1.27 | 1.27 preview |
+|---|---|---|
+| memory used at idle | 803 to 808 MiB | 895 MiB |
+| processes | 187 to 189 | 208 |
+| idle CPU | 0.0 % | |
+
+The context-switch rate (54.7/s) was measured on a loaded host and will be
+remeasured on a quiet one. The installed benchmark (boot time and idle
+activity, 1.27 against 12.26.4, 10 runs each) follows here once it has run on
+a quiet host.
 
 ## Issues
 

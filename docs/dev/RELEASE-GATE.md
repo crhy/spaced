@@ -26,10 +26,18 @@ working tree must be clean, and both `build/iso/<iso>.commit` and
 
 Since 1.27 the steps run in four lanes side by side; each lane runs its own
 steps in order and keeps going after a failure, so one run reports everything.
-Every VM script has its own SSH port, VNC display and artifact directory, so
-lanes never collide. The gate takes about as long as its longest lane instead
-of the sum of all steps (the last one-at-a-time gate, on the 1.27 candidate,
-took 2 h 50 min).
+The gate takes about as long as its longest lane instead of the sum of all
+steps (the last one-at-a-time gate, on the 1.27 candidate, took 2 h 50 min).
+
+**Not yet safe for a release: 1.27 was gated one step at a time.** The first
+lanes run on the 1.27 release commit failed for reasons that were the rig's,
+not the system's: two pairs of VM scripts share an SSH port (2236:
+`network-services-gate` and `multiuser-gate`; 2232: `published-upgrade-network-gate`,
+`install-encrypted` and `install-reuse-home`, which all read
+`SPACED_VM_SSH_PORT`), and four lanes of VMs on one 8-core host starved the
+installs (Calamares' `dbus-uuidgen` 10-second limit, AccountsService's
+`DeleteUser`). Until every script has its own port and the lanes are cut to
+two, run releases with `SPACED_GATE_LANES=0` (about 2 h 35 min for 1.27).
 
 **host:** no VM.
 
