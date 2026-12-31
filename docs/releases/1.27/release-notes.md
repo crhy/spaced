@@ -1,5 +1,12 @@
 Spaced Linux 1.27 is the January release: a faster, lighter desktop, menus shaped like the systems each theme recreates, a computer that is easy to share with your family, and the most thoroughly tested Spaced so far. This is a pre-release: please try it and tell us what you find.
 
+**1.27 against 12.26.4.** Installed on the same computer and started five times each, 1.27 is ready 5.4 seconds sooner, uses 463 MiB less memory, runs 20 fewer processes and is three times quieter in the background:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/crhy/spaced/release/1.27/docs/releases/1.27/bench/compare-dark.png">
+  <img alt="Spaced 1.27 against 12.26.4: ready after power on 7.0 s against 12.4 s; memory in use 761 MiB against 1,223 MiB; 188 processes against 208; 69 context switches per second against 215; a terminal opens in 0.30 s against 0.47 s." src="https://raw.githubusercontent.com/crhy/spaced/release/1.27/docs/releases/1.27/bench/compare-light.png" width="800">
+</picture>
+
 **Faster and lighter.** Installed systems start up to 10 seconds faster (the clock setup waited for a tick some computers never send) and the live USB reaches the desktop in half the time. An idle desktop runs fewer background programs: the watchers share their event readers, the USB printer service and the print queue icon only run when there is a printer, update sharing sleeps until there is something to share, and Windows network discovery uses the small native `wsdd2` (about 29 MB less). Every icon theme has its cache again (almost 300 MB less for a desktop), panels no longer wake the processor twice a second after loading an icon, and Compiz starts with about half the work.
 
 **Menus that look like the originals.** The Brhysk menu takes the shape of each theme's system: the Start menus of Windows XP and 7, Windows 11's centred grid with Pinned and All apps, Launchpad on macOS, Ubuntu's app grid, Mint's sidebar, Geoworks' Express Menu, the Windows 3.11 Program Manager and an Android drawer, with real glass where the original had it, from a 1366x768 laptop to 4K. New accounts start with ten pinned apps.

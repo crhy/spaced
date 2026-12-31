@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="780" viewBox="0 0 1200 780" font-family="DejaVu Sans, Inter, Helvetica, Arial, sans-serif">
+<rect width="1200" height="780" rx="18" fill="#ffffff"/>
+<text x="48" y="66" font-size="34" font-weight="700" fill="#1f2328">Spaced 1.27 against 12.26.4</text>
+<text x="48" y="100" font-size="18" fill="#59636e">Installed on the same computer, median of 5 boots each. Shorter bars are better.</text>
+<rect x="852" y="52" width="18" height="18" rx="4" fill="#2a78d6"/>
+<text x="878" y="67" font-size="17" fill="#1f2328">Spaced 1.27</text>
+<rect x="1002" y="52" width="18" height="18" rx="4" fill="#eb6834"/>
+<text x="1028" y="67" font-size="17" fill="#1f2328">Spaced 12.26.4</text>
+<line x1="48" x2="1152" y1="132" y2="132" stroke="#d8dee4"/>
+<text x="48" y="160" font-size="20" font-weight="600" fill="#1f2328">Ready after power on</text>
+<text x="48" y="195" font-size="16" fill="#59636e">1.27</text>
+<rect x="140" y="176" width="664" height="26" rx="4" fill="#eaeef2"/>
+<rect x="140" y="176" width="374.0" height="26" rx="4" fill="#2a78d6"/>
+<text x="524.0" y="195" font-size="17" font-weight="600" fill="#1f2328">7.0 s</text>
+<text x="48" y="227" font-size="16" fill="#59636e">12.26.4</text>
+<rect x="140" y="208" width="664" height="26" rx="4" fill="#eaeef2"/>
+<rect x="140" y="208" width="664.0" height="26" rx="4" fill="#eb6834"/>
+<text x="814.0" y="227" font-size="17" font-weight="600" fill="#1f2328">12.4 s</text>
+<text x="1152" y="212" text-anchor="end" font-size="26" font-weight="700" fill="#1f2328">5.4 s sooner</text>
+<line x1="48" x2="1152" y1="250" y2="250" stroke="#d8dee4"/>
+<text x="48" y="278" font-size="20" font-weight="600" fill="#1f2328">Memory in use at idle</text>
+<text x="48" y="313" font-size="16" fill="#59636e">1.27</text>
+<rect x="140" y="294" width="664" height="26" rx="4" fill="#eaeef2"/>
+<rect x="140" y="294" width="412.9" height="26" rx="4" fill="#2a78d6"/>
+<text x="562.9" y="313" font-size="17" font-weight="600" fill="#1f2328">761 MiB</text>
+<text x="48" y="345" font-size="16" fill="#59636e">12.26.4</text>
+<rect x="140" y="326" width="664" height="26" rx="4" fill="#eaeef2"/>
+<rect x="140" y="326" width="664.0" height="26" rx="4" fill="#eb6834"/>
+<text x="814.0" y="345" font-size="17" font-weight="600" fill="#1f2328">1,223 MiB</text>
+<text x="1152" y="330" text-anchor="end" font-size="26" font-weight="700" fill="#1f2328">463 MiB less</text>
+<line x1="48" x2="1152" y1="368" y2="368" stroke="#d8dee4"/>
+<text x="48" y="396" font-size="20" font-weight="600" fill="#1f2328">Processes running</text>
+<text x="48" y="431" font-size="16" fill="#59636e">1.27</text>
+<rect x="140" y="412" width="664" height="26" rx="4" fill="#eaeef2"/>
+<rect x="140" y="412" width="600.2" height="26" rx="4" fill="#2a78d6"/>
+<text x="750.2" y="431" font-size="17" font-weight="600" fill="#1f2328">188</text>
+<text x="48" y="463" font-size="16" fill="#59636e">12.26.4</text>
+<rect x="140" y="444" width="664" height="26" rx="4" fill="#eaeef2"/>
+<rect x="140" y="444" width="664.0" height="26" rx="4" fill="#eb6834"/>
+<text x="814.0" y="463" font-size="17" font-weight="600" fill="#1f2328">208</text>
+<text x="1152" y="448" text-anchor="end" font-size="26" font-weight="700" fill="#1f2328">20 fewer</text>
+<line x1="48" x2="1152" y1="486" y2="486" stroke="#d8dee4"/>
+<text x="48" y="514" font-size="20" font-weight="600" fill="#1f2328">Background activity (context switches/s)</text>
+<text x="48" y="549" font-size="16" fill="#59636e">1.27</text>
+<rect x="140" y="530" width="664" height="26" rx="4" fill="#eaeef2"/>
+<rect x="140" y="530" width="212.4" height="26" rx="4" fill="#2a78d6"/>
+<text x="362.4" y="549" font-size="17" font-weight="600" fill="#1f2328">69</text>
+<text x="48" y="581" font-size="16" fill="#59636e">12.26.4</text>
+<rect x="140" y="562" width="664" height="26" rx="4" fill="#eaeef2"/>
+<rect x="140" y="562" width="664.0" height="26" rx="4" fill="#eb6834"/>
+<text x="814.0" y="581" font-size="17" font-weight="600" fill="#1f2328">215</text>
+<text x="1152" y="566" text-anchor="end" font-size="26" font-weight="700" fill="#1f2328">3.1× quieter</text>
+<line x1="48" x2="1152" y1="604" y2="604" stroke="#d8dee4"/>
+<text x="48" y="632" font-size="20" font-weight="600" fill="#1f2328">A terminal opens in</text>
+<text x="48" y="667" font-size="16" fill="#59636e">1.27</text>
+<rect x="140" y="648" width="664" height="26" rx="4" fill="#eaeef2"/>
+<rect x="140" y="648" width="431.8" height="26" rx="4" fill="#2a78d6"/>
+<text x="581.8" y="667" font-size="17" font-weight="600" fill="#1f2328">0.30 s</text>
+<text x="48" y="699" font-size="16" fill="#59636e">12.26.4</text>
+<rect x="140" y="680" width="664" height="26" rx="4" fill="#eaeef2"/>
+<rect x="140" y="680" width="664.0" height="26" rx="4" fill="#eb6834"/>
+<text x="814.0" y="699" font-size="17" font-weight="600" fill="#1f2328">0.47 s</text>
+<text x="1152" y="684" text-anchor="end" font-size="26" font-weight="700" fill="#1f2328">35% faster</text>
+<text x="48" y="750" font-size="14" fill="#59636e">QEMU/KVM, 4 vCPUs, 8 GiB; scripts/vm/bench/installed-bench.sh; raw runs in docs/releases/1.27/bench/</text>
+</svg>
