@@ -78,6 +78,15 @@ class LoadScriptTest(unittest.TestCase):
         self.assertIn('brutalchess -l faile brutal', text)
         for site in ('https://spacedlinux.com/', 'https://rhydesk.com/', 'https://coinkitty.org/'):
             self.assertIn(site, text)
+        # rhY's list for the soak: Samba copy and paste, Caja, Pluma, local
+        # copies and deletes, a Timeshift snapshot, and more.
+        for action in ('samba-copied', 'local-copied', 'caja-browsed', 'pluma-saved',
+                       'timeshift-snapshot', 'timeshift-deleted', 'archive-made',
+                       'theme-switched', 'unlocked', 'update-checked', 'sound-played'):
+            self.assertIn('log "%s' % action, text)
+        workload = WORKLOAD.read_text(encoding='utf-8')
+        for action in ('samba-copied', 'timeshift-snapshot', 'chess-game', 'site-ok'):
+            self.assertIn('require %s ' % action, workload)
 
     def test_the_release_gate_soaks_twenty_minutes_under_load(self):
         gate = (ROOT / 'scripts/release-gate.sh').read_text(encoding='utf-8')

@@ -13,7 +13,10 @@
 #                    checked and deleted; local copies checked and deleted; an
 #                    archive made and unpacked in Engrampa; a terminal job;
 #                    folders in Caja; images in Eye of MATE; the calculator; a
-#                    theme switch and back; a screen lock and password unlock
+#                    theme switch and back; a screen lock and password unlock;
+#                    a sound and a notification; and once per soak a Timeshift
+#                    snapshot (taken, listed, deleted) and a Spaced Update
+#                    package refresh, both as root the way Spaced Update does
 #
 # Proof lands in /var/tmp/spaced-soak/workload.log, one line per action
 # ("site-ok <title>", "chess-game <n>", "pluma-saved <bytes>", ...), which
@@ -103,6 +106,31 @@ run_load() {
     local minutes=${1:-20} end games=0 round=0 win chess_since=0 title
     end=$(( $(date +%s) + minutes * 60 ))
     log "load start: ${minutes} minutes, ${#SITES[@]} sites"
+    # Once per soak, in the background: a Timeshift snapshot of the system
+    # disk (as Spaced Update takes before an update), listed and deleted again,
+    # and a package refresh through the Spaced Update helper.
+    (
+        dev=$(findmnt -no SOURCE /)
+        if timeout 1200 timeshift --create --comments "Spaced soak" --tags O --snapshot-device "$dev" \
+                --rsync --yes --scripted --quiet >> "$DIR/timeshift.log" 2>&1; then
+            snap=$(timeshift --list --snapshot-device "$dev" 2>/dev/null | grep -F 'Spaced soak' |
+                   grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}' | head -n1)
+            if [ -n "$snap" ]; then
+                log "timeshift-snapshot $snap"
+                timeshift --delete --snapshot "$snap" --snapshot-device "$dev" --yes --scripted \
+                    >> "$DIR/timeshift.log" 2>&1 && log "timeshift-deleted $snap"
+            else
+                log "timeshift-missing"
+            fi
+        else
+            log "timeshift-failed"
+        fi
+        if timeout 600 /usr/lib/spaced-linux/spaced-update-helper apt-refresh >> "$DIR/update.log" 2>&1; then
+            log "update-checked"
+        else
+            log "update-check-failed"
+        fi
+    ) &
     as_user setsid -f flatpak run com.brave.Browser --no-first-run --no-default-browser-check \
         --new-window "${SITES[@]}" </dev/null >/dev/null 2>&1
     if win=$(window_of brave 180); then log "brave-window $win"; else log "brave-missing"; fi
@@ -187,6 +215,9 @@ run_load() {
         as_user mate-screensaver-command -d >/dev/null 2>&1; sleep 2
         as_user xdotool type --delay 80 "$PW" >/dev/null 2>&1; as_user xdotool key Return >/dev/null 2>&1; sleep 4
         if as_user mate-screensaver-command -q 2>/dev/null | grep -q inactive; then log "unlocked"; else log "unlock-failed"; fi
+        # A sound through the user's sound server and a desktop notification.
+        if as_user paplay /usr/share/sounds/freedesktop/stereo/complete.oga >/dev/null 2>&1; then log "sound-played"; else log "sound-failed"; fi
+        if as_user notify-send "Spaced soak" "Round $round done" >/dev/null 2>&1; then log "notified"; else log "notify-failed"; fi
         # Folders in Caja, images in Eye of MATE, a sum in the calculator.
         as_user setsid -f caja --browser /usr/share/backgrounds </dev/null >/dev/null 2>&1
         if win=$(window_of caja 20); then sleep 4; as_user xdotool windowactivate --sync "$win" key ctrl+w >/dev/null 2>&1; log "caja-browsed"; else log "caja-missing"; fi
@@ -202,6 +233,7 @@ run_load() {
         fi
     done
     pkill -u "$U" -x brutalchess 2>/dev/null
+    wait
     log "load end: $round rounds, $games chess games"
 }
 

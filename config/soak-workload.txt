@@ -28,3 +28,8 @@ require samba-copied 3
 require archive-made 3
 require theme-switched 3
 require unlocked 3
+require timeshift-snapshot 1
+require timeshift-deleted 1
+require update-checked 1
+require sound-played 3
+require notified 3
