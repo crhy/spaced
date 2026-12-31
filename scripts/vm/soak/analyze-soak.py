@@ -31,11 +31,16 @@ output per sample. --out receives the summary, which is never empty.
 
 Usage:
   analyze-soak.py --guest DIR --budgets FILE --singletons FILE
-                  --report DIR --out FILE [--soak-minutes N]
+                  --report DIR --out FILE [--soak-minutes N] [--workload FILE]
+
+--workload FILE (config/soak-workload.txt): the soak ran under a desktop load.
+Its third-party processes are listed but kept out of the growth verdict, and
+the soak fails unless workload.log proves every required action ran.
 
 Exit codes: 0 the soak passed; 1 at least one check failed; 2 bad input.
 """
 import argparse
+import fnmatch
 import os
 import re
 import subprocess
@@ -130,6 +135,50 @@ def fit_slope_per_30min(points, origin):
     return slope * 30.0
 
 
+def load_workload(path):
+    """(process patterns, {action: minimum}) from config/soak-workload.txt."""
+    patterns, required = [], {}
+    if not path:
+        return patterns, required
+    with open(path, encoding='utf-8') as handle:
+        for raw in handle:
+            parts = raw.split('#', 1)[0].split()
+            if len(parts) == 2 and parts[0] == 'process':
+                patterns.append(parts[1])
+            elif len(parts) == 3 and parts[0] == 'require' and parts[2].isdigit():
+                required[parts[1]] = int(parts[2])
+    return patterns, required
+
+
+def is_workload(name, patterns):
+    return any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns)
+
+
+def workload_checks(guest_dir, required):
+    """The desktop load really ran: enough proof lines of every kind."""
+    failures = []
+    lines = ['== desktop load (config/soak-workload.txt)']
+    counts = {}
+    path = os.path.join(guest_dir, 'workload.log')
+    if os.path.isfile(path):
+        with open(path, encoding='utf-8', errors='replace') as handle:
+            for raw in handle:
+                parts = raw.split()
+                if len(parts) >= 2:
+                    counts[parts[1]] = counts.get(parts[1], 0) + 1
+    else:
+        failures.append('the desktop load left no workload.log')
+    for action, minimum in sorted(required.items()):
+        got = counts.get(action, 0)
+        lines.append('%-14s %4d (need %d) %s' % (action, got, minimum,
+                                                  'ok' if got >= minimum else 'TOO FEW'))
+        if got < minimum:
+            failures.append('desktop load: only %d "%s" (need %d)' % (got, action, minimum))
+    for action in sorted(set(counts) - set(required)):
+        lines.append('%-14s %4d' % (action, counts[action]))
+    return failures, lines
+
+
 def memory_checks(samples, series, names, report_dir):
     """The growth and budget verdicts. Returns (failures, lines)."""
     failures = []
@@ -167,10 +216,11 @@ def memory_checks(samples, series, names, report_dir):
         if recent_slope is None:
             recent_slope = slope
         peak = max(rss for _epoch, rss in points)
-        growth_rows.append((pid, names.get(pid, '?'), slope, recent_slope, peak,
-                            pid in alive_at_end))
+        workload = is_workload(names.get(pid, '?'), report_dir.get('workload', []))
+        growth_rows.append((pid, names.get(pid, '?') + (' (load)' if workload else ''),
+                            slope, recent_slope, peak, pid in alive_at_end))
         if slope > GROWTH_LIMIT_KB and recent_slope > GROWTH_LIMIT_KB \
-                and pid in alive_at_end:
+                and pid in alive_at_end and not workload:
             failures.append('memory growth: %s (pid %s) gained %.1f MB over '
                             '%s, above the %.0f MB limit'
                             % (names.get(pid, '?'), pid, slope / 1024.0, window,
@@ -380,14 +430,16 @@ def main():
     parser.add_argument('--report', required=True)
     parser.add_argument('--out', required=True)
     parser.add_argument('--soak-minutes', default='')
+    parser.add_argument('--workload', default='')
     args = parser.parse_args()
 
     for path in (args.budgets, args.singletons):
         if not os.path.isfile(path):
             sys.exit('missing %s' % path)
     os.makedirs(args.report, exist_ok=True)
+    patterns, required = load_workload(args.workload)
     report_dir = {'budgets': args.budgets, 'lifecycle': args.lifecycle,
-                  'report': args.report}
+                  'report': args.report, 'workload': patterns}
 
     samples = read_samples(args.guest)
     names = process_names(args.guest, samples)
@@ -406,7 +458,9 @@ def main():
     for check in (lambda: memory_checks(samples, series, names, report_dir),
                   lambda: service_checks(args.guest, report_dir),
                   lambda: duplicate_checks(samples, args.singletons, report_dir),
-                  lambda: kernel_checks(args.guest)):
+                  lambda: kernel_checks(args.guest),
+                  lambda: workload_checks(args.guest, required) if args.workload
+                  else ([], [])):
         check_failures, check_lines = check()
         failures.extend(check_failures)
         lines.extend(check_lines)

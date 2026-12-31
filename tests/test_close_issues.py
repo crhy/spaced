@@ -307,13 +307,17 @@ class ReleaseGateTests(unittest.TestCase):
                                 capture_output=True, text=True).stdout
         for name in (f'{self.iso}.commit', self.repo / 'build/apt-repo.commit'):
             Path(name).write_text(commit)
-        for keep, last in (('0', 'not run'), ('1', 'PASS')):
+        # One step at a time (SPACED_GATE_LANES=0) stops at the first failure
+        # unless KEEP_GOING=1; side-by-side lanes always run every step.
+        for lanes, keep, last in (('0', '0', 'not run'), ('0', '1', 'PASS'),
+                                  ('1', '0', 'PASS'), ('1', '1', 'PASS')):
             result = subprocess.run(('bash', 'scripts/release-gate.sh'), cwd=self.repo, text=True,
-                                    capture_output=True, env={**os.environ, 'KEEP_GOING': keep})
+                                    capture_output=True,
+                                    env={**os.environ, 'KEEP_GOING': keep, 'SPACED_GATE_LANES': lanes})
             self.assertEqual(result.returncode, 1)
             report = (self.repo / 'build/release-gate/12.26.4/report.md').read_text()
             self.assertIn('| live-checks | FAIL (exit 3) |', report)
-            self.assertIn(f'| soak-gate (full length) | {last} |', report)
+            self.assertIn(f'| soak-gate (20 min, desktop in use) | {last} |', report)
             self.assertIn('verdict: FAIL', report)
 
 

@@ -96,6 +96,19 @@ prepare() {
     ' >> "$DIR/print.log" 2>&1 < /dev/null &
     log "soak prepare: print load started (pid $!)"
 
+    # --- the desktop load ---------------------------------------------------
+    # The soak judges a desktop in use: Brave with rhY's websites, Brutal Chess,
+    # Pluma, a terminal, Caja, Eye of MATE and the calculator, for the whole
+    # window (scripts/vm/soak/guest-desktop-load.sh). Installed first, so the
+    # sampled minutes are all under load.
+    if [ -x /usr/local/sbin/spaced-soak-desktop-load.sh ]; then
+        : > "$DIR/workload.log"
+        /usr/local/sbin/spaced-soak-desktop-load.sh install | tee -a "$LOG"
+        setsid nohup /usr/local/sbin/spaced-soak-desktop-load.sh run "$minutes" \
+            >> "$DIR/load.log" 2>&1 < /dev/null &
+        log "soak prepare: desktop load started for $minutes minutes (pid $!)"
+    fi
+
     # --- the sampler --------------------------------------------------------
     # Detached so the serial session can drop and reconnect during the hour.
     setsid nohup /usr/local/sbin/spaced-soak-sampler.sh "$minutes" \

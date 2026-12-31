@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parent.parent
 RELEASE_SCRIPT = ROOT / "scripts" / "release.sh"
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
 
-# Every gate of the previous release sequence (Facts steps 3-6), in order.
+# Every gate, in lane order (host, live, installed, people; the lanes run side
+# by side, the dry run lists them one lane after another).
 # apt-repo runs first, right after the ISO build, so a package whose rebuilt
 # bytes clash with the published version stops the run before the VM gates.
 GATES = [
@@ -28,13 +29,15 @@ GATES = [
     "live-checks",  # #496: home ownership + Flatpak as the desktop user
     "network-services-gate",
     "published-upgrade-network-gate",
-    "install-encrypted",
-    "install-reuse-home",
     "reboot-loop",
     "idle-duplicates-gate",
+    "install-encrypted",
+    "install-reuse-home",
     "undo-update-gate",
     "boot-fallback-gate",
-    "soak-gate (full length)",
+    "multiuser-gate",
+    "boot-streak (3 boots)",
+    "soak-gate (20 min, desktop in use)",
 ]
 
 STUBS = [

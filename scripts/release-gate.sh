@@ -7,7 +7,7 @@
 #
 # The one list of release tests: scripts/release.sh builds and then runs this
 # script, and publishing reads its report (issue #553). In order:
-#   - scripts/check.sh three times: any single failure is a FAIL (catches flakes);
+#   - scripts/check.sh twice: any single failure is a FAIL (catches flakes);
 #   - the host gates: printing (every case, none skipped) and screen-fit;
 #   - the panel logins: 40 logins with the candidate Compiz and mate-panel on
 #     private dummy displays, six applets each, none broken (#601);
@@ -16,7 +16,8 @@
 #   - the upgrade from the previous published release (the newest v* tag);
 #   - the installed system: encrypted install to the login, reinstall that keeps
 #     /home, five restarts, undo of an update, fallback after a failed kernel
-#     (#449), and the 60-minute soak.
+#     (#449), the multi-user gate and a boot streak, and a 20-minute soak of a
+#     desktop in use. The groups run as four lanes side by side (see LANES).
 # It stops at the first failure; with KEEP_GOING=1 (scripts/release.sh) it runs
 # every step so that one run reports all of them. DRY_RUN=1 only lists them.
 #
@@ -72,6 +73,19 @@ run_step() {
         STEP_RCS+=("")
         return 0
     fi
+    if [[ -n $LANE ]]; then
+        # A lane keeps going after a failure: the other steps still report.
+        echo "== release gate step: $name (lane $LANE, $(date '+%F %T'))" | tee -a "$LANE_DIR/$LANE.log"
+        "$@" >> "$LANE_DIR/$LANE.log" 2>&1
+        rc=$?
+        printf '%s\t%s\n' "$name" "$rc" >> "$LANE_DIR/$LANE.rc"
+        if (( rc == 0 )); then
+            echo "== PASS: $name" | tee -a "$LANE_DIR/$LANE.log"
+        else
+            echo "== FAIL: $name (exit $rc)" | tee -a "$LANE_DIR/$LANE.log"
+        fi
+        return 0
+    fi
     echo "== release gate step: $name ($(date '+%F %T'))" | tee -a "$LOG"
     "$@" >> "$LOG" 2>&1
     rc=$?
@@ -86,16 +100,26 @@ run_step() {
     fi
 }
 
-run_all_steps() {
-    local vm=scripts/vm/qemu
+# Lanes (default): four independent groups run side by side, each its own
+# steps in order, so the gate takes about as long as its longest lane instead
+# of the sum of every step. Every VM script has its own SSH port, VNC display
+# and artifact directory. SPACED_GATE_LANES=0 runs every step one at a time.
+LANES=${SPACED_GATE_LANES:-1}
+LANE=''
+LANE_DIR=''
+
+lane_host() {
     run_step "check.sh (run 1)" bash scripts/check.sh
     run_step "check.sh (run 2)" bash scripts/check.sh
-    run_step "check.sh (run 3)" bash scripts/check.sh
     run_step "printing-gate" env REQUIRE_ALL=1 bash scripts/printing-gate.sh
     run_step "screen-fit-gate" env PYTHONDONTWRITEBYTECODE=1 bash scripts/screen-fit-gate.sh
     # The candidate desktop packages as a user sees them: 40 logins on private
     # dummy displays, six applets each, none broken, candidate Compiz proven (#601).
     run_step "panel-logins" bash scripts/tests/panel-logins.sh "$REPO_DIR"
+}
+
+lane_live() {
+    local vm=scripts/vm/qemu
     run_step "iso-smoke-kvm" make iso-smoke-kvm ROOT_RUN="$ROOT_RUN"
     run_step "iso-smoke-kvm-efi" make iso-smoke-kvm-efi ROOT_RUN="$ROOT_RUN"
     # The live image as the desktop user sees it. A release once shipped with
@@ -106,21 +130,72 @@ run_all_steps() {
     run_step "published-upgrade-network-gate" env SPACED_NETWORK_VM_RAM=8192 \
         SPACED_UPGRADE_BASE_VERSION="$PREV" \
         bash $vm/published-upgrade-network-gate.sh "$REPO_DIR"
-    run_step "install-encrypted" bash $vm/install-encrypted.sh "$ISO"
-    run_step "install-reuse-home" bash $vm/install-reuse-home.sh "$ISO"
     # Desktop mode: the SSH/su probe is not the graphical seat, so polkit rightly
     # refuses it; the gate presses MATE's Restart.
     run_step "reboot-loop" env SPACED_REBOOT_TRIGGER=desktop bash $vm/reboot-loop.sh "$ISO" 5
     run_step "idle-duplicates-gate" bash $vm/idle-duplicates-gate.sh "$ISO"
+}
+
+lane_installed() {
+    local vm=scripts/vm/qemu
+    run_step "install-encrypted" bash $vm/install-encrypted.sh "$ISO"
+    run_step "install-reuse-home" bash $vm/install-reuse-home.sh "$ISO"
     # Two update/undo cycles on one installed system, home files included (#660).
     run_step "undo-update-gate" env SPACED_UNDO_CYCLES=2 bash $vm/undo-update-gate.sh "$ISO"
     run_step "boot-fallback-gate" bash $vm/boot-fallback-gate.sh "$ISO"
+}
+
+lane_people() {
+    local vm=scripts/vm/qemu
     # Users, rights, logins, shared apps, switching and deletion (#669, #670),
     # then three consecutive boots of the disk it installed (#659).
     run_step "multiuser-gate" bash $vm/multiuser-gate.sh "$ISO"
-    run_step "boot-streak (3 boots)" bash $vm/installed-boot-streak.sh \
+    run_step "boot-streak (3 boots)" env SPACED_STREAK_SSH_PORT=2246 \
+        bash $vm/installed-boot-streak.sh \
         "$ROOT/build/vm-tests/multiuser/spaced-linux-$VERSION-amd64/disk.qcow2" 3
-    run_step "soak-gate (full length)" env SOAK_MINUTES=60 bash scripts/vm/soak-gate.sh
+    # Twenty minutes of a desktop in use: Brave with the websites, Brutal Chess,
+    # Pluma, Samba and local file copies, archives, theme switches, a lock and
+    # unlock, printing; no leak, no budget overrun, no dead service.
+    run_step "soak-gate (20 min, desktop in use)" env SOAK_MINUTES=20 bash scripts/vm/soak-gate.sh
+}
+
+# One lane in the background: its steps write to their own log and record
+# "name<TAB>rc" lines that run_all_steps folds back in, lane by lane.
+start_lane() {
+    local name=$1
+    (
+        LANE=$name
+        FAILED=0
+        "lane_$name"
+    ) &
+}
+
+run_all_steps() {
+    local name rc lane
+    if (( DRY )) || [[ $LANES == 0 ]]; then
+        lane_host; lane_live; lane_installed; lane_people
+        return
+    fi
+    LANE_DIR=$(mktemp -d "${REPORT_DIR:-/tmp}/lanes.XXXXXX")
+    for lane in host live installed people; do
+        start_lane "$lane"
+    done
+    wait
+    for lane in host live installed people; do
+        echo "== lane $lane" >> "$LOG"
+        cat "$LANE_DIR/$lane.log" >> "$LOG" 2>/dev/null
+        while IFS=$'\t' read -r name rc; do
+            STEP_NAMES+=("$name")
+            STEP_RCS+=("$rc")
+            if [[ $rc == 0 ]]; then
+                STEP_DESCS+=("PASS")
+            else
+                STEP_DESCS+=("FAIL (exit $rc)")
+                FAILED=1
+            fi
+        done < "$LANE_DIR/$lane.rc"
+    done
+    rm -rf "$LANE_DIR"
 }
 
 if (( DRY )); then

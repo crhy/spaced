@@ -238,6 +238,7 @@ def main():
     parser.add_argument('--password', default='spaced')
     parser.add_argument('--script', required=True)
     parser.add_argument('--sampler', required=True)
+    parser.add_argument('--desktop-load', default='')
     parser.add_argument('--minutes', required=True)
     parser.add_argument('--out', required=True)
     parser.add_argument('--printer-host', default='10.0.2.2')
@@ -256,6 +257,8 @@ def main():
         guest.shell(args.boot_timeout)
         print('SERIAL: shell is up', flush=True)
         guest.push(args.sampler, '/usr/local/sbin/spaced-soak-sampler.sh')
+        if args.desktop_load:
+            guest.push(args.desktop_load, '/usr/local/sbin/spaced-soak-desktop-load.sh')
         guest.push(args.script, '/tmp/spaced-soak.sh')
         print('SERIAL: guest-side scripts are in place', flush=True)
 

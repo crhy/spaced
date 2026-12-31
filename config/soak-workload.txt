@@ -1,0 +1,30 @@
+# Spaced Linux soak gate - the desktop load (scripts/vm/soak/guest-desktop-load.sh).
+#
+# The soak is judged while the desktop is used like a person would use it.
+# Lines "process PATTERN" name the load's own third-party programs (shell
+# patterns on ps comm): they are listed in the report but their memory growth
+# is not a Spaced verdict, because a browser that opens pages is supposed to
+# grow. Every Spaced component (panel, Caja, Pluma, Compiz, services, ...) is
+# still judged, now under load.
+#
+# Lines "require ACTION MIN" are the proof that the load really ran: at least
+# MIN lines "ACTION ..." in the guest's workload.log, or the soak fails.
+
+process brave*
+process chrome*
+process zypak*
+process brutalchess
+
+require install-ok 3
+require site-ok 10
+require chess-game 2
+require pluma-saved 3
+require terminal-ran 3
+require caja-browsed 3
+require eom-viewed 3
+require calc-used 3
+require local-copied 3
+require samba-copied 3
+require archive-made 3
+require theme-switched 3
+require unlocked 3

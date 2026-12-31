@@ -38,7 +38,7 @@
 # duplicate verdicts, analysis.txt) with build/soak/latest pointing at it and
 # summary.txt inside - the release gate's artefact.
 #
-# Usage: SOAK_MINUTES=60 bash scripts/vm/soak-gate.sh
+# Usage: SOAK_MINUTES=20 bash scripts/vm/soak-gate.sh (the release gate runs 20 minutes under load)
 #
 # Environment: SOAK_MINUTES (60, the soak length), SOAK_ISO (the release ISO;
 # defaults to build/iso, then the work directory's isos cache, then the
@@ -57,16 +57,22 @@ QMP_TYPE=$PROJECT_ROOT/scripts/vm/bench/qmp-type.py
 INSTALL_SH=$PROJECT_ROOT/scripts/vm/footprint/install.sh
 SINGLETONS=$PROJECT_ROOT/config/singleton-processes.txt
 BUDGETS=$PROJECT_ROOT/config/memory-budgets.txt
+WORKLOAD=$PROJECT_ROOT/config/soak-workload.txt
 LIFECYCLE=$PROJECT_ROOT/config/soak-service-lifecycle.txt
 SESSION=$SOAK/serial-session.py
 GUEST_SOAK=$SOAK/guest-soak.sh
 GUEST_SAMPLER=$SOAK/guest-sampler.sh
+GUEST_LOAD=$SOAK/guest-desktop-load.sh
 ANALYZE=$SOAK/analyze-soak.py
 REPORT_ROOT=$PROJECT_ROOT/build/soak
 
 SPACED_VERSION=$(<"$PROJECT_ROOT/VERSION")
 ISO_NAME=spaced-linux-$SPACED_VERSION-amd64.iso
 SOAK_MINUTES=${SOAK_MINUTES:-60}
+# 1 (default): the guest is used like a desktop for the whole soak (Brave with
+# the websites, Brutal Chess, Pluma, a terminal, Caja, Eye of MATE, the
+# calculator); 0 soaks an idle desktop.
+SOAK_DESKTOP_LOAD=${SOAK_DESKTOP_LOAD:-1}
 REUSE_DISK=${SOAK_REUSE_DISK:-1}
 KEEP_DISK=${SOAK_KEEP_DISK:-0}
 FREE_MIN_GB=${SOAK_FREE_MIN_GB:-20}
@@ -84,7 +90,7 @@ case "$SOAK_MINUTES" in (''|*[!0-9]*) echo "REFUSED: SOAK_MINUTES must be a numb
 (( SOAK_MINUTES >= 1 )) || { echo "REFUSED: SOAK_MINUTES must be at least 1" >&2; exit 2; }
 
 for path in "$QMP_TYPE" "$INSTALL_SH" "$SINGLETONS" "$BUDGETS" "$LIFECYCLE" \
-            "$SESSION" "$GUEST_SOAK" "$GUEST_SAMPLER" "$ANALYZE" \
+            "$SESSION" "$GUEST_SOAK" "$GUEST_SAMPLER" "$GUEST_LOAD" "$WORKLOAD" "$ANALYZE" \
             "$OVMF_CODE" "$OVMF_VARS"; do
     [ -f "$path" ] || { echo "REFUSED: missing rig file: $path" >&2; exit 2; }
 done
@@ -310,14 +316,22 @@ echo "== soak guest booting (4 GB, ${CPUS} vCPU, VNC :$VNC_PORT)"
 # steps all get generous timeouts because a loaded host slows the guest down. A
 # failure here is not the end of the gate: phase 3 still has to leave a
 # summary.txt behind, so the verdict is recorded and the run continues.
+# The desktop load installs Brave and Brutal Chess in the prepare step.
+LOAD_ARGS=()
+PREPARE_TIMEOUT=420
+if [ "$SOAK_DESKTOP_LOAD" = 1 ]; then
+    LOAD_ARGS=(--desktop-load "$GUEST_LOAD")
+    PREPARE_TIMEOUT=2400
+fi
 set +e
 python3 "$SESSION" \
     --serial "$RUN_DIR/serial.sock" \
     --user "$GUEST_USER" --password "$GUEST_PASSWORD" \
     --script "$GUEST_SOAK" --sampler "$GUEST_SAMPLER" \
+    ${LOAD_ARGS[@]+"${LOAD_ARGS[@]}"} \
     --minutes "$SOAK_MINUTES" \
     --printer-host 10.0.2.2 --printer-port "$PRINTER_PORT" --printer-name "$PRINTER_NAME" \
-    --boot-timeout 420 --prepare-timeout 420 \
+    --boot-timeout 420 --prepare-timeout "$PREPARE_TIMEOUT" \
     --soak-timeout "$(( (SOAK_MINUTES + 20) * 60 ))" --pull-timeout 900 \
     --out "$WORK_DIR/pulled"
 session_rc=$?
@@ -339,11 +353,14 @@ cp "$WORK_DIR/print.log" "$OUT_DIR/host-printer.log" 2>/dev/null || true
 cp "$CACHE_DIR/install.log" "$OUT_DIR/install.log" 2>/dev/null || true
 ln -sfn "$OUT_DIR" "$REPORT_ROOT/latest"
 
+WORKLOAD_ARGS=()
+[ "$SOAK_DESKTOP_LOAD" = 1 ] && WORKLOAD_ARGS=(--workload "$WORKLOAD")
 set +e
 python3 "$ANALYZE" \
     --guest "$OUT_DIR/guest" --budgets "$BUDGETS" --singletons "$SINGLETONS" \
     --lifecycle "$LIFECYCLE" --report "$OUT_DIR" --out "$OUT_DIR/summary.txt" \
-    --soak-minutes "$SOAK_MINUTES"
+    --soak-minutes "$SOAK_MINUTES" \
+    ${WORKLOAD_ARGS[@]+"${WORKLOAD_ARGS[@]}"}
 verdict=$?
 set -e
 if [ ! -s "$OUT_DIR/summary.txt" ]; then
