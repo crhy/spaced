@@ -62,14 +62,26 @@ session_env() {
     tr '\0' '\n' < "/proc/$pid/environ" |
         grep -E '^(DISPLAY|XAUTHORITY|DBUS_SESSION_BUS_ADDRESS|XDG_RUNTIME_DIR|XDG_DATA_DIRS|HOME|USER|LANG)=' | tr '\n' ' '
 }
+# Every user action is bounded (ACTION_TIMEOUT, default 120 s) so one stuck
+# program costs one round, not the soak; its errors land in actions.log.
 as_user() {
     # shellcheck disable=SC2046  # the session environment is a list of words
-    runuser -u "$U" -- env $(session_env) "$@"
+    timeout -k 5 "${ACTION_TIMEOUT:-120}" runuser -u "$U" -- env $(session_env) "$@" 2>> "$DIR/actions.log"
 }
-window_of() { # window_of CLASS SECONDS -> window id
-    local _i
+window_of() { # window_of CLASS SECONDS -> the newest visible window id
+    local _i id
     for _i in $(seq 1 "$2"); do
-        as_user xdotool search --onlyvisible --class "$1" 2>/dev/null | tail -n1 && return 0
+        id=$(ACTION_TIMEOUT=10 as_user xdotool search --onlyvisible --class "$1" | tail -n1)
+        [ -n "$id" ] && { echo "$id"; return 0; }
+        sleep 1
+    done
+    return 1
+}
+brave_window() { # Brave's main window: the visible one whose name ends in "Brave"
+    local _i id
+    for _i in $(seq 1 "$1"); do
+        id=$(ACTION_TIMEOUT=10 as_user xdotool search --onlyvisible --name 'Brave$' | tail -n1)
+        [ -n "$id" ] && { echo "$id"; return 0; }
         sleep 1
     done
     return 1
@@ -200,8 +212,10 @@ real_samba_ok() {
     local ip=$1 shares share n browsed=none
     shares=$(LC_ALL=C smbclient -N -g -L "$ip" 2>/dev/null | awk -F'|' '$1=="Disk" && $2 !~ /\$$/ && $2 != "nobody" {print $2}')
     for share in $(printf '%s\n' "$shares" | grep -x -m1 Public; printf '%s\n' "$shares" | grep -v -x Public | head -n2); do
-        n=$(as_user bash -c "gio mount --anonymous 'smb://$ip/$share' >/dev/null 2>&1; gio list 'smb://$ip/$share/' 2>/dev/null | wc -l")
-        if [ "${n:-0}" -gt 0 ]; then browsed="$share($n)"; break; fi
+        # A share that opens and lists counts, even when it is empty.
+        if n=$(as_user bash -c "gio mount --anonymous 'smb://$ip/$share' >/dev/null 2>&1; gio list 'smb://$ip/$share/' > ~/.soak-list && wc -l < ~/.soak-list"); then
+            browsed="$share(${n:-0} entries)"; break
+        fi
     done
     DETAIL="host=$ip shares=$(printf '%s\n' "$shares" | grep -c . || true) browsed=$browsed"
     [ -n "$shares" ] && [ "$browsed" != none ]
@@ -268,6 +282,9 @@ run_load() {
     # and a package refresh through the Spaced Update helper.
     (
         dev=$(findmnt -no SOURCE /)
+        # The first-boot "Fresh install" snapshot may still be running: wait for
+        # it, as Spaced Update does, instead of colliding with its lock.
+        for _w in $(seq 1 120); do pgrep -x timeshift >/dev/null || break; sleep 5; done
         if timeout 1200 timeshift --create --comments "Spaced soak" --tags O --snapshot-device "$dev" \
                 --rsync --yes --scripted --quiet >> "$DIR/timeshift.log" 2>&1; then
             snap=$(timeshift --list --snapshot-device "$dev" 2>/dev/null | grep -F 'Spaced soak' |
@@ -290,13 +307,13 @@ run_load() {
     ) &
     as_user setsid -f flatpak run com.brave.Browser --no-first-run --no-default-browser-check \
         --new-window "${SITES[@]}" </dev/null >/dev/null 2>&1
-    if win=$(window_of brave 180); then log "brave-window $win"; else log "brave-missing"; fi
+    if win=$(brave_window 180); then log "brave-window $win"; else log "brave-missing"; fi
     while [ "$(date +%s)" -lt "$end" ]; do
         round=$((round + 1))
         # Every site once per round: next tab, reload, read the title.
         for _ in "${SITES[@]}"; do
             [ "$(date +%s)" -lt "$end" ] || break
-            win=$(window_of brave 5) || { log "brave-missing"; break; }
+            win=$(brave_window 10) || { log "brave-missing"; break; }
             as_user xdotool windowactivate --sync "$win" key --clearmodifiers ctrl+Tab >/dev/null 2>&1
             sleep 1
             as_user xdotool key --clearmodifiers F5 >/dev/null 2>&1
@@ -344,7 +361,7 @@ run_load() {
             log "local-copy-failed"
         fi
         t_share=$(date +%s.%N)
-        if as_user bash -c "gio mount --anonymous $SHARE_URI >/dev/null 2>&1; gio info $SHARE_URI >/dev/null &&
+        if ACTION_TIMEOUT=300 as_user bash -c "gio mount --anonymous $SHARE_URI 2>&1 | grep -v -i 'already mounted' >&2; gio info $SHARE_URI >/dev/null &&
                 gio mkdir $SHARE_URI/round-$round && gio copy ~/soak-files/* $SHARE_URI/round-$round/ &&
                 mkdir -p ~/soak-back && gio copy $SHARE_URI/round-$round/* ~/soak-back/ &&
                 (cd ~/soak-back && sha256sum -c --quiet ../soak-files.sha256) &&
@@ -360,8 +377,8 @@ run_load() {
         fi
         # An archive made and unpacked in Engrampa.
         # shellcheck disable=SC2016  # expanded by the user's own shell
-        if as_user bash -c 'rm -rf ~/soak.tar.gz ~/soak-unpacked; engrampa --add-to=$HOME/soak.tar.gz ~/soak-files >/dev/null 2>&1 &&
-                mkdir -p ~/soak-unpacked && engrampa --extract-to=$HOME/soak-unpacked ~/soak.tar.gz >/dev/null 2>&1 &&
+        if as_user bash -c 'rm -rf ~/soak.tar.gz ~/soak-unpacked; engrampa --add-to=$HOME/soak.tar.gz ~/soak-files </dev/null &&
+                mkdir -p ~/soak-unpacked && engrampa --force --extract-to=$HOME/soak-unpacked ~/soak.tar.gz </dev/null &&
                 (cd ~/soak-unpacked/soak-files && sha256sum -c --quiet ../../soak-files.sha256) &&
                 rm -rf ~/soak.tar.gz ~/soak-unpacked' >/dev/null 2>&1; then
             log "archive-made"
