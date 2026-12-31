@@ -286,7 +286,7 @@ run_undo_apply_job() {
 }
 
 packages_list() {
-    guest_ssh "dpkg-query -W -f='\${Package} \${Version} \${db:Status-Status}'" \
+    guest_ssh "dpkg-query -W -f='\${Package} \${Version} \${db:Status-Status}\n'" \
         | LC_ALL=C sort
 }
 

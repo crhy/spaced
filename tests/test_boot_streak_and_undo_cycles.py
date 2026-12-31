@@ -52,6 +52,11 @@ class UndoCycleTests(unittest.TestCase):
     def test_home_files_must_be_unchanged_after_every_undo(self):
         self.assertIn('cmp -s "$OUT/home-before.sha256" "$OUT/home-after$C.sha256"', self.text)
 
+    def test_the_package_list_has_one_package_per_line(self):
+        # It was one long line: the comparison held, but the count read 1 and
+        # a diff would show nothing useful.
+        self.assertIn("\\${db:Status-Status}\\n'", self.text)
+
     def test_the_first_cycle_keeps_the_gate_log_names(self):
         self.assertIn('[ "$CYCLE" -eq 1 ] || C="-c$CYCLE"', self.text)
 
