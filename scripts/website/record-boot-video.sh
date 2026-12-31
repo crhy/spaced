@@ -20,7 +20,9 @@ OUT_DIR/spaced-boot-poster.jpg and OUT_DIR/timeline.txt (when the desktop was
 ready and when each theme was asked for).
 
 Settings: SPACED_VIDEO_THEMES (space-separated GTK theme names, default a
-six-theme tour), SPACED_VIDEO_HOLD (seconds per theme, default 3.2),
+four-theme tour with four different panels), SPACED_VIDEO_HOLD (seconds
+per theme, default 5.5: a switch lands ~2 s after it is asked and the dock
+can follow ~1.6 s later, #678),
 SPACED_VIDEO_SSH_PORT (2249).
 USAGE
 }
@@ -35,8 +37,8 @@ python3 -c 'import PIL' 2>/dev/null || { echo "python3-pil is required" >&2; exi
 
 USER_NAME=${SPACED_VIDEO_USER:-tester}
 SSH_PORT=${SPACED_VIDEO_SSH_PORT:-2249}
-HOLD=${SPACED_VIDEO_HOLD:-3.2}
-THEMES=${SPACED_VIDEO_THEMES:-"Spaced-Win11-Light Spaced-MacOS Spaced-Hyprland Spaced-WinXP Spaced-Mint Spaced-Clear"}
+HOLD=${SPACED_VIDEO_HOLD:-5.5}
+THEMES=${SPACED_VIDEO_THEMES:-"Spaced-MacOS Spaced-Ubuntu Spaced-Hyprland Spaced-WinXP"}
 ROOT_PASSWORD=${SPACED_LIVE_ROOT_PASSWORD:-spaced}
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
