@@ -123,6 +123,19 @@ REKEYED_EXPLAIN = ('Hibernation kernel: supported\n'
                    'Reason: Swap is re-keyed at every boot (a random key in crypttab): resume can never work.\n')
 
 
+class FakePower:
+    """MATE's power settings, holding only the critical battery action."""
+
+    def __init__(self, action):
+        self.action = action
+
+    def get_string(self, _key):
+        return self.action
+
+    def set_string(self, _key, value):
+        self.action = value
+
+
 class Recorder:
     """Records the commands the dialog runs; never runs anything real.
     failures maps a command basename to a (returncode, stderr) result."""
@@ -211,8 +224,8 @@ class ParseTests(unittest.TestCase):
 # Gtk.init_check() returns (bool, argv): the tuple itself is always truthy.
 @unittest.skipUnless(Gtk.init_check()[0], 'requires a display (Gtk.init_check)')
 class WindowTests(unittest.TestCase):
-    def build(self, recorder, status=READY_STATUS, explain=READY_EXPLAIN):
-        window, widgets = ui.build_window(status, explain, run=recorder)
+    def build(self, recorder, status=READY_STATUS, explain=READY_EXPLAIN, power=None):
+        window, widgets = ui.build_window(status, explain, run=recorder, power=power)
         return window, widgets
 
     def spin_until(self, predicate, timeout=10.0):
@@ -229,6 +242,30 @@ class WindowTests(unittest.TestCase):
         self.assertTrue(widgets['hibernate_button'].get_visible())
         self.assertFalse(widgets['setup_button'].get_visible())
         self.assertIn('Hibernation is ready.', widgets['hibernation_label'].get_text())
+
+    def test_critical_battery_hibernates_only_when_chosen(self):
+        power = FakePower('shutdown')
+        _window, widgets = self.build(Recorder(), power=power)
+        check = widgets['critical_check']
+        self.assertTrue(check.get_visible())
+        self.assertFalse(check.get_active())
+        check.set_active(True)
+        self.assertEqual(power.action, 'hibernate')
+        check.set_active(False)
+        self.assertEqual(power.action, 'shutdown')
+
+    def test_opening_the_dialog_keeps_another_critical_action(self):
+        power = FakePower('suspend')
+        self.build(Recorder(), power=power)
+        self.assertEqual(power.action, 'suspend')
+
+    def test_critical_hibernate_that_cannot_work_is_undone_and_reported(self):
+        power = FakePower('hibernate')
+        recorder = Recorder(explain=RESUME_MISSING_EXPLAIN)
+        _window, widgets = self.build(recorder, explain=RESUME_MISSING_EXPLAIN, power=power)
+        self.assertFalse(widgets['critical_check'].get_visible())
+        self.assertEqual(power.action, 'shutdown')
+        self.assertIn('shuts the computer down', widgets['hibernation_label'].get_text())
 
     def test_hibernate_click_runs_loginctl(self):
         recorder = Recorder()

@@ -111,5 +111,10 @@ favourites=['caja.desktop', 'mate-terminal.desktop', 'pluma.desktop', 'mate-calc
 
 # Laptops dimmed the screen after 10 seconds without input (#667), far too
 # soon for reading. A minute on battery; on the charger MATE does not dim.
+# MATE hibernates on a critical or sleeping battery, which a fresh install
+# cannot do: its only swap is zram (#683). The battery settings dialog offers
+# hibernation for a critical battery once it is set up.
 [org.mate.power-manager]
 idle-dim-time=60
+action-critical-battery='shutdown'
+action-sleep-type-battery='suspend'

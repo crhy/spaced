@@ -19,7 +19,7 @@ from pathlib import Path
 
 import gi
 gi.require_version('Gtk', '3.0')
-from gi.repository import GLib, Gtk
+from gi.repository import Gio, GLib, Gtk
 
 LIB = Path(__file__).resolve().parent
 
@@ -99,9 +99,18 @@ def command_error(result):
     return text or f'The command failed (exit {result.returncode}).'
 
 
-def build_window(status_text, explain_text, run=subprocess.run):
+def power_settings():
+    """MATE's power settings, or None where mate-power-manager is absent."""
+    source = Gio.SettingsSchemaSource.get_default()
+    if source is None or source.lookup('org.mate.power-manager', True) is None:
+        return None
+    return Gio.Settings.new('org.mate.power-manager')
+
+
+def build_window(status_text, explain_text, run=subprocess.run, power=None):
     """The dialog itself; status_text/explain_text are the two tool reports.
-    run is the subprocess runner (tests record calls with a fake)."""
+    run is the subprocess runner (tests record calls with a fake); power holds
+    MATE's power settings."""
     status = parse_report(status_text)
     explain = parse_report(explain_text)
     plan = hibernation_plan(explain)
@@ -153,6 +162,30 @@ def build_window(status_text, explain_text, run=subprocess.run):
         widget.set_no_show_all(True)
         widget.set_visible(shown)
 
+    # The default is to shut down, which always works (#683). Hibernating is
+    # offered only where it works, and a choice that stopped working is undone.
+    critical_check = Gtk.CheckButton(label='Hibernate when the battery is nearly empty')
+    critical_check.set_no_show_all(True)
+    outer.pack_start(critical_check, False, False, 0)
+
+    def refresh_critical(new_plan, new_status):
+        if power is None or new_status.get('Battery', 'none') == 'none':
+            critical_check.hide()
+            return
+        ready = new_plan['action'] == 'hibernate'
+        if not ready and power.get_string('action-critical-battery') == 'hibernate':
+            power.set_string('action-critical-battery', 'shutdown')
+            hibernation_label.set_text(
+                new_plan['reason'] + ' A nearly empty battery now shuts the computer down.')
+        critical_check.set_active(power.get_string('action-critical-battery') == 'hibernate')
+        critical_check.set_visible(ready)
+
+    def on_critical(_button):
+        wanted = 'hibernate' if critical_check.get_active() else 'shutdown'
+        current = power.get_string('action-critical-battery')
+        if (wanted == 'hibernate') != (current == 'hibernate'):
+            power.set_string('action-critical-battery', wanted)
+
     def refresh():
         status_text_new = run_capture([tool('spaced-battery-status')])
         explain_text_new = run_capture([tool('spaced-hibernation-setup'), '--explain'])
@@ -167,6 +200,7 @@ def build_window(status_text, explain_text, run=subprocess.run):
             limit_entry.set_text(end.rstrip('%'))
         hibernate_button.set_visible(new_plan['action'] == 'hibernate')
         setup_button.set_visible(new_plan['action'] == 'setup')
+        refresh_critical(new_plan, new_status)
 
     def run_capture(argv):
         result = run(argv, capture_output=True, text=True, timeout=30)
@@ -226,20 +260,23 @@ def build_window(status_text, explain_text, run=subprocess.run):
     limit_off.connect('clicked', on_limit_off)
     hibernate_button.connect('clicked', on_hibernate)
     setup_button.connect('clicked', on_setup)
+    refresh_critical(plan, status)
+    critical_check.connect('toggled', on_critical)
 
     widgets = {'window': window, 'battery_label': battery_label,
                'limit_label': limit_label, 'limit_entry': limit_entry,
                'limit_on': limit_on, 'limit_off': limit_off,
                'hibernation_label': hibernation_label,
                'hibernate_button': hibernate_button,
-               'setup_button': setup_button}
+               'setup_button': setup_button,
+               'critical_check': critical_check}
     return window, widgets
 
 
 def main():
     status = run_capture([tool('spaced-battery-status')])
     explain = run_capture([tool('spaced-hibernation-setup'), '--explain'])
-    window, _widgets = build_window(status, explain)
+    window, _widgets = build_window(status, explain, power=power_settings())
     window.connect('destroy', Gtk.main_quit)
     window.show_all()
     Gtk.main()
