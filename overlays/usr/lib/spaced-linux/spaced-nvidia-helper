@@ -419,6 +419,7 @@ install_prerequisites() {
         dconf-cli
         compiz
         compiz-mate
+        patch
     )
     status "Checking required Devuan packages"
     for package in "${packages[@]}"; do
@@ -546,6 +547,42 @@ install_driver_packages() {
     dkms autoinstall -k "$KERNEL" || warning "DKMS reported an error; module verification will decide whether rollback is required."
     depmod -a "$KERNEL"
     record_new_nvidia_packages
+}
+
+# Since Linux 7.3 NVIDIA's drivers before 620.85.02 silently keep an idle
+# laptop card powered on, about 4.5 W (#598). Apply NVIDIA's own fix
+# (open-gpu-kernel-modules #1512) and rebuild. DKMS then uses the fixed source
+# for later kernels too. The driver works without it, so a failure here puts
+# the original source back and says so instead of stopping the installation.
+fix_runtime_d3() {
+    local fix=/usr/share/spaced-linux/nvidia/rtd3-linux-7.3.patch
+    local source version saved file
+    local files=(kernel-open/nvidia/nv-pci.c kernel-open/nvidia/nvidia.Kbuild)
+    for source in /usr/src/nvidia-[0-9]*; do
+        [ -f "$source/${files[0]}" ] || continue
+        version="${source##*/nvidia-}"
+        ! grep -q userspace_init_fs "$source/${files[0]}" || continue
+        ! dpkg --compare-versions "$version" ge 620.85.02 || continue
+        if ! patch --dry-run -s -F0 -p1 -d "$source" < "$fix" >/dev/null 2>&1; then
+            if dpkg --compare-versions "$KERNEL" ge 7.3; then
+                warning "NVIDIA $version cannot power off an idle laptop card on Linux $KERNEL, and the fix does not fit this version. The driver works, but battery life is shorter."
+            fi
+            continue
+        fi
+        status "Fixing idle power-off in NVIDIA $version"
+        saved="$(mktemp -d)"
+        for file in "${files[@]}"; do cp -p "$source/$file" "$saved/"; done
+        if ! { patch -s -F0 -p1 -d "$source" < "$fix" && rebuild_driver "$version"; }; then
+            for file in "${files[@]}"; do cp -p "$saved/${file##*/}" "$source/$file"; done
+            rebuild_driver "$version" || true   # verify_modules_on_disk decides
+            warning "The idle power-off fix for NVIDIA $version could not be built. The original driver is back; an idle laptop card may stay powered on."
+        fi
+        rm -rf "$saved"
+    done
+}
+
+rebuild_driver() {
+    dkms build "nvidia/$1" -k "$KERNEL" --force && dkms install "nvidia/$1" -k "$KERNEL" --force
 }
 
 # NVIDIA's packages build nvidia.ko and so on. Devuan's own driver, which GTX
@@ -811,6 +848,7 @@ install_system() {
     trap 'unexpected_failure $? $LINENO' ERR
     install_official_repository
     install_driver_packages
+    fix_runtime_d3
     verify_modules_on_disk
     neutralize_nvidia_blacklists
     write_nvidia_policy

@@ -59,6 +59,15 @@
 - Compiz starts with about half the work: each setting is looked up once in its metadata instead of searching the whole file for every option (about 100 ms less CPU at login), and X errors are logged instead of silently dropped, each kind once and then at 10, 100, 1000. This is a rebuilt `compiz` (`2:0.8.18-9+spaced27.1`); 80 of 80 panel logins kept every applet (#601).
 - The release gate is faster and checks more: its steps run in four lanes side by side; it adds the multi-user check, three consecutive boots of an installed system (#659) and two update-and-undo cycles with unchanged home files (#660); and the soak is 20 minutes of a desktop in use instead of an idle hour: Brave with the Spaced websites, Brutal Chess, Pluma, Samba and local file copies, archives, theme and dock switches, a lock and unlock, a Timeshift snapshot, printing, the real printers and Samba shares on the network, and checks for bugs that shipped before (#601, #594, #398, #513, #436, #540, #442, #583, #363).
 - `spaced-mirrors` can show and change the Devuan mirror too (#451): `show` prints the Devuan source and its mirror, and `set-devuan URL` rewrites only the Devuan `ceres` source URI (http/https, ending in `/merged`), leaving every other repository alone; documented in `docs/user/MIRRORS.md`.
+- Themes get matching icon sets, and Linux Mint, Android and Hyprland get their own Compiz keys and window snapping (#680). Shortcuts you already use for something else are left alone.
+- The cube's sky, blur, window opacity and Compiz settings follow every theme again (#685). After Mac OS X, Android or Hyprland they stayed as they were until the next login, which showed as a plain white sky: the switcher replaced the settings file that the running Compiz was watching.
+- The Bluetooth, network and battery icons in the panel have one size that matches the other icons (#681). The speaker icon stays as it was.
+- Spaced Update scrolls only its package list, never the whole page (#682).
+- PrtSc takes a screenshot on laptops where it sends Super+Shift+S while Fn Lock is on (#686), such as the IdeaPad Gaming 3. Print, Alt+Print and Shift+Print work as before.
+- "Touchpad disabled" shows up again when the touchpad key turns it off (#687). Only "Touchpad enabled" did: the keyboard tables of xkb-data 2.48 lose that key.
+- At a nearly empty battery Spaced shuts down cleanly instead of trying to hibernate, which a default install cannot do (#683). Battery settings offers hibernation once it is set up.
+- Spaced's background watchers end together with their session instead of piling up after each login (#684).
+- NVIDIA laptop cards turn themselves off again on Linux 7.3 (#689): 7.9 W instead of 12.5 W at an idle desktop on an RTX 3050 Ti laptop. Spaced's driver installer applies NVIDIA's own correction while the packaged driver lacks it, and says so if it cannot.
 
 ## 12.26.4 - 2026-12-23
 

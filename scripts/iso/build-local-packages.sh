@@ -259,7 +259,7 @@ inject_brisk_icons() {
     local icon_theme menu_theme
     for icon_theme in "$stage"/usr/share/icons/Spaced-Icons-*; do
         [ -d "$icon_theme" ] || continue
-        case $(sed -n 's/^Inherits=\(Spaced-Menu-On-[^,]*\).*/\1/p' "$icon_theme/index.theme") in
+        case $(sed -n 's/^Inherits=\(.*,\)\{0,1\}\(Spaced-Menu-On-[^,]*\).*/\2/p' "$icon_theme/index.theme") in
             Spaced-Menu-On-Dark) menu_theme=Spaced-Menu-On-Dark ;;
             Spaced-Menu-On-Light) menu_theme=Spaced-Menu-On-Light ;;
             *) echo "Cannot determine Brisk icon surface for $icon_theme" >&2; exit 1 ;;

@@ -119,3 +119,14 @@ no entry stays open.
 608|cd tests && python3 -B -m unittest -q test_appearance_launcher test_theme_previews
 605|cd tests && python3 -B -m unittest -q test_patch_guards test_patched_upstream
 621|cd tests && python3 -B -m unittest -q test_spaced_workspaces_live test_spaced_themer
+
+# 1.27: found while testing the release candidate on a laptop.
+680|cd tests && python3 -B -m unittest -q test_compiz_theme_motion test_theme_quality
+681|cd tests && python3 -B -m unittest -q test_theme_quality
+682|cd tests && xvfb-run -a python3 -B -m unittest -q test_window_fits
+683|cd tests && python3 -B -m unittest -q test_critical_battery
+684|cd tests && python3 -B -m unittest -q test_session_end
+685|cd tests && python3 -B -m unittest -q test_hot_corner test_migrate_desktop_guard
+686|cd tests && python3 -B -m unittest -q test_migrate_desktop_guard
+687|cd tests && python3 -B -m unittest -q test_touchpad_off_message
+689|cd tests && python3 -B -m unittest -q test_nvidia_runtime_d3

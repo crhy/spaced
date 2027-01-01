@@ -348,3 +348,19 @@ This follow-up ships in the `12.26.2-4` settings package revision (an APT
 package revision, not a new ISO). #479 stays closed; #484 stays open pending
 reproduction/acceptance on the reporter's affected machine, so neither is
 closed by this implementation alone.
+
+### Compiz stops following its settings file (#685, 1.27)
+
+libcompizconfig watches `~/.config/compiz/compizconfig/Default.ini` itself, not
+its folder. Replacing the file (temporary file plus rename) ends that watch:
+the running Compiz then ignores every later change until the next login and
+logs nothing. Write into the existing file instead. `spaced-switch-theme` (the
+hot corner of top-panel themes) and `migrate-desktop.py` did it wrong; tests
+compare the inode before and after. To diagnose it, compare the `ino:` values in
+`/proc/<compiz pid>/fdinfo/*` with `stat -c %i` of the file (hexadecimal there).
+
+### Tray icon sizes (#681, 1.27)
+
+Status icons round the tray's height to an icon size in two different ways. A
+tray 24 to 28 px high makes both choose 24. Each theme's `gtk.css` sets that
+with `na-tray-applet grid { padding }` according to its panel size.
