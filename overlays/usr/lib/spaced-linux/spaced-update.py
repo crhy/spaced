@@ -1325,7 +1325,9 @@ class LogPanel(Gtk.Expander):
         self.copy_button.connect("clicked", self._copy_log)
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         content.pack_start(self.copy_button, False, False, 0)
-        content.pack_start(make_scroller(self.view, min_height=180), True, True, 0)
+        # The page around the log is its one scroll area (#682): a scroller of
+        # its own here put a second bar beside the page's.
+        content.pack_start(self.view, True, True, 0)
         self.add(content)
 
     def _copy_log(self, button):

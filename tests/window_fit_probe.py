@@ -80,6 +80,7 @@ def main():
             app.listbox.add(MODULE.UpdateRow(
                 {"kind": "apt", "name": f"package-{number}", "cur": "1", "new": "2"}, lambda *_: None))
         app.listbox.show_all()
+        app.back_button.show()
         app.content_stack.set_visible_child_name("list")
         GLib.timeout_add(500, report_list)
         return False
@@ -92,6 +93,20 @@ def main():
             widget = widget.get_parent()
         return found
 
+    def scroll_bars(widget):
+        """The scroll bars a page actually paints, its own and any nested."""
+        found = []
+        pending = [widget]
+        while pending:
+            node = pending.pop()
+            if isinstance(node, Gtk.ScrolledWindow):
+                bar = node.get_vscrollbar()
+                if node.get_mapped() and bar.get_mapped():
+                    found.append(node)
+            if hasattr(node, "get_children"):
+                pending.extend(node.get_children())
+        return found
+
     def report_list():
         # Issue #682: a long package list scrolls by itself, never the page.
         around = scrollers_around(app.listbox)
@@ -100,13 +115,46 @@ def main():
         check(adjustment.get_upper() > adjustment.get_page_size(), "the package list scrolls")
         check(adjustment.get_page_size() >= 60,
               f"{adjustment.get_page_size():.0f} px of the package list visible")
+        bars = scroll_bars(app)
+        check(len(bars) == 1, f"{len(bars)} scroll bars on the updates page")
+        measure("updates")
+        app.content_stack.set_visible_child_name("progress")
+        GLib.timeout_add(800, report_progress)
+        return False
+
+    def report_progress():
+        # Issue #682: the installing page shows its log in one scroll area too.
+        bars = scroll_bars(app)
+        check(len(bars) == 1, f"{len(bars)} scroll bars on the progress page")
+        adjustment = bars[0].get_vadjustment()
+        adjustment.set_value(adjustment.get_upper() - adjustment.get_page_size())
+        GLib.timeout_add(300, report_progress_end)
+        return False
+
+    def report_progress_end():
+        # The page is the one scroll area, so its last button is reached by
+        # scrolling it (issue #494 keeps the action row of the page visible).
+        inside, pos = button_inside_window(app, app.back_button)
+        check(inside, f"progress tab back button inside the window at {pos}")
         measure("updates")
         app.tabs.set_visible_child_name("os")
-        GLib.timeout_add(200, report_os)
+        app.os_tab.details.set_expanded(True)
+        for number in range(30):
+            app.os_tab.details.append(
+                f"libqt6networks 6.11.2+dfsg-10 -> 6.11.2+dfsg-10+b1 ({number})")
+        GLib.timeout_add(800, report_os)
         return False
 
     def report_os():
         measure("os")
+        # Issue #682: the release page scrolls its log, never the page around it.
+        bars = scroll_bars(app.os_tab)
+        check(len(bars) == 1, f"{len(bars)} scroll bars on the OS release page")
+        around = scrollers_around(app.os_tab.details.view)
+        check(len(around) == 1, f"{len(around)} scroll area around the release log")
+        adjustment = around[0].get_vadjustment()
+        check(adjustment.get_upper() > adjustment.get_page_size(),
+              "the release log scrolls")
         if not failures:
             print("PROBE_ALL_OK")
         Gtk.main_quit()
