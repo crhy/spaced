@@ -74,7 +74,7 @@ class Palette:
     spaced_family_style module so the GPU and Sound managers never drift."""
 
 
-# The navy family tokens, single-sourced in spaced_family_style.
+# The family tokens, single-sourced in spaced_family_style.
 DARK = family.DARK
 LIGHT = family.LIGHT
 
@@ -88,18 +88,12 @@ def _light(c):
 
 
 def palette_from_gtk(context):
-    """Navy on every dark desktop theme, light tokens on a light one - exactly
-    like Spaced Monitor (spaced_monitor/theme.py). Only dark/light is read from
-    the desktop; the family navy card/page/band, the cyan accent and the pill
-    colours are fixed, because a grey card is wrong in every dark theme (issue
-    #426 review, G1)."""
+    """The colours of the desktop theme (shared with the Sound Manager)."""
     def lookup(name):
         found, rgba = context.lookup_color(name)
         return (rgba.red, rgba.green, rgba.blue) if found else None
 
-    bg = lookup('theme_bg_color')
-    dark = (family.lightness(bg) < 0.5) if bg is not None else True
-    return family.palette_for(dark)
+    return family.palette_from_theme(lookup)
 
 
 def _css_colour(c):
@@ -120,7 +114,7 @@ def build_css(p):
     ink = _css_colour(p.accent_ink)
     return f"""
 window, .background {{ background-color: {w}; color: {text}; font-size: 13px; }}
-/* The page area behind the cards is the navy page token, not the GTK theme's
+/* The page area behind the cards is the page token, not the GTK theme's
    grey base colour: scrolledwindow/viewport/stack all paint the family bg. */
 scrolledwindow, viewport, stack, stack > box, .page {{ background-color: {w}; }}
 .band {{ background-color: {band}; border-bottom: 1px solid {border}; }}

@@ -68,7 +68,7 @@ FROSTED_THEME_IDS = frozenset({"hyprland", "hyprspaced", "spaced-clear"})
 # Themes whose original blurs what is behind the menu (#619): Aero glass,
 # Windows 11 acrylic, Launchpad and GNOME's overview over the wallpaper.
 GLASS_MENU_THEME_IDS = frozenset({"win7", "win7-aero-dark", "win11-light", "win11-dark",
-                                  "macos", "ubuntu"})
+                                  "macos", "ubuntu", "android"})
 CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
                           "spaced")
 BLUR_MARKER = os.path.join(CONFIG_DIR, "hyprland-enabled-blur")

@@ -30,7 +30,8 @@ class MenuGlassTests(unittest.TestCase):
 
     def test_glass_originals_get_blur(self):
         glass = load().GLASS_MENU_THEME_IDS
-        for theme in ("win7", "win7-aero-dark", "win11-light", "win11-dark", "macos", "ubuntu"):
+        for theme in ("win7", "win7-aero-dark", "win11-light", "win11-dark", "macos", "ubuntu",
+                      "android"):
             self.assertIn(theme, glass)
         for theme in ("winxp", "mint", "win311", "geoworks"):
             self.assertNotIn(theme, glass)
@@ -39,7 +40,7 @@ class MenuGlassTests(unittest.TestCase):
         # Without a compositor an alpha background would draw over black.
         for theme, layout in (("Spaced-Win7", "win7"), ("Spaced-Win11-Light", "win11"),
                               ("Spaced-Win11-Dark", "win11"), ("Spaced-MacOS", "macos"),
-                              ("Spaced-Ubuntu", "ubuntu")):
+                              ("Spaced-Ubuntu", "ubuntu"), ("Spaced-Android", "android")):
             css = (THEMES / theme / "gtk-3.0/gtk.css").read_text(encoding="utf-8")
             with self.subTest(theme=theme):
                 self.assertIn(f"window.brisk-menu.brisk-layout.{layout}.composited {{", css)

@@ -260,6 +260,32 @@ class WcagContrastTests(unittest.TestCase):
                         name, "dark" if dark else "light", ratio))
 
 
+class ThemePaletteTests(unittest.TestCase):
+    """The GPU and Sound managers have the colours of the desktop theme."""
+
+    def palettes(self):
+        import spaced_family_style as family
+        for css in sorted((ROOT / "overlays/usr/share/themes").glob("Spaced-*/gtk-3.0/gtk.css")):
+            colours = dict(re.findall(r"@define-color (\w+) (#\w{6});", css.read_text()))
+            lookup = lambda name: family._hex(colours[name]) if name in colours else None
+            yield css.parts[-3], colours, family.palette_from_theme(lookup), family
+
+    def test_every_theme_gives_its_own_colours(self):
+        for theme, colours, pal, family in self.palettes():
+            with self.subTest(theme=theme):
+                self.assertEqual(colours["theme_bg_color"], family.css_colour(pal.window))
+                self.assertEqual(colours["theme_fg_color"], family.css_colour(pal.text))
+        red, green, blue = {t: p for t, _, p, _ in self.palettes()}["Spaced-Based"].accent
+        self.assertGreater(red, 2 * max(green, blue))  # blue in a crimson desktop
+
+    def test_every_theme_can_be_read(self):
+        for theme, _, pal, family in self.palettes():
+            pairs = family.contrast_pairs(pal) + [("muted", pal.muted, pal.card), ("text", pal.text, pal.card)]
+            for name, text, fill in pairs:
+                with self.subTest(theme=theme, pair=name):
+                    self.assertGreaterEqual(family.contrast_ratio(text, fill), 4.5)
+
+
 class RenderedScreensNavyTests(unittest.TestCase):
     """The screens must be the navy family, never a grey desktop theme."""
 

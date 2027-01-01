@@ -8,17 +8,10 @@ roll off instead of clipping.  Every render ships two sizes: the 16384x8192
 picture at the output path and an 8192x4096 <stem>-8k.jpg sibling that weak
 graphics fall back to (task r1262s 3c).
 
-The pure-sky files' empty lower half becomes a sea of cloud tops seen from
-above (task r1262t 2): NOT a mirror of the upper sky.  The upper sky is
-sampled below the horizon with its azimuth rotated (SEA_AZIMUTH_SHIFT) and
-re-elevated from the horizon up to SEA_NADIR_ELEV degrees along the depth
-curve t ** SEA_ELEV_CURVE, so detail compresses towards the nadir like the
-view down from altitude.  The lower half's brightest pixels are capped below
-the upper sky's glare threshold - the sun's compressed glow reads as the
-sunlit side of the sea - so no second sun lands below the horizon; a sun-side
-lighting lifts the side facing the sun; and a haze blend at the horizon join
-keeps the seam soft and blue.  (Task r1262s 3b's mirrored underside read as a
-reflecting lake with an upside-down sun - rhY/Claude review 2026-12-12.)
+The sky goes all the way round: no horizon and nothing mirrored below it (rhY,
+2027-01-01: "just blue sky and clouds").  sky_all_round() opens the photographed
+upper half up over the sphere, and closes the bottom with the sky overhead,
+turned to another side; the two fade into each other below the middle.
 
 The 16k Radiance .hdr is decoded with the embedded RLE reader (no OpenEXR
 needed) and downloaded into the repo's ignored build/ folder on first use;
@@ -29,8 +22,12 @@ field only in the clear gaps.  --bright (task r1262s 3) raises the exposure
 anchor and the saturation lift so the sky is a saturated mid-blue day sky
 with white cumulus, without touching the night path.
 
+--look names how each shipped picture is opened up (LOOKS).  --from takes the
+finished upper half of an earlier picture in place of the HDRI.
+
 Usage: scripts/render-skybox-sky.py <polyhaven-id> <out-16k.jpg> [--night]
-                                    [--bright] [--preview PATH]
+                                    [--bright] [--look NAME] [--from PICTURE]
+                                    [--preview PATH]
 """
 
 import argparse
@@ -70,43 +67,20 @@ BRIGHT_SATURATION = 2.4
 HORIZON_LIFT = 0.8
 HORIZON_DEEPEN = 18.0  # degrees of elevation the extra lift reaches over
 
-# The lower half of a pure-sky file becomes a sea of cloud tops seen from
-# above (task r1262t 2).  SEA_HAZE_BAND is the band of sky just above the
-# horizon whose per-column colour is the haze the join blends into.  The
-# underside samples the upper sky rotated by SEA_AZIMUTH_SHIFT of the width
-# in azimuth and re-elevated from SEA_HORIZON_ELEV to SEA_NADIR_ELEV degrees
-# along t ** SEA_ELEV_CURVE (detail compresses towards the nadir); the
-# bright grade leaves the lowest few degrees of sky purple-ish (measured
-# hue 225-227 at elevation 0-5 deg on win7-clouds), so the underside starts
-# at SEA_HORIZON_ELEV = 6 deg where the sky is blue again.  Underside pixels
-# brighter than SEA_GLARE_CAP of the upper sky's p99.9 are compressed into
-# the band up to SEA_GLARE_CEILING of it - the sun's compressed glow reads as
-# the sunlit side of the cloud sea - so no second sun (or star) lands
-# below the horizon: the brightest-0.1% test's threshold sits at the upper
-# sky's p99.8, which measures 0.99 * p99.9 on all three skies.  SEA_SUNLIGHT
-# brightens the side of the cloud sea facing the sun.
-SEA_HAZE_BAND = 0.012
-SEA_HORIZON_BLEND = 0.045
-SEA_AZIMUTH_SHIFT = 0.42
-SEA_HORIZON_ELEV = 6.0
-SEA_NADIR_ELEV = 50.0
-SEA_ELEV_CURVE = 1.35
-SEA_SUNLIGHT = 0.14
-SEA_GLARE_CAP = 0.75
-SEA_GLARE_CEILING = 0.90
-# Vertical softening of the cloud sea (task r1262u): a sharp small-cumulus
-# source (win7's Kloofendal) re-elevated below the horizon read as jagged
-# upside-down stalactites, while a softer source (winxp's Table Mountain) was
-# already fine.  The blur sigma is keyed to each row's vertical sharpness,
-# the mean |d(luminance)/dy| of the 0-1 underside (measured 2026-12-13:
-# winxp's horizon-band rows sit at 0.0003-0.0007, win7's cumulus band at
-# 0.0009-0.0013).  The floor between the two keys the cumulus to a larger
-# sigma and leaves the soft sky alone, so win7 softens towards the same cloud
-# tops without smearing winxp's.
-SEA_BLUR_FLOOR = 0.0007
-SEA_BLUR_GAIN = 45000.0
-SEA_BLUR_MAX = 14.0
-SEA_BLUR_SMOOTH = 33
+# How sky_all_round() opens each sky up.  spread: the share of the photographed
+# sky seen between the zenith and the middle of the picture (small = large
+# clouds); join: degrees from the zenith where the bottom takes over; turned:
+# the photograph is mirrored left to right; lift: how far towards pale blue.
+# XP and Windows 7 are the same photograph with a different look.
+LOOKS = {
+    "win7": dict(spread=0.42, join=112.0),
+    "winxp": dict(spread=0.62, join=98.0, turned=True, lift=0.22),
+    "night": dict(spread=0.55, join=102.0),
+}
+BOTTOM_SPREAD = 0.30  # so small that the sun is never in the bottom's sky
+JOIN_WIDTH = 14.0
+BOTTOM_TURN = 0.3     # of the width, so that no cloud stands over its copy
+LIFT_COLOUR = np.array([0.45, 0.62, 0.55], dtype=np.float32)
 
 # Day-for-night grade (win7-dark-moonlit): desaturate towards luminance,
 # darken with a gamma, infuse the darks with navy, and lift the clouds with
@@ -453,106 +427,52 @@ def horizon_deepen(img, lift, drop_deg):
                      + boost[:, None, None] * (img - lum[..., None]), 0.0, 1.0)
 
 
-def _gauss_rows(arr, sigma):
-    """Blur arr along axis 0 with a per-row Gaussian sigma, edge-padded."""
-    height = arr.shape[0]
-    reach = int(np.ceil(3.0 * float(sigma.max())))
-    padded = np.pad(arr, ((reach, reach), (0, 0), (0, 0)), mode="edge")
-    out = np.zeros_like(arr)
-    wsum = np.zeros(height, dtype=np.float64)
-    for offset in range(-reach, reach + 1):
-        weight = np.exp(-0.5 * (offset / np.maximum(sigma, 1e-6)) ** 2)
-        out += padded[reach + offset:reach + offset + height] * weight[:, None, None]
-        wsum += weight
-    return out / wsum[:, None, None]
+def flatten_moon_ring(img, direction, az, theta):
+    """Even out the dark ring that dimming the sun leaves around the moon: every
+    distance from it gets the brightness of the sky 14 degrees away, and a
+    little more close to the moon."""
+    y0, y1, cols, az_rows, theta_cols = window_around(
+        img, az, theta, np.radians(15.0))
+    degrees = np.degrees(cap_distance(az_rows, theta_cols, direction))
+    window = img[y0:y1, cols]
+    bins = np.minimum((degrees * 10).astype(int), 149)
+    mean = (np.bincount(bins.ravel(), luminance(window).ravel(), 150)
+            / np.maximum(np.bincount(bins.ravel(), minlength=150), 1))
+    mean = np.convolve(np.pad(mean, 2, mode="edge"), np.ones(5) / 5, "valid")
+    away = np.arange(150) / 10
+    gain = mean[130:140].mean() * (1 + 0.5 * np.exp(-(away / 3) ** 2)) / np.maximum(mean, 1e-3)
+    gain = 1 + (gain - 1) * smoothstep(0.5, 0.8, away) * smoothstep(14.0, 12.0, away)
+    img[y0:y1, cols] = np.clip(
+        window * np.interp(degrees, away, gain)[..., None], 0.0, 1.0)
 
 
-def soften_cloud_sea(lower):
-    """Smooth the cloud sea's sharp vertical edges so small cumulus does not
-    read as jagged upside-down stalactites when it is re-elevated below the
-    horizon (task r1262u).  The sigma is keyed to each row's vertical
-    sharpness: a soft sky stays under SEA_BLUR_FLOOR and is left alone, a sharp
-    cumulus field is softened towards the cloud tops the sea should read as."""
-    lum = luminance(lower)
-    sharp = np.abs(np.diff(lum, axis=0)).mean(axis=1)
-    sharp = np.concatenate([sharp[:1], sharp])  # the horizon row has no diff
-    kernel = np.ones(SEA_BLUR_SMOOTH) / SEA_BLUR_SMOOTH
-    sharp = np.convolve(np.pad(sharp, SEA_BLUR_SMOOTH // 2, mode="edge"),
-                        kernel, mode="valid")[:lower.shape[0]]
-    sigma = np.clip(SEA_BLUR_GAIN * np.maximum(0.0, sharp - SEA_BLUR_FLOOR),
-                    0.0, SEA_BLUR_MAX)
-    if float(sigma.max()) < 0.05:
-        return lower
-    return _gauss_rows(lower, sigma)
-
-
-def apply_cloud_sea(img, direction=None):
-    """Fill the pure-sky files' empty lower half with a sea of cloud tops seen
-    from above (task r1262t 2): the upper sky rotated in azimuth and
-    re-elevated below the horizon with the depth compressed towards the nadir,
-    the brightest pixels capped so no second sun lands below the horizon,
-    sun-side lighting, and a haze blend at the horizon join.  No smear, no
-    mirrored cloud shapes, no hard seam."""
+def sky_all_round(img, spread, join, turned=False, lift=0.0):
+    """The upper half of ``img`` opened up over the whole sphere.  The angle from
+    the zenith changes as in a stereographic projection, which keeps the shape
+    of the clouds."""
     height, width = img.shape[:2]
-    horizon = height // 2
+    upper = img[:height // 2, ::-1] if turned else img[:height // 2]
+    angle = (np.arange(height) + 0.5) / height * np.pi
 
-    band = max(1, round(height * SEA_HAZE_BAND))
-    haze = img[horizon - band:horizon - 2].mean(axis=0)  # per-column sky colour
+    def sky(angles, part):
+        row = 2 * np.arctan(part * np.tan(angles / 2)) / np.pi * height - 0.5
+        row = np.clip(row, 0, height // 2 - 2)
+        first = row.astype(int)
+        share = (row - first)[:, None, None].astype(np.float32)
+        return upper[first] * (1 - share) + upper[first + 1] * share
 
-    theta_sun = None
-    if direction is not None:
-        theta_sun = float(np.arctan2(direction[1], direction[0]) % (2 * np.pi))
-    # The underside samples the sky as it is, sun glow included: the glare cap
-    # below compresses anything brighter than the upper sky's p99.9 so no
-    # second sun lands below the horizon (task r1262t), and the compressed glow
-    # reads as the sunlit side of the cloud sea.  Blanking the cap instead
-    # filled the underside's sample rows with a flat patch - the pale half-disc
-    # at the bottom of winxp-clouds (task r1262u) - so the underside source is
-    # no longer blanked.
-    source = img[:horizon]
-
-    # Depth t below the horizon -> elevation -> source row, compressed
-    # towards the nadir; columns rotated in azimuth.
-    t = np.arange(1, horizon + 1, dtype=np.float64) / horizon
-    elev = SEA_HORIZON_ELEV + (SEA_NADIR_ELEV - SEA_HORIZON_ELEV) \
-        * t ** SEA_ELEV_CURVE
-    rows = np.clip(np.round((horizon - 1) * (1.0 - elev / 90.0)),
-                   0, horizon - 1).astype(int)
-    shifted = (np.arange(width) + round(SEA_AZIMUTH_SHIFT * width)) % width
-    lower = source[rows][:, shifted]
-
-    # Sun-side lighting: the cloud tops face the sun's azimuth more brightly.
-    if theta_sun is not None:
-        pix_theta = (np.arange(width) + 0.5) / width * 2 * np.pi
-        facing = np.clip(np.cos(pix_theta - theta_sun), 0.0, 1.0) ** 2
-        lower *= (1.0 + SEA_SUNLIGHT * facing)[None, :, None]
-
-    # Soft haze at the horizon join so the seam is neither visible nor grey.
-    weight = (1.0 - smoothstep(0.0, SEA_HORIZON_BLEND, t))[:, None, None]
-    lower = lower * (1.0 - weight) + haze[None, :, :] * weight
-
-    # Soften sharp cloud edges so they read as soft cloud tops seen from above,
-    # not jagged stalactites (task r1262u).
-    lower = soften_cloud_sea(lower)
-
-    # Cap the underside's brightest pixels below the upper sky's glare
-    # threshold: no second sun (or star) below the horizon.  Only pixels
-    # above the cap move - they are compressed proportionally into the band
-    # between SEA_GLARE_CAP and SEA_GLARE_CEILING of the upper sky's p99.9,
-    # which keeps the cloud texture and stays under the brightest-0.1%
-    # test's threshold (the upper sky's p99.8).
-    p999 = float(np.percentile(luminance(img[:horizon]), 99.9))
-    cap = p999 * SEA_GLARE_CAP
-    ceiling = p999 * SEA_GLARE_CEILING
-    lum = luminance(lower)
-    factor = np.ones_like(lum)
-    over = lum > cap
-    span = np.maximum(1.0 - cap, 1e-6)
-    factor[over] = ((cap + (ceiling - cap) * (lum[over] - cap) / span)
-                    / lum[over])
-    lower *= factor[..., None]
-
-    img[horizon:] = np.clip(lower, 0.0, 1.0)
+    result = np.empty_like(img)
+    last = np.radians(join + JOIN_WIDTH)
+    for start in range(0, height, 256):
+        rows = angle[start:start + 256]
+        bottom = smoothstep(np.radians(join - JOIN_WIDTH), last, rows)
+        bottom = bottom[:, None, None].astype(np.float32)
+        part = sky(np.minimum(rows, last), spread) * (1 - bottom)
+        if bottom.any():
+            part += np.roll(sky(np.pi - rows, BOTTOM_SPREAD)[:, ::-1],
+                            int(BOTTOM_TURN * width), axis=1) * bottom
+        result[start:start + 256] = 1 - (1 - part) * (1 - lift * LIFT_COLOUR)
+    return result
 
 
 def report(img, name):
@@ -594,38 +514,61 @@ def save_jpeg(img, out_path, width, height):
     raise SystemExit(f"{out_path}: still {size} bytes over the {cap} cap")
 
 
-def render(asset_id, out_path, night, bright,
+def find_moon(img):
+    """The moon's disc in a finished night sky: clouds are dimmer, stars smaller."""
+    blocks = downsample(img[:img.shape[0] // 2], img.shape[1] // 16, img.shape[0] // 32)
+    row, col = np.unravel_index(np.argmax(luminance(blocks)), blocks.shape[:2])
+    near = luminance(img[row * 16 - 48:row * 16 + 64, col * 16 - 48:col * 16 + 64]) > 0.8
+    ys, xs = np.nonzero(near)
+    az = (row * 16 - 48 + ys.mean() + 0.5) / img.shape[0] * np.pi
+    theta = (col * 16 - 48 + xs.mean() + 0.5) / img.shape[1] * 2 * np.pi
+    return (np.array([np.sin(az) * np.cos(theta), np.sin(az) * np.sin(theta),
+                      np.cos(az)], dtype=np.float32), az, theta)
+
+
+def picture_sky(path):
+    """The finished sky of an earlier picture."""
+    Image.MAX_IMAGE_PIXELS = None
+    with Image.open(path) as picture:
+        return np.asarray(picture.convert("RGB"), dtype=np.float32) / 255.0
+
+
+def render(asset_id, out_path, night, bright, look, earlier=None,
            bright_saturation=BRIGHT_SATURATION,
            bright_horizon_lift=HORIZON_LIFT):
-    """Render one HDRI at every size in SIZES: the 16k picture at out_path
+    """Render one sky at every size in SIZES: the 16k picture at out_path
     and the 8k fall-back beside it."""
-    hdr = load_hdri(asset_id)
-    anchor = BRIGHT_EXPOSURE_ANCHOR if bright else EXPOSURE_ANCHOR
-    saturation = bright_saturation if bright else SATURATION
-    exposure = tone_map(hdr, anchor, saturation)
-    print(f"exposure {exposure:.4f} (anchor {anchor}, saturation {saturation})")
-    if bright:
-        horizon_deepen(hdr, bright_horizon_lift, HORIZON_DEEPEN)
-    # The sun's direction: the night path turns it into the moon, and the
-    # cloud sea's glare cap keeps no second sun below the horizon.
-    direction, az, theta = find_sun(hdr)
+    hdr = picture_sky(earlier) if earlier else load_hdri(asset_id)
+    if not earlier:
+        anchor = BRIGHT_EXPOSURE_ANCHOR if bright else EXPOSURE_ANCHOR
+        saturation = bright_saturation if bright else SATURATION
+        exposure = tone_map(hdr, anchor, saturation)
+        print(f"exposure {exposure:.4f} (anchor {anchor}, saturation {saturation})")
+        if bright:
+            horizon_deepen(hdr, bright_horizon_lift, HORIZON_DEEPEN)
     if night:
+        direction, az, theta = find_moon(hdr) if earlier else find_sun(hdr)
         print(f"sun at az {np.degrees(az):.1f} deg from zenith, "
               f"theta {np.degrees(theta):.1f} deg")
-    # The 8k picture is copied before the 16k pass edits the sky in place.
-    small = downsample(hdr, SIZES[1][0], SIZES[1][1])
+        if not earlier:
+            grade_night(hdr)
+            suppress_sun(hdr, direction, az, theta)
+            add_moon(hdr, direction, az, theta)
+            add_stars(hdr)
+        flatten_moon_ring(hdr, direction, az, theta)
+    sky = sky_all_round(hdr, **LOOKS[look])
+    del hdr
     for width, height in SIZES:
-        img = hdr if width == SIZES[0][0] else small
-        if night:
-            grade_night(img)
-            suppress_sun(img, direction, az, theta)
-            add_moon(img, direction, az, theta)
-        apply_cloud_sea(img, direction)
-        if night:
-            add_stars(img)  # splats only land above the horizon
+        img = sky if width == SIZES[0][0] else downsample(sky, width, height)
         report(img, f"{out_path.name} {width}x{height}")
         target = out_path if width == SIZES[0][0] else sibling_8k(out_path)
         save_jpeg(img, target, width, height)
+    # For computers without a graphics card (#610, #652).
+    with Image.open(sibling_8k(out_path)) as picture:
+        for width, name in ((4096, "-4k"), (2048, "-2k")):
+            picture.resize((width, width // 2), Image.LANCZOS).save(
+                out_path.with_name(out_path.stem + name + out_path.suffix),
+                "JPEG", quality=QUALITY)
 
 
 def main():
@@ -648,11 +591,16 @@ def main():
                         default=HORIZON_LIFT,
                         help="extra saturation lift near the horizon of "
                               "--bright (default %(default)s)")
+    parser.add_argument("--look", choices=LOOKS, default="win7",
+                        help="how the sky is opened up (default %(default)s)")
+    parser.add_argument("--from", dest="earlier", type=Path, metavar="PICTURE",
+                        help="take the finished upper half of this picture "
+                             "in place of the HDRI")
     parser.add_argument("--preview", metavar="PATH",
                         help="also write a 1920x960 preview JPEG")
     args = parser.parse_args()
-    render(args.asset, args.out, args.night, args.bright,
-           args.bright_saturation, args.bright_horizon_lift)
+    render(args.asset, args.out, args.night, args.bright, args.look,
+           args.earlier, args.bright_saturation, args.bright_horizon_lift)
     if args.preview:
         with Image.open(args.out) as picture:
             picture.resize((1920, 960), Image.LANCZOS).save(

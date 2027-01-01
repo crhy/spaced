@@ -22,11 +22,11 @@ dominant colours of `roman-carina-nebula.jpg` is blended around Carina.
 ## Photographic skies
 
 Rendered by `scripts/render-skybox-sky.py` from Poly Haven HDRI photographs
-(https://polyhaven.com). All three assets are CC0 public domain, so no
+(https://polyhaven.com). Both assets are CC0 public domain, so no
 credit is required; the lines are kept anyway.
 
 - win7-clouds.jpg - Kloofendal 48d Partly Cloudy (Pure Sky), Poly Haven, CC0
-- winxp-clouds.jpg - Table Mountain 1 (Pure Sky), Poly Haven, CC0
+- winxp-clouds.jpg - the same photograph, mirrored and lighter
 - win7-dark-moonlit.jpg - Kloofendal 38d Partly Cloudy (Pure Sky), Poly
   Haven, CC0, day-for-night graded with a synthetic moon and star field
 The `-4k.jpg` files are the same pictures scaled to 4096x2048, for computers

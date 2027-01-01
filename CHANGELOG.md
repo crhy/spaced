@@ -94,7 +94,10 @@
 - The cube's sky is a real gradient in Spaced Light, Mac OS X, Windows 11 Light, Ubuntu, GeoWorks and Windows 3.11, where it looked plain white, and Linux Mint's has a brighter green.
 - The buttons at the bottom of Spaced Update are centred.
 - The GeoWorks menu has a teal title bar and flat entries instead of boxes in boxes. In the Windows 3.11, GeoWorks and Linux Mint menus the list has one colour to its end, and in Windows XP's the name of the selected app can be read again.
+- The cube's sky in Windows XP, Windows 7 and Windows 7 Dark is sky and clouds all round. It had a horizon with the clouds upside down below it, and the dark one a second moon.
+- In the Android theme the application menu fills the screen with the search bar on top, like Android's own app drawer and the Mac OS X and Ubuntu menus.
 - The dock always starts after a quick change of themes. It could stay away when the dock of the theme before was still ending.
+- The GPU Manager and the Sound Manager have the colours of your theme: crimson in Based Spaced, violet in Hyprland. In every dark theme they were navy.
 - The GPU Manager's header no longer has a cut-off planet at the right.
 
 ## 12.26.4 - 2026-12-23

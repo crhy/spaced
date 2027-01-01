@@ -112,7 +112,7 @@ def _detached_spawn(argv):
 
 
 # --------------------------------------------------------------- colour tokens
-# The navy family tokens live in spaced_family_style so the GPU and Sound
+# The family tokens live in spaced_family_style so the GPU and Sound
 # managers never drift; Palette/DARK/LIGHT are that module's. Palette carries
 # bg (window), meter_track and the level_* colours this app reads.
 Palette = family.Palette
@@ -134,7 +134,7 @@ def css(pal: Palette) -> str:
           "accent_ink", "ok", "warn", "ai", "off")}
     return f"""
 window, .background {{ background-color: {p['bg']}; color: {p['text']}; }}
-/* One navy page background behind the heading and cards (issue #429 review,
+/* One page background behind the heading and cards (issue #429 review,
    S3): the stack/box paint the family bg, never the GTK theme's grey base. */
 stack, stack > box, box.page {{ background-color: {p['bg']}; }}
 .band {{ background-color: {p['band']}; }}
@@ -198,7 +198,7 @@ button.primary {{ border: none; border-radius: 8px; background-image: none;
   background-color: {p['accent_ink']}; color: #ffffff; padding: 4px 12px;
   min-height: 0; }}
 list, row {{ background-color: {p['card']}; color: {p['text']}; border: none; }}
-/* Connector dropdown: family navy, readable in every theme (11.26.4 review). */
+/* Connector dropdown: readable in every theme (11.26.4 review). */
 combobox button, combobox box.linked button {{ background-image: none;
   background-color: {p['bg']}; color: {p['text']}; border: 1px solid {p['border']};
   border-radius: 8px; box-shadow: none; text-shadow: none; }}
@@ -214,9 +214,12 @@ combobox window, combobox row, combobox list {{ background-color: {p['card']};
 def resolve_palette(name) -> Palette:
     """"dark" or "light", or None to follow the desktop theme (issue #537)."""
     if name is None:
-        found, bg = Gtk.Window().get_style_context().lookup_color("theme_bg_color")
-        dark = family.lightness((bg.red, bg.green, bg.blue)) < 0.5 if found else True
-        return family.palette_for(dark)
+        context = Gtk.Window().get_style_context()
+
+        def lookup(colour):
+            found, rgba = context.lookup_color(colour)
+            return (rgba.red, rgba.green, rgba.blue) if found else None
+        return family.palette_from_theme(lookup)
     return family.palette_for(name == "dark")
 
 

@@ -1,4 +1,4 @@
-"""Task r1262s: the bright blue skies, the cloud-sea lower hemisphere and
+"""Task r1262s: the bright blue skies, a sky without a horizon and
 the Spaced Clear glass.  The pixel assertions need an image library, so
 this file uses Pillow (as tests/test_sound_manager.py already does) and
 numpy (as the skybox renderers do) for the per-column statistics.
@@ -89,47 +89,8 @@ def _rgb_to_hsv(rgb):
     return hue * 360, delta / high, high
 
 
-def column_stddev(im, row_start, row_stop):
-    """The mean over columns of the per-column vertical stddev of luma over
-    rows [row_start, row_stop): a smeared hemisphere (the horizon row
-    dragged straight down) scores near zero, a cloud sea scores high."""
-    luma = (0.299 * im[..., 0] + 0.587 * im[..., 1]
-            + 0.114 * im[..., 2])
-    return float(luma[row_start:row_stop].std(axis=0).mean())
-
-
-def vertical_gradient(im, row_start, row_stop):
-    """The mean absolute vertical gradient of luma over rows
-    [row_start, row_stop): the band's high-frequency edge content - a soft
-    cloud-top field scores low, jagged stalactites score high (task r1262u)."""
-    luma = (0.299 * im[..., 0] + 0.587 * im[..., 1]
-            + 0.114 * im[..., 2])
-    return float(np.abs(np.diff(luma[row_start:row_stop], axis=0)).mean())
-
-
-def _connected_components(mask):
-    """The 8-connected components of a boolean mask as lists of (row, col)."""
-    height, width = mask.shape
-    seen = np.zeros_like(mask, dtype=bool)
-    components = []
-    for start_y, start_x in zip(*np.nonzero(mask)):
-        if seen[start_y, start_x]:
-            continue
-        stack = [(start_y, start_x)]
-        seen[start_y, start_x] = True
-        cells = []
-        while stack:
-            row, col = stack.pop()
-            cells.append((row, col))
-            for dy in (-1, 0, 1):
-                for dx in (-1, 0, 1):
-                    ny, nx = row + dy, col + dx
-                    if (0 <= ny < height and 0 <= nx < width
-                            and mask[ny, nx] and not seen[ny, nx]):
-                        seen[ny, nx] = True
-                        stack.append((ny, nx))
-        components.append(cells)
-    return components
+def luma(im):
+    return im @ np.array([0.299, 0.587, 0.114])
 
 
 def relative_luminance(color):
@@ -163,7 +124,7 @@ def wm_rgb(color):
 
 class BrightSkiesTests(unittest.TestCase):
     """The bright blue day skies for Windows XP and Windows 7 Light (task
-    r1262s 3/3b), the cloud-sea lower hemisphere, the Spaced Clear glass
+    r1262s 3/3b), a sky without a horizon, the Spaced Clear glass
     titles, and the 16k/8k picture policy of 3c."""
 
     @classmethod
@@ -177,10 +138,10 @@ class BrightSkiesTests(unittest.TestCase):
         height = im.shape[0]
         hue, saturation, value = region_mean_hsv(im, 0, height // 2)
         # The upper half reads as a saturated mid-blue day sky (190-225
-        # degrees), not a washed-out grey.
+        # degrees), not a washed-out grey. White clouds are part of the mean.
         self.assertGreaterEqual(hue, 190)
         self.assertLessEqual(hue, 225)
-        self.assertGreaterEqual(saturation, 0.45)
+        self.assertGreaterEqual(saturation, 0.4)
         self.assertGreaterEqual(value, 0.6)
 
     def test_win7_sky_is_a_bright_blue_day(self):
@@ -189,23 +150,25 @@ class BrightSkiesTests(unittest.TestCase):
         hue, saturation, value = region_mean_hsv(im, 0, height // 2)
         self.assertGreaterEqual(hue, 190)
         self.assertLessEqual(hue, 225)
-        self.assertGreaterEqual(saturation, 0.45)
+        self.assertGreaterEqual(saturation, 0.4)
         self.assertGreaterEqual(value, 0.6)
 
-    def test_the_lower_hemisphere_is_a_cloud_sea_not_a_smear(self):
-        # The Poly Haven "Pure Sky" HDRIs have no ground; the renderer used
-        # to drag the horizon row straight down, so in the cube the skybox
-        # "stopped halfway down" into grey vertical streaks (rhY's screenshot
-        # 2026-12-12).  The lower half is now a sea of clouds seen from
-        # above: every column varies vertically.  win7-dark-moonlit.jpg
-        # keeps its night grade but got the same fix.
+    def small(self, theme_id):
+        """The 2k picture: enough to see a horizon, and quick to read."""
+        return load_rgb(SKYBOX / SKYBOXES[theme_id].replace(".jpg", "-2k.jpg"))
+
+    def test_the_sky_has_no_horizon(self):
+        # rhY, 2027-01-01: "just blue sky and clouds, not the strange
+        # reflection style". The pictures had a line all round at half height,
+        # with the sky upside down below it: across it they changed 2.6 to 3.7
+        # times as much as nearby, now at most 1.3 times.
         for theme_id in ("winxp", "win7", "win7-aero-dark"):
-            im = load_rgb(SKYBOX / SKYBOXES[theme_id])
-            height = im.shape[0]
+            light = luma(self.small(theme_id))
+            change = np.abs(light[12:] - light[:-12]).mean(axis=1)
+            middle = len(light) // 2
             with self.subTest(theme=theme_id):
-                self.assertGreaterEqual(
-                    column_stddev(im, int(height * 0.55), int(height * 0.95)),
-                    8.0)
+                self.assertLess(change[middle - 16:middle + 4].max(),
+                                2 * np.median(change[middle - 120:middle + 120]))
 
     def test_the_horizon_band_is_blue_sky_and_cloud(self):
         # The horizon band is what the cube shows most: it must be blue sky
@@ -221,103 +184,26 @@ class BrightSkiesTests(unittest.TestCase):
                 self.assertLessEqual(hue, 225)
                 self.assertGreaterEqual(saturation, 0.3)
 
-    def test_no_second_sun_below_the_horizon(self):
-        # The cloud-sea underside is lit by the sky, not by a second sun:
-        # the brightest 0.1% of the whole picture all sits in the upper
-        # half.  The moonlit sky's stars used to leak past the glare blank
-        # onto the underside (task r1262t, rhY: "no second sun").
+    def test_there_is_one_moon(self):
+        # The mirrored half had a second one, and both stood in a dark ring.
+        light = luma(load_rgb(SKYBOX / "win7-dark-moonlit-4k.jpg"))
+        rows, cols = np.nonzero(light > 200)
+        row, col = int(np.median(rows)), int(np.median(cols))
+        disc = (np.abs(rows - row) < 40) & (np.abs(cols - col) < 40)
+        self.assertGreater(disc.sum(), 30)
+        self.assertLess((~disc).sum(), 10)  # a bright star at most
+        away = np.hypot(*np.ogrid[-90:91, -90:91])
+        around = light[row - 90:row + 91, col - 90:col + 91]
+        ring = around[(away > 35) & (away < 60)].mean()
+        self.assertGreater(ring, 0.85 * around[away > 80].mean())
+
+    def test_the_bottom_is_not_a_mirror_of_the_top(self):
         for theme_id in ("winxp", "win7", "win7-aero-dark"):
-            im = load_rgb(SKYBOX / SKYBOXES[theme_id])
-            height = im.shape[0]
-            luma = (0.299 * im[..., 0] + 0.587 * im[..., 1]
-                    + 0.114 * im[..., 2])
-            threshold = np.percentile(luma, 99.9)
-            above = luma >= threshold
-            below = above[height // 2:].sum() / max(above.sum(), 1)
+            light = np.diff(luma(self.small(theme_id)), axis=1)  # the clouds' edges
+            half = len(light) // 2
+            lower, upper = light[half:].ravel(), light[:half][::-1].ravel()
             with self.subTest(theme=theme_id):
-                self.assertEqual(0.0, below)
-
-    def test_the_lower_hemisphere_is_not_a_mirror_of_the_upper(self):
-        # The underside used to be the upper half dragged down - a mirror
-        # with the sun in the wrong place.  A sea of cloud tops seen from
-        # above has its own structure, so the correlation between the lower
-        # half and the vertically flipped upper half is weak (task r1262t).
-        for theme_id in ("winxp", "win7", "win7-aero-dark"):
-            im = load_rgb(SKYBOX / SKYBOXES[theme_id])
-            height = im.shape[0]
-            luma = (0.299 * im[..., 0] + 0.587 * im[..., 1]
-                    + 0.114 * im[..., 2])
-            lower = luma[height // 2:].ravel()
-            upper = luma[:height // 2][::-1].ravel()
-            a = lower - lower.mean()
-            b = upper - upper.mean()
-            ncc = float((a * b).sum() / np.sqrt((a * a).sum() * (b * b).sum()))
-            with self.subTest(theme=theme_id):
-                self.assertLess(ncc, 0.5)
-
-    def test_the_lower_band_has_no_strong_vertical_edges(self):
-        # Kloofendal's cumulus re-elevated below the horizon used to read as
-        # jagged upside-down cloud stalactites hanging from the horizon
-        # (rows 50-65%, task r1262u).  The underside rows are now softened
-        # by their vertical sharpness, so win7's band gradient stays within
-        # 1.5x winxp's: measured 0.204 vs 0.141 on the shipped files,
-        # ratio 1.45 (before the fix win7 scored 0.320, ratio 2.15).
-        gradients = {}
-        for theme_id in ("winxp", "win7"):
-            im = load_rgb(SKYBOX / SKYBOXES[theme_id])
-            height = im.shape[0]
-            gradients[theme_id] = vertical_gradient(
-                im, int(height * 0.50), int(height * 0.65))
-        with self.subTest(sky="win7"):
-            self.assertLessEqual(gradients["win7"], 1.5 * gradients["winxp"])
-
-    def test_no_isolated_bright_disc_in_the_lower_strip(self):
-        # The glare blank used to fill the underside's sample rows with a
-        # flat pale patch: the half-disc at the bottom of winxp-clouds
-        # (task r1262u).  A disc in the lower 15% would be a connected
-        # region more than 40 levels brighter than the ring 64 px around it
-        # with a circular outline; the brightest 0.1% of the strip is cloud
-        # tops, whose ring excess measures under 4 levels on both skies.
-        for theme_id in ("winxp", "win7"):
-            im = load_rgb(SKYBOX / SKYBOXES[theme_id])
-            height = im.shape[0]
-            luma = (0.299 * im[..., 0] + 0.587 * im[..., 1]
-                    + 0.114 * im[..., 2])
-            strip = luma[int(height * 0.85):]
-            # Scan on an x8 grid: a disc is far wider than 8 px, and the
-            # 16k strip is 20 M pixels.
-            ds = 8
-            rows = strip.shape[0] // ds
-            cols = strip.shape[1] // ds
-            small = strip[:rows * ds, :cols * ds].reshape(
-                rows, ds, cols, ds).mean(axis=(1, 3))
-            mask = small >= np.percentile(small, 99.9)
-            with self.subTest(theme=theme_id):
-                for cells in _connected_components(mask):
-                    area = len(cells)
-                    if area < 4:
-                        continue  # specks, not a disc
-                    ys = [c[0] for c in cells]
-                    xs = [c[1] for c in cells]
-                    y0, y1 = min(ys), max(ys) + 1
-                    x0, x1 = min(xs), max(xs) + 1
-                    fill = area / ((y1 - y0) * (x1 - x0))
-                    aspect = (x1 - x0) / (y1 - y0)
-                    if fill < 0.55 or not 0.6 <= aspect <= 1.7:
-                        continue  # ragged cloud top, not a disc outline
-                    radius = math.sqrt(area * ds * ds / math.pi)
-                    cy = (y0 + y1 - 1) / 2.0 * ds
-                    cx = (x0 + x1 - 1) / 2.0 * ds
-                    yy, xx = np.ogrid[:strip.shape[0], :strip.shape[1]]
-                    d2 = (yy - cy) ** 2 + (xx - cx) ** 2
-                    ring = ((d2 >= (radius + 16) ** 2)
-                            & (d2 <= (radius + 80) ** 2))
-                    if not ring.any():
-                        continue
-                    blob = float(small[y0:y1, x0:x1][
-                        mask[y0:y1, x0:x1]].mean())
-                    with self.subTest(at=(round(cx / ds), round(cy / ds))):
-                        self.assertLess(blob - float(strip[ring].mean()), 40.0)
+                self.assertLess(np.corrcoef(lower, upper)[0, 1], 0.5)
 
     def test_spaced_clear_glass_titles_clear_4_5_1_over_carina(self):
         # The default theme is one clear pane (#499), so the title is

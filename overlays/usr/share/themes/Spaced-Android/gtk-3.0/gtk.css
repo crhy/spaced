@@ -100,3 +100,46 @@ na-tray-applet grid {
 
 /* No dotted grips beside the tray and the window list: every layout is locked. */
 MatePanelAppletFrame, MatePanelAppletFrameDBus { color: transparent; }
+
+/* Brhysk's app drawer: the whole screen, as on Android (and like Launchpad and
+ * Ubuntu's grid), with a wide rounded search bar on top. */
+window.brisk-menu.brisk-layout.android {
+    background-color: #1a2327;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+window.brisk-menu.brisk-layout.android.composited {
+    background-color: rgba(26, 35, 39, 0.90);
+}
+window.brisk-menu.brisk-layout.android #layout-search {
+    background-image: none;
+    background-color: #33444b;
+    color: #ffffff;
+    border: none;
+    border-radius: 24px;
+    min-height: 46px;
+    padding: 0 16px;
+    box-shadow: none;
+}
+window.brisk-menu.brisk-layout.android box,
+window.brisk-menu.brisk-layout.android scrolledwindow,
+window.brisk-menu.brisk-layout.android viewport,
+window.brisk-menu.brisk-layout.android .apps-list,
+window.brisk-menu.brisk-layout.android .apps-list * {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+}
+window.brisk-menu.brisk-layout.android .apps-list button {
+    border-radius: 20px;
+    padding: 8px;
+}
+window.brisk-menu.brisk-layout.android .apps-list button label {
+    color: #ffffff;
+}
+window.brisk-menu.brisk-layout.android .apps-list button:hover,
+window.brisk-menu.brisk-layout.android .apps-list flowboxchild:selected button {
+    background-color: rgba(255, 255, 255, 0.12);
+}

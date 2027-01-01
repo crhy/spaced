@@ -267,7 +267,6 @@ class SkySkyboxTests(unittest.TestCase):
     def test_credits_name_the_poly_haven_sources(self):
         credits = (SKYBOX / "CREDITS.md").read_text(encoding="utf-8")
         for name in ("Kloofendal 48d Partly Cloudy (Pure Sky)",
-                     "Table Mountain 1 (Pure Sky)",
                      "Kloofendal 38d Partly Cloudy (Pure Sky)"):
             with self.subTest(name=name):
                 self.assertIn(name, credits)

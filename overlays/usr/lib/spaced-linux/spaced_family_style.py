@@ -3,21 +3,16 @@
 """One set of colour tokens for the Spaced app family (FAMILY-LOOK.md).
 
 The GPU Manager and the Sound Manager both import this so the two stay
-identical in every theme, exactly like Spaced Monitor (spaced_monitor/theme.py).
-The dark tokens are navy, never grey: a Spaced dark card on ANY dark desktop
-theme (Spaced-Win11-Dark's #172742, Spaced-Dark's #383838, Spaced-Linux-Dark's
-#2f2f2f ...) paints the family navy, because a grey card is wrong in every dark
-theme. Light tokens are the same layout in light fill with dark text and the
-same accent/pill colours. ``accent_ink`` is the darker accent used only behind
-white text (active tab, primary button) so white text clears WCAG 4.5; the
-bright accent stays for sliders, borders and the thin underline.
-
-Nothing here reads a GTK theme or the network; both apps resolve dark/light
-from the desktop and use these fixed tokens.
+identical in every theme. ``palette_from_theme`` makes the tokens from the
+colours of the desktop theme: crimson in Based Spaced, violet in Hyprland, navy
+in the dark Windows themes. ``DARK`` and ``LIGHT`` stand in where there is no
+theme to read, and for ``--palette``. ``accent_ink`` is the darker accent used
+only behind white text (active tab, primary button) so white text clears WCAG
+4.5; the bright accent stays for sliders, borders and the thin underline.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 
 def _hex(h: str) -> tuple:
@@ -98,8 +93,6 @@ class Palette:
         return self.track
 
 
-# Navy DARK. window/band/card/border follow the Spaced navy family (Spaced
-# Monitor's DARK), so a dark card is navy on every dark theme - not grey.
 DARK = Palette(
     window=_hex("#0b1220"), band=_hex("#0e1526"), card=_hex("#111a2e"),
     border=_hex("#1e2a44"), text=_hex("#e6ecf5"), muted=_hex("#8a96ab"),
@@ -123,6 +116,33 @@ LIGHT = Palette(
 def palette_for(dark: bool) -> Palette:
     """The fixed family palette for a dark or light desktop."""
     return DARK if dark else LIGHT
+
+
+def _readable(colour: tuple, towards: tuple, on: tuple, ratio: float) -> tuple:
+    """``colour``, moved ``towards`` another only as far as it takes to be read."""
+    for step in range(21):
+        result = mix(colour, towards, step / 20)
+        if contrast_ratio(result, on) >= ratio:
+            break
+    return result
+
+
+def palette_from_theme(lookup) -> Palette:
+    """The palette of the desktop theme. ``lookup(name)`` gives a GTK colour as
+    0-1 floats, or None; without a background or text colour it is DARK."""
+    bg, text = lookup("theme_bg_color"), lookup("theme_fg_color")
+    if bg is None or text is None:
+        return DARK
+    dark = lightness(bg) < 0.5
+    base = palette_for(dark)
+    accent = lookup("theme_selected_bg_color") or base.accent
+    card = mix(bg, text, 0.05) if dark else lookup("theme_base_color") or base.card
+    line = mix(bg, text, 0.18)
+    return replace(
+        base, window=bg, band=mix(bg, text, 0.03), card=card, border=line, track=line,
+        text=text, muted=_readable(mix(text, bg, 0.35), text, card, 4.5),
+        accent=_readable(accent, text, bg, 3.0),
+        accent_ink=_readable(accent, (0.0, 0.0, 0.0), (1.0, 1.0, 1.0), 4.5))
 
 
 # PILL/TEXT CONTRAST ----------------------------------------------------------
