@@ -159,11 +159,14 @@ class ThemeQualityTests(unittest.TestCase):
             self.assertEqual([], list((OVERLAY / "usr/share/icons").glob(
                 f"*/scalable/spaced-apps/{name}.svg")))
 
-    def test_macos_folders_are_folders_and_not_the_finder_face(self):
-        icons = OVERLAY / "usr/share/icons/Spaced-Icons-MacOS/scalable"
-        for name in ("folder", "folder-open", "folder-visiting", "inode-directory"):
-            picture = icons / "spaced-apps" / f"{name}.svg"
-            self.assertEqual((icons / "places/folder.svg").resolve(), picture.resolve(), name)
+    def test_folders_look_like_folders(self):
+        # These sets draw the file manager as a medallion, a filing cabinet or the
+        # Finder face; a folder is the theme's own folder picture.
+        for theme in ("Clear", "Linux-Light", "Linux-Dark", "Based", "Win311", "Geoworks", "MacOS"):
+            icons = OVERLAY / f"usr/share/icons/Spaced-Icons-{theme}/scalable"
+            for name in ("folder", "folder-open", "folder-visiting", "inode-directory"):
+                picture = icons / "spaced-apps" / f"{name}.svg"
+                self.assertEqual((icons / "places/folder.svg").resolve(), picture.resolve(), f"{theme}: {name}")
 
     def test_mixed_light_themes_override_panel_disk_icon_in_sidebar(self):
         # Papirus supplies a white drive-harddisk under its panel directory,
