@@ -106,7 +106,7 @@ window.brisk-menu.brisk-layout.macos {
     box-shadow: none;
 }
 window.brisk-menu.brisk-layout.macos.composited {
-    background-color: rgba(28, 28, 32, 0.38);
+    background-color: rgba(28, 28, 32, 0.62);
 }
 window.brisk-menu.brisk-layout.macos entry#layout-search,
 window.brisk-menu.brisk-layout.macos #layout-search {
