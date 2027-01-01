@@ -2,7 +2,7 @@
 Name=Spaced GeoWorks folder icons
 Comment=Spaced GeoWorks folder color over Papirus
 Inherits=Spaced-Menu-On-Dark,Papirus,hicolor
-Directories=48x48/places,scalable/places,scalable/devices
+Directories=48x48/places,scalable/places,scalable/devices,scalable/spaced-apps
 
 [48x48/places]
 Size=48
@@ -22,3 +22,10 @@ Context=Devices
 Type=Scalable
 MinSize=16
 MaxSize=24
+
+[scalable/spaced-apps]
+Size=48
+Type=Scalable
+MinSize=8
+MaxSize=512
+Context=Applications

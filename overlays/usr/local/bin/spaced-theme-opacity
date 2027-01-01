@@ -560,17 +560,58 @@ MOTION = {
               "switcher.size_multiplier": 1.5, "scale.spacing": 32},
     "ubuntu": {"switcher.icon_only": True, "switcher.zoom": 0.0,
                "scale.spacing": 28},
-    "mint": {"switcher.zoom": 0.0, "fade.fade_speed": 8.0},
-    "android": {"switcher.size_multiplier": 2.0, "switcher.zoom": 0.0,
-                "scale.spacing": 36},
-    "hyprland": {"switcher.zoom": 0.0, "scale.speed": 8.0,
-                 "fade.fade_speed": 10.0},
+    "mint": {
+        "switcher.zoom": 0.0, "switcher.icon": True, "switcher.icon_only": False,
+        "fade.fade_speed": 8.0,
+        "core.click_to_focus": True, "core.raise_on_click": True,
+        "core.show_desktop_key": "<Super>d",
+        "core.toggle_window_maximized_key": "<Alt>F10",
+        "grid.put_left_key": "<Super>Left", "grid.put_right_key": "<Super>Right",
+        "grid.put_top_key": "<Super>Up", "grid.put_bottom_key": "<Super>Down",
+        "grid.top_edge_action": 8, "grid.bottom_edge_action": 2,
+        "grid.left_edge_action": 4, "grid.right_edge_action": 6,
+        "grid.draw_indicator": True,
+        "rotate.edge_flip_window": False, "rotate.edge_flip_dnd": False,
+    },
+    # #680 Android (rhY's Android-Compiz.md): tap-size switcher, overview, split-screen halves,
+    # top-edge maximize, click focus; no workspace rotation while dragging to an edge.
+    "android": {
+        "switcher.size_multiplier": 2.0, "switcher.zoom": 0.0,
+        "switcher.icon": True, "switcher.icon_only": False,
+        "scale.spacing": 36, "scale.darken_back": True,
+        "core.click_to_focus": True, "core.raise_on_click": True,
+        "grid.left_edge_action": 4, "grid.right_edge_action": 6, "grid.top_edge_action": 10,
+        "grid.draw_indicator": True,
+        "grid.put_left_key": "<Super>Left", "grid.put_right_key": "<Super>Right",
+        "rotate.edge_flip_window": False, "rotate.edge_flip_dnd": False,
+    },
+    # #680 Hyprland (rhY's Hyprland-Omarchy-Compiz.md, section 1): focus follows the pointer
+    # without raising on hover, Omarchy's close/minimize/maximize keys. Tiling (section 2) needs
+    # a layout controller and is not part of this table.
+    "hyprland": {"switcher.zoom": 0.0, "scale.speed": 8.0, "fade.fade_speed": 10.0,
+                 "core.click_to_focus": False, "core.autoraise": False, "core.raise_on_click": True,
+                 "core.close_window_key": "<Super>w", "core.minimize_window_key": "<Super>m",
+                 "core.toggle_window_maximized_key": "<Super><Alt>f"},
 }
 
 
 def screen_settings(plugin):
     # Compiz 0.8 exposes one dictionary per screen, newer bindings a single one.
     return plugin.Screens[0] if hasattr(plugin, "Screens") else plugin.Screen
+
+
+def shortcut_busy(context, target, chord):
+    # All candidate shortcuts have one modifier. Do not claim another plugin's key.
+    def normalize(value):
+        return str(value).lower().replace("<mod4>", "<super>").replace("<mod1>", "<alt>")
+    for plugin in context.Plugins.values():
+        if not getattr(plugin, "Enabled", True):
+            continue
+        for setting in getattr(plugin, "Display", {}).values():
+            if setting is not target and setting.Type == "Key":
+                if normalize(setting.Value) == normalize(chord):
+                    return True
+    return False
 
 
 def set_motion(context, theme_id, previous):
@@ -580,7 +621,16 @@ def set_motion(context, theme_id, previous):
     for key in sorted(previous.keys() | wanted.keys()):
         plugin, name = key.split(".", 1)
         try:
-            setting = screen_settings(context.Plugins[plugin])[name]
+            owner = context.Plugins[plugin]
+            if plugin in ("core", "grid", "rotate"):
+                if key in wanted and plugin != "core" and not owner.Enabled:
+                    continue
+                setting = owner.Display[name]
+                if key in wanted and name.endswith("_key"):
+                    if shortcut_busy(context, setting, wanted[key]):
+                        continue
+            else:
+                setting = screen_settings(owner)[name]
             if setting.ReadOnly:
                 continue
             if key in previous:

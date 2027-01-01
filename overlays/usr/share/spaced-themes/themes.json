@@ -185,7 +185,8 @@
       "panel_layout": "spaced-mint",
       "panel_position": "bottom",
       "hot_corner": false,
-      "panel_size": 30,
+      "panel_size": 40,
+      "button_layout": "menu:minimize,maximize,close",
       "cairo_dock": false,
       "dark": true,
       "skydome": [

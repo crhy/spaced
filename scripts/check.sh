@@ -1710,7 +1710,12 @@ for theme in themes:
     icon_metadata_text = icon_metadata.read_text(encoding="utf-8")
     papirus_variant = ("Papirus-Dark" if theme["dark"] else
                        "Papirus" if theme.get("panel_dark", False) else "Papirus-Light")
-    assert icon_metadata.is_file() and f"Inherits={menu_variant},{papirus_variant},hicolor" in icon_metadata_text, \
+    # #680: Mint draws over Mint-Y and HyprSpaced uses the Spaced Clear icons; every other chain is exact.
+    inherits = [menu_variant, papirus_variant, "hicolor"]
+    design_layer = {"mint": ("Mint-Y", 1), "hyprspaced": ("Spaced-Icons-Clear", 0)}.get(theme["id"])
+    if design_layer is not None:
+        inherits.insert(design_layer[1], design_layer[0])
+    assert icon_metadata.is_file() and f"Inherits={','.join(inherits)}" in icon_metadata_text, \
         f"{theme['name']}: fallback icons must match application surfaces, independently of panel brightness"
     assert "Directories=48x48/places," in icon_metadata_text \
         and "[48x48/places]" in icon_metadata_text, \
@@ -1728,7 +1733,7 @@ for theme_name, panel_color in (("Spaced-Win11-Dark", "#17243b"),
 win311_gtk = (theme_root / "Spaced-Win311/gtk-3.0/gtk.css").read_text(encoding="utf-8")
 assert "@define-color panel_bg_color #c0c0c0" in win311_gtk, "Windows 3.11 panel is not gray"
 assert all(theme["panel_size"] == 30 for theme in themes
-           if theme["id"] not in {"win7", "win7-aero-dark", "hyprland", "ubuntu"}), \
+           if theme["id"] not in {"win7", "win7-aero-dark", "hyprland", "ubuntu", "mint"}), \
     "standard themes must use the Spaced Linux Dark 30 px panel size"
 winxp_gtk = (theme_root / "Spaced-WinXP/gtk-3.0/gtk.css").read_text(encoding="utf-8")
 assert "#PanelApplet button.brisk-button" in winxp_gtk, "Windows XP Brisk button is not themed"
