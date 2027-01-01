@@ -4,6 +4,7 @@ Runs the script against fake /sys trees: a laptop on battery and back on its
 charger, a desktop without a battery, and choices the hardware does not offer.
 """
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -79,6 +80,49 @@ class PowerProfileTests(unittest.TestCase):
         (self.sys / "firmware/acpi/platform_profile").unlink()
         self.write("class/platform-profile/platform-profile-0/name", "lenovo-wmi-gamezone")
         self.assertIn("platform profile", self.run_script())
+
+    def restart(self, on_charger):
+        """/run is empty again; the firmware kept the platform profile."""
+        shutil.rmtree(self.root / "run")
+        self.write("class/power_supply/ACAD/online", "1" if on_charger else "0")
+        return self.run_script()
+
+    def test_low_power_kept_by_the_firmware_is_undone_on_the_charger(self):
+        # 2027-01-01: the battery ran flat, and the laptop started on its
+        # charger still in low-power.
+        (self.root / "var/lib").mkdir(parents=True)
+        self.laptop(on_charger=False)
+        self.run_script()
+        self.assertEqual("low-power", self.read("firmware/acpi/platform_profile"))
+        self.restart(on_charger=True)
+        self.assertEqual("balanced", self.read("firmware/acpi/platform_profile"))
+
+    def test_low_power_is_undone_after_a_restart_on_battery_too(self):
+        (self.root / "var/lib").mkdir(parents=True)
+        self.laptop(on_charger=False)
+        self.run_script()
+        self.restart(on_charger=False)
+        self.assertEqual("low-power", self.read("firmware/acpi/platform_profile"))
+        self.plug(on_charger=True)
+        self.assertEqual("balanced", self.read("firmware/acpi/platform_profile"))
+
+    def test_a_late_profile_kept_by_the_firmware_is_undone_on_the_charger(self):
+        (self.root / "var/lib").mkdir(parents=True)
+        self.laptop(on_charger=False)
+        self.run_script()
+        (self.sys / "firmware/acpi/platform_profile").unlink()
+        self.restart(on_charger=True)
+        self.write("firmware/acpi/platform_profile", "low-power")
+        self.run_script()
+        self.assertEqual("balanced", self.read("firmware/acpi/platform_profile"))
+
+    def test_low_power_chosen_by_the_person_is_kept(self):
+        (self.root / "var/lib").mkdir(parents=True)
+        self.laptop(on_charger=True)
+        self.write("firmware/acpi/platform_profile", "low-power")
+        self.run_script()
+        self.restart(on_charger=True)
+        self.assertEqual("low-power", self.read("firmware/acpi/platform_profile"))
 
     def test_a_setting_changed_by_hand_survives_later_battery_events(self):
         self.laptop(on_charger=False)

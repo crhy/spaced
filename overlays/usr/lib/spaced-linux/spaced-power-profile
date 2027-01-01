@@ -26,6 +26,11 @@ ROOT=${SPACED_ROOT:-/}
 SYS="$ROOT/sys"
 STATE="$ROOT/run/spaced-power"
 DEFAULTS="$STATE/defaults"
+# Some firmware (IdeaPad Gaming 3) keeps the platform profile across a power
+# off. Without a copy on disk, a start after running on battery would take our
+# own low-power for the system's value and never leave it on the charger.
+PROFILE=/sys/firmware/acpi/platform_profile
+SAVED="$ROOT/var/lib/spaced-power/platform_profile"
 
 read_first() {
     local value
@@ -80,6 +85,20 @@ current_settings() {
         file="$device/power/control"
         [ -f "$file" ] && printf '%s\t%s\n' "${file#"$ROOT"}" "$(read_first "$file")"
     done
+}
+
+# The system's own platform profile, kept for the next start. Early in the boot
+# the disk is still read-only; a later power event then writes it.
+remember_profile() {
+    local path value
+    while IFS=$'\t' read -r path value; do
+        [ "$path" = "$PROFILE" ] && [ -n "$value" ] || continue
+        [ "$(read_first "$SAVED")" = "$value" ] && return 0
+        [ -w "$ROOT/var/lib" ] || return 0
+        { mkdir -p "${SAVED%/*}" && printf '%s\n' "$value" > "$SAVED"; } 2>/dev/null ||
+            warn "cannot save the platform profile to $SAVED; low-power may stay on after a restart"
+        return 0
+    done < "$DEFAULTS"
 }
 
 offered() { # offered <choices-file> <value>
@@ -143,11 +162,11 @@ battery_settings() { # battery_settings <file with the settings to switch>
     done < "$1"
 }
 
-charger_settings() {
+charger_settings() { # charger_settings <file with the settings to restore>
     local path value
     while IFS=$'\t' read -r path value; do
         [ -n "$value" ] && write_value "$path" "$value"
-    done < "$DEFAULTS"
+    done < "$1"
 }
 
 source=$(power_source)
@@ -179,18 +198,27 @@ while IFS=$'\t' read -r path value; do
     while IFS=$'\t' read -r known_path _; do
         [ "$known_path" = "$path" ] && { known=1; break; }
     done < "$DEFAULTS"
-    [ "$known" = 1 ] || printf '%s\t%s\n' "$path" "$value" >> "$NEW"
+    [ "$known" = 0 ] || continue
+    if [ "$path" = "$PROFILE" ] && [ "$value" = low-power ]; then
+        own=$(read_first "$SAVED") && offered "$ROOT${PROFILE}_choices" "$own" && value=$own
+    fi
+    printf '%s\t%s\n' "$path" "$value" >> "$NEW"
 done < <(current_settings)
 cat "$NEW" >> "$DEFAULTS"
+remember_profile
 
 if [ "$(read_first "$STATE/applied" 2>/dev/null)" = "$source" ]; then
     # Same power source: only settings that have just appeared need switching.
-    [ "$source" = battery ] && battery_settings "$NEW"
+    if [ "$source" = battery ]; then
+        battery_settings "$NEW"
+    else
+        charger_settings "$NEW"
+    fi
     exit 0
 fi
 if [ "$source" = battery ]; then
     battery_settings "$DEFAULTS"
 else
-    charger_settings
+    charger_settings "$DEFAULTS"
 fi
 printf '%s\n' "$source" > "$STATE/applied"
