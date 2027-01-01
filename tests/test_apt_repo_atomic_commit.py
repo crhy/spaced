@@ -121,12 +121,12 @@ COMPONENTS = {
                     "brisk-menu_0.7.0-1+spaced{release}.debian.tar.xz"),
     },
     "SPACED_MATE_CONTROL_CENTER_ARTIFACT_DIR": {
-        "version": "1.28.1-3+spaced27.1",
+        "version": "1.28.1-3+spaced27.2",
         "debs": [("mate-control-center", "amd64"),
                  ("mate-control-center-common", "all")],
-        "sources": ("mate-control-center_1.28.1-3+spaced27.1.dsc",
+        "sources": ("mate-control-center_1.28.1-3+spaced27.2.dsc",
                     "mate-control-center_1.28.1.orig.tar.gz",
-                    "mate-control-center_1.28.1-3+spaced27.1.debian.tar.xz"),
+                    "mate-control-center_1.28.1-3+spaced27.2.debian.tar.xz"),
     },
     "SPACED_MATE_PANEL_ARTIFACT_DIR": {
         "version": "1.27.1-6+spaced27.1",

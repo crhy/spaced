@@ -371,8 +371,8 @@ esac''')
         executable.chmod(0o755)
         self.command('xset', '''if [ "$1" = -dpms ]; then
     read -r uptime _ < /proc/uptime
-    echo "$uptime" >> "$TEST_STATE/reconcile-times"
     echo disabled > "$TEST_STATE/dpms"
+    echo "$uptime" >> "$TEST_STATE/reconcile-times"  # last: the tests wait for it
 fi''')
         self.command('xrandr', 'echo probe >> "$TEST_STATE/probes"')
         self.command('gdbus', monitor)
