@@ -117,12 +117,12 @@ spaced-geoworks.layout
 ```
 
 Based Spaced, Linux Dark, Linux Light, and HyprSpaced all use `spaced-linux.layout`; Windows 7 Aero and Win7Aero Dark both use `spaced-win7.layout`. Every file keeps the same applets in the same order; the exception is
-Hyprland, whose layout centres the clock (`relative-to-edge=center`,
+Hyprland and Ubuntu, whose layouts centre the clock (`relative-to-edge=center`,
 position 0) so it stays centred at any panel width (#473). Centring the clock
-leaves the end slot it vacated empty, so Hyprland parks Show Desktop in it
+leaves the end slot it vacated empty, so they park Show Desktop in it
 (`position=60`, end-relative) and the end group stays flush (#472). macOS,
-Android, and Hyprland start at the top (Hyprland uses a thin 26 px bar), Ubuntu
-starts with a 72 px left panel, both Windows 7 variants start with a 40 px
+Android, Hyprland and Ubuntu start at the top (Hyprland uses a thin 26 px bar,
+Ubuntu a 30 px one), both Windows 7 variants start with a 40 px
 bottom panel, and the others start with a 30 px bottom panel.
 
 The layouts establish a new profile. Normal theme switching does not reload or replace the layout. Instead, `spaced-switch-theme` moves and resizes the existing panel.
@@ -137,14 +137,14 @@ The layouts establish a new profile. Normal theme switching does not reload or r
 | macOS | `spaced-macos` | top | 30 | on |
 | Windows 3.11 | `spaced-win311` | bottom | 30 | off |
 | Windows XP | `spaced-winxp` | bottom | 30 | off |
-| Windows 7 Aero | `spaced-win7` | bottom | 40 | off |
-| Spaced Win7Aero Dark | `spaced-win7` | bottom | 40 | off |
+| Windows 7 Aero | `spaced-win7` | bottom | 40 | taskbar |
+| Spaced Win7Aero Dark | `spaced-win7` | bottom | 40 | taskbar |
 | Hyprland | `spaced-hyprland` | top | 26 | on |
 | HyprSpaced | `spaced-linux` | bottom | 30 | off |
-| Ubuntu | `spaced-ubuntu` | left | 72 | off |
-| Linux Mint | `spaced-mint` | bottom | 40 | off |
-| Windows 11 Light | `spaced-win11-light` | bottom | 30 | off |
-| Windows 11 Dark | `spaced-win11-dark` | bottom | 30 | off |
+| Ubuntu | `spaced-ubuntu` | top | 30 | on (left edge) |
+| Linux Mint | `spaced-mint` | bottom | 40 | taskbar |
+| Windows 11 Light | `spaced-win11-light` | bottom | 46 | taskbar |
+| Windows 11 Dark | `spaced-win11-dark` | bottom | 46 | taskbar |
 | GeoWorks | `spaced-geoworks` | bottom | 30 | off |
 | Android | `spaced-android` | top | 30 | on |
 
@@ -218,7 +218,7 @@ Six themes currently set a `panel_color` in `themes.json`:
 | Android | `#263238` |
 | Windows 7 Aero | `#183b60` at opacity 44500 |
 | Spaced Win7Aero Dark | `#101a27` at opacity 44500 |
-| Ubuntu | `#2c2528` at opacity 56000 |
+| Ubuntu | `#131313` |
 
 For those themes the helper writes:
 
@@ -267,7 +267,7 @@ Several themes intentionally add more than a palette change:
 - **Windows XP** uses a saturated blue Luna taskbar gradient and a green Brisk/Start button gradient.
 - **Windows 7 Aero** uses a translucent blue glass taskbar and pale-blue controls.
 - **Spaced Win7Aero Dark** uses darker blue-gray glass, dark application surfaces, and a high-contrast pale-blue selection.
-- **Ubuntu** uses a thick translucent aubergine left launcher with orange active accents.
+- **Ubuntu** uses a flat near-black top bar with a centred clock; its dock fills the left edge.
 - **GeoWorks** expands selectors so separate applet plug processes receive the dark-cyan surface.
 - **Spaced Linux Dark and Light** remain visually restrained and use their semantic panel palette.
 
@@ -275,7 +275,13 @@ When changing a panel color, inspect both the semantic palette and any theme-spe
 
 ## Cairo Dock
 
-Cairo Dock is enabled only for macOS and Android.
+Cairo Dock is enabled for macOS, Android, Hyprland and Ubuntu. On Windows 7,
+Windows 11 and Linux Mint it lies on the panel as the taskbar.
+
+`taskbar=true` in a theme's dock preset means that the dock also shows the open
+windows. `spaced-dock-supervise` then takes the panel's Window List away
+(`spaced-panel-arrange --dock-running`) and gives it back (`--dock-gone`)
+whenever that dock ends, so minimized windows are always reachable (#484).
 
 On first use, `spaced-switch-theme`:
 

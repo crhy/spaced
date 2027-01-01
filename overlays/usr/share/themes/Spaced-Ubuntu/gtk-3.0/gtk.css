@@ -1,4 +1,5 @@
-/* Spaced Ubuntu: Ambiance-era application chrome and a Unity-style launcher. */
+/* Spaced Ubuntu: aubergine and orange, with Ubuntu's black top bar; the dock is
+ * Cairo-Dock (spaced-themes/cairo-dock/ubuntu.conf). */
 @define-color theme_bg_color #f4f1ee;
 @define-color theme_fg_color #2c2c2c;
 @define-color theme_base_color #ffffff;
@@ -29,7 +30,7 @@
 @define-color toolbar_fg_color #2c2c2c;
 @define-color menu_bg_color #ffffff;
 @define-color menu_fg_color #2c2c2c;
-@define-color panel_bg_color #2c2528;
+@define-color panel_bg_color #131313;
 @define-color panel_fg_color #ffffff;
 @define-color tab_checked_color #e95420;
 @define-color osd_base #2c2528;
@@ -58,10 +59,11 @@
 .mate-panel menubar, .mate-panel menubar > menuitem,
 .mate-panel-menu-bar, .gnome-panel-menu-bar,
 #MatePanelWidget, #MatePanelPopupWindow {
-    background-color: rgba(44,37,40,0.72);
-    background-image: linear-gradient(to right, rgba(73,58,65,0.62), rgba(35,29,32,0.68));
+    background-color: #131313;
+    background-image: none;
     color: #ffffff;
-    border-color: rgba(255,255,255,0.14);
+    border-color: transparent;
+    box-shadow: none;
 }
 
 .mate-panel-menu-bar #PanelApplet,
@@ -82,14 +84,12 @@ PanelApplet, MatePanelApplet, NaTrayApplet,
 #PanelApplet togglebutton:not(.brisk-button),
 #PanelApplet button, #showdesktop-button,
 button.brisk-button, button.brisk-button-vertical {
-    min-width: 48px;
-    min-height: 48px;
-    padding: 4px;
-    background-color: rgba(255,255,255,0.04);
+    /* Flat like Ubuntu's top bar: a rounded pill under the pointer only. */
+    background-color: transparent;
     background-image: none;
     color: #ffffff;
     border-color: transparent;
-    border-radius: 7px;
+    border-radius: 14px;
     box-shadow: none;
 }
 
@@ -97,8 +97,13 @@ button.brisk-button, button.brisk-button-vertical {
 button.brisk-button:hover, button.brisk-button:checked,
 button.brisk-button-vertical:hover, button.brisk-button-vertical:checked {
     background-color: rgba(255,255,255,0.18);
-    border-color: rgba(255,255,255,0.34);
-    box-shadow: inset 3px 0 #e95420;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+/* Tray icons of one size (#681): the 32 px bar leaves them 26 px. */
+na-tray-applet grid {
+    padding: 3px 0;
 }
 
 window.background.brisk-menu,
@@ -258,3 +263,14 @@ window.brisk-menu.brisk-layout.ubuntu .apps-list button:hover,
 window.brisk-menu.brisk-layout.ubuntu .apps-list flowboxchild:selected button {
     background-color: rgba(255, 255, 255, 0.10);
 }
+
+/* A thin handle only, as in Ubuntu: no white track on the dark grid. */
+window.brisk-menu scrollbar, window.brisk-menu scrollbar trough {
+    background-color: transparent;
+    background-image: none;
+    border-color: transparent;
+}
+window.brisk-menu scrollbar slider { background-color: rgba(255, 255, 255, 0.45); }
+
+/* No dotted grips beside the tray and the window list: every layout is locked. */
+MatePanelAppletFrame, MatePanelAppletFrameDBus { color: transparent; }

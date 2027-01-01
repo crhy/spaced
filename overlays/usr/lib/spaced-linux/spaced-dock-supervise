@@ -21,6 +21,12 @@ scale_factor() {
     [ "$f" -ge 1 ] 2>/dev/null || f=1
     echo "$f"
 }
+
+# Where this dock is the taskbar, the panel's Window List goes while the dock
+# runs. Whenever the dock cannot run, the list comes back (#484).
+arrange=/usr/local/bin/spaced-panel-arrange
+trap '"$arrange" --dock-gone >>"$log" 2>&1 || true' EXIT
+trap 'exit 143' TERM INT HUP
 while [ -s "$wanted" ]; do
     # The switcher may remove or truncate the file after the size check.
     # It publishes one newline-terminated path, never a partial profile.
@@ -29,14 +35,21 @@ while [ -s "$wanted" ]; do
     # Re-apply the theme's dock preset at the desktop's scale on every start, so a 2x
     # desktop gets a 2x dock (the preset keeps 1x values, so this never compounds).
     theme=${profile##*/cairo-dock-}
+    [ "$theme" != "$profile" ] || theme=macos  # the one profile without a theme in its name
     preset=/usr/share/spaced-themes/cairo-dock/$theme.conf
-    if [ "$theme" != "$profile" ] && [ -f "$preset" ] && [ -f "$profile/current_theme/cairo-dock.conf" ]; then
+    if [ -f "$preset" ] && [ -f "$profile/current_theme/cairo-dock.conf" ]; then
         /usr/lib/spaced-linux/spaced-dock-preset --scale "$(scale_factor)" "$preset" \
             "$profile/current_theme/cairo-dock.conf" >>"$log" 2>&1 || true
     fi
     # GDK_SCALE=1: with MATE's 2x HiDPI scaling Cairo-Dock doubled its own geometry
     # (a 7680x140 window at y=4160 on a 3840x2160 screen: the dock vanished).
-    GDK_SCALE=1 GDK_DPI_SCALE=1 cairo-dock -c -f -a -d "$profile" >>"$log" 2>&1
+    GDK_SCALE=1 GDK_DPI_SCALE=1 cairo-dock -c -f -a -d "$profile" >>"$log" 2>&1 &
+    dock=$!
+    if grep -qx 'taskbar=true' "$preset" 2>/dev/null; then
+        sleep 3
+        ! kill -0 "$dock" 2>/dev/null || "$arrange" --dock-running >>"$log" 2>&1 || true
+    fi
+    wait "$dock"
     status=$?
     echo "spaced-dock-supervise: dock exited with status $status at $(date '+%F %T')" >>"$log"
     [ -s "$wanted" ] || break

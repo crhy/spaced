@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import hashlib
 import math
@@ -160,13 +161,26 @@ class ThemeQualityTests(unittest.TestCase):
                 f"*/scalable/spaced-apps/{name}.svg")))
 
     def test_folders_look_like_folders(self):
-        # These sets draw the file manager as a medallion, a filing cabinet or the
-        # Finder face; a folder is the theme's own folder picture.
-        for theme in ("Clear", "Linux-Light", "Linux-Dark", "Based", "Win311", "Geoworks", "MacOS"):
-            icons = OVERLAY / f"usr/share/icons/Spaced-Icons-{theme}/scalable"
+        # The icon packs draw the file manager: a medallion, a filing cabinet, the
+        # Finder face, Explorer's stand. A folder is the theme's own folder picture.
+        for icons in sorted((OVERLAY / "usr/share/icons").glob("Spaced-Icons-*/scalable")):
+            if not (icons / "spaced-apps").is_dir():
+                continue
             for name in ("folder", "folder-open", "folder-visiting", "inode-directory"):
                 picture = icons / "spaced-apps" / f"{name}.svg"
-                self.assertEqual((icons / "places/folder.svg").resolve(), picture.resolve(), f"{theme}: {name}")
+                self.assertEqual((icons / "places/folder.svg").resolve(), picture.resolve(), f"{icons.parent.name}: {name}")
+
+    def test_drawn_folders_match_their_script(self):
+        # Change scripts/make-folder-icons.py, not the pictures.
+        spec = importlib.util.spec_from_file_location("folders", ROOT / "scripts/make-folder-icons.py")
+        folders = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(folders)
+        for theme, draw in folders.THEMES.items():
+            places = OVERLAY / f"usr/share/icons/Spaced-Icons-{theme}/scalable/places"
+            pictures = {name: (places / f"{name}.svg").read_text() for name in ("folder", *folders.MARKS)}
+            self.assertEqual(len(pictures), len(set(pictures.values())), f"{theme}: two folders look the same")
+            for name, mark in {"folder": None, **folders.MARKS}.items():
+                self.assertIn(draw(mark)[1], pictures[name], f"{theme}: {name}")
 
     def test_mixed_light_themes_override_panel_disk_icon_in_sidebar(self):
         # Papirus supplies a white drive-harddisk under its panel directory,
@@ -217,6 +231,18 @@ class ThemeQualityTests(unittest.TestCase):
         self.assertTrue(any(":backdrop" in selector for selector, _ in rules))
         for selector, body in rules:
             self.assertNotRegex(body, r"color:\s*(#|white|black)", selector)
+
+    def test_panels_show_no_grips_and_their_menus_look_like_menus(self):
+        # The three dots beside each applet are drawn in the frame's text colour; no
+        # original has them. The panel's popup menus must not get the panel's own colours.
+        shared = (THEME_ROOT / "Spaced-Dark/gtk-3.0/spaced-overrides.css").read_text()
+        self.assertRegex(shared, r"(?s)\.popup\.mate-panel-menu-bar menu menuitem:not\(:hover\)[^}]*"
+                                 r"background-color: transparent;")
+        for theme in self.themes:
+            with self.subTest(theme=theme["id"]):
+                css = (THEME_ROOT / theme["gtk_theme"] / "gtk-3.0/gtk.css").read_text()
+                self.assertRegex(css, r"MatePanelAppletFrame, MatePanelAppletFrameDBus \{ color: transparent; \}")
+                self.assertIn("spaced-overrides.css", css)
 
     def test_wallpapers_are_not_duplicated_in_legacy_source_tree(self):
         self.assertFalse((ROOT / "SpacedLinuxWallpapers").exists())

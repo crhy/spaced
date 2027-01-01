@@ -423,6 +423,62 @@ class PanelArrangeTests(unittest.TestCase):
         self.assertEqual("'WnckletFactory::WindowListApplet'",
                           d["org.mate.panel.object:/org/mate/panel/objects/window-list/|applet-iid"])
 
+    def panel(self, d):
+        return __import__("ast").literal_eval(d["org.mate.panel|object-id-list"])
+
+    def applied(self, theme):
+        marker = self.tmp / "config/spaced/applied-theme"
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(theme + "\n")
+
+    def test_the_window_list_goes_only_while_the_taskbar_dock_runs(self):
+        for theme, gone in (("win11-dark", {"window-list"}),
+                            ("ubuntu", {"window-list", "show-desktop"})):
+            with self.subTest(theme=theme):
+                self.applied(theme)
+                before = self.panel(self.run_arrange(theme))
+                self.assertEqual(set(before) - gone, set(self.panel(self.run_arrange("--dock-running"))))
+                # Applying the same theme again must not bring a second taskbar.
+                self.assertEqual(set(before) - gone, set(self.panel(self.run_arrange(theme))))
+                d = self.run_arrange("--dock-gone")
+                self.assertEqual(set(before), set(self.panel(d)))
+                self.assertEqual("'WnckletFactory::WindowListApplet'",
+                                 d["org.mate.panel.object:/org/mate/panel/objects/window-list/|applet-iid"])
+
+    def test_a_theme_without_a_dock_gets_the_window_list_back(self):
+        self.applied("macos")
+        self.run_arrange("macos")
+        self.run_arrange("--dock-running")
+        self.applied("winxp")
+        self.assertIn("window-list", self.panel(self.run_arrange("winxp")))
+        self.assertIn("window-list", self.panel(self.run_arrange("--dock-running")))
+
+    def test_windows_11_centres_the_menu_button_and_others_put_it_back(self):
+        menu = "org.mate.panel.object:/org/mate/panel/objects/brisk-menu/|"
+        store = json.loads(self.store.read_text())
+        store.update({menu + "toplevel-id": "'bottom'", menu + "position": "0",
+                      menu + "panel-right-stick": "false", menu + "relative-to-edge": "'start'",
+                      menu + "applet-iid": "'BriskMenuFactory::BriskMenu'"})
+        self.store.write_text(json.dumps(store))
+        self.assertEqual("'center'", self.run_arrange("win11-light")[menu + "relative-to-edge"])
+        self.assertEqual("'start'", self.run_arrange("winxp")[menu + "relative-to-edge"])
+
+    def test_borrowed_settings_go_back_unless_the_user_changed_them(self):
+        label = "com.solus-project.brisk-menu|label-visible"
+        date = "org.mate.panel.applet.clock:/org/mate/panel/objects/clock/prefs/|show-date"
+        store = json.loads(self.store.read_text())
+        store.update({label: "true", date: "false"})
+        self.store.write_text(json.dumps(store))
+        d = self.run_arrange("win11-dark")
+        self.assertEqual(("false", "true"), (d[label], d[date]))
+        d = self.run_arrange("mint")      # wants no label either, but has no date
+        self.assertEqual(("false", "false"), (d[label], d[date]))
+        d["com.solus-project.brisk-menu|label-text"] = "'mine'"
+        self.store.write_text(json.dumps(d))
+        d = self.run_arrange("winxp")
+        self.assertEqual("true", d[label])
+        self.assertEqual("'mine'", d["com.solus-project.brisk-menu|label-text"])
+
 
 class TrayOrderMigrationTests(unittest.TestCase):
     """The one-time tray-order migration of spaced-panel-arrange against a
@@ -599,6 +655,51 @@ class DockSuperviseTests(unittest.TestCase):
                         str(wanted), str(log)], env=env, check=True, timeout=30)
         self.assertEqual(3, len(runs.read_text().splitlines()))
         self.assertEqual(3, log.read_text().count("dock exited with status 0"))
+
+    def test_every_taskbar_dock_is_known_to_the_panel_and_reverse(self):
+        loader = importlib.machinery.SourceFileLoader("panel_arrange", str(BIN / "spaced-panel-arrange"))
+        spec = importlib.util.spec_from_loader("panel_arrange", loader)
+        arrange = importlib.util.module_from_spec(spec)
+        loader.exec_module(arrange)
+        presets = OVERLAY / "usr/share/spaced-themes/cairo-dock"
+        taskbars = {p.stem for p in presets.glob("*.conf") if "taskbar=true" in p.read_text().splitlines()}
+        self.assertEqual(taskbars, set(arrange.DOCK_HIDES))
+        self.assertLessEqual(taskbars | set(arrange.CENTRED) | set(arrange.BORROWED),
+                             {t["id"] for t in json.loads(REGISTRY.read_text(encoding="utf-8"))["themes"]})
+
+    def test_the_window_list_comes_back_however_the_dock_ends(self):
+        # The real script with the panel helper replaced by one that writes down its calls.
+        for ending in ("gives up", "terminated"):
+            with self.subTest(ending=ending), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                calls, wanted = root / "calls", root / "wanted"
+                wanted.write_text(f"{root}/cairo-dock-ubuntu\n")
+                for name, body in (("arrange", f'echo "$1" >> {calls}'), ("gsettings", "echo 1"),
+                                   ("logger", ":"), ("sleep", "exec /bin/sleep 0.05"),
+                                   ("cairo-dock", "exit 1" if ending == "gives up" else "exec /bin/sleep 20")):
+                    (root / name).write_text(f"#!/bin/sh\n{body}\n")
+                    (root / name).chmod(0o755)
+                script = root / "supervise"
+                script.write_text((OVERLAY / "usr/lib/spaced-linux/spaced-dock-supervise").read_text()
+                                  .replace("/usr/local/bin/spaced-panel-arrange", str(root / "arrange"))
+                                  .replace("/usr/share/spaced-themes", str(OVERLAY / "usr/share/spaced-themes")))
+                process = subprocess.Popen(["sh", str(script), str(wanted), str(root / "log")],
+                                           env=dict(os.environ, PATH=f"{root}:{os.environ['PATH']}"),
+                                           start_new_session=True)
+                try:
+                    if ending == "terminated":
+                        for _ in range(100):
+                            if calls.exists():
+                                break
+                            __import__("time").sleep(0.05)
+                        self.assertEqual("--dock-running\n", calls.read_text())
+                        os.killpg(process.pid, 15)
+                    process.wait(timeout=15)
+                finally:
+                    if process.poll() is None:
+                        os.killpg(process.pid, 9)
+                        process.wait()
+                self.assertEqual("--dock-gone", calls.read_text().splitlines()[-1])
 
     def test_switcher_starts_the_supervisor_and_clears_the_wish_first(self):
         script = (OVERLAY / "usr/local/bin/spaced-switch-theme").read_text(encoding="utf-8")

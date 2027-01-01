@@ -120,7 +120,7 @@ Every theme uses the same panel applet composition:
 The panel is 30 px high by default.
 
 - Android and macOS place it at the top and use Cairo Dock at the bottom.
-- Ubuntu uses a thick 72 px panel at the left, with the standard Spaced applets arranged vertically.
+- Ubuntu uses its black 32 px top bar with the clock in the middle, and a 66 px dock down the left edge.
 - Windows 7 uses a 40 px bottom panel; other themes keep the 30 px default.
 - Themes other than Android and macOS do not use Cairo Dock.
 - Theme switching moves and resizes the existing panel rather than replacing it.

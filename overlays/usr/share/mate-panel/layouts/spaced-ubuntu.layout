@@ -1,7 +1,7 @@
 [Toplevel bottom]
 expand=true
-orientation=left
-size=72
+orientation=top
+size=30
 auto-hide=false
 
 [Object brisk-menu]
@@ -38,14 +38,15 @@ locked=true
 object-type=applet
 applet-iid=ClockAppletFactory::ClockApplet
 toplevel-id=bottom
-position=60
-relative-to-edge=end
+position=0
+relative-to-edge=center
 locked=true
 
 [Object show-desktop]
 object-type=applet
 applet-iid=WnckletFactory::ShowDesktopApplet
 toplevel-id=bottom
-position=0
+position=60
 relative-to-edge=end
 locked=true
+

@@ -20,8 +20,8 @@ FORK_REPO=https://github.com/crhy/brhysk-menu
 # Pinned fork with per-category deduplication, the app actions in the menu itself, Favorites, dark-theme auto,
 # the application-directory watcher, the owner-leak fix, the two-menus fix and
 # the translations as normal files of the repository (no submodule), and the
-# per-theme layouts of #619 (branch fixes/127-layouts-619).
-FORK_COMMIT=17a81f5428f032e1516db43b8fe411c322718b52
+# per-theme layouts of #619 with favorites that move by drag and drop (branch fixes/127-layouts-619).
+FORK_COMMIT=c25bfee6b912e3ad88bc143e0c7d391336ada999
 VERSION=0.7.0-1+spaced$("$ROOT/scripts/calendar-version.sh" "$(<"$ROOT/VERSION")")
 SOURCE=brisk-menu
 PACKAGE=mate-applet-brisk-menu
@@ -67,13 +67,13 @@ if [[ -d "$DEPS/usr/lib/$MULTIARCH/pkgconfig" ]]; then
     export LD_LIBRARY_PATH="$DEPS/usr/lib/$MULTIARCH${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 fi
 missing=()
-for dep in gtk+-3.0 gio-unix-2.0 gdk-x11-3.0 x11 libmatepanelapplet-4.0 libmate-menu libnotify; do
+for dep in gtk+-3.0 gio-unix-2.0 gdk-x11-3.0 x11 xi libmatepanelapplet-4.0 libmate-menu libnotify; do
     pkg-config --exists "$dep" || missing+=("$dep")
 done
 if ((${#missing[@]})); then
     declare -A dev_pkg=(
         [gtk+-3.0]=libgtk-3-dev [gio-unix-2.0]=libglib2.0-dev [gdk-x11-3.0]=libgtk-3-dev
-        [x11]=libx11-dev [libmatepanelapplet-4.0]=libmate-panel-applet-dev
+        [x11]=libx11-dev [xi]=libxi-dev [libmatepanelapplet-4.0]=libmate-panel-applet-dev
         [libmate-menu]=libmate-menu-dev [libnotify]=libnotify-dev
     )
     declare -A run_pkg=(
@@ -138,7 +138,7 @@ Priority: optional
 Maintainer: Spaced Linux Developers <dev@spacedlinux.com>
 Build-Depends: debhelper-compat (= 13), dpkg-dev, meson, ninja-build, pkg-config,
  libgtk-3-dev, libmate-menu-dev, libmate-panel-applet-dev, libnotify-dev,
- libglib2.0-dev, libx11-dev
+ libglib2.0-dev, libx11-dev, libxi-dev
 Standards-Version: 4.6.1
 Rules-Requires-Root: no
 Homepage: https://github.com/crhy/brhysk-menu

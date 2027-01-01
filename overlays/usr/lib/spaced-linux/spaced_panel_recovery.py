@@ -161,11 +161,31 @@ def recover_pending():
             log('could not recover %s; journal retained: %s' % (path.name, error))
 
 
-def restore_stashed_applets():
-    """Undo the old Hyprland removal once, without resetting custom panels."""
+def stash_object(oid):
+    """Take an applet off the panel with its settings kept on disk, so that
+    restore_stashed_applets() can always bring it back (a dock is the taskbar)."""
+    original = objects()
+    if oid not in original:
+        return False
+    settings = dump_settings(run(['dconf', 'dump', OBJ + oid + '/']).stdout)
+    STASH.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=STASH,
+                                     prefix='.', delete=False) as handle:
+        handle.write(settings)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(handle.name, STASH / (oid + '.ini'))
+    set_objects([item for item in original if item != oid])
+    time.sleep(1)  # MATE deletes the keys; a restore must not race with that
+    return True
+
+
+def restore_stashed_applets(keep=()):
+    """Bring back applets a theme (or the old Hyprland removal) took off,
+    once, without resetting custom panels."""
     for oid in ('window-list', 'show-desktop'):
         path = STASH / (oid + '.ini')
-        if not path.is_file():
+        if oid in keep or not path.is_file():
             continue
         try:
             current = objects()

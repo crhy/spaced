@@ -1473,10 +1473,11 @@ assert f"picture-filename='{default_theme['wallpaper']}'" in gschema \
     "the new-user wallpaper does not match the default theme"
 assert gschema.count(f"primary-color='{default_theme['panel_color']}'") == 2, \
     "the solid fallback colour does not match the Spaced Clear panel"
-assert themes_by_id["ubuntu"]["panel_position"] == "left" \
-    and themes_by_id["ubuntu"]["panel_size"] == 72 \
-    and themes_by_id["ubuntu"]["panel_opacity"] == 56000, \
-    "Ubuntu does not use its translucent 72 px left launcher"
+assert themes_by_id["ubuntu"]["panel_position"] == "top" \
+    and themes_by_id["ubuntu"]["panel_size"] == 30 \
+    and themes_by_id["ubuntu"]["panel_color"] == "#131313" \
+    and themes_by_id["ubuntu"]["cairo_dock"] is True, \
+    "Ubuntu does not use its black top bar with the dock on the left"
 assert all(0 <= theme.get("panel_opacity", 65535) <= 65535 for theme in themes), \
     "theme panel opacity is outside MATE's 0-65535 range"
 android_layout = (root / "usr/share/mate-panel/layouts/spaced-android.layout").read_text(encoding="utf-8")
@@ -1549,13 +1550,18 @@ for layout_path in panel_layouts:
     if layout_path.name == "spaced-linux.layout":
         continue
     candidate = without_panel_geometry(layout_path.read_text(encoding="utf-8"))
-    if layout_path.name == "spaced-hyprland.layout":
-        # #473 and #472: Hyprland centres its clock and parks show desktop in
+    if layout_path.name in ("spaced-hyprland.layout", "spaced-ubuntu.layout"):
+        # #473 and #472: these centre their clock and park show desktop in
         # the vacated end slot; pin both placements back to the canonical ones
         # so every other applet still has to match.
         for section in ("clock", "show-desktop"):
             candidate = pin_placement(candidate, section,
                                       section_placement(canonical_lines, section))
+    if layout_path.name.startswith("spaced-win11"):
+        # Windows 11 has Start in the middle, beside the dock with the apps.
+        menu_at = candidate.index("[Object brisk-menu]")
+        candidate.remove(next(line for line in candidate[menu_at:]
+                              if line == "relative-to-edge=center"))
     assert candidate == canonical_lines, \
         f"{layout_path.name} diverges from the single-panel applet layout"
 
@@ -1733,7 +1739,7 @@ for theme_name, panel_color in (("Spaced-Win11-Dark", "#17243b"),
 win311_gtk = (theme_root / "Spaced-Win311/gtk-3.0/gtk.css").read_text(encoding="utf-8")
 assert "@define-color panel_bg_color #c0c0c0" in win311_gtk, "Windows 3.11 panel is not gray"
 assert all(theme["panel_size"] == 30 for theme in themes
-           if theme["id"] not in {"win7", "win7-aero-dark", "hyprland", "ubuntu", "mint"}), \
+           if theme["id"] not in {"win7", "win7-aero-dark", "hyprland", "mint", "win11-light", "win11-dark"}), \
     "standard themes must use the Spaced Linux Dark 30 px panel size"
 winxp_gtk = (theme_root / "Spaced-WinXP/gtk-3.0/gtk.css").read_text(encoding="utf-8")
 assert "#PanelApplet button.brisk-button" in winxp_gtk, "Windows XP Brisk button is not themed"
@@ -1764,7 +1770,7 @@ assert "background-color: rgba(44,37,40,0.92)" in ubuntu_gtk, \
 geoworks_gtk = (theme_root / "Spaced-Geoworks/gtk-3.0/gtk.css").read_text(encoding="utf-8")
 assert "#PanelApplet button" in geoworks_gtk, "GeoWorks applet surfaces are not themed"
 winxp_folder = (icon_root / "Spaced-Icons-WinXP/scalable/places/folder.svg").read_text(encoding="utf-8")
-assert "#d6b35a" in winxp_folder and "#57b65a" not in winxp_folder, "Windows XP folder is not manila"
+assert "#f7d66b" in winxp_folder and "#57b65a" not in winxp_folder, "Windows XP folder is not yellow"
 for surface, body_color in (("Spaced-Menu-On-Dark", "#e5e7eb"),
                             ("Spaced-Menu-On-Light", "#4b5563")):
     for trash_name in ("user-trash.svg", "user-trash-full.svg"):
@@ -1827,7 +1833,7 @@ palette_helper_path = root / "usr/local/bin/spaced-theme-palette"
 palette_helper = palette_helper_path.read_text(encoding="utf-8")
 assert palette_helper_path.stat().st_mode & 0o111, \
     "libadwaita palette helper is not executable"
-assert '/usr/local/bin/spaced-theme-palette "$gtk_theme" 2>/dev/null || true' in switcher, \
+assert 'run_step /usr/local/bin/spaced-theme-palette "$gtk_theme"' in switcher, \
     "theme switching does not publish the libadwaita palette"
 assert '/usr/local/bin/spaced-theme-palette "$LAST" 2>/dev/null || true' in theme_monitor, \
     "theme monitor does not publish the libadwaita palette at login"
@@ -2041,7 +2047,7 @@ assert "as_zoom_in_button = <Shift><Super>Button4" in compiz_text \
 
 brisk_build = Path("scripts/iso/build-brisk-menu.sh").read_text(encoding="utf-8")
 assert "FORK_REPO=https://github.com/crhy/brhysk-menu" in brisk_build and \
-       "FORK_COMMIT=17a81f5428f032e1516db43b8fe411c322718b52" in brisk_build, \
+       "FORK_COMMIT=c25bfee6b912e3ad88bc143e0c7d391336ada999" in brisk_build, \
     "the Brisk Menu build does not pin the crhy/brhysk-menu fork (issue #354)"
 assert not Path("patches/brisk-menu").exists(), \
     "the Brisk Menu fixes live in the fork, not in patches/brisk-menu"
@@ -2620,7 +2626,7 @@ fi
 # Cairo-Dock launcher files intentionally carry its legacy Container,
 # Order, and "Icon Type" keys, which are not freedesktop desktop keys.
 find overlays -name '*.desktop' -type f \
-    ! -path '*/cairo-dock/launchers/*' ! -path '*/cairo-dock/macos-launchers/*' \
+    ! -path '*/cairo-dock/*launchers/*' \
     -exec desktop-file-validate {} +
 
 # Spaced Linux must use Devuan repositories exclusively.

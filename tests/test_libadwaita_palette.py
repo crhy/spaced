@@ -359,7 +359,7 @@ class PaletteGeneratorTests(unittest.TestCase):
     def test_switcher_and_monitor_publish_the_palette(self):
         switcher = SWITCHER.read_text(encoding="utf-8")
         monitor = MONITOR.read_text(encoding="utf-8")
-        self.assertIn('/usr/local/bin/spaced-theme-palette "$gtk_theme" 2>/dev/null || true', switcher)
+        self.assertIn('run_step /usr/local/bin/spaced-theme-palette "$gtk_theme"', switcher)
         self.assertIn('/usr/local/bin/spaced-theme-palette "$LAST" 2>/dev/null || true', monitor)
         # The switcher must publish after the gsettings changes, not before them.
         self.assertLess(switcher.index('gsettings set org.mate.panel default-layout'),

@@ -166,3 +166,27 @@ window.brisk-menu.brisk-layout.macos .apps-list * {
 na-tray-applet grid {
     padding: 3px 0;
 }
+
+/* Launchpad has no scroll track. */
+window.brisk-menu.brisk-layout.macos scrollbar, window.brisk-menu.brisk-layout.macos scrollbar trough {
+    background-color: transparent;
+    background-image: none;
+    border-color: transparent;
+}
+window.brisk-menu.brisk-layout.macos scrollbar slider { background-color: rgba(255, 255, 255, 0.45); }
+
+/* No dotted grips beside the tray and the window list: every layout is locked. */
+MatePanelAppletFrame, MatePanelAppletFrameDBus { color: transparent; }
+
+/* The menu bar is flat: a soft grey pill under the pointer or an open menu. */
+#PanelApplet button:not(.brisk-button), #PanelApplet togglebutton:not(.brisk-button), #PanelApplet button.brisk-button, button.brisk-button:not(:hover) {
+    background-color: transparent;
+    background-image: none;
+    border-color: transparent;
+    border-radius: 5px;
+    box-shadow: none;
+}
+#PanelApplet button:not(.brisk-button):hover, #PanelApplet button:not(.brisk-button):checked,
+button.brisk-button:hover, button.brisk-button:checked {
+    background-color: rgba(0, 0, 0, 0.10);
+}

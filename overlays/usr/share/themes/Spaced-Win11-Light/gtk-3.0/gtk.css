@@ -29,7 +29,7 @@
 @define-color toolbar_fg_color #1f1f1f;
 @define-color menu_bg_color #ffffff;
 @define-color menu_fg_color #1f1f1f;
-@define-color panel_bg_color #e6e6e6;
+@define-color panel_bg_color #eef2f9;
 @define-color panel_fg_color #1f1f1f;
 @define-color tab_checked_color #005fb8;
 @define-color osd_base #eee;
@@ -188,5 +188,27 @@ window.brisk-menu.brisk-layout.win11 .apps-list * {
  * icon size differently and get drawings that do not match; 24 px is the size
  * they agree on. */
 na-tray-applet grid {
-    padding: 3px 0;
+    padding: 10px 0;
 }
+
+/* At this bar height the volume applet takes its 32 px picture; draw it at the
+ * tray's 24 px. */
+#PanelApplet image { -gtk-icon-transform: scale(0.75); }
+#PanelApplet .brisk-button image, .brisk-button image { -gtk-icon-transform: none; }
+
+/* Show Desktop is the plain strip at the end of the bar. */
+#showdesktop-button, #PanelApplet #showdesktop-button {
+    border: 0;
+    border-left: 1px solid alpha(@panel_fg_color, 0.35);
+    border-radius: 0;
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
+    min-width: 0;
+    padding: 0;
+}
+#showdesktop-button:hover { background-color: alpha(@panel_fg_color, 0.18); }
+#showdesktop-button image { -gtk-icon-transform: scale(0); }
+
+/* No dotted grips beside the tray and the window list: every layout is locked. */
+MatePanelAppletFrame, MatePanelAppletFrameDBus { color: transparent; }

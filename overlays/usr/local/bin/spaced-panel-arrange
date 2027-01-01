@@ -2,11 +2,15 @@
 """Per-theme panel arrangement on top of Spaced's one stable MATE panel (issue #445).
 
 Every theme retains Window List and Show Desktop, so minimized windows stay
-reachable even when Cairo-Dock is unavailable (#484). Hyprland centres the
-clock on the same panel; other themes restore its saved placement.
+reachable even when Cairo-Dock is unavailable (#484). Hyprland and Ubuntu centre the
+clock on the same panel, Windows 11 the menu button; other themes restore the saved
+placement. Where the dock is the taskbar, spaced-dock-supervise takes the Window List
+(and Show Desktop, if the original has none) off the panel while that dock runs, and
+puts them back whenever it cannot run.
 
 Usage: spaced-panel-arrange THEME_ID [PANEL_SIZE] [PANEL_COLOR] [PANEL_OPACITY]
        spaced-panel-arrange --shrink-to-content | --expand
+       spaced-panel-arrange --dock-running | --dock-gone
 """
 import ast
 import json
@@ -20,6 +24,33 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lib/spaced-linux')
 import spaced_panel_recovery as recovery
 
 CENTRE = 'spaced-centre'
+# The applet a theme centres, and where that applet sits on every other theme.
+CENTRED = {'hyprland': 'clock', 'ubuntu': 'clock',
+           'win11-light': 'brisk-menu', 'win11-dark': 'brisk-menu'}
+HOME = {'clock': {'relative-to-edge': "'end'", 'position': '60'},
+        'brisk-menu': {'relative-to-edge': "'start'", 'position': '0'}}
+# Applets the original desktop does not have, or has in its dock. They are taken
+# off only while the theme's dock runs (spaced-dock-supervise).
+DOCK_HIDES = {theme: ('window-list',) for theme in
+              ('win7', 'win7-aero-dark', 'win11-light', 'win11-dark', 'mint')}
+DOCK_HIDES.update({theme: ('window-list', 'show-desktop') for theme in
+                   ('macos', 'ubuntu', 'android', 'hyprland')})
+# Settings a theme borrows: (schema, key, the value it replaces, its own value).
+# Any other value was chosen by the user and stays.
+BRISK = 'com.solus-project.brisk-menu'
+CLOCK_PREFS = 'org.mate.panel.applet.clock:/org/mate/panel/objects/clock/prefs/'
+NO_LABEL = (BRISK, 'label-visible', 'true', 'false')
+DATE = (CLOCK_PREFS, 'show-date', 'false', 'true')
+BORROWED = {
+    'win7': (NO_LABEL, DATE), 'win7-aero-dark': (NO_LABEL, DATE),
+    'win11-light': (NO_LABEL, DATE), 'win11-dark': (NO_LABEL, DATE),
+    'macos': (NO_LABEL, DATE), 'ubuntu': (NO_LABEL, DATE),
+    'mint': (NO_LABEL,), 'android': (NO_LABEL,),
+    'hyprland': (NO_LABEL, (CLOCK_PREFS, 'custom-format', "''", "'%A %H:%M'"),
+                 (CLOCK_PREFS, 'format', "'12-hour'", "'custom'")),
+    'winxp': ((BRISK, 'label-text', "''", "'start'"),),
+    'geoworks': ((BRISK, 'label-text', "''", "'Express'"),),
+}
 OBJ = '/org/mate/panel/objects/'
 TOP = '/org/mate/panel/toplevels/'
 CONFIG_DIR = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'),
@@ -140,33 +171,85 @@ def drop_centre_panel():
         subprocess.run(['dconf', 'reset', '-f', f'{TOP}{CENTRE}/'], check=False)
 
 
-def arrange_hyprland(size, color, opacity):
-    os.makedirs(STASH, exist_ok=True)
-    objects = get_list('object-id-list')
-    clock_state = os.path.join(STASH, 'clock.json')
-    if 'clock' in objects and not os.path.exists(clock_state):
-        schema = obj_schema('clock')
-        with open(clock_state, 'w', encoding='utf-8') as handle:
-            json.dump({key: gs('get', schema, key) for key in
-                       ('toplevel-id', 'position', 'panel-right-stick', 'relative-to-edge')}, handle)
+def read_json(path):
+    try:
+        with open(path, encoding='utf-8') as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return None
 
-    # MATE pushes a second panel on the same edge below the first, so the clock
+
+def write_json(path, data):
+    os.makedirs(STASH, exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as handle:
+        json.dump(data, handle)
+
+
+def centre(oid):
+    objects = get_list('object-id-list')
+    state = os.path.join(STASH, oid + '.json')
+    schema = obj_schema(oid)
+    if oid in objects and not os.path.exists(state):
+        saved = {key: gs('get', schema, key) for key in
+                 ('toplevel-id', 'position', 'panel-right-stick', 'relative-to-edge')}
+        if saved['relative-to-edge'] == "'center'":
+            # A panel reset while this theme was on: its layout file centres it.
+            saved.update(HOME[oid])
+        write_json(state, saved)
+
+    # MATE pushes a second panel on the same edge below the first, so the applet
     # stays on the bar and MATE centres it itself (relative-to-edge 'center').
     drop_centre_panel()
-    if 'clock' in objects:
+    if oid in objects and gs('get', schema, 'relative-to-edge') != "'center'":
         main_panel = (get_list('toplevel-id-list') or ['bottom'])[0]
-        reload_object('clock', {'toplevel-id': f"'{main_panel}'", 'panel-right-stick': 'false',
-                                'relative-to-edge': "'center'", 'position': '0'})
+        reload_object(oid, {'toplevel-id': f"'{main_panel}'", 'panel-right-stick': 'false',
+                            'relative-to-edge': "'center'", 'position': '0'})
 
 
-def restore():
-    clock_state = os.path.join(STASH, 'clock.json')
-    if os.path.exists(clock_state):
-        with open(clock_state, encoding='utf-8') as handle:
-            saved = {key: value for key, value in json.load(handle).items() if value}
-        if reload_object('clock', saved):
-            os.remove(clock_state)
+def restore(keep=None):
+    """Put back every centred applet except the one this theme centres."""
+    for oid in HOME:
+        state = os.path.join(STASH, oid + '.json')
+        if oid == keep or not os.path.exists(state):
+            continue
+        saved = {key: value for key, value in (read_json(state) or HOME[oid]).items() if value}
+        if reload_object(oid, saved):
+            os.remove(state)
     drop_centre_panel()
+
+
+def borrow_settings(theme):
+    """Set what only this theme wants, and give back what the last one borrowed.
+    A value the user changed meanwhile is theirs: it is never written back."""
+    path = os.path.join(STASH, 'borrowed.json')
+    wanted = {(schema, key): (usual, ours) for schema, key, usual, ours in BORROWED.get(theme, ())}
+    keep = []
+    for schema, key, ours, before in read_json(path) or []:
+        now = gs('get', schema, key)
+        if wanted.get((schema, key), (None, None))[1] == ours:
+            keep.append([schema, key, ours, before])
+            del wanted[(schema, key)]
+        elif now == ours:
+            gset(schema, key, before)
+    for (schema, key), (usual, ours) in wanted.items():
+        if gs('get', schema, key) == usual:
+            keep.append([schema, key, ours, usual])
+            gset(schema, key, ours)
+    if keep:
+        write_json(path, keep)
+    elif os.path.exists(path):
+        os.remove(path)
+
+
+def hide_for_dock():
+    """Take the theme's dock-only applets off; the lock holder decides which theme."""
+    try:
+        with open(os.path.join(CONFIG_DIR, 'applied-theme'), encoding='utf-8') as handle:
+            theme = handle.read().strip()
+    except OSError:
+        return
+    for oid in DOCK_HIDES.get(theme, ()):
+        recovery.stash_object(oid)
 
 
 def main(argv):
@@ -176,7 +259,9 @@ def main(argv):
         print(__doc__)
         return 0
     if len(argv) < 2 or (argv[1].startswith('-') and
-                         (len(argv) != 2 or argv[1] not in ('--shrink-to-content', '--expand'))):
+                         (len(argv) != 2 or argv[1] not in
+                          ('--shrink-to-content', '--expand',
+                           '--dock-running', '--dock-gone'))):
         print(__doc__, file=sys.stderr)
         return 2
     try:
@@ -191,15 +276,17 @@ def main(argv):
                                 'true' if theme == '--expand' else 'false'], check=True)
                 return 0
             recovery.recover_pending()
-            recovery.restore_stashed_applets()
+            if theme == '--dock-running':
+                hide_for_dock()
+                return 0
+            recovery.restore_stashed_applets(keep=DOCK_HIDES.get(theme, ()))
+            if theme == '--dock-gone':
+                return 0
             migrate_tray_order()
-            if theme == 'hyprland':
-                size = argv[2] if len(argv) > 2 and argv[2] else '26'
-                color = argv[3] if len(argv) > 3 else ''
-                opacity = argv[4] if len(argv) > 4 else ''
-                arrange_hyprland(size, color, opacity)
-            else:
-                restore()
+            restore(keep=CENTRED.get(theme))
+            if theme in CENTRED:
+                centre(CENTRED[theme])
+            borrow_settings(theme)
     except recovery.ERRORS as error:
         print('panel arrangement skipped: %s' % error, file=sys.stderr)
         return 1

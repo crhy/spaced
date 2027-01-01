@@ -1,7 +1,7 @@
 [Toplevel bottom]
 expand=true
 orientation=bottom
-size=30
+size=46
 auto-hide=false
 
 [Object brisk-menu]
@@ -9,6 +9,7 @@ object-type=applet
 applet-iid=BriskMenuFactory::BriskMenu
 toplevel-id=bottom
 position=0
+relative-to-edge=center
 locked=true
 
 [Object window-list]

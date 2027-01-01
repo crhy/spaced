@@ -68,6 +68,15 @@
 - At a nearly empty battery Spaced shuts down cleanly instead of trying to hibernate, which a default install cannot do (#683). Battery settings offers hibernation once it is set up.
 - Spaced's background watchers end together with their session instead of piling up after each login (#684).
 - NVIDIA laptop cards turn themselves off again on Linux 7.3 (#689): 7.9 W instead of 12.5 W at an idle desktop on an RTX 3050 Ti laptop. Spaced's driver installer applies NVIDIA's own correction while the packaged driver lacks it, and says so if it cannot.
+- Each theme's windows and keys now behave like the system it is named after (#680): Windows snaps and has Super+E, R, L, D and Tab, Mac OS X has Command as Super with its screenshot, full screen and app switching keys, Ubuntu has Super+A for all apps. All of them are listed in `docs/user/THEME-KEYS.md`.
+- The Hyprland theme tiles its windows like Omarchy (#680): new windows split the tile you are in, with Omarchy's keys to focus, swap, resize, float and send them, a scratchpad, and Super+K for the list. It works on top of Compiz; another theme puts every window back where it was. This adds the small package `python3-xlib`.
+- Windows 7, Windows 11 and Linux Mint show open windows as icons in the taskbar, with pinned apps, as the originals do; on Mac OS X, Ubuntu and Android the dock does that (#680). If the dock cannot run, the normal window list comes back by itself.
+- Windows 11 has its menu button in the middle of the taskbar, Ubuntu its dock along the full left side, and folders look like the folders of each original system (#680).
+- The three dots beside each panel applet are gone, and so are the light frames around entries of the panel's right-click menu (#680).
+- Alt+F10 maximizes and restores windows in the Linux Mint theme (#680). It never did: another shortcut held the key.
+- Favorites in the Brhysk menu can be moved by dragging them, and closing down an open menu no longer crashes it.
+- Holding Super to drag a window, or together with another key, no longer opens the Brhysk menu as well. With Num Lock on it even kept Super+left drag from reaching Compiz.
+- A step that hangs can no longer stop a theme switch half way (#685): it ends after a while and the log names it.
 
 ## 12.26.4 - 2026-12-23
 

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Start
+Comment=Open the menu
+Exec=xdotool key super
+Icon=start-here
+Terminal=false
+Container=_MainDock_
+Order=-1
+Icon Type=0

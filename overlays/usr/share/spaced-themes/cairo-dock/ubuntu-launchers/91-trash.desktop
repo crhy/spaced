@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Trash
+Comment=Open the Trash
+Exec=caja --no-desktop trash:///
+Icon=user-trash
+Terminal=false
+Container=_MainDock_
+Order=91
+Icon Type=0

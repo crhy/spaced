@@ -158,3 +158,11 @@ window.brisk-menu .apps-list row button.flat:hover {
 na-tray-applet grid {
     padding: 7px 0;
 }
+
+/* At this bar height the volume applet takes its 32 px picture; draw it at the
+ * tray's 24 px. */
+#PanelApplet image { -gtk-icon-transform: scale(0.75); }
+#PanelApplet .brisk-button image, .brisk-button image { -gtk-icon-transform: none; }
+
+/* No dotted grips beside the tray and the window list: every layout is locked. */
+MatePanelAppletFrame, MatePanelAppletFrameDBus { color: transparent; }

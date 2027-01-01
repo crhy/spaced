@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Show Apps
+Comment=Open the app grid
+Exec=xdotool key super
+Icon=/usr/share/spaced-themes/cairo-dock/show-apps.svg
+Terminal=false
+Container=_MainDock_
+Order=92
+Icon Type=0

@@ -137,3 +137,6 @@ window.brisk-menu.brisk-layout.win311 .title {
 na-tray-applet grid {
     padding: 3px 0;
 }
+
+/* No dotted grips beside the tray and the window list: every layout is locked. */
+MatePanelAppletFrame, MatePanelAppletFrameDBus { color: transparent; }
