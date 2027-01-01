@@ -10,12 +10,15 @@
 # Writes <label>-<date>.csv here: unix time, status, capacity %, power in
 # watts (power_now, or current_now x voltage_now) and energy left in Wh, then
 # prints the average draw. Unplug the charger first: a run that sees the
-# charger stops with an error, because the battery then reports no draw.
+# charger stops with an error, because the battery then reports no draw. That
+# includes "Not charging", which a full battery reports while plugged in.
+# BATTERY_LOG_SYS (default /sys) is for the tests.
 set -eu
+sys=${BATTERY_LOG_SYS:-/sys}
 label=${1:?usage: battery-log.sh <label> [seconds]}
 seconds=${2:-1800}
 bat=
-for supply in /sys/class/power_supply/*; do
+for supply in "$sys"/class/power_supply/*; do
     [ "$(cat "$supply/type" 2>/dev/null)" = Battery ] || continue
     [ "$(cat "$supply/scope" 2>/dev/null)" = Device ] && continue
     bat=$supply
@@ -29,8 +32,10 @@ n=0
 i=0
 while [ "$i" -lt "$seconds" ]; do
     status=$(cat "$bat/status")
-    [ "$status" != Charging ] && [ "$status" != Full ] ||
-        { echo "on the charger ($status): unplug it and start again" >&2; exit 3; }
+    case $status in
+        Discharging|Unknown) ;;
+        *) echo "on the charger ($status): unplug it and start again" >&2; exit 3 ;;
+    esac
     if [ -r "$bat/power_now" ]; then
         uw=$(cat "$bat/power_now")
     else

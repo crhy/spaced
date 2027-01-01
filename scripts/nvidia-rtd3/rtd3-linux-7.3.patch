@@ -1,0 +1,66 @@
+--- a/kernel-open/nvidia/nv-pci.c
++++ b/kernel-open/nvidia/nv-pci.c
+@@ -46,6 +46,10 @@
+ #include <linux/iommu.h>
+ #include <linux/kthread.h>
+ 
++#if NV_CHECK_EXPORT_SYMBOL(userspace_init_fs)
++#include <linux/fs_struct.h>
++#endif
++
+ #if defined(NV_SEQ_READ_ITER_PRESENT)
+ #include <linux/seq_file.h>
+ #include <linux/kernfs.h>
+@@ -481,7 +485,19 @@
+                    NV_PCI_SLOT_NUMBER(pci_dev));
+     if (ret > 0 && ret < sizeof(filename))
+     {
+-        struct file *file = filp_open(filename, O_RDONLY, 0);
++        struct file *file;
++
++#if NV_CHECK_EXPORT_SYMBOL(userspace_init_fs)
++        /*
++         * Since Linux 7.3, kthreads start in an empty nullfs and path
++         * lookups from them fail. Probe runs in one, so look the file up
++         * in init's root instead (NVIDIA open-gpu-kernel-modules #1512).
++         */
++        scoped_with_init_fs()
++            file = filp_open(filename, O_RDONLY, 0);
++#else
++        file = filp_open(filename, O_RDONLY, 0);
++#endif
+         if (!IS_ERR(file))
+         {
+ #if defined(NV_SEQ_READ_ITER_PRESENT)
+@@ -522,6 +538,20 @@
+             nvl->sysfs_config_file = file;
+ #endif
+         }
++        else
++        {
++            nv_printf(NV_DBG_ERRORS,
++                      "NVRM: cannot open %s (error %ld)\n",
++                      filename, PTR_ERR(file));
++        }
++    }
++
++    if (nvl->sysfs_config_file == NULL)
++    {
++        nv_printf(NV_DBG_ERRORS,
++                  "NVRM: %s: no usable PCI sysfs config file; runtime D3 is "
++                  "disabled and the GPU will stay powered on\n",
++                  dev_name(&pci_dev->dev));
+     }
+ #endif
+ }
+--- a/kernel-open/nvidia/nvidia.Kbuild
++++ b/kernel-open/nvidia/nvidia.Kbuild
+@@ -240,6 +240,8 @@
+ NV_CONFTEST_SYMBOL_COMPILE_TESTS += is_export_symbol_present_wait_for_device_probe
+ NV_CONFTEST_SYMBOL_COMPILE_TESTS += is_export_symbol_gpl_dma_iova_try_alloc
+ NV_CONFTEST_SYMBOL_COMPILE_TESTS += is_export_symbol_present_shmem_kernel_file_setup
++NV_CONFTEST_SYMBOL_COMPILE_TESTS += is_export_symbol_present_userspace_init_fs
++NV_CONFTEST_SYMBOL_COMPILE_TESTS += is_export_symbol_gpl_userspace_init_fs
+ 
+ NV_CONFTEST_TYPE_COMPILE_TESTS += vmf_insert_pfn_prot
+ NV_CONFTEST_TYPE_COMPILE_TESTS += sysfs_slab_unlink

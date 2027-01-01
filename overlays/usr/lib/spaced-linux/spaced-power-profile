@@ -1,6 +1,7 @@
 #!/bin/bash
 # spaced-power-profile: battery and charger settings that switch by themselves
-# (issue #598). Run by udev on every power_supply add/change event.
+# (issue #598). Run by udev on every power_supply add/change event, and when a
+# platform profile or an NVIDIA driver appears after the battery did.
 #
 # On battery:
 #   - each CPU policy's energy_performance_preference -> balance_power
@@ -12,6 +13,9 @@
 # back exactly, so nothing changes for a desktop or a laptop on its charger.
 # Wi-Fi and sound-chip power saving are not touched: #598 ships a setting
 # only after it is measured to help and to lose nothing.
+#
+# Nothing fails quietly: a setting that did not take, or an NVIDIA card whose
+# driver cannot power it off, is reported in the kernel log (dmesg, syslog).
 #
 # A machine with no battery is left alone. SPACED_ROOT (default /) redirects
 # every path so the tests run against fake /sys trees.
@@ -27,6 +31,13 @@ read_first() {
     local value
     { value=$(<"$1"); } 2>/dev/null || return 1
     printf '%s\n' "$value"
+}
+
+# The kernel log, because udev runs this before syslog is up; stderr as well.
+warn() {
+    printf 'spaced-power-profile: %s\n' "$1" >&2
+    [ -w "$ROOT/dev/kmsg" ] || return 0
+    { printf '<4>spaced-power-profile: %s\n' "$1" >> "$ROOT/dev/kmsg"; } 2>/dev/null || true
 }
 
 # battery, charger or none (no battery: a desktop).
@@ -63,6 +74,9 @@ current_settings() {
     done
     for device in "$SYS"/bus/pci/devices/*; do
         [ "$(read_first "$device/vendor")" = 0x10de ] || continue
+        # Before its driver is bound the card still has the kernel's "on", which
+        # the driver replaces: recording that would keep it awake on the charger.
+        [ -e "$device/driver" ] || continue
         file="$device/power/control"
         [ -f "$file" ] && printf '%s\t%s\n' "${file#"$ROOT"}" "$(read_first "$file")"
     done
@@ -75,7 +89,31 @@ offered() { # offered <choices-file> <value>
 }
 
 write_value() { # write_value <path below ROOT> <value>
-    printf '%s\n' "$2" > "$ROOT$1" 2>/dev/null || true
+    local now
+    { printf '%s\n' "$2" > "$ROOT$1"; } 2>/dev/null || true
+    now=$(read_first "$ROOT$1") || now=unreadable
+    [ "$now" = "$2" ] || warn "$1 is '$now', could not set it to '$2'"
+}
+
+# "auto" only allows the card to sleep; its driver must support it too. Linux
+# 7.3 broke that without a word (NVIDIA/open-gpu-kernel-modules#1507).
+check_nvidia_sleep() { # check_nvidia_sleep <path of power/control below ROOT>
+    local address line status=''
+    address=${1%/power/control}
+    address=${address##*/}
+    [ -r "$ROOT/proc/driver/nvidia/gpus/$address/power" ] || return 0
+    while IFS= read -r line; do
+        case $line in
+            'Runtime D3 status:'*)
+                status=${line#*:}
+                status=${status#"${status%%[![:space:]]*}"}
+                break ;;
+        esac
+    done < "$ROOT/proc/driver/nvidia/gpus/$address/power"
+    case $status in
+        Enabled*) ;;
+        *) warn "NVIDIA card $address stays powered on and drains the battery: its driver reports runtime D3 '${status:-unknown}'" ;;
+    esac
 }
 
 drives_display() { # drives_display <pci device dir>
@@ -86,7 +124,7 @@ drives_display() { # drives_display <pci device dir>
     return 1
 }
 
-battery_settings() {
+battery_settings() { # battery_settings <file with the settings to switch>
     local path value
     while IFS=$'\t' read -r path value; do
         case $path in
@@ -98,9 +136,11 @@ battery_settings() {
             */power/control)
                 # Never ask the card that shows the picture to sleep (review
                 # 2026-12-30): only a card with no connected screen gets auto.
-                drives_display "$ROOT${path%/power/control}" || write_value "$path" auto ;;
+                drives_display "$ROOT${path%/power/control}" && continue
+                write_value "$path" auto
+                check_nvidia_sleep "$path" ;;
         esac
-    done < "$DEFAULTS"
+    done < "$1"
 }
 
 charger_settings() {
@@ -112,16 +152,44 @@ charger_settings() {
 
 source=$(power_source)
 [ "$source" = none ] && exit 0
-mkdir -p "$STATE" || exit 0
+mkdir -p "$STATE" || { warn "cannot create $STATE; power settings are unchanged"; exit 0; }
 # Exclusive: udev can deliver the battery and charger events together.
 # A bounded wait: udev runs this synchronously, and a stuck earlier run must not
 # hold every later power-supply event until udev's own timeout.
-exec 9>"$STATE/lock" && flock -w 10 9 || exit 0
-# The first run records the system's own values; later runs restore them.
-[ -s "$DEFAULTS" ] || current_settings > "$DEFAULTS"
-[ "$(read_first "$STATE/applied" 2>/dev/null)" = "$source" ] && exit 0
+{ exec 9>"$STATE/lock" && flock -w 10 9; } || {
+    warn "another run held the lock for 10 s; power settings are unchanged"
+    exit 0
+}
+# The kernel announces a platform profile a moment before its file appears.
+if compgen -G "$SYS/class/platform-profile/*" > /dev/null; then
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        [ -e "$SYS/firmware/acpi/platform_profile" ] && break
+        sleep 0.1
+    done
+    [ -e "$SYS/firmware/acpi/platform_profile" ] ||
+        warn "a platform profile is registered but $SYS/firmware/acpi/platform_profile is missing"
+fi
+# The first run that sees a setting records the system's own value; later runs
+# restore it. Drivers load in any order, so each run looks for new settings.
+touch "$DEFAULTS"
+NEW="$STATE/new"
+: > "$NEW"
+while IFS=$'\t' read -r path value; do
+    known=0
+    while IFS=$'\t' read -r known_path _; do
+        [ "$known_path" = "$path" ] && { known=1; break; }
+    done < "$DEFAULTS"
+    [ "$known" = 1 ] || printf '%s\t%s\n' "$path" "$value" >> "$NEW"
+done < <(current_settings)
+cat "$NEW" >> "$DEFAULTS"
+
+if [ "$(read_first "$STATE/applied" 2>/dev/null)" = "$source" ]; then
+    # Same power source: only settings that have just appeared need switching.
+    [ "$source" = battery ] && battery_settings "$NEW"
+    exit 0
+fi
 if [ "$source" = battery ]; then
-    battery_settings
+    battery_settings "$DEFAULTS"
 else
     charger_settings
 fi

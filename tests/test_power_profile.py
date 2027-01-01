@@ -41,6 +41,7 @@ class PowerProfileTests(unittest.TestCase):
         self.write("firmware/acpi/platform_profile", "balanced")
         self.write("firmware/acpi/platform_profile_choices", "low-power balanced performance")
         self.write("bus/pci/devices/0000:01:00.0/vendor", "0x10de")
+        self.write("bus/pci/devices/0000:01:00.0/driver/uevent", "")
         self.write("bus/pci/devices/0000:01:00.0/power/control", "on")
         self.write("bus/pci/devices/0000:05:00.0/vendor", "0x1002")
         self.write("bus/pci/devices/0000:05:00.0/power/control", "on")
@@ -49,10 +50,78 @@ class PowerProfileTests(unittest.TestCase):
         result = subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True,
                                 env={**os.environ, "SPACED_ROOT": str(self.root)})
         self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stderr
+
+    def driver_reports(self, status):
+        power = self.root / "proc/driver/nvidia/gpus/0000:01:00.0/power"
+        power.parent.mkdir(parents=True, exist_ok=True)
+        power.write_text(f"Runtime D3 status:          {status}\n"
+                         "Video Memory:               Active\n", encoding="utf-8")
 
     def plug(self, on_charger):
         self.write("class/power_supply/ACAD/online", "1" if on_charger else "0")
+        return self.run_script()
+
+    def test_a_platform_profile_that_appears_late_is_still_switched(self):
+        # IdeaPad Gaming 3: the battery was there before lenovo-wmi-gamezone.
+        self.laptop(on_charger=False)
+        profile = self.sys / "firmware/acpi/platform_profile"
+        profile.unlink()
         self.run_script()
+        self.write("firmware/acpi/platform_profile", "balanced")
+        self.run_script()
+        self.assertEqual("low-power", self.read("firmware/acpi/platform_profile"))
+        self.plug(on_charger=True)
+        self.assertEqual("balanced", self.read("firmware/acpi/platform_profile"))
+
+    def test_a_registered_profile_without_its_file_is_reported(self):
+        self.laptop(on_charger=False)
+        (self.sys / "firmware/acpi/platform_profile").unlink()
+        self.write("class/platform-profile/platform-profile-0/name", "lenovo-wmi-gamezone")
+        self.assertIn("platform profile", self.run_script())
+
+    def test_a_setting_changed_by_hand_survives_later_battery_events(self):
+        self.laptop(on_charger=False)
+        self.run_script()
+        self.write("firmware/acpi/platform_profile", "performance")
+        self.run_script()
+        self.assertEqual("performance", self.read("firmware/acpi/platform_profile"))
+
+    def test_the_value_from_before_the_nvidia_driver_is_not_recorded(self):
+        self.laptop(on_charger=True)
+        driver = self.sys / "bus/pci/devices/0000:01:00.0/driver"
+        (driver / "uevent").unlink()
+        driver.rmdir()
+        self.run_script()
+        driver.mkdir()
+        self.write("bus/pci/devices/0000:01:00.0/power/control", "auto")
+        self.run_script()
+        self.plug(on_charger=False)
+        self.plug(on_charger=True)
+        self.assertEqual("auto", self.read("bus/pci/devices/0000:01:00.0/power/control"))
+
+    def test_a_card_that_cannot_sleep_is_reported(self):
+        for status in ("Not supported", "Disabled by default"):
+            with self.subTest(status=status):
+                self.laptop(on_charger=True)
+                self.driver_reports(status)
+                kmsg = self.root / "dev/kmsg"
+                kmsg.parent.mkdir(exist_ok=True)
+                kmsg.write_text("", encoding="utf-8")
+                self.assertEqual("", self.run_script())
+                self.assertIn(status, self.plug(on_charger=False))
+                self.assertIn(status, kmsg.read_text(encoding="utf-8"))
+
+    def test_a_card_that_can_sleep_is_not_reported(self):
+        self.laptop(on_charger=False)
+        self.driver_reports("Enabled (fine-grained)")
+        self.assertEqual("", self.run_script())
+
+    @unittest.skipIf(os.geteuid() == 0, "root can write read-only files")
+    def test_a_setting_that_does_not_take_is_reported(self):
+        self.laptop(on_charger=False)
+        (self.sys / "firmware/acpi/platform_profile").chmod(0o444)
+        self.assertIn("could not set it to 'low-power'", self.run_script())
 
     def test_battery_saves_and_the_charger_restores_every_value(self):
         self.laptop(on_charger=True)
@@ -84,7 +153,7 @@ class PowerProfileTests(unittest.TestCase):
     def test_the_lock_wait_is_bounded(self):
         # udev runs this synchronously: an unbounded flock would stall udev.
         text = SCRIPT.read_text(encoding="utf-8")
-        self.assertIn("flock -w 10 9 || exit 0", text)
+        self.assertIn("flock -w 10 9; }", text)
         self.assertNotIn("flock 9\n", text)
 
     def test_booting_on_battery_still_restores_the_systems_own_values(self):
@@ -127,6 +196,8 @@ class PowerProfileTests(unittest.TestCase):
     def test_udev_runs_it_on_every_power_supply_event(self):
         rule = RULE.read_text(encoding="utf-8")
         self.assertIn('SUBSYSTEM=="power_supply", ACTION=="add|change"', rule)
+        self.assertIn('SUBSYSTEM=="platform-profile", ACTION=="add"', rule)
+        self.assertIn('SUBSYSTEM=="pci", ACTION=="bind", ATTR{vendor}=="0x10de"', rule)
         self.assertIn("/usr/lib/spaced-linux/spaced-power-profile", rule)
         self.assertTrue(os.access(SCRIPT, os.X_OK))
 

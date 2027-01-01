@@ -1,3 +1,7 @@
 # Battery and charger settings switch by themselves (issue #598).
 # See /usr/lib/spaced-linux/spaced-power-profile.
 SUBSYSTEM=="power_supply", ACTION=="add|change", RUN+="/usr/lib/spaced-linux/spaced-power-profile"
+# Drivers that load after the battery: the platform profile (lenovo-wmi-gamezone
+# and others) and the NVIDIA card. Without these the first run misses them.
+SUBSYSTEM=="platform-profile", ACTION=="add", RUN+="/usr/lib/spaced-linux/spaced-power-profile"
+SUBSYSTEM=="pci", ACTION=="bind", ATTR{vendor}=="0x10de", RUN+="/usr/lib/spaced-linux/spaced-power-profile"
