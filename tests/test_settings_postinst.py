@@ -41,7 +41,7 @@ FAKE_PATHS = (
     '/usr/lib/spaced-linux/spaced-repair-devuan-mirror',
     '/usr/lib/spaced-linux/spaced-testpage-select',
     '/usr/lib/spaced-linux/spaced-policy-rc.d', '/usr/sbin/policy-rc.d',
-    '/usr/share/glib-2.0/schemas', '/usr/share/applications',
+    '/usr/share/glib-2.0/schemas', '/usr/share/xkeyboard-config-2/symbols/inet', '/usr/share/applications',
     '/usr/local/share/applications', '/usr/share/flatpak', '/usr/bin/flatpak',
     '/var/crash', '/var/lib/spaced-gpu-manager',
 )

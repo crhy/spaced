@@ -1,7 +1,17 @@
 #!/bin/sh
 set -e
 
-[ "${1:-}" = configure ] || exit 0
+case "${1:-}" in configure|triggered) ;; *) exit 0 ;; esac
+
+# xkb-data 2.48 defines F23 and F24 twice and the plain keys win, so laptops
+# never report "touchpad off". Comment the second pair out as upstream has
+# done since; a fixed xkb-data has no such lines. The trigger repeats this when
+# the package is installed again.
+xkb_symbols=/usr/share/xkeyboard-config-2/symbols/inet
+if [ -f "$xkb_symbols" ]; then
+    sed -i -E 's#^ +(key <I20[12]> .*// KEY_F2[34])$#// \1#' "$xkb_symbols" || true
+fi
+[ "$1" = configure ] || exit 0
 
 # The preinst moved unedited files aside for their new versions (issue #526).
 if [ -n "${2:-}" ]; then
