@@ -1930,7 +1930,6 @@ assert "read -r -u 3 -t" in frame_scale_watch \
     and "gsettings set" not in frame_scale_watch, \
     "the frame-scale watcher must settle bursts and never write a setting"
 assert "spaced-window-frame-scale" in frame_scale_watch \
-    and "--export-root" in frame_scale_watch \
     and "spaced-window-decorator" in frame_scale_watch, \
     "the frame-scale watcher does not refresh the frames and restart the decorator"
 assert "flock -n 8" in frame_scale_watch and "pkill -P" in frame_scale_watch, \

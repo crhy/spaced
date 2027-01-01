@@ -37,7 +37,7 @@ echo "autospawn = no" > "$PULSE_CLIENTCONFIG"
 mkdir -p "$HOME/.themes" "$HOME/.config/gtk-3.0" "$HOME/.config/spaced" "$HOME/Documents" "$HOME/Music" "$HOME/Pictures" "$HOME/Videos"
 if [ "$SCALE" -ge 2 ]; then
     python3 -B "$OVERLAY/usr/lib/spaced-linux/spaced-window-frame-scale" --scale "$SCALE" --themes "$SHARE/themes" \
-        --assets "$SHARE/spaced-themes/hidpi-2x" --home "$HOME" --export-root "$HOME/none"
+        --assets "$SHARE/spaced-themes/hidpi-2x" --home "$HOME"
 else
     cp -r "$SHARE/themes/." "$HOME/.themes/"
 fi

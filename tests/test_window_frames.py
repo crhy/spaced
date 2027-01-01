@@ -93,8 +93,7 @@ class WindowFrameTests(unittest.TestCase):
     def test_the_buttons_are_crisp_and_fit_their_hitbox_at_both_scales(self):
         with tempfile.TemporaryDirectory() as home:
             subprocess.run([sys.executable, "-B", str(SCALER), "--scale", "2", "--themes", str(THEMES),
-                            "--assets", str(SHARE / "spaced-themes/hidpi-2x"), "--home", home,
-                            "--export-root", f"{home}/none"], check=True, timeout=60)
+                            "--assets", str(SHARE / "spaced-themes/hidpi-2x"), "--home", home], check=True, timeout=60)
             for theme, look in self.frames.items():
                 with self.subTest(theme=theme):
                     scaled = Path(home) / ".themes" / theme / "metacity-1"
@@ -116,8 +115,7 @@ class WindowFrameTests(unittest.TestCase):
         # should be and the drawn outline missed them.
         with tempfile.TemporaryDirectory() as home:
             subprocess.run([sys.executable, "-B", str(SCALER), "--scale", "2", "--themes", str(THEMES),
-                            "--assets", str(SHARE / "spaced-themes/hidpi-2x"), "--home", home,
-                            "--export-root", f"{home}/none"], check=True, timeout=60)
+                            "--assets", str(SHARE / "spaced-themes/hidpi-2x"), "--home", home], check=True, timeout=60)
             for theme, look in self.frames.items():
                 with self.subTest(theme=theme):
                     if not look["radius"]:

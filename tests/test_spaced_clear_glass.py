@@ -54,8 +54,7 @@ class SpacedClearGlassTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             subprocess.run([sys.executable, "-B", str(SCALER), "--scale", "2", "--themes",
                             str(SHARE / "themes"), "--assets",
-                            str(SHARE / "spaced-themes/hidpi-2x"), "--home", home,
-                            "--export-root", f"{home}/none"], check=True, timeout=60)
+                            str(SHARE / "spaced-themes/hidpi-2x"), "--home", home], check=True, timeout=60)
             variant = Path(home) / ".themes/Spaced-Clear/metacity-1"
             text = (variant / "metacity-theme-3.xml").read_text(encoding="utf-8")
             self.assertIn('name="PxHair" value="2"', text)

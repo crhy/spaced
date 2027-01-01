@@ -198,11 +198,9 @@ exit 0
         return False
 
     def run_tool_at_scale(self, scale):
-        export = self.home / ".local/share/themes"
-        export.mkdir(parents=True, exist_ok=True)
         subprocess.run([str(FRAME_TOOL), "--home", str(self.home),
                         "--themes", str(THEME_ROOT), "--assets", str(ASSETS),
-                        "--export-root", str(export), "--scale", str(scale)],
+                        "--scale", str(scale)],
                        check=True)
 
     # -- the two directions the issue is about ------------------------------
@@ -217,25 +215,13 @@ exit 0
         self.start_watcher(before="2", after="1")
         self.assertTrue(self.wait_for_restart(), self.log_text())
         self.assertFalse(list((self.home / ".themes").glob("Spaced-*")))
-        # The Flatpak export (issue #478) is restored to the installed
-        # unscaled frames, not left scaled.
-        export = self.home / ".local/share/themes/Spaced-Hyprland/metacity-1"
-        installed = (THEME_ROOT / "Spaced-Hyprland/metacity-1"
-                     / "metacity-theme-3.xml").read_text(encoding="utf-8")
-        self.assertEqual(installed,
-                         (export / "metacity-theme-3.xml").read_text(encoding="utf-8"))
-        self.assertFalse((export / "close_focused_normal.png").is_symlink())
         # Only the display supervisor is asked to refresh.
         self.assertIn("decorator-restart --refresh", self.log_text())
-        self.assertIn("--export-root", self.log_text())
         self.assertNotIn("FORBIDDEN", self.log_text())
 
     def test_scale_rising_to_two_writes_the_frames(self):
         # Issue #478: a standard-definition session that switches to 2x must
-        # grow the variants, in ~/.themes and in the Flatpak export.
-        # The export tree exists on a real system (spaced-switch-theme owns
-        # it); the tool only scales into it when it is there.
-        (self.home / ".local/share/themes").mkdir(parents=True)
+        # grow the variants in ~/.themes.
         self.start_watcher(before="1", after="2")
         self.assertTrue(self.wait_for_restart(), self.log_text())
         variant = self.home / ".themes/Spaced-Hyprland/metacity-1"
@@ -246,17 +232,12 @@ exit 0
         self.assertTrue(glyph.is_symlink())
         self.assertEqual(glyph.resolve(),
                          (ASSETS / "Spaced-Hyprland/close_focused_normal.png").resolve())
-        export = self.home / ".local/share/themes/Spaced-Hyprland/metacity-1"
+        # So must the default Spaced Clear.
+        frame = self.home / ".themes/Spaced-Clear/metacity-1"
         self.assertIn('<distance name="button_width" value="72"/>',
-                      (export / "metacity-theme-3.xml").read_text(encoding="utf-8"))
-        # The default Spaced Clear must be visible at the same scale from
-        # both of Marco's theme lookup locations.
-        for root in (self.home / ".themes", self.home / ".local/share/themes"):
-            frame = root / "Spaced-Clear/metacity-1"
-            self.assertIn('<distance name="button_width" value="72"/>',
-                          (frame / "metacity-theme-3.xml").read_text())
-            for action in ("close", "maximize", "minimize"):
-                self.assertTrue((frame / f"{action}_focused_normal.png").is_file())
+                      (frame / "metacity-theme-3.xml").read_text())
+        for action in ("close", "maximize", "minimize"):
+            self.assertTrue((frame / f"{action}_focused_normal.png").is_file())
         self.assertIn("decorator-restart --refresh", self.log_text())
         self.assertNotIn("FORBIDDEN", self.log_text())
 
@@ -390,10 +371,9 @@ class FrameScaleWatchPackagingTests(unittest.TestCase):
         # The singleton lock and the no-orphan cleanup.
         self.assertIn("flock -n 8", text)
         self.assertIn("pkill -P", text)
-        # It re-runs the frame tool with the Flatpak export and restarts the
+        # It re-runs the frame tool and restarts the
         # decorator, and never writes a setting.
         self.assertIn("spaced-window-frame-scale", text)
-        self.assertIn("--export-root", text)
         self.assertIn("spaced-window-decorator", text)
         self.assertNotIn("gsettings set", text)
 

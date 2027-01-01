@@ -160,8 +160,7 @@ For a registered theme, the helper applies:
 - MATE Terminal background and foreground colors;
 - panel layout name, edge, size, and optional explicit toplevel background color;
 - Cairo Dock start or stop;
-- real copies of all `Spaced-*` theme directories into `~/.local/share/themes` for Flatpak access;
-- the per-user Flatpak theme filesystem permission and removal of any obsolete global `GTK_THEME` override.
+- removal of any obsolete global Flatpak `GTK_THEME` override. Flatpak apps read the installed themes through links that `spaced-themes` ships in `/var/lib/flatpak/extension`.
 
 ### External GTK themes
 
@@ -250,7 +249,7 @@ A user file at `~/.config/gtk-3.0/gtk.css` is a higher-priority user style provi
 
 Every selectable theme defines its palette first, imports those shared files with relative paths, and then appends its theme-specific rules. Because the per-theme rules occur after the imports, they win when selector specificity is otherwise equal.
 
-The imports are relative so copied themes continue to work in Flatpak exports or unpacked test locations. Do not replace them with absolute `/usr/share/themes/...` imports.
+The imports are relative so the themes also work inside Flatpak apps and in unpacked test locations. Do not replace them with absolute `/usr/share/themes/...` imports.
 
 ### Palette ownership
 

@@ -603,12 +603,11 @@ GTK4 and libadwaita applications do not consume these GTK3 CSS files. They are o
 
 ## Flatpak propagation
 
-For registered theme switches, Spaced copies all `/usr/share/themes/Spaced-*` directories into `~/.local/share/themes`, grants read-only access to that directory, and removes stale global Flatpak `GTK_THEME` overrides. GTK3 apps can resolve the matching named theme; GTK4/libadwaita apps receive the desktop `color-scheme` preference through the settings portal.
+There is one copy of every theme, in `/usr/share/themes`. `spaced-themes` ships links to it at `/var/lib/flatpak/extension/org.gtk.Gtk3theme.<Name>/x86_64/3.22`, where Flatpak looks for GTK3 themes of its apps. A theme switch removes stale global Flatpak `GTK_THEME` overrides; GTK4/libadwaita apps receive the desktop `color-scheme` preference through the settings portal.
 
 Consequences:
 
-- the user-local copy can shadow `/usr/share/themes`;
-- a package update can be invisible to Flatpaks until the export is refreshed;
+- a package update reaches the desktop and the Flatpaks at the same time;
 - GTK3 Flatpaks may follow the theme;
 - GTK4/libadwaita and Qt Flatpaks are not guaranteed to reproduce GTK3 styling exactly.
 

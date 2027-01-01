@@ -11,3 +11,8 @@ fi
 if [ -n "${HOME:-}" ]; then
     (umask 077; mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/spaced") 2>/dev/null || true
 fi
+
+# Before the panel and the window manager read their theme.
+if [ -n "${HOME:-}" ] && [ -x /usr/lib/spaced-linux/spaced-drop-theme-copies ]; then
+    /usr/lib/spaced-linux/spaced-drop-theme-copies || true
+fi

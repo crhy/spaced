@@ -124,7 +124,7 @@ no entry stays open.
 677|grep -A3 '^\[org.gnome.nm-applet\]' overlays/usr/share/glib-2.0/schemas/90_spaced-linux.gschema.override | grep -qx 'disable-connected-notifications=true'
 678|cd tests && python3 -B -m unittest -q test_hyprland_theme.DockSuperviseTests test_desktop_reliability.ThemeSwitchTests
 680|cd tests && python3 -B -m unittest -q test_compiz_theme_motion test_theme_quality
-681|cd tests && python3 -B -m unittest -q test_theme_quality
+681|cd tests && python3 -B -m unittest -q test_theme_quality test_theme_export
 682|cd tests && xvfb-run -a python3 -B -m unittest -q test_window_fits
 683|cd tests && python3 -B -m unittest -q test_critical_battery
 684|cd tests && python3 -B -m unittest -q test_session_end

@@ -32,12 +32,9 @@ printf '%s\n' "$$" > "$lock"
 
 # Issue #445: Marco reads ~/.themes before the system theme directories, so
 # refresh the HiDPI frame variants for the desktop scale before the decorator
-# starts. Issue #478: Marco also reads the Flatpak export under
-# ~/.local/share/themes, so pass it too and let the tool scale both trees.
+# starts.
 # The watcher refreshes these files before requesting a live restart.
-/usr/lib/spaced-linux/spaced-window-frame-scale \
-    --export-root "${XDG_DATA_HOME:-$HOME/.local/share}/themes" \
-    9>&- >/dev/null 2>&1 || true
+/usr/lib/spaced-linux/spaced-window-frame-scale 9>&- >/dev/null 2>&1 || true
 
 cleanup() {
     if [ -n "$child" ]; then

@@ -293,7 +293,7 @@ stage_wallpapers() {
 }
 
 stage_themes() {
-    local stage
+    local stage path link
     stage=$(new_stage spaced-themes)
     copy_overlay_paths "$stage" "${THEME_PATHS[@]}"
 
@@ -303,6 +303,10 @@ stage_themes() {
 
     for path in "$ROOT"/overlays/usr/share/themes/Spaced-*; do
         (cd "$ROOT/overlays" && cp -a --parents "${path#"$ROOT/overlays/"}" "$stage")
+        # Flatpak gives its apps every theme it finds here: a link, no copy.
+        link="$stage/var/lib/flatpak/extension/org.gtk.Gtk3theme.${path##*/}/x86_64/3.22"
+        mkdir -p "${link%/*}"
+        ln -s "/usr/share/themes/${path##*/}/gtk-3.0" "$link"
     done
 
     inject_brisk_icons "$stage"

@@ -945,64 +945,6 @@ class WindowFrameScaleTests(unittest.TestCase):
         self.run_tool("--scale", "1")
         self.assertFalse(list((self.tmp / ".themes").glob("Spaced-*")))
 
-    def _seed_export(self, names=("Spaced-Hyprland",)):
-        """Build a Flatpak export tree the way spaced-switch-theme's rsync
-        leaves it: the installed (unscaled) frames copied under the export
-        root, with no frame-scale marker."""
-        export = self.tmp / ".local/share/themes"
-        for name in names:
-            src = THEME_ROOT / name / "metacity-1"
-            dst = export / name / "metacity-1"
-            dst.mkdir(parents=True, exist_ok=True)
-            for xml in ("metacity-theme-1.xml", "metacity-theme-3.xml"):
-                shutil.copy2(src / xml, dst / xml)
-        return export
-
-    def test_scale_two_scales_the_flatpak_export_too(self):
-        # Issue #478: Marco reads ~/.local/share/themes before ~/.themes, so an
-        # unscaled export there shadows the ~/.themes variant and the
-        # close/minimize/maximize buttons stay tiny on a HiDPI desktop.
-        export = self._seed_export()
-        self.run_tool("--scale", "2")
-        variant = export / "Spaced-Hyprland/metacity-1"
-        text = (variant / "metacity-theme-3.xml").read_text()
-        self.assertIn('<distance name="button_width" value="72"/>', text)
-        self.assertIn('<distance name="button_height" value="56"/>', text)
-        self.assertEqual(24, text.count('y="(height - object_height) / 2"'))
-        self.assertNotIn('y="4"', text)
-        glyph = variant / "close_focused_normal.png"
-        self.assertTrue(glyph.is_symlink())
-        self.assertEqual(glyph.resolve(),
-                         (self.ASSETS / "Spaced-Hyprland/close_focused_normal.png").resolve())
-
-    def test_scale_one_restores_the_export_to_the_installed_frames(self):
-        # A HiDPI -> standard-definition session must not keep enlarged frames.
-        export = self._seed_export()
-        self.run_tool("--scale", "2")
-        self.run_tool("--scale", "1")
-        variant = export / "Spaced-Hyprland/metacity-1"
-        installed = (THEME_ROOT / "Spaced-Hyprland/metacity-1"
-                     / "metacity-theme-3.xml").read_text()
-        self.assertEqual(installed, (variant / "metacity-theme-3.xml").read_text())
-        self.assertFalse((variant / "close_focused_normal.png").is_symlink())
-
-    def test_every_spaced_theme_export_is_scaled(self):
-        # The shadowing export covers all 18 shipped themes, not just one.
-        names = sorted(p.parent.name for p in THEME_ROOT.glob("Spaced-*/metacity-1"))
-        self.assertEqual(18, len(names))
-        export = self._seed_export(names)
-        self.run_tool("--scale", "2")
-        for name in names:
-            text = (export / name / "metacity-1"
-                    / "metacity-theme-3.xml").read_text()
-            with self.subTest(theme=name):
-                installed = (THEME_ROOT / name / "metacity-1/metacity-theme-3.xml").read_text()
-                width = int(re.search(r'name="button_width" value="(\d+)"', installed).group(1))
-                self.assertGreaterEqual(width, 32)
-                self.assertIn(f'<distance name="button_width" value="{2 * width}"/>', text)
-                self.assertNotIn('y="4"', text)
-                self.assertIn('y="(height - object_height) / 2"', text)
-
     def test_a_user_theme_directory_is_never_touched(self):
         own = self.tmp / ".themes/Spaced-Hyprland/metacity-1"
         own.mkdir(parents=True)
@@ -1025,16 +967,6 @@ class WindowFrameScaleTests(unittest.TestCase):
     def test_decorator_refreshes_the_variants_before_it_starts(self):
         script = (BIN / "spaced-window-decorator").read_text()
         self.assertIn("spaced-window-frame-scale", script)
-        # Issue #478: the decorator must hand the decorator the Flatpak export
-        # root so the scaled frames reach the tree Marco reads first.
-        self.assertIn("--export-root", script)
-
-    def test_theme_switch_rescales_the_export_after_rsync(self):
-        # Issue #478: spaced-switch-theme's rsync rewrites the export with the
-        # installed unscaled frames, so it must rescale them right after.
-        script = (BIN / "spaced-switch-theme").read_text()
-        self.assertIn("spaced-window-frame-scale", script)
-        self.assertIn("--export-root", script)
 
 
 @unittest.skipUnless(shutil.which('Xvfb') and shutil.which('mate-panel'),

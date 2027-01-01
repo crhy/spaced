@@ -36,7 +36,7 @@ if [ "$SCALE" -lt 2 ]; then
     cp -r "$SHARE/themes/." "$HOME/.themes/"
 else
     python3 -B "$repo_root/overlays/usr/lib/spaced-linux/spaced-window-frame-scale" --scale "$SCALE" \
-        --themes "$SHARE/themes" --assets "$SHARE/spaced-themes/hidpi-2x" --home "$HOME" --export-root "$HOME/none"
+        --themes "$SHARE/themes" --assets "$SHARE/spaced-themes/hidpi-2x" --home "$HOME"
 fi
 cat > "$HOME/windows.py" <<'PY'
 import gi

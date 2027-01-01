@@ -1,63 +1,61 @@
-"""Exercise the actual switcher's export block in an isolated filesystem."""
+"""Flatpak apps and the desktop use one installed copy of every theme."""
 import os
 from pathlib import Path
-import shutil
+import re
 import subprocess
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SWITCHER = ROOT / 'overlays/usr/local/bin/spaced-switch-theme'
+OVERLAY = ROOT / 'overlays'
+DROP = OVERLAY / 'usr/lib/spaced-linux/spaced-drop-theme-copies'
 
 
-@unittest.skipUnless(shutil.which('rsync'), 'requires rsync')
-class ThemeExportTests(unittest.TestCase):
+class ThemeCopyTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
-        self.source = self.root / 'source/Spaced-Test/gtk-3.0/gtk.css'
-        self.source.parent.mkdir(parents=True)
-        self.source.write_text('old css')
-        self.dest = self.root / 'data/themes/Spaced-Test/gtk-3.0/gtk.css'
-        self.stamp = self.root / 'data/themes/.spaced-export-stamp'
-        text = SWITCHER.read_text()
-        block = text.split('if command -v flatpak >/dev/null 2>&1; then\n', 1)[1]
-        self.block = block.split('    # GTK3 follows XSettings;', 1)[0]
-        self.block = self.block.replace('/usr/share/themes', str(self.root / 'source'))
-        self.env = dict(os.environ, HOME=str(self.root), XDG_DATA_HOME=str(self.root / 'data'))
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.copies = self.root / 'data/themes'
+        for theme in ('installed/Spaced-Clear', 'data/themes/Spaced-Clear', 'data/themes/My-Theme',
+                      'data/themes/Spaced-Of-Mine'):
+            (self.root / theme / 'gtk-3.0').mkdir(parents=True)
 
-    def export(self, prelude='flatpak() { return 0; }'):
-        subprocess.run(['bash', '-euc', prelude + '\n' + self.block],
-                       env=self.env, check=True, timeout=20)
+    def drop(self):
+        env = dict(os.environ, HOME=str(self.root), XDG_DATA_HOME=str(self.root / 'data'),
+                   SPACED_THEMES_ROOT=str(self.root / 'installed'))
+        subprocess.run([str(DROP)], env=env, check=True, timeout=20)
 
-    def test_nested_css_replacement_with_same_size_and_mtime_is_exported(self):
-        self.export()
-        old_stamp = self.stamp.read_text()
-        source_stat = self.source.stat()
-        parent_stat = self.source.parents[1].stat()
-        self.source.write_text('new css')
-        os.utime(self.source, ns=(source_stat.st_atime_ns, source_stat.st_mtime_ns))
-        self.assertEqual(self.source.parents[1].stat().st_mtime_ns, parent_stat.st_mtime_ns)
-        self.export()
-        self.assertEqual(self.dest.read_text(), 'new css')
-        self.assertNotEqual(self.stamp.read_text(), old_stamp)
+    def test_the_old_copies_go_and_the_persons_own_themes_stay(self):
+        (self.copies / '.spaced-export-stamp').write_text('1')
+        self.drop()
+        self.assertEqual(sorted(p.name for p in self.copies.iterdir()), ['My-Theme', 'Spaced-Of-Mine'])
 
-    def test_unchanged_export_does_not_copy_again(self):
-        self.export()
-        self.export('flatpak() { return 0; }; rsync() { exit 51; }')
+    def test_without_the_stamp_nothing_is_touched(self):
+        self.drop()
+        self.assertTrue((self.copies / 'Spaced-Clear').is_dir())
 
-    def test_failed_copy_is_retried(self):
-        self.export('flatpak() { return 0; }; rsync() { return 1; }')
-        self.assertFalse(self.stamp.exists())
-        self.export()
-        self.assertEqual(self.dest.read_text(), 'old css')
+    def test_the_copies_go_before_the_panel_starts_and_none_is_made(self):
+        # The panel read an outdated copy at the first login after an update.
+        hook = (OVERLAY / 'etc/X11/Xsession.d/40spaced-application-theming').read_text()
+        self.assertIn('spaced-drop-theme-copies', hook)
+        switcher = (OVERLAY / 'usr/local/bin/spaced-switch-theme').read_text()
+        self.assertNotIn('rsync', switcher)
 
-    def test_failed_flatpak_permission_is_retried(self):
-        self.export('flatpak() { return 1; }')
-        self.assertFalse(self.stamp.exists())
-        self.export()
-        self.assertTrue(self.stamp.exists())
+    def test_flatpak_gets_a_link_to_every_installed_theme(self):
+        script = (ROOT / 'scripts/iso/build-local-packages.sh').read_text()
+        loop = re.search(r'    for path in "\$ROOT"/overlays/usr/share/themes/Spaced-\*; do\n.*?\n    done\n',
+                         script, re.DOTALL).group(0)
+        stage = self.root / 'stage'
+        stage.mkdir()
+        subprocess.run(['bash', '-euc', loop], check=True, timeout=60,
+                       env=dict(os.environ, ROOT=str(ROOT), stage=str(stage)))
+        themes = sorted((OVERLAY / 'usr/share/themes').glob('Spaced-*'))
+        self.assertGreater(len(themes), 16)
+        for theme in themes:
+            link = stage / f'var/lib/flatpak/extension/org.gtk.Gtk3theme.{theme.name}/x86_64/3.22'
+            self.assertEqual(os.readlink(link), f'/usr/share/themes/{theme.name}/gtk-3.0')
+            self.assertTrue((stage / os.readlink(link).lstrip('/') / 'gtk.css').is_file())
 
 
 if __name__ == '__main__':

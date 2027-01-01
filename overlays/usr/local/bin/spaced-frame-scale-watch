@@ -57,9 +57,7 @@ rescale_if_changed() {
     [ "$current" = "$last_scale" ] && return 0
     logger -t spaced-frame-scale-watch \
         "desktop scale changed to $current; refreshing window frames" 2>/dev/null || true
-    /usr/lib/spaced-linux/spaced-window-frame-scale \
-        --export-root "${XDG_DATA_HOME:-$HOME/.local/share}/themes" \
-        >/dev/null 2>&1 || return 0
+    /usr/lib/spaced-linux/spaced-window-frame-scale >/dev/null 2>&1 || return 0
     # On failure leave the previous scale in place for the next event.
     last_scale="$current"
     # Ask the display's supervisor to replace only its own decorator.

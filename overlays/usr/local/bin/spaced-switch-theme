@@ -426,45 +426,12 @@ if [ "$cairo_dock" = True ]; then
         run_step /usr/local/bin/spaced-panel-arrange --dock-gone
 fi
 
-# Sandboxed GTK apps (Flatpaks, Bazaar, VLC) receive the active theme NAME via
-# the session's XSettings, but their sandboxes can only resolve the theme FILES
-# when they are exported to the host theme export directory and Flatpak is
-# granted read access. Real copies are required because symlinks to
-# /usr/share/themes do not survive into the sandbox namespace; refresh them on
-# every switch so package upgrades keep the sandboxes in sync.
+# Flatpak apps use the installed themes through links that spaced-themes ships in
+# Flatpak's extension directory. Drop the copies older versions kept per user:
+# GTK and Marco read those first, so an outdated one hid the installed theme.
+/usr/lib/spaced-linux/spaced-drop-theme-copies
+
 if command -v flatpak >/dev/null 2>&1; then
-    theme_export=${XDG_DATA_HOME:-$HOME/.local/share}/themes
-    mkdir -p "$theme_export"
-    # The exported copy is the same for every theme, so it only has to be
-    # rebuilt when the installed theme packages change. Copying every theme tree
-    # on each switch was the single most expensive part of a theme change.
-    stamp_file="$theme_export/.spaced-export-stamp"
-    # A CSS-only package update does not change its top-level directory mtime.
-    # Include nested files and link targets; ctime also detects replacements
-    # which retain their original size and mtime. This is metadata-only on the
-    # common path, rather than hashing/copying every asset on every switch.
-    stamp=$(find /usr/share/themes/Spaced-* -printf '%p %y %s %T@ %C@ %l\n' \
-        2>/dev/null | LC_ALL=C sort | cksum)
-    if [ "$stamp" != "$(cat "$stamp_file" 2>/dev/null || true)" ]; then
-        export_ok=true
-        for theme_dir in /usr/share/themes/Spaced-*; do
-            [ -d "$theme_dir" ] || continue
-            rsync -a --checksum --delete "$theme_dir/" "$theme_export/${theme_dir##*/}/" 2>/dev/null \
-                || export_ok=false
-        done
-        # Issue #478: the rsync above writes the installed (unscaled) metacity
-        # frames, and Marco reads this export before ~/.themes, so refresh the
-        # scaled frames here too or the close/minimize/maximize buttons stay
-        # tiny on a HiDPI desktop after a package upgrade.
-        /usr/lib/spaced-linux/spaced-window-frame-scale \
-            --home "$HOME" --export-root "$theme_export" \
-            >/dev/null 2>&1 || true
-        flatpak override --user --filesystem=xdg-data/themes:ro >/dev/null 2>&1 || export_ok=false
-        # A partial export must retry on the next switch, not cache success.
-        if "$export_ok"; then
-            printf '%s\n' "$stamp" >"$stamp_file" 2>/dev/null || true
-        fi
-    fi
     # GTK3 follows XSettings; GTK4/libadwaita follows color-scheme. Forcing a
     # GTK3 theme through GTK_THEME breaks GTK4 CSS and must not be recreated.
     if [ ! -e "$STATE_DIR/flatpak-theme-10.26.1" ]; then

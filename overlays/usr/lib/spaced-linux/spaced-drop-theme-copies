@@ -1,0 +1,11 @@
+#!/bin/sh
+# Until 1.27 every theme was copied to ~/.local/share/themes for Flatpak apps.
+# The stamp marks that tree as Spaced's own; only the themes Spaced ships go, so
+# one the user put there stays.
+copies=${XDG_DATA_HOME:-$HOME/.local/share}/themes
+[ -e "$copies/.spaced-export-stamp" ] || exit 0
+for theme in "${SPACED_THEMES_ROOT:-/usr/share/themes}"/Spaced-*; do
+    [ -d "$theme" ] && rm -rf -- "${copies:?}/${theme##*/}"
+done
+rm -f -- "$copies/.spaced-export-stamp"
+rmdir -- "$copies" 2>/dev/null || true
