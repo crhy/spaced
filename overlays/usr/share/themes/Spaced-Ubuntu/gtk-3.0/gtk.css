@@ -1,15 +1,15 @@
-/* Spaced Ubuntu: aubergine and orange, with Ubuntu's black top bar; the dock is
- * Cairo-Dock (spaced-themes/cairo-dock/ubuntu.conf). */
-@define-color theme_bg_color #f4f1ee;
-@define-color theme_fg_color #2c2c2c;
-@define-color theme_base_color #ffffff;
-@define-color theme_text_color #2c2c2c;
-@define-color theme_selected_bg_color #a83d12;
+/* Spaced Ubuntu: the colours of Yaru dark, Ubuntu's own theme (github.com/ubuntu/yaru),
+ * with its black top bar; the dock is Cairo-Dock (spaced-themes/cairo-dock/ubuntu.conf). */
+@define-color theme_bg_color #2c2c2c;
+@define-color theme_fg_color #f7f7f7;
+@define-color theme_base_color #272727;
+@define-color theme_text_color #ffffff;
+@define-color theme_selected_bg_color #c84214;
 @define-color theme_selected_fg_color #ffffff;
-@define-color theme_tooltip_bg_color #3c3538;
+@define-color theme_tooltip_bg_color #1d1d1d;
 @define-color theme_tooltip_fg_color #ffffff;
-@define-color light_shadow #ffffff;
-@define-color dark_shadow #b9b4b0;
+@define-color light_shadow #3d3d3d;
+@define-color dark_shadow #181818;
 @define-color info_fg_color #000000;
 @define-color info_bg_color #fcf6ca;
 @define-color warning_fg_color #000000;
@@ -18,31 +18,31 @@
 @define-color question_bg_color #5588ee;
 @define-color error_fg_color #ffffff;
 @define-color error_bg_color #ed3636;
-@define-color link_color #c34113;
-@define-color link_visited_color #772953;
-@define-color success_color #4e9a06;
-@define-color error_color #cc0000;
-@define-color titlebar_bg_color #3c3538;
+@define-color link_color #ee7c53;
+@define-color link_visited_color #c77bc0;
+@define-color success_color #57b354;
+@define-color error_color #ff6b6b;
+@define-color titlebar_bg_color #242424;
 @define-color titlebar_fg_color #ffffff;
-@define-color menubar_bg_color #ede9e6;
-@define-color menubar_fg_color #2c2c2c;
-@define-color toolbar_bg_color #f4f1ee;
-@define-color toolbar_fg_color #2c2c2c;
-@define-color menu_bg_color #ffffff;
-@define-color menu_fg_color #2c2c2c;
+@define-color menubar_bg_color #2c2c2c;
+@define-color menubar_fg_color #f7f7f7;
+@define-color toolbar_bg_color #2c2c2c;
+@define-color toolbar_fg_color #f7f7f7;
+@define-color menu_bg_color #1d1d1d;
+@define-color menu_fg_color #f7f7f7;
 @define-color panel_bg_color #131313;
 @define-color panel_fg_color #ffffff;
 @define-color tab_checked_color #e95420;
-@define-color osd_base #2c2528;
+@define-color osd_base #1d1d1d;
 @define-color osd_fg #ffffff;
 @define-color osd_bg alpha(@osd_base, 0.88);
 @define-color backdrop_selected_bg_color shade(@theme_bg_color, 0.9);
 @define-color backdrop_selected_fg_color @theme_fg_color;
-@define-color wm_bg #3c3538;
+@define-color wm_bg #242424;
 @define-color wm_title_focused #ffffff;
-@define-color wm_title_unfocused #c5bec1;
-@define-color wm_border_focused #2b2527;
-@define-color wm_border_unfocused #5b5356;
+@define-color wm_title_unfocused #a8a8a8;
+@define-color wm_border_focused #181818;
+@define-color wm_border_unfocused #1d1d1d;
 
 @import url("../../Spaced-Dark/gtk-3.0/gtk-widgets.css");
 @import url("../../Spaced-Dark/gtk-3.0/gtk-widgets-assets.css");
@@ -53,7 +53,7 @@
 @import url("../../Spaced-Dark/gtk-3.0/apps/lightdm-gtk-greeter.css");
 @import url("../../Spaced-Dark/gtk-3.0/spaced-overrides.css");
 
-/* Unity's launcher is a translucent aubergine slab. Keep the plug-hosted
+/* Ubuntu's top bar is black. Keep the plug-hosted
  * applets transparent so the MATE fallback panel color cannot cover it. */
 .mate-panel, .mate-panel > box, .mate-panel > grid,
 .mate-panel menubar, .mate-panel menubar > menuitem,

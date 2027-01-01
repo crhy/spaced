@@ -378,3 +378,11 @@ The Brhysk menu grabbed Super until it was released and learned of mouse clicks
 through a second grab that failed with Num Lock on. It now releases the keyboard
 at once and listens to XInput2 raw events. Do not call `XIQueryVersion` there: GTK
 already did, and a second call with a lower version is a fatal `BadValue`.
+
+### The keyboard and the mouse stop working in the whole session (#696, 1.27)
+
+Something holds a grab of the X server. Compiz did when its plugins were reloaded
+during a cube turn, a window move or the window switcher (`patches/compiz/0010`).
+Unmapping its grab window frees the mouse only. From another login or a text
+console, `pkill -HUP -x compiz` restarts Compiz in place: the windows stay open
+and the input is free again. `scripts/tests/compiz-grab-lock.sh` reproduces it.

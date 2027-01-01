@@ -2,7 +2,8 @@
 """Draw the folder icons of the themes that recreate another system (#680).
 
 Each system's own folder, compared with screenshots of the original: Windows 7
-stands on its edge like an open book, XP at an angle, Windows 11 is flat yellow in its light and dark mode alike, macOS is
+stands on its edge like an open book, XP at an angle, Windows 11 is flat yellow in its light and dark mode alike
+(its own folders, such as Documents, have a colour each), macOS is
 light blue with a pressed-in symbol, Ubuntu is Yaru orange, Android the Material shape,
 Windows 3.11 and GeoWorks are pixels with a black outline. Run it after a change here;
 the pictures it writes are committed.
@@ -50,11 +51,18 @@ def badge(mark, x, y, size):
             + symbol(mark, COLOURS[mark], x + size * .14, y + size * .14, round(size * .72 / 24, 3)))
 
 
+# Windows 11 gives its own folders a colour each: tab, then the front from top to bottom.
+FLUENT = {"desktop": ("#0b63ad", "#35c5f0", "#0a6fd0"), "documents": ("#64788d", "#a8bbcc", "#788fa5"),
+          "download": ("#0d7049", "#33c48d", "#11905c"), "music": ("#ad531d", "#f08c5b", "#d8566c"),
+          "pictures": ("#0d56a3", "#45a8f2", "#1a6dd2"), "videos": ("#5529a0", "#a664ea", "#7833c6")}
+
+
 def windows11(mark):
-    return (gradient("b", "#f0b429", "#dd9a14") + gradient("f", "#ffe08a", "#ffc83d"),
+    tab, top, bottom = FLUENT.get(mark, ("#f0b429", "#ffe08a", "#ffc83d"))
+    return (gradient("b", tab, tab if mark in FLUENT else "#dd9a14") + gradient("f", top, bottom),
             '<path fill="url(#b)" d="M4 15a4 4 0 0 1 4-4h14c1.500 0 2.600.500 3.600 1.500L30 17h26a4 4 0 0 1 4 4v28H4z"/>'
             '<path fill="url(#f)" d="M4 26a4 4 0 0 1 4-4h17c1.500 0 2.700-.400 3.800-1.300L31 19h25a4 4 0 0 1 4 4v27a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/>'
-            + badge(mark, 34, 30, 26))
+            + (symbol(mark, "#ffffff", 20, 25.500, 1) if mark in FLUENT else badge(mark, 34, 30, 26)))
 
 
 def windows7(mark):

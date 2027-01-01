@@ -95,6 +95,10 @@
 - The buttons at the bottom of Spaced Update are centred.
 - The GeoWorks menu has a teal title bar and flat entries instead of boxes in boxes. In the Windows 3.11, GeoWorks and Linux Mint menus the list has one colour to its end, and in Windows XP's the name of the selected app can be read again.
 - In the default Spaced theme the window in use is nearly solid, so its text is easy to read. The other windows stay as clear as they were.
+- The Ubuntu theme is dark all over, in the colours of Ubuntu's own dark theme: its windows were a cream colour between a black top bar and a black dock. The cube's sky is aubergine instead of orange.
+- Desktop, Documents, Downloads, Music, Pictures and Videos have their own colours in both Windows 11 themes, as in the original. Other folders stay yellow.
+- The theme pictures in Appearance Preferences show each theme as it looks now.
+- Changing the theme while the cube turns, a window is moved or the window switcher is open no longer locks the keyboard and the mouse (#696).
 - Turning the cube no longer shows dark lines beside the windows on its far side.
 - Hyprland's cube has the same purple sky as HyprSpaced's.
 - The cube's sky in Windows XP, Windows 7 and Windows 7 Dark is sky and clouds all round. It had a horizon with the clouds upside down below it, and the dark one a second moon.

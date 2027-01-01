@@ -208,7 +208,7 @@ Current registry:
 | `win7-aero-dark` | `Spaced-Win7Aero-Dark` | `Spaced-Icons-Win7` | `win7aero-dark.jpg` | bottom, 40 | `#101a27`, opacity 44500 | no | yes |
 | `hyprland` | `Spaced-Hyprland` | `Spaced-Icons-Hyprland` | `hyprland.jpg` | top, 26 | `#0d0a14`, opacity 20000 | yes | yes |
 | `hyprspaced` | `Spaced-HyprSpaced` | `Spaced-Icons-HyprSpaced` | `spaced-oxidized-s-nebula.jpg` | bottom, 30 | `#0d0a14`, opacity 20000 | no | yes |
-| `ubuntu` | `Spaced-Ubuntu` | `Spaced-Icons-Ubuntu` | `ubuntu.jpg` | left, 72 | `#2c2528`, opacity 56000 | no | no |
+| `ubuntu` | `Spaced-Ubuntu` | `Spaced-Icons-Ubuntu` | `ubuntu.jpg` | top, 30 | `#131313` | yes | yes |
 | `mint` | `Spaced-Mint` | `Spaced-Icons-Mint` | `linuxmint.jpg` | bottom, 30 | none | no | yes |
 | `win11-light` | `Spaced-Win11-Light` | `Spaced-Icons-Win11-Light` | `win11light.jpg` | bottom, 30 | none | no | no |
 | `win11-dark` | `Spaced-Win11-Dark` | `Spaced-Icons-Win11-Dark` | `win11dark.jpg` | bottom, 30 | `#17243b` | no | yes |
@@ -421,7 +421,7 @@ Do not use `feh`, Caja restarts, Compiz background options, or repeated backgrou
 
 ## Panel and Cairo Dock
 
-All seventeen selectable themes use one applet composition. Twelve layout files exist because Based Spaced, Linux Dark, Linux Light, HyprSpaced, and Spaced Clear share `spaced-linux.layout`, while both Windows 7 variants share `spaced-win7.layout`. macOS, Android, and Hyprland start at the top (Hyprland uses a thin 26 px bar), Ubuntu uses a thick 72 px left panel, both Windows 7 variants use a 40 px bottom panel, and the remaining themes start with a 30 px bottom panel.
+All seventeen selectable themes use one applet composition. Twelve layout files exist because Based Spaced, Linux Dark, Linux Light, HyprSpaced, and Spaced Clear share `spaced-linux.layout`, while both Windows 7 variants share `spaced-win7.layout`. macOS, Android, and Hyprland start at the top (Hyprland uses a thin 26 px bar), Ubuntu has a 30 px top bar and a dock on the left, both Windows 7 variants use a 40 px bottom panel, and the remaining themes start with a 30 px bottom panel.
 
 At runtime `spaced-switch-theme` moves and resizes the existing panel. It never runs `mate-panel --replace`, because replacing the panel can lose the notification-area X selection.
 

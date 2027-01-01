@@ -55,14 +55,14 @@ COMPONENTS = {
                     "marco_1.26.2-6+spaced12.26.debian.tar.xz"),
     },
     "SPACED_COMPIZ_ARTIFACT_DIR": {
-        "version": "2:0.8.18-9+spaced27.1",
-        "file_version": "0.8.18-9+spaced27.1",
+        "version": "2:0.8.18-9+spaced27.2",
+        "file_version": "0.8.18-9+spaced27.2",
         "debs": [("compiz", "all"), ("compiz-core", "amd64"),
                  ("compiz-gnome", "amd64"), ("compiz-mate", "amd64"),
                  ("compiz-plugins", "amd64"), ("libdecoration0t64", "amd64")],
-        "sources": ("compiz_0.8.18-9+spaced27.1.dsc",
+        "sources": ("compiz_0.8.18-9+spaced27.2.dsc",
                     "compiz_0.8.18.orig.tar.gz",
-                    "compiz_0.8.18-9+spaced27.1.debian.tar.xz"),
+                    "compiz_0.8.18-9+spaced27.2.debian.tar.xz"),
     },
     "SPACED_COMPIZ_PLUGINS_MAIN_ARTIFACT_DIR": {
         "version": "2:0.8.18-8+spaced12.26.4.1",

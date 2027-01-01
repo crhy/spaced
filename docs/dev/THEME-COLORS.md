@@ -87,7 +87,7 @@ Shared widget CSS derives many final colors with GTK functions such as `shade()`
 | `Spaced-Win7Aero-Dark` | `#182533` / `#f2f6fa` | `#101820` / `#ffffff` | `#69b8ec` / `#101820` | `#101820` / `#ffffff` |
 | `Spaced-Hyprland` | `#1c1428` / `#f2f6fa` | `#120d1c` / `#ffffff` | `#8a5cc7` / `#ffffff` | `#120d1c` / `#ffffff` |
 | `Spaced-HyprSpaced` | `#1c1428` / `#f2f6fa` | `#120d1c` / `#ffffff` | `#8a5cc7` / `#ffffff` | `#120d1c` / `#ffffff` |
-| `Spaced-Ubuntu` | `#f4f1ee` / `#2c2c2c` | `#ffffff` / `#2c2c2c` | `#e95420` / `#ffffff` | `#3c3538` / `#ffffff` |
+| `Spaced-Ubuntu` | `#2c2c2c` / `#f7f7f7` | `#272727` / `#ffffff` | `#c84214` / `#ffffff` | `#1d1d1d` / `#ffffff` |
 
 The automated theme-quality test checks these five semantic foreground/background pairs for every selectable theme at a minimum 4.5:1 contrast ratio.
 
@@ -111,7 +111,7 @@ The automated theme-quality test checks these five semantic foreground/backgroun
 | `Spaced-Win7Aero-Dark` | `#0067b8` / `#5a4a86` | `#4e9a06` / `#cc0000` | `#69b8ec` | `#101a27` / `#ffffff` | `#274a63` / `#ffffff` / `#b7c5d1` |
 | `Spaced-Hyprland` | `#8a5cc7` / `#5a4a86` | `#4e9a06` / `#cc0000` | `#8a5cc7` | `#0d0a14` / `#ffffff` | `#2a1a40` / `#ffffff` / `#c5bad6` |
 | `Spaced-HyprSpaced` | `#8a5cc7` / `#5a4a86` | `#4e9a06` / `#cc0000` | `#8a5cc7` | `#0d0a14` / `#ffffff` | `#2a1a40` / `#ffffff` / `#c5bad6` |
-| `Spaced-Ubuntu` | `#e95420` / `#772953` | `#4e9a06` / `#cc0000` | `#e95420` | `#2c2528` / `#ffffff` | `#3c3538` / `#ffffff` / `#c5bec1` |
+| `Spaced-Ubuntu` | `#ee7c53` / `#c77bc0` | `#57b354` / `#ff6b6b` | `#e95420` | `#131313` / `#ffffff` | `#242424` / `#ffffff` / `#a8a8a8` |
 
 `wm_border_focused` and `wm_border_unfocused` are generally darker `shade()` values of `wm_bg`; Windows 3.11 uses literal white and gray borders.
 
@@ -287,7 +287,7 @@ Theme-specific files intentionally contain additional literals for OS emulation.
 - Windows XP's Luna taskbar, Start button, Brisk Menu, notebook, and button gradients;
 - Windows 7's translucent blue Aero taskbar and glass controls;
 - Hyprland and HyprSpaced's translucent violet Aero taskbar and glass controls;
-- Ubuntu's aubergine launcher, orange active accents, and dark Ambiance titlebar;
+- Ubuntu's black top bar, aubergine menu, orange active accents, and dark Yaru title bar;
 - Windows 11 Dark's translucent panel hover/checked surfaces;
 - Windows 3.11's white notebook key line and square checks;
 - macOS Aqua checked controls;
@@ -328,7 +328,7 @@ panel_fg_color
 | `Spaced-Win7Aero-Dark` | `#182533 / #f2f6fa / #101820 / #ffffff / #69b8ec / #101820 / #101a27 / #ffffff` |
 | `Spaced-Hyprland` | `#1c1428 / #f2f6fa / #120d1c / #ffffff / #8a5cc7 / #ffffff / #0d0a14 / #ffffff` |
 | `Spaced-HyprSpaced` | `#1c1428 / #f2f6fa / #120d1c / #ffffff / #8a5cc7 / #ffffff / #0d0a14 / #ffffff` |
-| `Spaced-Ubuntu` | `#f4f1ee / #2c2c2c / #ffffff / #2c2c2c / #e95420 / #ffffff / #2c2528 / #ffffff` |
+| `Spaced-Ubuntu` | `#2c2c2c / #f7f7f7 / #272727 / #ffffff / #c84214 / #ffffff / #131313 / #ffffff` |
 
 Known GTK2/GTK3 differences include:
 
@@ -391,7 +391,7 @@ Special cases:
 - Win7Aero Dark uses the same layout and translucency with dark glass surfaces.
 - Hyprland uses the same glass surfaces and translucency in violet, with a thin 26 px top panel.
 - HyprSpaced wears the same violet glass and translucency on the standard 30 px bottom panel, with its own skybox picture.
-- Ubuntu uses a translucent aubergine launcher with orange active accents.
+- Ubuntu uses a black top bar and dock with orange active accents.
 - GeoWorks expands panel selectors to keep separate applet plugs on the dark-cyan surface.
 
 ### 2. MATE toplevel background
@@ -407,7 +407,7 @@ Special cases:
 | `win7-aero-dark` | `#101a27` | 44500 |
 | `hyprland` | `#0d0a14` | 20000 |
 | `hyprspaced` | `#0d0a14` | 20000 |
-| `ubuntu` | `#2c2528` | 56000 |
+| `ubuntu` | `#131313` | 65535 (opaque default) |
 
 Other themes set the toplevel background type to `none`, allowing GTK CSS to show through.
 

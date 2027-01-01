@@ -134,3 +134,4 @@ no entry stays open.
 688|. config/external-artifacts.conf && dpkg --compare-versions "$SPACED_MONITOR_VERSION" ge 0.1.13
 689|cd tests && python3 -B -m unittest -q test_nvidia_runtime_d3
 691|cd tests && python3 -B -m unittest -q test_monthly_iso_workflow
+696|cd tests && python3 -B -m unittest -q test_compiz_grab_lock

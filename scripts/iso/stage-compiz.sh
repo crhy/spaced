@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 ARTIFACTS=${SPACED_COMPIZ_ARTIFACT_DIR:-$ROOT/build/compiz/artifacts}
 OUTPUT=${LOCAL_PACKAGE_OUTPUT:-$ROOT/build/local-packages}
-VERSION=2:0.8.18-9+spaced27.1
+VERSION=2:0.8.18-9+spaced27.2
 FILE_VERSION=${VERSION#*:}
 files=()
 # The binary packages depend on each other by exact version, so all of them ship together.

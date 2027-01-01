@@ -169,10 +169,10 @@
       "panel_color": "#131313",
       "panel_dark": true,
       "cairo_dock": true,
-      "dark": false,
+      "dark": true,
       "skydome": [
-        "#e95420",
-        "#f7e3da"
+        "#77216f",
+        "#2c001e"
       ],
       "menu_layout": "ubuntu"
     },

@@ -1,0 +1,46 @@
+From: Spaced Linux Developers <dev@spacedlinux.com>
+Date: Fri, 1 Jan 2027 16:00:00 -0800
+Subject: [PATCH] core: do not reload plugins while the screen is grabbed
+
+A theme or settings change while the cube is turned, a window is moved or the
+switcher is open unloads the plugin that holds the screen grab. Only expo and
+wall release theirs when unloaded, so the keyboard and the pointer stayed
+grabbed until compiz was restarted. Wait with the new plugin list until the
+grab has ended.
+---
+ src/display.c | 19 ++++++++++++++++++-
+ 1 file changed, 18 insertions(+), 1 deletion(-)
+
+--- a/src/display.c
++++ b/src/display.c
+@@ -1953,6 +1953,20 @@
+     }
+ }
+ 
++/* A plugin that is unloaded while it holds the screen grab cannot release it
++   any more, and the keyboard and the pointer stay grabbed for ever. */
++static Bool
++displayGrabbed (CompDisplay *d)
++{
++    CompScreen *s;
++
++    for (s = d->screens; s; s = s->next)
++	if (s->maxGrab)
++	    return TRUE;
++
++    return FALSE;
++}
++
+ void
+ eventLoop (void)
+ {
+@@ -1980,7 +1994,8 @@
+ 
+ 	for (d = core.displays; d; d = d->next)
+ 	{
+-	    if (d->dirtyPluginList)
++	    /* the list stays dirty until the grab ends */
++	    if (d->dirtyPluginList && !displayGrabbed (d))
+ 		updatePlugins (d);
+ 
+ 	    while (XPending (d->display))

@@ -11,7 +11,7 @@ OUTPUT=${2:-$ROOT/build/compiz}
 mkdir -p "$OUTPUT"
 OUTPUT=$(cd "$OUTPUT" && pwd)
 PATCHES="$ROOT/patches/compiz"
-VERSION=2:0.8.18-9+spaced27.1
+VERSION=2:0.8.18-9+spaced27.2
 for tool in curl sha256sum dpkg-source patch; do
     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
 done
@@ -42,6 +42,14 @@ done
 dpkg-source --before-build "$source_dir"
 cat > "$build_dir/changelog" <<EOF
 compiz ($VERSION) unstable; urgency=medium
+
+  * core: wait with a changed plug-in list until the screen grab has ended. A
+    theme change while the cube was turned left the keyboard and the mouse
+    dead until Compiz was restarted.
+
+ -- Spaced Linux Developers <dev@spacedlinux.com>  Fri, 01 Jan 2027 00:00:00 +0000
+
+compiz (2:0.8.18-9+spaced27.1) unstable; urgency=medium
 
   * core: find each option in the metadata once instead of searching the
     whole translated metadata file for every setting; start-up takes 100 ms

@@ -1,7 +1,7 @@
 [Icon Theme]
 Name=Spaced Ubuntu folder icons
-Comment=Spaced Ubuntu orange folder color over Papirus
-Inherits=Spaced-Menu-On-Dark,Papirus,hicolor
+Comment=Spaced Ubuntu orange folder color over Papirus Dark
+Inherits=Spaced-Menu-On-Dark,Papirus-Dark,hicolor
 Directories=48x48/places,scalable/places,scalable/devices,scalable/spaced-apps
 
 [48x48/places]

@@ -110,3 +110,12 @@ that kind. 3000 windows created and destroyed as fast as possible cause about
 33,000 errors, which make 10 log lines; a quiet start logs one. Reproduce with
 `scripts/tests/compiz-errors/x-errors.sh`. Drop it when upstream compiz-core has
 it.
+
+The tenth patch stops Compiz from reloading its plugins while one of them holds
+the keyboard and the mouse (issue [#696](https://github.com/crhy/spaced/issues/696)).
+A theme change turns plugins on and off. Done while the cube turned, a window
+was moved or the switcher was open, it unloaded the plugin that held the input,
+which could then not release it: the keyboard and the mouse were lost until
+Compiz was restarted. Only Expo and the wall release theirs when they are
+unloaded. The new plugin list now waits until the input is free. Measure it with
+`scripts/tests/compiz-grab-lock.sh`. Drop it when upstream compiz-core has it.

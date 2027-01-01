@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Gtk
 Name=Spaced-Ubuntu
-Comment=Spaced Linux Ubuntu Unity and Ambiance GTK3 theme
+Comment=Spaced Linux dark GTK3 theme inspired by Ubuntu
 
 [Settings]
 gtk-theme-name = "Spaced-Ubuntu"
