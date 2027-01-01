@@ -183,7 +183,12 @@ else
     # output and volume the user picks once a real sink appears.
 fi
 save_state
+# Stop the subscription too: it would keep an ended session's PulseAudio
+# running (#684).
+exec 7< <(exec pactl subscribe 2>/dev/null)
+subscription=$!
 trap 'save_state; exit 0' HUP INT TERM
+trap 'kill "$subscription" 2>/dev/null' EXIT
 
 # Dragging a volume slider emits a stream of sink events. Saving on each one
 # spawns three pactl processes per event; wait for the burst to settle first.
@@ -192,9 +197,9 @@ pending=''
 restore_pending=''
 while :; do
     if [ -n "$pending" ]; then
-        IFS= read -r -t "$SETTLE_SECONDS" event
+        IFS= read -r -u 7 -t "$SETTLE_SECONDS" event
     else
-        IFS= read -r event
+        IFS= read -r -u 7 event
     fi
     status=$?
     if [ "$status" -eq 0 ]; then
@@ -214,4 +219,4 @@ while :; do
         restore_pending=''
     fi
     [ "$status" -gt 128 ] || break
-done < <(pactl subscribe 2>/dev/null)
+done

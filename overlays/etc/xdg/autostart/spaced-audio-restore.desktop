@@ -2,7 +2,8 @@
 Type=Application
 Name=Spaced Audio Restore
 Comment=Restore the selected sound output, volume and mute state
-Exec=/usr/local/bin/spaced-audio-restore
+# mate-session starts this directly: the kernel stops it when the session ends (#684).
+Exec=setpriv --pdeathsig TERM /usr/local/bin/spaced-audio-restore
 OnlyShowIn=MATE;
 NoDisplay=true
 X-MATE-Autostart-Delay=3

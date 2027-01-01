@@ -1907,7 +1907,7 @@ assert "pkill -f" not in theme_monitor, \
 assert "kill_stale_gsettings_monitors" in theme_monitor and "-P 1 -x gsettings" in theme_monitor, \
     "theme monitor does not clean up gsettings monitors orphaned by an older version"
 theme_monitor_autostart = (root / "etc/xdg/autostart/spaced-theme-monitor.desktop").read_text(encoding="utf-8")
-assert "Exec=/usr/local/bin/spaced-theme-monitor --supervise" in theme_monitor_autostart, \
+assert "Exec=setpriv --pdeathsig TERM /usr/local/bin/spaced-theme-monitor --supervise" in theme_monitor_autostart, \
     "theme monitor autostart does not run the supervisor"
 
 # Issues #493 and #478: the window frame scale must follow a live scale
@@ -1930,7 +1930,7 @@ assert "spaced-window-frame-scale" in frame_scale_watch \
 assert "flock -n 8" in frame_scale_watch and "pkill -P" in frame_scale_watch, \
     "the frame-scale watcher lacks its singleton lock or orphan cleanup"
 frame_scale_watch_autostart = (root / "etc/xdg/autostart/spaced-frame-scale-watch.desktop").read_text(encoding="utf-8")
-assert "Exec=/usr/local/bin/spaced-frame-scale-watch" in frame_scale_watch_autostart \
+assert "Exec=setpriv --pdeathsig TERM /usr/local/bin/spaced-frame-scale-watch" in frame_scale_watch_autostart \
     and "OnlyShowIn=MATE;" in frame_scale_watch_autostart, \
     "the frame-scale watcher autostart does not start it in MATE sessions"
 

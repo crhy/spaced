@@ -400,7 +400,7 @@ class FrameScaleWatchPackagingTests(unittest.TestCase):
     def test_the_autostart_entry_ships(self):
         self.assertTrue(AUTOSTART.is_file())
         text = AUTOSTART.read_text(encoding="utf-8")
-        self.assertIn("Exec=/usr/local/bin/spaced-frame-scale-watch", text)
+        self.assertRegex(text, r"(?m)^Exec=(setpriv --pdeathsig TERM )?/usr/local/bin/spaced-frame-scale-watch$")
         self.assertIn("OnlyShowIn=MATE;", text)
         self.assertIn("NoDisplay=true", text)
         builder = (ROOT / "scripts/iso/build-local-packages.sh").read_text(

@@ -2,6 +2,7 @@
 Type=Application
 Name=Spaced Frame Scale Watch
 Comment=Refresh window frame scaling when the desktop scale changes during the session
-Exec=/usr/local/bin/spaced-frame-scale-watch
+# mate-session starts this directly: the kernel stops it when the session ends (#684).
+Exec=setpriv --pdeathsig TERM /usr/local/bin/spaced-frame-scale-watch
 OnlyShowIn=MATE;
 NoDisplay=true
