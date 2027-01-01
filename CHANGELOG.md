@@ -97,6 +97,7 @@
 - The cube's sky in Windows XP, Windows 7 and Windows 7 Dark is sky and clouds all round. It had a horizon with the clouds upside down below it, and the dark one a second moon.
 - In the Android theme the application menu fills the screen with the search bar on top, like Android's own app drawer and the Mac OS X and Ubuntu menus.
 - The dock always starts after a quick change of themes. It could stay away when the dock of the theme before was still ending.
+- Spaced Welcome 0.1.26 has the colours of your theme. In light themes most of its text could not be read.
 - The GPU Manager and the Sound Manager have the colours of your theme: crimson in Based Spaced, violet in Hyprland. In every dark theme they were navy, and an open GPU Manager kept its old colours when you changed the theme.
 - The GPU Manager's header no longer has a cut-off planet at the right.
 
