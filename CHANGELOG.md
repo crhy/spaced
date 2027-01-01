@@ -93,6 +93,7 @@
 - Windows 7 Dark has the app icons of Windows 7. The near-black ones looked like black tiles in the menu.
 - The cube's sky is a real gradient in Spaced Light, Mac OS X, Windows 11 Light, Ubuntu, GeoWorks and Windows 3.11, where it looked plain white, and Linux Mint's has a brighter green.
 - The buttons at the bottom of Spaced Update are centred.
+- The GeoWorks menu has a teal title bar and flat entries instead of boxes in boxes. In the Windows 3.11, GeoWorks and Linux Mint menus the list has one colour to its end, and in Windows XP's the name of the selected app can be read again.
 - The dock always starts after a quick change of themes. It could stay away when the dock of the theme before was still ending.
 - The GPU Manager's header no longer has a cut-off planet at the right.
 

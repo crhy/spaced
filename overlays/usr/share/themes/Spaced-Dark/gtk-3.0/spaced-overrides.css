@@ -464,3 +464,12 @@ window.caja-desktop-window,
     border-radius: 3px;
     text-shadow: none;
 }
+
+/* Brhysk's layouts: what is inside an app's button shows the button's own colour,
+ * not a box of another colour around the icon and the name. */
+window.brisk-menu.brisk-layout .apps-list button box,
+window.brisk-menu.brisk-layout .apps-list button image,
+window.brisk-menu.brisk-layout .apps-list button label {
+    background-color: transparent;
+    background-image: none;
+}

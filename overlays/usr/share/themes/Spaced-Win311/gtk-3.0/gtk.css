@@ -123,6 +123,11 @@ window.brisk-menu.brisk-layout.win311 .apps-list button:focus label {
     background-color: #000080;
     color: #ffffff;
 }
+/* The group window is white to its end, not only behind the icons. */
+window.brisk-menu.brisk-layout.win311 #layout-applications viewport,
+window.brisk-menu.brisk-layout.win311 .apps-list {
+    background-color: @theme_base_color;
+}
 /* Program Manager's own title bar: navy, white bold name. */
 window.brisk-menu.brisk-layout.win311 .title {
     background-color: #000080;

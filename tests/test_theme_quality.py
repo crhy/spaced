@@ -262,6 +262,16 @@ class ThemeQualityTests(unittest.TestCase):
             dark = icons / "Spaced-Icons-Win7Aero-Dark/scalable/spaced-apps" / light.name
             self.assertEqual(light.read_bytes(), dark.read_bytes(), light.name)
 
+    def test_menu_lists_have_one_colour(self):
+        # The list's colour ended after the last app, and a white box in the blue
+        # selection of Windows XP hid the white name in it.
+        shared = (THEME_ROOT / "Spaced-Dark/gtk-3.0/spaced-overrides.css").read_text()
+        self.assertRegex(shared, r"\.brisk-layout \.apps-list button label \{\s*background-color: transparent;")
+        for theme, layout in (("Win311", "win311"), ("Geoworks", "geoworks"), ("Mint", "mint")):
+            css = (THEME_ROOT / f"Spaced-{theme}/gtk-3.0/gtk.css").read_text()
+            self.assertRegex(css, rf"\.{layout} #layout-applications viewport,\s*[^{{]*\.apps-list[^{{]*"
+                                  r"\{\s*background-color:", theme)
+
     def test_panels_show_no_grips_and_their_menus_look_like_menus(self):
         # The three dots beside each applet are drawn in the frame's text colour; no
         # original has them. The panel's popup menus must not get the panel's own colours.

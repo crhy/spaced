@@ -107,6 +107,59 @@ radio:indeterminate {
     color: #ffffff;
 }
 
+/* Brhysk's Express Menu, after GEOS: a teal title bar, flat square entries on
+ * one light surface inside a thin dark line, and the chosen one in teal. */
+window.brisk-menu.brisk-layout.geoworks {
+    border: 1px solid #004040;
+    border-radius: 0;
+}
+window.brisk-menu.brisk-layout.geoworks .title {
+    background-color: #004040;
+    color: #ffffff;
+    font-weight: bold;
+    padding: 3px 6px;
+}
+window.brisk-menu.brisk-layout.geoworks #layout-applications {
+    border: 1px solid #004040;
+}
+window.brisk-menu.brisk-layout.geoworks #layout-applications viewport,
+window.brisk-menu.brisk-layout.geoworks .apps-list {
+    background-color: @theme_base_color;
+}
+window.brisk-menu.brisk-layout.geoworks .apps-list flowboxchild {
+    padding: 0;
+    border: none;
+    background: none;
+}
+window.brisk-menu.brisk-layout.geoworks .apps-list button,
+window.brisk-menu.brisk-layout.geoworks .categories-list button {
+    background: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 3px 6px;
+}
+window.brisk-menu.brisk-layout.geoworks .apps-list button:hover,
+window.brisk-menu.brisk-layout.geoworks .apps-list button:focus,
+window.brisk-menu.brisk-layout.geoworks .apps-list flowboxchild:selected button,
+window.brisk-menu.brisk-layout.geoworks .categories-list button:hover,
+window.brisk-menu.brisk-layout.geoworks .categories-list button:checked {
+    background-color: #008080;
+}
+window.brisk-menu.brisk-layout.geoworks .apps-list button:hover label,
+window.brisk-menu.brisk-layout.geoworks .apps-list button:focus label,
+window.brisk-menu.brisk-layout.geoworks .apps-list flowboxchild:selected button label,
+window.brisk-menu.brisk-layout.geoworks .categories-list button:hover label,
+window.brisk-menu.brisk-layout.geoworks .categories-list button:checked label {
+    color: #ffffff;
+}
+window.brisk-menu.brisk-layout.geoworks entry,
+window.brisk-menu.brisk-layout.geoworks #layout-session button {
+    border: 1px solid #004040;
+    border-radius: 0;
+    box-shadow: none;
+}
+
 /* Tray icons all at one size (#681). On a 30 px panel programs round the
  * icon size differently and get drawings that do not match; 24 px is the size
  * they agree on. */

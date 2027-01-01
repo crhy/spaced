@@ -152,6 +152,16 @@ window.brisk-menu .apps-list row button.flat:hover {
     color: #182013;
 }
 
+window.brisk-menu.brisk-layout.mint #layout-applications viewport,
+window.brisk-menu.brisk-layout.mint .apps-list.content-view.view {
+    background-color: #303030;
+}
+window.brisk-menu.brisk-layout.mint .apps-list flowboxchild:not(:selected),
+window.brisk-menu.brisk-layout.mint .apps-list flowboxchild:not(:selected) button:not(:hover):not(:focus) {
+    background-color: transparent;
+    background-image: none;
+}
+
 /* Tray icons all at one size (#681). On a 40 px panel programs round the
  * icon size differently and get drawings that do not match; 24 px is the size
  * they agree on. */
