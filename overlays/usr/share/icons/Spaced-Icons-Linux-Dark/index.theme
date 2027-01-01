@@ -2,7 +2,7 @@
 Name=Spaced Linux Dark folder icons
 Comment=Spaced Linux Dark folder color over Papirus Dark
 Inherits=Spaced-Menu-On-Dark,Papirus-Dark,hicolor
-Directories=48x48/places,scalable/places,scalable/status,scalable/devices,scalable/apps,scalable/mimetypes
+Directories=48x48/places,scalable/places,scalable/status,scalable/devices,scalable/apps,scalable/mimetypes,scalable/spaced-apps
 
 [48x48/places]
 Size=48
@@ -43,3 +43,10 @@ Context=MimeTypes
 Type=Scalable
 MinSize=16
 MaxSize=256
+
+[scalable/spaced-apps]
+Size=48
+Type=Scalable
+MinSize=8
+MaxSize=512
+Context=Applications

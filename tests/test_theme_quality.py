@@ -28,6 +28,12 @@ def contrast(first, second):
     return (light + 0.05) / (dark + 0.05)
 
 
+
+# #680: the design layers a theme's icons may inherit, and whether that layer comes before the
+# Spaced menu layer (HyprSpaced uses the Spaced Clear icons as rhY asked) or right after it
+# (Mint-Y artwork, with the Spaced menu icons still on top).
+DESIGN_LAYERS = {"mint": ("Mint-Y", False), "hyprspaced": ("Spaced-Icons-Clear", True)}
+
 class ThemeQualityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -84,7 +90,13 @@ class ThemeQualityTests(unittest.TestCase):
                 panel = "Dark" if theme.get("panel_dark", theme["dark"]) else "Light"
                 fallback = ("Papirus-Dark" if theme["dark"] else
                             "Papirus" if panel == "Dark" else "Papirus-Light")
-                self.assertEqual(parents, [f"Spaced-Menu-On-{panel}", fallback, "hicolor"])
+                # #680: a theme may draw its app icons from one named design layer (and only these).
+                design = DESIGN_LAYERS.get(theme["id"])
+                expected = [f"Spaced-Menu-On-{panel}", fallback, "hicolor"]
+                if design is not None:
+                    layer, before_menu = design
+                    expected.insert(0 if before_menu else 1, layer)
+                self.assertEqual(parents, expected)
 
     def test_icon_comment_matches_the_fallback_variant(self):
         # The Comment records which Papirus variant a theme draws over. When
@@ -96,7 +108,7 @@ class ThemeQualityTests(unittest.TestCase):
                 metadata = (OVERLAY / "usr/share/icons" / icon_name / "index.theme").read_text()
                 parents = re.search(r"^Inherits=(.+)$", metadata, re.MULTILINE).group(1).split(",")
                 comment = re.search(r"^Comment=(.+)$", metadata, re.MULTILINE).group(1)
-                fallback = parents[1]
+                fallback = parents[-2]  # the Papirus variant, just before hicolor
                 self.assertTrue(
                     comment.endswith(f"over {fallback.replace('-', ' ')}"),
                     f"{icon_name}: Comment '{comment}' does not match Inherits '{fallback}'")

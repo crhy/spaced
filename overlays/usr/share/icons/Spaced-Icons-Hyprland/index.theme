@@ -2,7 +2,7 @@
 Name=Spaced Hyprland folder icons
 Comment=Spaced Hyprland folder color and light-on-dark menu icons over Papirus Dark
 Inherits=Spaced-Menu-On-Dark,Papirus-Dark,hicolor
-Directories=48x48/places,scalable/places
+Directories=48x48/places,scalable/places,scalable/spaced-apps
 
 [48x48/places]
 Size=48
@@ -15,3 +15,10 @@ Context=Places
 Type=Scalable
 MinSize=16
 MaxSize=256
+
+[scalable/spaced-apps]
+Size=48
+Type=Scalable
+MinSize=8
+MaxSize=512
+Context=Applications

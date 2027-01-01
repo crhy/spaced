@@ -1,7 +1,7 @@
 [Icon Theme]
 Name=Spaced Linux Mint folder icons
-Comment=Spaced Linux Mint folder color over Papirus Dark
-Inherits=Spaced-Menu-On-Dark,Papirus-Dark,hicolor
+Comment=Spaced Linux Mint folder color over Mint-Y (Cinnamon's icons, #680), over Papirus Dark
+Inherits=Spaced-Menu-On-Dark,Mint-Y,Papirus-Dark,hicolor
 Directories=48x48/places,scalable/places
 
 [48x48/places]

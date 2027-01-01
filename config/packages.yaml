@@ -50,6 +50,7 @@ audio:
   - mate-media
 themes:
   - papirus-icon-theme
+  - mint-y-icons  # #680: the Mint theme inherits Mint-Y before Papirus Dark
   - fonts-dejavu-core
   - fonts-roboto-unhinted
   - fonts-noto-cjk

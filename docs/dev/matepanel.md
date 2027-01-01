@@ -142,7 +142,7 @@ The layouts establish a new profile. Normal theme switching does not reload or r
 | Hyprland | `spaced-hyprland` | top | 26 | on |
 | HyprSpaced | `spaced-linux` | bottom | 30 | off |
 | Ubuntu | `spaced-ubuntu` | left | 72 | off |
-| Linux Mint | `spaced-mint` | bottom | 30 | off |
+| Linux Mint | `spaced-mint` | bottom | 40 | off |
 | Windows 11 Light | `spaced-win11-light` | bottom | 30 | off |
 | Windows 11 Dark | `spaced-win11-dark` | bottom | 30 | off |
 | GeoWorks | `spaced-geoworks` | bottom | 30 | off |
