@@ -138,6 +138,27 @@ class ThemeQualityTests(unittest.TestCase):
                 for foreground in solid:
                     self.assertGreaterEqual(contrast(foreground, background), 3)
 
+    def test_tray_icons_are_one_size_on_every_panel(self):
+        # Programs round the tray's height to an icon size in different ways;
+        # only from 24 to 28 px do they agree and load matching drawings
+        # (#681). Above 47 px the tray makes rows of 24 px by itself.
+        for theme in self.themes:
+            size = int(theme["panel_size"])
+            css = (THEME_ROOT / theme["gtk_theme"] / "gtk-3.0/gtk.css").read_text()
+            rule = re.search(r"^na-tray-applet grid \{\s*padding: (\d+)px 0;", css, re.MULTILINE)
+            padding = int(rule.group(1)) if rule else 0
+            with self.subTest(theme=theme["id"]):
+                if size > 47:
+                    self.assertEqual(padding, 0)
+                else:
+                    self.assertIn(size - 2 * padding, range(24, 29))
+
+    def test_app_icon_sets_leave_the_tray_icons_alone(self):
+        # As full-size app pictures these stand out between the tray icons.
+        for name in ("audio-volume-high", "nm-device-wired", "nm-device-wireless"):
+            self.assertEqual([], list((OVERLAY / "usr/share/icons").glob(
+                f"*/scalable/spaced-apps/{name}.svg")))
+
     def test_mixed_light_themes_override_panel_disk_icon_in_sidebar(self):
         # Papirus supplies a white drive-harddisk under its panel directory,
         # but Caja requests the same name for its light File System sidebar.

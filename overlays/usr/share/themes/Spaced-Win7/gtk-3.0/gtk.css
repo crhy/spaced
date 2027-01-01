@@ -544,3 +544,10 @@ window.brisk-menu.brisk-layout.win7 box#layout-start-left > separator {
     background-color: #ffffff;
     background-image: none;
 }
+
+/* Tray icons all at one size (#681). On a 40 px panel programs round the
+ * icon size differently and get drawings that do not match; 24 px is the size
+ * they agree on. */
+na-tray-applet grid {
+    padding: 7px 0;
+}

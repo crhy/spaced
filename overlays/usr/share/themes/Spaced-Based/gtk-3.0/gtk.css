@@ -312,3 +312,10 @@ window.brisk-menu .apps-list row button.flat:hover {
     background-color: @theme_selected_bg_color;
     color: @theme_selected_fg_color;
 }
+
+/* Tray icons all at one size (#681). On a 30 px panel programs round the
+ * icon size differently and get drawings that do not match; 24 px is the size
+ * they agree on. */
+na-tray-applet grid {
+    padding: 3px 0;
+}

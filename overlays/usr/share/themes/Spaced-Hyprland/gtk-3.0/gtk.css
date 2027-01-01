@@ -402,3 +402,10 @@ check:checked, radio:checked {
     border-color: #5f3f9e;
     color: #ffffff;
 }
+
+/* Tray icons all at one size (#681). On a 26 px panel programs round the
+ * icon size differently and get drawings that do not match; 24 px is the size
+ * they agree on. */
+na-tray-applet grid {
+    padding: 1px 0;
+}
