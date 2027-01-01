@@ -245,6 +245,9 @@ class BrightSkiesTests(unittest.TestCase):
                 self.assertFalse(entry["skydome_animated"])
                 self.assertEqual(f"/usr/share/backgrounds/spaced/skybox/{SKYBOXES[theme_id]}",
                                  entry["skydome_image"])
+        # rhY 2027-01-01: Hyprland has the same sky as HyprSpaced.
+        for key in ("skydome_image", "skydome_animated"):
+            self.assertEqual(self.themes["hyprland"][key], self.themes["hyprspaced"][key])
         self.assertTrue(self.themes["spaced-clear"]["skydome_animated"])
         self.assertEqual("/usr/share/backgrounds/spaced/skybox/spaced-space.jpg",
                          self.themes["spaced-clear"]["skydome_image"])

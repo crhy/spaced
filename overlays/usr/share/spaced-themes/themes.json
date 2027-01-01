@@ -284,6 +284,8 @@
         "#5b2d91",
         "#000000"
       ],
+      "skydome_image": "/usr/share/backgrounds/spaced/skybox/hyprspaced-cavity.jpg",
+      "skydome_animated": false,
       "menu_layout": "default"
     },
     {

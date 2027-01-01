@@ -570,7 +570,7 @@ each theme's two-colour `skydome` gradient from `themes.json`, or the
 `skydome_image` skybox picture when the theme carries one (with
 `skydome_animated` as given); a theme without a picture restores the gradient.
 A skydome image the user chose themselves - anything outside
-`/usr/share/backgrounds/spaced/skybox/` - is never replaced. HyprSpaced ships
+`/usr/share/backgrounds/spaced/skybox/` - is never replaced. HyprSpaced and Hyprland share
 the generated "Into the Cavity" skybox
 `skybox/hyprspaced-cavity.jpg`, an 8192x4096 equirectangular JPEG produced by
 `scripts/render-skybox-cavity.py` from the Oxidized S nebula palette.
