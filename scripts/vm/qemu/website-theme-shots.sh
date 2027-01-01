@@ -456,11 +456,18 @@ fastfetch
 exec bash
 EOT
 chmod 755 /usr/local/bin/spaced-shot-fastfetch
-# Switch as Appearance does: set the GTK theme and let the theme monitor apply
-# the rest (spaced-switch-theme alone leaves the GTK theme unchanged).
+# Switch as Appearance does: it sets the icons, the pointer, the window frames
+# and the GTK theme that the theme's index.theme names; the theme monitor then
+# applies the rest. With the GTK theme alone, every shot kept the icons and the
+# frames of Spaced Clear.
 cat > /usr/local/bin/spaced-shot-theme <<'EOT'
 #!/bin/sh
 gtk=$(python3 -c 'import json, sys; print(next(t["gtk_theme"] for t in json.load(open("/usr/share/spaced-themes/themes.json"))["themes"] if t["id"] == sys.argv[1]))' "$1") || exit 1
+meta() { sed -n "s/^$1=//p" "/usr/share/themes/$gtk/index.theme" | head -n1; }
+icons=$(meta IconTheme) && [ -d "/usr/share/icons/$icons" ] || exit 1
+gsettings set org.mate.interface icon-theme "$icons"
+gsettings set org.mate.peripherals-mouse cursor-theme "$(meta CursorTheme)"
+gsettings set org.mate.Marco.general theme "$(meta MetacityTheme)"
 gsettings set org.mate.interface gtk-theme "$gtk"
 i=0
 while [ $i -lt 30 ]; do
