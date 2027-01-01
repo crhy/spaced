@@ -111,7 +111,7 @@ The automated theme-quality test checks these five semantic foreground/backgroun
 | `Spaced-Win7Aero-Dark` | `#0067b8` / `#5a4a86` | `#4e9a06` / `#cc0000` | `#69b8ec` | `#101a27` / `#ffffff` | `#274a63` / `#ffffff` / `#b7c5d1` |
 | `Spaced-Hyprland` | `#8a5cc7` / `#5a4a86` | `#4e9a06` / `#cc0000` | `#8a5cc7` | `#0d0a14` / `#ffffff` | `#2a1a40` / `#ffffff` / `#c5bad6` |
 | `Spaced-HyprSpaced` | `#8a5cc7` / `#5a4a86` | `#4e9a06` / `#cc0000` | `#8a5cc7` | `#0d0a14` / `#ffffff` | `#2a1a40` / `#ffffff` / `#c5bad6` |
-| `Spaced-Ubuntu` | `#ee7c53` / `#c77bc0` | `#57b354` / `#ff6b6b` | `#e95420` | `#131313` / `#ffffff` | `#242424` / `#ffffff` / `#a8a8a8` |
+| `Spaced-Ubuntu` | `#ee7c53` / `#c77bc0` | `#57b354` / `#ff6b6b` | `#e95420` | `#131313` / `#ffffff` | `#2c2c2c` / `#ffffff` / `#a8a8a8` |
 
 `wm_border_focused` and `wm_border_unfocused` are generally darker `shade()` values of `wm_bg`; Windows 3.11 uses literal white and gray borders.
 

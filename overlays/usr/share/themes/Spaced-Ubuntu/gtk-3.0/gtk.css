@@ -22,7 +22,7 @@
 @define-color link_visited_color #c77bc0;
 @define-color success_color #57b354;
 @define-color error_color #ff6b6b;
-@define-color titlebar_bg_color #242424;
+@define-color titlebar_bg_color #2c2c2c;
 @define-color titlebar_fg_color #ffffff;
 @define-color menubar_bg_color #2c2c2c;
 @define-color menubar_fg_color #f7f7f7;
@@ -38,7 +38,7 @@
 @define-color osd_bg alpha(@osd_base, 0.88);
 @define-color backdrop_selected_bg_color shade(@theme_bg_color, 0.9);
 @define-color backdrop_selected_fg_color @theme_fg_color;
-@define-color wm_bg #242424;
+@define-color wm_bg #2c2c2c;
 @define-color wm_title_focused #ffffff;
 @define-color wm_title_unfocused #a8a8a8;
 @define-color wm_border_focused #181818;

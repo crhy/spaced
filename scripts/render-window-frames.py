@@ -85,7 +85,7 @@ FRAMES = {
         buttons=("aero", "#a9d8f5", "#ffffff")),
     "Spaced-Ubuntu": dict(
         text="Spaced Ubuntu-inspired window frame", radius=9, side=1, align="center",
-        bar=["#242424"], bar2=["#2c2c2c"], rim=("#343434", "#4a4a4a"), rim2=("#343434", "#3a3a3a"),
+        bar=["#2c2c2c"], bar2=["#242424"], rim=("#343434", "#4a4a4a"), rim2=("#343434", "#3a3a3a"),
         outer=("#101010", "#181818"), title=("#ffffff", "#a8a8a8"),
         # As in Yaru, Close is a grey disc like the others, also under the pointer.
         buttons=("disc", "#ffffff", "#6e6e6e")),
