@@ -5,6 +5,7 @@ Comment=Open the Trash
 Exec=caja --no-desktop trash:///
 Icon=user-trash
 Terminal=false
+prevent inhibate=true
 Container=_MainDock_
 Order=91
 Icon Type=0

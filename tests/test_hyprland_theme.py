@@ -788,6 +788,28 @@ class ThemeDockPresetTests(unittest.TestCase):
                 # A zero reflection height draws with a non-invertible matrix.
                 self.assertGreater(float(self.preset(theme)["Icons"]["field depth"]), 0)
 
+    def test_a_running_app_has_a_mark_that_its_icon_does_not_cover(self):
+        # Drawn behind the middle of the icon, the mark was never to be seen.
+        for path in sorted(self.DOCK.glob("*.conf")):
+            with self.subTest(theme=path.stem):
+                marks = self.preset(path.stem)["Indicators"]
+                drawing = (OVERLAY / marks["indicator image"].lstrip("/")).read_text()
+                if marks["indicator above"] == "false":
+                    # A panel behind the icon, ending below it. No wider than the icon:
+                    # Cairo-Dock repaints only that much when an app starts.
+                    width, height = map(int, re.search(r'viewBox="0 0 (\d+) (\d+)"', drawing).groups())
+                    self.assertGreater(height, width)
+                    self.assertLess(float(marks["indicator ratio"]), 1.1)
+                else:
+                    edge = float(re.search(r'\b(?:y|cy)="([\d.]+)"', drawing).group(1))
+                    self.assertGreater(edge, 13)   # of 16: at the edge of the icon
+                # Without this Cairo-Dock takes its own frame for the active window.
+                self.assertEqual("2", marks["active style"])
+
+    def test_an_open_folder_does_not_mark_the_trash(self):
+        for path in self.DOCK.glob("*launchers/*trash.desktop"):
+            self.assertIn("prevent inhibate=true", path.read_text().splitlines())
+
     def test_mac_magnifies_and_android_does_not(self):
         self.assertGreater(float(self.preset("macos")["Icons"]["zoom max"]), 1.5)
         self.assertEqual("48;48;", self.preset("macos")["Icons"]["launcher size"])

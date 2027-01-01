@@ -114,6 +114,35 @@ case "$1" in
 esac
 exit 0
 """,
+    # The Brhysk Menu comes from its own repository. The test has no network, so
+    # a small tree stands for the clone; only the checked out commit is real.
+    'git': """#!/bin/sh
+case "$1" in
+    clone)
+        mkdir -p "$3/.git" "$3/subprojects/translations"
+        touch "$3/subprojects/translations/meson.build"
+        ;;
+    -C)
+        case "$3" in
+            checkout) echo "$5" > "$2/.git/HEAD" ;;
+            rev-parse) cat "$2/.git/HEAD" ;;
+        esac
+        ;;
+esac
+""",
+    'meson': """#!/bin/sh
+case "$1" in
+    setup) mkdir -p "$2" ;;
+    install)
+        ma=$(dpkg-architecture -qDEB_HOST_MULTIARCH)
+        mkdir -p "$DESTDIR/usr/lib/$ma/brisk-menu"
+        touch "$DESTDIR/usr/lib/$ma/brisk-menu/brisk-menu"
+        ;;
+esac
+""",
+    'ninja': """#!/bin/sh
+exit "${SPACED_TEST_FAIL_BUILD:-0}"
+""",
     'dpkg-buildpackage': """#!/bin/sh
 if [ "${SPACED_TEST_FAIL_BUILD:-0}" = 1 ]; then
     exit 1
