@@ -56,7 +56,7 @@ launch_calc() {
 show_help() {
     command -v zenity >/dev/null 2>&1 || exit 1
     zenity --info --title="Spaced Linux keyboard shortcuts" --width=520 \
-        --text="<b>Global shortcuts</b>\n\nCtrl+Alt+V   Open Voxa\nCtrl+Alt+X   Select a window to close\nCtrl+Alt+M   Mute or unmute all audio output\nCtrl+Alt+T   Open a terminal\nCtrl+Alt+L   Lock the screen\nCtrl+Alt+C   Mute audio and open LibreOffice Calc\nCtrl+Alt+K   Show this shortcut list\nCtrl+Alt+S   Open Sound Preferences\nShift+Print  Select an area to capture"
+        --text="<b>Global shortcuts</b>\n\nCtrl+Alt+V   Open Voxa\nCtrl+Alt+X   Select a window to close\nCtrl+Alt+M   Mute or unmute all audio output\nCtrl+Alt+T   Open a terminal\nCtrl+Alt+L   Lock the screen\nCtrl+Alt+C   Mute audio and open LibreOffice Calc\nCtrl+Alt+K   Show this shortcut list\nCtrl+Alt+S   Open Sound Preferences\nPrint        Capture the whole screen\nAlt+Print    Capture the current window\nShift+Print  Select an area to capture"
 }
 
 case "${1:-}" in

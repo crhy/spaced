@@ -164,6 +164,18 @@ class MigrateDesktopGuardTests(unittest.TestCase):
         migration.migrate_compiz(path)
         self.assertFalse(path.exists())
 
+    def test_the_compiz_profile_is_written_into_and_never_replaced(self):
+        # A running Compiz watches the file itself and would ignore every
+        # later change after a replacement (#685).
+        path = self.config / 'compiz/compizconfig/Default.ini'
+        path.parent.mkdir(parents=True)
+        path.write_text('[core]\nas_active_plugins=core;ccp;\n' + '# tail\n' * 200)
+        before = path.stat().st_ino
+        migration.migrate_compiz(path)
+        self.assertEqual(path.stat().st_ino, before)
+        self.assertIn('decoration', migration.read_ini(path).sections())
+        self.assertNotIn('# tail', path.read_text())
+
     def test_migrate_compiz_creates_sections_and_claims_first_slot(self):
         path = self.config / 'Default.ini'
         path.write_text('[core]\nas_active_plugins=core;ccp;\n')
@@ -223,6 +235,30 @@ class MigrateDesktopGuardTests(unittest.TestCase):
         parser = migration.read_ini(path)
         self.assertNotIn('as_command0', parser['commands'])
         self.assertEqual(parser['screenshot']['as_initiate_button'], '<Alt>Button2')
+
+    def test_the_laptop_print_key_takes_a_free_slot(self):
+        path = self.config / 'Default.ini'
+        path.write_text('[commands]\nas_command0=mine\nas_run_command0_key=<Control>F8\n')
+        for _ in range(2):
+            migration.migrate_laptop_print_key(path)
+            commands = migration.read_ini(path)['commands']
+            self.assertEqual(commands['as_command0'], 'mine')
+            self.assertEqual(commands['as_command1'], 'mate-screenshot')
+            self.assertEqual(commands['as_run_command1_key'], '<Shift><Super>s')
+            self.assertNotIn('as_command2', commands)
+
+    def test_the_laptop_print_key_respects_a_users_shortcut(self):
+        path = self.config / 'Default.ini'
+        before = '[scale]\nas_initiate_key=<Super><Shift>s\n'
+        path.write_text(before)
+        migration.migrate_laptop_print_key(path)
+        self.assertEqual(path.read_text(), before)
+
+    def test_new_accounts_have_the_laptop_print_key(self):
+        skel = ROOT / 'overlays/etc/skel/.config/compiz/compizconfig/Default.ini'
+        commands = migration.read_ini(skel)['commands']
+        self.assertEqual(commands['as_command8'], 'mate-screenshot')
+        self.assertEqual(commands['as_run_command8_key'], '<Shift><Super>s')
 
     # --- migrate_spelling --------------------------------------------------------
 

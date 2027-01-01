@@ -169,6 +169,20 @@ class SwitcherHotCornerTests(unittest.TestCase):
         self.assertIn("scale",
                       parser["core"].get("as_active_plugins", "").split(";"))
 
+    def test_the_profile_is_written_into_and_never_replaced(self):
+        # The running Compiz watches the file itself: after a replacement it
+        # ignored every later theme's sky, blur and opacity (#685).
+        self.seed_skel()
+        path = self.profile_dir / "Default.ini"
+        before = path.stat().st_ino
+        self.switch("macos")
+        self.assertEqual(self.corner(), "TopLeft")
+        self.assertEqual(path.stat().st_ino, before)
+        self.switch("linux-dark")  # the shorter text leaves no old tail behind
+        self.assertEqual(self.corner(), "")
+        self.assertEqual(path.stat().st_ino, before)
+        self.assertEqual([p.name for p in self.profile_dir.iterdir()], ["Default.ini"])
+
     def test_switching_to_a_bottom_panel_theme_clears_the_corner(self):
         self.seed_skel()
         self.switch("macos")

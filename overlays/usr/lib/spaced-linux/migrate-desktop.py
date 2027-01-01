@@ -65,6 +65,14 @@ def atomic_write(path, content, backup=True):
     backup_path = path.with_name(path.name + ".pre-9.26.2")
     if backup and path.exists() and not backup_path.exists():
         shutil.copy2(path, backup_path)
+    if path.parent.name == "compizconfig" and path.exists():
+        # A running Compiz watches this very file. Replaced instead of written
+        # into, it would ignore every later change until the next login (#685).
+        with open(path, "r+b", buffering=0) as stream:
+            stream.write(content.encode("utf-8"))
+            stream.truncate()
+            os.fsync(stream.fileno())
+        return
     fd, name = tempfile.mkstemp(prefix="." + path.name + ".", dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
@@ -154,6 +162,28 @@ def migrate_compiz(path):
             break
     if changed:
         save_ini(path, parser)
+
+
+def migrate_laptop_print_key(path):
+    """Newer laptops send Windows' Super+Shift+S for their PrtSc key."""
+    if not path.exists():
+        return
+    parser = read_ini(path)
+    if not parser.has_section("commands"):
+        parser.add_section("commands")
+    bound = any({"<shift>", "<super>"} == set(re.findall(r"<\w+>", value.lower()))
+                and value.lower().endswith(">s")
+                for section in parser.sections() for value in parser[section].values())
+    if bound:
+        return
+    commands = parser["commands"]
+    for slot in range(12):
+        command, key = f"as_command{slot}", f"as_run_command{slot}_key"
+        if not commands.get(command, "") and not commands.get(key, ""):
+            commands[command] = "mate-screenshot"
+            commands[key] = "<Shift><Super>s"
+            save_ini(path, parser)
+            return
 
 
 def migrate_compiz_focus(path):
@@ -715,6 +745,8 @@ def migrate(config):
         # retain its slot and the new defaults fill only what remains vacant.
         step("default shortcuts", lambda: migrate_default_hotkeys(compiz),
              "desktop-migration-10.26-default-hotkeys-v1", "10.26.7")
+        step("laptop PrtSc key", lambda: migrate_laptop_print_key(compiz),
+             "desktop-migration-1.27-laptop-print-key-v1", "1.27")
         # #443: picker entries saved under the old .png alias paths make every
         # Spaced wallpaper show twice in Appearance > Background.
         step("wallpaper names", lambda: migrate_wallpaper_aliases(config),

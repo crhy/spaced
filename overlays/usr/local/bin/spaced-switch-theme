@@ -243,7 +243,6 @@ import configparser
 import io
 import os
 import sys
-import tempfile
 
 path, wanted = sys.argv[1], sys.argv[2].strip().lower()
 if wanted not in ("true", "false") or not os.path.exists(path):
@@ -263,16 +262,14 @@ if current == value:
 parser["scale"]["as_initiate_edge"] = value
 stream = io.StringIO()
 parser.write(stream)
-fd, name = tempfile.mkstemp(prefix=".Default.ini.", dir=os.path.dirname(path))
-try:
-    with os.fdopen(fd, "w", encoding="utf-8") as out:
-        out.write(stream.getvalue())
-        out.flush()
-        os.fsync(out.fileno())
-    os.replace(name, path)
-finally:
-    if os.path.exists(name):
-        os.unlink(name)
+# Write into the file, never replace it: the running Compiz watches this very
+# file, and after a replacement it ignores every later change until the next
+# login (#685: one theme's sky, blur and opacity stayed for all others).
+data = stream.getvalue().encode("utf-8")
+with open(path, "r+b", buffering=0) as out:
+    out.write(data)
+    out.truncate()
+    os.fsync(out.fileno())
 PY
 
 # Stop only the dock that spaced-dock-supervise runs, known by its exact options.
