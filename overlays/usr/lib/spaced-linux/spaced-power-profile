@@ -92,7 +92,7 @@ current_settings() {
 remember_profile() {
     local path value
     while IFS=$'\t' read -r path value; do
-        [ "$path" = "$PROFILE" ] && [ -n "$value" ] || continue
+        if [ "$path" != "$PROFILE" ] || [ -z "$value" ]; then continue; fi
         [ "$(read_first "$SAVED")" = "$value" ] && return 0
         [ -w "$ROOT/var/lib" ] || return 0
         { mkdir -p "${SAVED%/*}" && printf '%s\n' "$value" > "$SAVED"; } 2>/dev/null ||

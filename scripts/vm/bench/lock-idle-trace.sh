@@ -30,7 +30,7 @@ USAGE
 
 SRC_DISK=${1:-}
 WINDOW=${2:-120}
-[ -n "$SRC_DISK" ] && [ -f "$SRC_DISK" ] && [[ "$WINDOW" =~ ^[0-9]+$ ]] || { usage; exit 2; }
+if [ ! -f "$SRC_DISK" ] || ! [[ "$WINDOW" =~ ^[0-9]+$ ]]; then usage; exit 2; fi
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 QEMU_DIR=$(cd "$SCRIPT_DIR/../qemu" && pwd)

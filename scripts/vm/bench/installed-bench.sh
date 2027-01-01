@@ -41,7 +41,7 @@ USAGE
 }
 
 RUNS=${1:-}
-[[ "$RUNS" =~ ^[0-9]+$ ]] && [ "$RUNS" -ge 1 ] && [ $# -ge 2 ] || { usage; exit 2; }
+if ! [[ "$RUNS" =~ ^[0-9]+$ ]] || [ "$RUNS" -lt 1 ] || [ $# -lt 2 ]; then usage; exit 2; fi
 shift
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

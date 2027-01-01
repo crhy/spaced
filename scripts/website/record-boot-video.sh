@@ -29,7 +29,7 @@ USAGE
 
 SRC_DISK=${1:-}
 OUT=${2:-}
-[ -n "$SRC_DISK" ] && [ -f "$SRC_DISK" ] && [ -n "$OUT" ] || { usage; exit 2; }
+if [ ! -f "$SRC_DISK" ] || [ -z "$OUT" ]; then usage; exit 2; fi
 for tool in qemu-system-x86_64 qemu-img sshpass ssh ffmpeg python3; do
     command -v "$tool" >/dev/null || { echo "$tool is required" >&2; exit 2; }
 done

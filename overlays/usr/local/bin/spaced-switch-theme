@@ -104,8 +104,9 @@ fi
 # so a system updated from 12.26 takes it once (marker menu-layout-applied).
 if gsettings get com.solus-project.brisk-menu layout >/dev/null 2>&1; then
     if [ "$KEEP_USER_CHANGES" = false ] || [ ! -e "$STATE_DIR/menu-layout-applied" ]; then
-        gsettings set com.solus-project.brisk-menu layout "${menu_layout:-default}" 2>/dev/null &&
+        if gsettings set com.solus-project.brisk-menu layout "${menu_layout:-default}" 2>/dev/null; then
             { mkdir -p "$STATE_DIR" && : > "$STATE_DIR/menu-layout-applied"; } 2>/dev/null || true
+        fi
     fi
 fi
 
