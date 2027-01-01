@@ -186,6 +186,17 @@ def migrate_laptop_print_key(path):
             return
 
 
+def migrate_window_depth(path):
+    """Compiz draws a window's edges beside it on the far side of the cube, as
+    loose dark lines. Spaced's old depth goes; one the user chose stays."""
+    if not path.exists():
+        return
+    parser = read_ini(path)
+    if parser.get("3d", "s0_width", fallback="") == "0.100000":
+        parser["3d"]["s0_width"] = "0.000000"
+        save_ini(path, parser)
+
+
 def migrate_compiz_focus(path):
     # 9.26.4 enabled a "focus" plug-in that Compiz 0.8 does not have. The real
     # control is core's focus-stealing prevention, which kept nm-applet's
@@ -747,6 +758,8 @@ def migrate(config):
              "desktop-migration-10.26-default-hotkeys-v1", "10.26.7")
         step("laptop PrtSc key", lambda: migrate_laptop_print_key(compiz),
              "desktop-migration-1.27-laptop-print-key-v1", "1.27")
+        step("cube window edges", lambda: migrate_window_depth(compiz),
+             "desktop-migration-1.27-window-depth-v1", "1.27")
         # #443: picker entries saved under the old .png alias paths make every
         # Spaced wallpaper show twice in Appearance > Background.
         step("wallpaper names", lambda: migrate_wallpaper_aliases(config),
