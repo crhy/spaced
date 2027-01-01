@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 from PIL import Image
@@ -82,18 +83,53 @@ class SpacedClearGlassTests(unittest.TestCase):
         loader.exec_module(module)
         return module
 
-    def test_the_whole_window_is_clearer_than_hyprspaced(self):
+    def test_the_window_in_use_is_nearly_solid_and_the_others_clear(self):
+        # rhY, 2027-01-01: the current window less clear, the others as they were.
         tool = self.opacity_tool()
         hyprspaced = dict(tool.HYPRLAND_RULES)
-        for blur in (False, True):
-            clear = dict(tool.clear_rules(blur))
-            self.assertEqual(clear.keys(), hyprspaced.keys())
+        for blur, others in ((True, 76), (False, 84)):
+            rules, focus = dict(tool.clear_rules(blur)), tool.focus_settings(blur)
+            self.assertEqual(rules.keys(), hyprspaced.keys())
+            self.assertEqual((focus["windows_start"], focus["windows_count"], focus["max_opacity"]), (1, 1, 100))
             for match in tool.HYPRLAND_CLASS_MATCHES:
-                self.assertLess(clear[match], hyprspaced[match], match)
+                self.assertIn(match, focus["window_match"])
+                self.assertGreaterEqual(rules[match], 90, match)
+                self.assertAlmostEqual(rules[match] * focus["min_opacity"] / 100, others, delta=0.6)
+                self.assertLess(others, hyprspaced[match], match)
+
+    def test_only_spaced_s_own_trailfocus_is_changed(self):
+        tool = self.opacity_tool()
+
+        class Setting:
+            Value = "default"
+
+            def Reset(self):
+                self.Value = "default"
+
+        def context(enabled):
+            plugin = SimpleNamespace(Enabled=enabled, Screen={name: Setting() for name in tool.focus_settings(True)})
+            return plugin, SimpleNamespace(Plugins={"trailfocus": plugin})
+
+        with tempfile.TemporaryDirectory() as config:
+            tool.CONFIG_DIR, tool.FOCUS_MARKER = config, config + "/marker"
+            plugin, ours = context(False)
+            tool.set_focus_glass(ours, True, True)
+            self.assertTrue(plugin.Enabled)
+            self.assertEqual(plugin.Screen["min_opacity"].Value, 83)
+            tool.set_focus_glass(ours, True, False)   # applied again, now without blur
+            self.assertEqual(plugin.Screen["min_opacity"].Value, 89)
+            tool.set_focus_glass(ours, False, True)
+            self.assertFalse(plugin.Enabled)
+            self.assertEqual(plugin.Screen["min_opacity"].Value, "default")
+            plugin, users = context(True)
+            for wanted in (True, False):
+                tool.set_focus_glass(users, wanted, True)
+                self.assertTrue(plugin.Enabled)
+                self.assertEqual(plugin.Screen["min_opacity"].Value, "default")
 
     def test_inactive_frames_recede(self):
         # rhY, 2026-12-22: inactive windows a bit more translucent.
-        active, inactive = self.opacity_tool().frame_opacity(True, True)
+        active, inactive = self.opacity_tool().frame_opacity(True, True, clear=True)
         self.assertGreaterEqual(active - inactive, 0.2)
 
     def test_the_decorator_does_not_fade_the_pane(self):

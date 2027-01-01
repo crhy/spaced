@@ -51,12 +51,23 @@ HYPRLAND_RULES = (("class=Brisk-menu", 85), ("type=Dock", 78),
 # The default Spaced theme is one clear pane (#499): frame and application are
 # see-through together, clearer than the Hyprland family.  Without blur the
 # wallpaper's stars stay sharp behind the text, so the pane is a bit denser.
+# The window in use is much denser, so that its text is easy to read: the rule
+# gives every window that density and Trailfocus brings the others down to
+# CLEAR_GLASS (Compiz multiplies the two).
 CLEAR_GLASS = {True: 76, False: 84}
+CLEAR_GLASS_IN_USE = {True: 92, False: 94}
 
 
 def clear_rules(blur):
     return (("class=Brisk-menu", 85), ("type=Dock", 78),
-            *((match, CLEAR_GLASS[blur]) for match in HYPRLAND_CLASS_MATCHES))
+            *((match, CLEAR_GLASS_IN_USE[blur]) for match in HYPRLAND_CLASS_MATCHES))
+
+
+def focus_settings(blur):
+    """Trailfocus for clear_rules: one window in use, all others dimmed."""
+    return {"window_match": "(" + " | ".join(HYPRLAND_CLASS_MATCHES) + ") & (type=Normal | type=Dialog)",
+            "windows_start": 1, "windows_count": 1, "max_opacity": 100,
+            "min_opacity": round(100 * CLEAR_GLASS[blur] / CLEAR_GLASS_IN_USE[blur])}
 
 
 # HyprSpaced (#462) wears Hyprland's colours on the Spaced bottom panel, so
@@ -72,6 +83,7 @@ GLASS_MENU_THEME_IDS = frozenset({"win7", "win7-aero-dark", "win11-light", "win1
 CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
                           "spaced")
 BLUR_MARKER = os.path.join(CONFIG_DIR, "hyprland-enabled-blur")
+FOCUS_MARKER = os.path.join(CONFIG_DIR, "clear-enabled-trailfocus")
 # The user override (#445): this marker forces blur back on even when the
 # desktop graphics are too weak for it.
 FORCE_BLUR_MARKER = os.path.join(CONFIG_DIR, "hyprland-force-blur")
@@ -432,6 +444,30 @@ def set_blur(context, wanted):
             pass
 
 
+def set_focus_glass(context, wanted, blur):
+    """Spaced Clear dims the windows not in use. A Trailfocus the user turned
+    on stays as it is; leaving the theme turns off only Spaced's own."""
+    plugin = context.Plugins.get("trailfocus") if hasattr(context.Plugins, "get") else None
+    if plugin is None or plugin.Enabled and not os.path.exists(FOCUS_MARKER):
+        return
+    try:
+        screen = screen_settings(plugin)
+        for name, value in focus_settings(blur).items():
+            if wanted:
+                screen[name].Value = value
+            else:
+                screen[name].Reset()
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return
+    if wanted and not plugin.Enabled:
+        plugin.Enabled = True
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        open(FOCUS_MARKER, "w", encoding="utf-8").close()
+    elif not wanted and plugin.Enabled:
+        plugin.Enabled = False
+        os.remove(FOCUS_MARKER)
+
+
 def force_blur():
     """The user override: the marker forcing blur on even on weak graphics."""
     return os.path.exists(FORCE_BLUR_MARKER)
@@ -506,13 +542,16 @@ def notify_blur_off():
         pass
 
 
-def frame_opacity(translucent, frosted):
+def frame_opacity(translucent, frosted, clear=False):
     """The (active, inactive) GWD decoration opacity of a theme.
 
     A glass frame is one even pane (#499), so it is solid enough for the title
     and the buttons to read over any wallpaper, and an inactive one recedes.
     On a frosted theme the opacity of the application multiplies with this, so
-    its frame is clearer still than the number says.  Other themes are opaque."""
+    its frame is clearer still than the number says.  Other themes are opaque.
+    Spaced Clear's window in use is nearly solid, and so is its frame."""
+    if clear:
+        return (0.92, 0.55)
     if frosted:
         return (0.80, 0.55)
     if translucent:
@@ -520,7 +559,7 @@ def frame_opacity(translucent, frosted):
     return (1.0, 1.0)
 
 
-def set_decorator_opacity(translucent, frosted=False):
+def set_decorator_opacity(translucent, frosted=False, clear=False):
     """Use GWD's decoration-only opacity; application contents stay opaque."""
     try:
         from gi.repository import Gio
@@ -529,7 +568,7 @@ def set_decorator_opacity(translucent, frosted=False):
     except Exception:
         return
 
-    active, inactive = frame_opacity(translucent, frosted)
+    active, inactive = frame_opacity(translucent, frosted, clear)
     settings.set_double("marco-theme-active-opacity", active)
     settings.set_double("marco-theme-opacity", inactive)
     # The decorator's own fade runs from solid beside the window to clear at the
@@ -784,7 +823,8 @@ def main():
             notify_blur_off()
         blur = False
 
-    set_decorator_opacity(translucent, frosted)
+    clear = theme_id == "spaced-clear"
+    set_decorator_opacity(translucent, frosted, clear)
 
     try:
         import compizconfig
@@ -801,7 +841,7 @@ def main():
     existing = zip(list(matches_setting.Value), list(values_setting.Value))
     rules = [(match, value) for match, value in existing
              if match not in OWNED_MATCHES and not is_legacy_catch_all(match)]
-    if theme_id == "spaced-clear":
+    if clear:
         rules.extend(clear_rules(blur))
     elif frosted:
         rules.extend(HYPRLAND_RULES)
@@ -811,6 +851,7 @@ def main():
     matches_setting.Value = [match for match, _value in rules]
     values_setting.Value = [value for _match, value in rules]
     set_blur(context, blur)
+    set_focus_glass(context, clear, blur)
     set_skydome(context, theme_id, gpus=gpus)
     write_profile(context, theme_id)
     return 0

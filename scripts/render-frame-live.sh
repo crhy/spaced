@@ -20,7 +20,8 @@ loader = importlib.machinery.SourceFileLoader("opacity", root + "/overlays/usr/l
 tool = importlib.util.module_from_spec(importlib.util.spec_from_loader("opacity", loader)); loader.exec_module(tool)
 theme = next(t["id"] for t in json.load(open(root + "/overlays/usr/share/spaced-themes/themes.json"))["themes"]
              if t["gtk_theme"] == gtk_theme)
-print(*tool.frame_opacity(theme in tool.TRANSLUCENT_THEME_IDS, theme in tool.FROSTED_THEME_IDS))
+print(*tool.frame_opacity(theme in tool.TRANSLUCENT_THEME_IDS, theme in tool.FROSTED_THEME_IDS,
+                          theme == "spaced-clear"))
 PY
 )
 export ACTIVE=${ACTIVE:-$own_active} INACTIVE=${INACTIVE:-$own_inactive}
