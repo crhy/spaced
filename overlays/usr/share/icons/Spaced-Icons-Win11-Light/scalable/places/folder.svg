@@ -1,5 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
- <path opacity=".2" d="M4 18h56v37a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/>
- <path fill="#5294e2" d="M4 13a4 4 0 0 1 4-4h15l7 7h26a4 4 0 0 1 4 4v34a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/>
- <path fill="#fff" opacity=".18" d="M8 20h48a2 2 0 0 1 2 2v3H6v-3a2 2 0 0 1 2-2z"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><defs><linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0b429"/><stop offset="1" stop-color="#dd9a14"/></linearGradient><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#ffc83d"/></linearGradient></defs><path fill="url(#b)" d="M4 15a4 4 0 0 1 4-4h14c1.500 0 2.600.500 3.600 1.500L30 17h26a4 4 0 0 1 4 4v28H4z"/><path fill="url(#f)" d="M4 26a4 4 0 0 1 4-4h17c1.500 0 2.700-.400 3.800-1.300L31 19h25a4 4 0 0 1 4 4v27a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/></svg>
