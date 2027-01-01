@@ -42,7 +42,13 @@ patched capplet: save a theme, reopen the window; and change the theme with
 `gsettings`, reopen the window. Both select the right card, and
 `gtk-color-scheme` stays empty.
 
+`0006-no-custom-theme-halfway-a-change.patch` looks at the settings half a second
+after the last change, and takes the "Custom" card away when a real theme is in
+use. A theme is four settings: in between none matched, so a theme changed with
+the window open left a "Custom" card that never went. Checked on a private
+display: Windows 11 Dark, then Windows 7, then Linux Mint with the window open.
+
 `sources.sha256` pins the Devuan source archives. Build with `make marco`, or
 prepare the patched source without compiling with
 `scripts/iso/build-mate-control-center.sh --prepare-only`. The package version
-is `1.28.1-3+spaced27.1`.
+is `1.28.1-3+spaced27.2`.

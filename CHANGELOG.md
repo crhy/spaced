@@ -32,7 +32,7 @@
 - The portal watcher now follows the X session even when its parent exits during startup.
 - Appearance Preferences opens the MATE-Look GTK theme catalog and raises its existing window when launched again from the menu (#608).
 - Restarting a panel applet over and over no longer leaves a little memory behind each time (#594). This is a rebuilt `mate-panel` (`1.27.1-6+spaced27.1`).
-- "Custom" shows up in Appearance only when you really changed something (#608). A theme you saved yourself is recognised, instead of being listed next to a second "Custom", and so is a theme that was changed somewhere else. This is a rebuilt `mate-control-center` (`1.28.1-3+spaced27.1`).
+- "Custom" shows up in Appearance only when you really changed something (#608). A theme you saved yourself is recognised, instead of being listed next to a second "Custom", and so is a theme that was changed somewhere else. Switching themes with Appearance open no longer leaves a "Custom" behind. This is a rebuilt `mate-control-center` (`1.28.1-3+spaced27.2`).
 - Made your own theme? There is a form to send it to us, see [docs/user/SHARE-YOUR-THEME.md](docs/user/SHARE-YOUR-THEME.md) (#608).
 - Fewer programs sit in the background at an idle desktop (#641): the frame scale, icon, wallpaper and display-repair watchers share their event readers, and the five-minute display check now lives in the unlock loop (#644). Two to six fewer resident processes, measured in virtual machines.
 - The document portal check no longer lists every shared file every 15 seconds (#641).
@@ -97,7 +97,7 @@
 - The cube's sky in Windows XP, Windows 7 and Windows 7 Dark is sky and clouds all round. It had a horizon with the clouds upside down below it, and the dark one a second moon.
 - In the Android theme the application menu fills the screen with the search bar on top, like Android's own app drawer and the Mac OS X and Ubuntu menus.
 - The dock always starts after a quick change of themes. It could stay away when the dock of the theme before was still ending.
-- The GPU Manager and the Sound Manager have the colours of your theme: crimson in Based Spaced, violet in Hyprland. In every dark theme they were navy.
+- The GPU Manager and the Sound Manager have the colours of your theme: crimson in Based Spaced, violet in Hyprland. In every dark theme they were navy, and an open GPU Manager kept its old colours when you changed the theme.
 - The GPU Manager's header no longer has a cut-off planet at the right.
 
 ## 12.26.4 - 2026-12-23

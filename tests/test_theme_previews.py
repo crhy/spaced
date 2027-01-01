@@ -52,6 +52,13 @@ class ThemeChooserCardTests(unittest.TestCase):
         patch = (self.PATCH.parent / "0005-recognise-the-theme-in-use.patch").read_text(encoding="utf-8")
         self.assertRegex(patch, r"(?m)^\+\s+colors\[i\]\.alpha = 1;")
 
+    def test_a_theme_change_that_is_halfway_is_not_a_custom_theme(self):
+        """A theme is several settings: between them none matched, and the
+        "Custom" card that made stayed for good."""
+        patch = (self.PATCH.parent / "0006-no-custom-theme-halfway-a-change.patch").read_text(encoding="utf-8")
+        self.assertRegex(patch, r"(?m)^\+\s+data->theme_change_id = g_timeout_add \(500, theme_details_changed, data\);")
+        self.assertRegex(patch, r"(?m)^\+\s+theme_remove_custom \(icon_view, data\);")
+
     def test_the_build_and_stage_scripts_agree_on_the_version(self):
         versions = [(ROOT / "scripts/iso" / f"{step}-mate-control-center.sh").read_text(encoding="utf-8")
                     .split("\nVERSION=")[1].split("\n")[0] for step in ("build", "stage")]

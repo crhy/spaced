@@ -695,7 +695,10 @@ class Manager(Gtk.Window):
         self.connect('map-event', lambda *_: self.set_timer(True))
         self.connect('unmap-event', lambda *_: self.set_timer(False))
         self.connect('realize', self.apply_theme)
-        self.connect('style-set', self.apply_theme)
+        # 'style-set' does not come for every theme change, and the colours are
+        # the new theme's only once GTK has loaded it.
+        Gtk.Settings.get_default().connect(
+            'notify::gtk-theme-name', lambda *_: GLib.idle_add(self.apply_theme))
         self._css = None
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
@@ -734,6 +737,7 @@ class Manager(Gtk.Window):
 
     # ---------------------------------------------------------------- chrome
     def apply_theme(self, *_):
+        before = self.palette
         if self._forced_palette in ('dark', 'light'):
             self.palette = family.palette_for(self._forced_palette == 'dark')
         else:
@@ -746,7 +750,9 @@ class Manager(Gtk.Window):
         Gtk.StyleContext.add_provider_for_screen(
             screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self._css = provider
+        tints = {before.text: self.palette.text, before.muted: self.palette.muted}
         for image in tinted_images():
+            image.tint = tints.get(image.tint, image.tint)
             image.reload()
 
     def header_band(self):

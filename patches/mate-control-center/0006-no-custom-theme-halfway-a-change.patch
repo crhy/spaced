@@ -1,0 +1,95 @@
+From: Spaced Linux Developers <dev@spacedlinux.com>
+Subject: No "Custom" theme from a change of theme that is halfway
+
+A theme is several settings, and Appearance compared them with the installed
+themes after each one. Halfway a change made elsewhere nothing matches, so a
+"Custom" card was added and selected, which also wrote the half-changed theme
+back to the settings; and no card was ever taken away. Wait until the settings
+are quiet for half a second, and remove "Custom" when a real theme is in use.
+
+--- a/capplets/appearance/appearance.h
++++ b/capplets/appearance/appearance.h
+@@ -123,6 +123,7 @@
+ 	/* themes */
+ 	GtkListStore* theme_store;
+ 	MateThemeMetaInfo* theme_custom;
++	guint theme_change_id;
+ 	GdkPixbuf* theme_icon;
+ 	GtkWidget* theme_save_dialog;
+ 	GtkWidget* theme_message_area;
+--- a/capplets/appearance/appearance-themes.c
++++ b/capplets/appearance/appearance-themes.c
+@@ -987,14 +987,31 @@
+   }
+ }
+ 
++/* "Custom" is no theme of its own: it goes when a real one is in use. */
+ static void
+-theme_details_changed_cb (AppearanceData *data)
++theme_remove_custom (GtkIconView *icon_view, AppearanceData *data)
+ {
++  GtkTreeModel *model = gtk_icon_view_get_model (icon_view);
++  GtkTreeIter iter, child;
++
++  if (theme_find_in_model (model, data->theme_custom->name, &iter)) {
++    gtk_tree_model_sort_convert_iter_to_child_iter (
++        GTK_TREE_MODEL_SORT (model), &child, &iter);
++    gtk_list_store_remove (data->theme_store, &child);
++  }
++}
++
++static gboolean
++theme_details_changed (gpointer user_data)
++{
++  AppearanceData *data = user_data;
+   MateThemeMetaInfo *gsettings_theme;
+   const MateThemeMetaInfo *selected;
+   GtkIconView *icon_view;
+   gboolean done = FALSE;
+ 
++  data->theme_change_id = 0;
++
+   /* load new state from gsettings */
+   gsettings_theme = theme_load_from_gsettings (data);
+ 
+@@ -1023,8 +1040,22 @@
+   if (!done)
+     /* didn't find a match, set or update custom */
+     theme_set_custom_from_theme (gsettings_theme, data);
++  else if (theme_get_selected (icon_view, data) != data->theme_custom)
++    theme_remove_custom (icon_view, data);
+ 
+   mate_theme_meta_info_free (gsettings_theme);
++
++  return G_SOURCE_REMOVE;
++}
++
++/* A change of theme is a change of several settings, one after the other. Look
++ * when they are all there: halfway no theme matches. */
++static void
++theme_details_changed_cb (AppearanceData *data)
++{
++  if (data->theme_change_id)
++    g_source_remove (data->theme_change_id);
++  data->theme_change_id = g_timeout_add (500, theme_details_changed, data);
+ }
+ 
+ static void
+@@ -1152,6 +1183,7 @@
+   theme_list = mate_theme_meta_info_find_all ();
+   mate_theme_info_register_theme_change ((ThemeChangedCallback) theme_changed_on_disk_cb, data);
+ 
++  data->theme_change_id = 0;
+   data->theme_custom = theme_load_from_gsettings (data);
+   data->theme_custom->name = g_strdup (CUSTOM_THEME_NAME);
+   data->theme_custom->readable_name = g_strdup_printf ("<i>%s</i>", _("Custom"));
+@@ -1281,6 +1313,9 @@
+ void
+ themes_shutdown (AppearanceData *data)
+ {
++  if (data->theme_change_id)
++    g_source_remove (data->theme_change_id);
++
+   mate_theme_meta_info_free (data->theme_custom);
+ 
+   if (data->theme_icon)
