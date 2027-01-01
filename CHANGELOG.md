@@ -85,6 +85,16 @@
 - Notifications have the colours of the theme, gray with a silver edge in Spaced, instead of cream and blue.
 - There is one copy of every theme again. Spaced kept a second one in each home folder for Flatpak apps, and the panel read it first: after an update the first login still showed the old theme, with Bluetooth and battery icons of the wrong size (#681). Flatpak apps now use the installed themes directly.
 - The monthly test build of the ISO on GitHub finds the release tags it needs (#691).
+- The menu button of the Windows 11 dock and "Show Apps" in the Ubuntu dock work every time. After one click Cairo-Dock waited 15 seconds for a window to appear and ignored the next clicks. Docks you already have are corrected too.
+- On Mac OS X, Hyprland and Android a maximized window ends above the dock instead of under it. If you prefer it the old way, choose "Always on top" in the dock's settings.
+- Header bars have the title colours of their theme: in Spaced Update the title and icons were white on white in Ubuntu, GeoWorks, Windows 3.11 and XP.
+- The page behind tabs has the colour of the window, not of the panel. It was black in Ubuntu's Appearance Preferences.
+- Links are readable in every theme; twelve of them were too faint. Windows XP has blue links without a button frame.
+- Windows 7 Dark has the app icons of Windows 7. The near-black ones looked like black tiles in the menu.
+- The cube's sky is a real gradient in Spaced Light, Mac OS X, Windows 11 Light, Ubuntu, GeoWorks and Windows 3.11, where it looked plain white, and Linux Mint's has a brighter green.
+- The buttons at the bottom of Spaced Update are centred.
+- The dock always starts after a quick change of themes. It could stay away when the dock of the theme before was still ending.
+- The GPU Manager's header no longer has a cut-off planet at the right.
 
 ## 12.26.4 - 2026-12-23
 

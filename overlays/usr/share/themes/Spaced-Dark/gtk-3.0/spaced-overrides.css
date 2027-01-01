@@ -56,7 +56,6 @@ switch:disabled {
 window:not(.caja-desktop-window):not(.rubberband),
 window.background:not(.caja-desktop-window):not(.rubberband),
 dialog,
-headerbar,
 toolbar,
 menubar,
 menu,
@@ -76,6 +75,34 @@ colorchooser,
 colorchooserwidget {
     background-color: @theme_bg_color;
     color: @theme_fg_color;
+}
+
+/* A header bar is the window's title bar: the title's colours for all that is in
+ * it, as on the frames of other windows. Its buttons are flat, except the ones
+ * with a meaning of their own. */
+headerbar,
+headerbar .title,
+headerbar .subtitle,
+headerbar button:not(.brisk-button):not(.suggested-action):not(.destructive-action),
+headerbar button:not(.brisk-button):not(.suggested-action):not(.destructive-action):disabled {
+    color: @titlebar_fg_color;
+    text-shadow: none;
+}
+headerbar button:not(.brisk-button):not(.suggested-action):not(.destructive-action) {
+    background-color: transparent;
+    background-image: none;
+    border-color: alpha(@titlebar_fg_color, 0.25);
+    box-shadow: none;
+}
+headerbar button:not(.brisk-button):not(.suggested-action):not(.destructive-action):hover {
+    background-color: alpha(@titlebar_fg_color, 0.14);
+}
+headerbar button:not(.brisk-button):not(.suggested-action):not(.destructive-action):active,
+headerbar button:not(.brisk-button):not(.suggested-action):not(.destructive-action):checked {
+    background-color: alpha(@titlebar_fg_color, 0.24);
+}
+headerbar button:disabled {
+    opacity: 0.5;
 }
 
 /* Toolbars and breadcrumb/path surfaces sit flush with the window instead of
@@ -265,10 +292,10 @@ notebook > header tab:checked > label:backdrop {
 .popup.gnome-panel-menu-bar menu menuitem:not(:hover),
 .popup.gnome-panel-menu-bar menu menuitem:not(:hover) label { color: @menu_fg_color; }
 
-/* A link is text, not a button face. */
-button.link,
-button.link:hover,
-button.link:active {
+/* A link is text, not a button face; the :not() outranks the themes' own buttons. */
+button.link:not(.brisk-button),
+button.link:not(.brisk-button):hover,
+button.link:not(.brisk-button):active {
     background-color: transparent;
     background-image: none;
     border-color: transparent;

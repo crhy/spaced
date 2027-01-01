@@ -22,6 +22,11 @@ scale_factor() {
     echo "$f"
 }
 
+# One supervisor at a time. The one of the theme before may still be ending: take over
+# from it. If it goes on it runs the new dock itself, and this one is not needed.
+exec 9>"$wanted.lock"
+flock -w 20 9 || exit 0
+
 # Where this dock is the taskbar, the panel's Window List goes while the dock
 # runs. Whenever the dock cannot run, the list comes back (#484).
 arrange=/usr/local/bin/spaced-panel-arrange
@@ -43,7 +48,7 @@ while [ -s "$wanted" ]; do
     fi
     # GDK_SCALE=1: with MATE's 2x HiDPI scaling Cairo-Dock doubled its own geometry
     # (a 7680x140 window at y=4160 on a 3840x2160 screen: the dock vanished).
-    GDK_SCALE=1 GDK_DPI_SCALE=1 cairo-dock -c -f -a -d "$profile" >>"$log" 2>&1 &
+    GDK_SCALE=1 GDK_DPI_SCALE=1 cairo-dock -c -f -a -d "$profile" >>"$log" 2>&1 9>&- &
     dock=$!
     if grep -qx 'taskbar=true' "$preset" 2>/dev/null; then
         sleep 3

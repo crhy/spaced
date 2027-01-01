@@ -18,7 +18,7 @@
 @define-color error_fg_color rgb(255,255,255);
 @define-color error_bg_color rgb(237,54,54);
 @define-color link_color #86a650;
-@define-color link_visited_color #57782e;
+@define-color link_visited_color #739f3d;
 @define-color success_color #86a650;
 @define-color error_color #cc0000;
 @define-color titlebar_bg_color #2a2a2a;

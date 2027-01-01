@@ -238,6 +238,30 @@ class ThemeQualityTests(unittest.TestCase):
         for selector, body in rules:
             self.assertNotRegex(body, r"color:\s*(#|white|black)", selector)
 
+    def test_window_content_never_has_the_colour_of_the_panel(self):
+        # Ubuntu's Appearance Preferences had the black of the top bar behind its tabs.
+        css = re.sub(r"/\*.*?\*/", "", (THEME_ROOT / "Spaced-Dark/gtk-3.0/gtk-widgets.css")
+                     .read_text(encoding="utf-8"), flags=re.S)
+        for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+            if "notebook" in selector:
+                self.assertNotIn("@panel_bg_color", body, selector.strip())
+
+    def test_links_are_readable(self):
+        for theme in self.themes:
+            css = (THEME_ROOT / theme["gtk_theme"] / "gtk-3.0/gtk.css").read_text()
+            colours = dict(re.findall(r"@define-color (\w+) (#\w{6});", css))
+            for link in ("link_color", "link_visited_color"):
+                for surface in ("theme_bg_color", "theme_base_color"):
+                    with self.subTest(theme=theme["id"], link=link, surface=surface):
+                        self.assertGreaterEqual(contrast(colours[link], colours[surface]), 4.5)
+
+    def test_windows_7_dark_has_the_icons_of_windows_7(self):
+        # Drawn in near-black, they were black tiles on the white column of the menu.
+        icons = OVERLAY / "usr/share/icons"
+        for light in (icons / "Spaced-Icons-Win7/scalable/spaced-apps").glob("*.svg"):
+            dark = icons / "Spaced-Icons-Win7Aero-Dark/scalable/spaced-apps" / light.name
+            self.assertEqual(light.read_bytes(), dark.read_bytes(), light.name)
+
     def test_panels_show_no_grips_and_their_menus_look_like_menus(self):
         # The three dots beside each applet are drawn in the frame's text colour; no
         # original has them. The panel's popup menus must not get the panel's own colours.

@@ -17,8 +17,8 @@
 @define-color question_bg_color #5588ee;
 @define-color error_fg_color #ffffff;
 @define-color error_bg_color #ed3636;
-@define-color link_color #0067b8;
-@define-color link_visited_color #5a4a86;
+@define-color link_color #008efd;
+@define-color link_visited_color #9283bb;
 @define-color success_color #4e9a06;
 @define-color error_color #cc0000;
 @define-color titlebar_bg_color #274a63;

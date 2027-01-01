@@ -3,6 +3,7 @@ Type=Application
 Name=Start
 Comment=Open the menu
 Exec=xdotool key super
+prevent inhibate=true
 Icon=start-here
 Terminal=false
 Container=_MainDock_

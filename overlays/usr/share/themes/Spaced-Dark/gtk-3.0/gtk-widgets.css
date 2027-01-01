@@ -1570,12 +1570,12 @@ notebook > header {
     padding: 1px;
     border-color: @dark_shadow;
     border-width: 1px;
-    background-color: @panel_bg_color;
+    background-color: @theme_bg_color;
 }
 
 notebook > header:backdrop {
     border-color: @dark_shadow;
-    background-color: @panel_bg_color;
+    background-color: @theme_bg_color;
 }
 
 notebook > header tabs {
@@ -1781,7 +1781,7 @@ notebook > header tab:backdrop:checked.reorderable-page {
 }
 
 notebook > header tab:checked.reorderable-page:hover {
-    background-color: @panel_bg_color;
+    background-color: @theme_bg_color;
 }
 
 notebook > header tab button.flat {
@@ -1886,11 +1886,11 @@ notebook > header.bottom tab {
 }
 
 notebook > stack:not(:only-child) {
-    background-color: @panel_bg_color;
+    background-color: @theme_bg_color;
 }
 
 notebook > stack:not(:only-child):backdrop {
-    background-color: @panel_bg_color;
+    background-color: @theme_bg_color;
 }
 
 /******************
@@ -4718,11 +4718,11 @@ GtkBubbleWindow toolbar {
 .titlebar {
     border-radius: 4px 4px 0 0;
     background-image: linear-gradient(to bottom,
-                                      shade(@theme_bg_color, 1.15),
-                                      shade(@theme_bg_color, 1.07)
+                                      shade(@titlebar_bg_color, 1.0),
+                                      shade(@titlebar_bg_color, 0.94)
                                       );
 
-    color: @theme_bg_color;
+    color: @titlebar_fg_color;
 }
 
 .tiled .titlebar {
@@ -4745,19 +4745,19 @@ GtkBubbleWindow toolbar {
 .titlebar .title {
     font-weight: bold;
     color: @titlebar_fg_color;
-    text-shadow: 0 1px shade(@titlebar_bg_color, 1.1);
+    text-shadow: none;
 }
 
 .titlebar:backdrop {
     background-image: linear-gradient(to bottom,
-                                      shade(@theme_bg_color, 1.15),
-                                      shade(@theme_bg_color, 1.07)
+                                      shade(@titlebar_bg_color, 1.0),
+                                      shade(@titlebar_bg_color, 0.94)
                                       );
 }
 
 .titlebar .title:backdrop {
     color: @titlebar_fg_color;
-    text-shadow: 0 1px shade(@titlebar_bg_color, 1.05);
+    text-shadow: none;
 }
 
 .titlebar .titlebutton {
@@ -4765,7 +4765,7 @@ GtkBubbleWindow toolbar {
     border-style: none;
     background: none;
     color: mix(@titlebar_fg_color, @titlebar_bg_color, 0.3);
-    -gtk-icon-shadow: 0 1px shade(@titlebar_bg_color, 1.1);
+    -gtk-icon-shadow: none;
     box-shadow: none;
 }
 
@@ -4788,7 +4788,7 @@ GtkBubbleWindow toolbar {
 .titlebar .titlebutton:backdrop {
     background-image: none;
     color: mix(@titlebar_fg_color, @titlebar_bg_color, 0.6);
-    -gtk-icon-shadow: 0 1px shade(@titlebar_bg_color, 1.05);
+    -gtk-icon-shadow: none;
 }
 
 .window-frame {

@@ -131,18 +131,10 @@ APP_CSS = b"""
     border-color: alpha(@theme_fg_color, 0.18);
 }
 
-/* The header bar paints its own surface, so its labels have to follow the
-   bar's text colour. The theme's window-chrome rule (.titlebar) hands the
-   bar @theme_bg_color - its own background colour - which turns the subtitle
-   set through set_subtitle() into invisible text; pin the bar's foreground
-   to the colour the theme declares for the bar and dim the subtitle with
-   opacity rather than an explicit alpha colour. */
-headerbar {
-    color: @theme_fg_color;
-}
-
+/* The header bar has the title bar's colours, which the theme gives to all text
+   in it. Only dim the subtitle, and take tints from the text colour. */
 headerbar .subtitle {
-    opacity: 0.75;
+    opacity: 0.85;
 }
 
 headerbar button {
@@ -155,8 +147,8 @@ headerbar button {
 
 headerbar button:hover,
 headerbar button:focus {
-    background-color: alpha(@theme_fg_color, 0.08);
-    border-color: alpha(@theme_fg_color, 0.20);
+    background-color: alpha(currentColor, 0.14);
+    border-color: alpha(currentColor, 0.30);
 }
 
 .spaced-progress {
@@ -1576,7 +1568,7 @@ class App(Gtk.Window):
         body.pack_start(self.manual_details, False, False, 0)
         page.pack_start(body, True, True, 0)
 
-        actions = Gtk.Box(spacing=8)
+        actions = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
         self.checkbtn = add_style(Gtk.Button(label="Check for Updates"), "spaced-action")
         self.checkbtn.connect("clicked", self.do_check)
         self.cleanupbtn = add_style(Gtk.Button(label="Clean Up…"), "spaced-action")
@@ -3192,7 +3184,7 @@ class OsUpdateTab(Gtk.Box):
         body.pack_start(self.details, True, True, 0)
         self.pack_start(make_scroller(body), True, True, 0)
 
-        actions = Gtk.Box(spacing=8)
+        actions = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
         self.checkbtn = add_style(Gtk.Button(label="Check Release"), "spaced-action")
         self.checkbtn.connect("clicked", self.check)
         self.updatebtn = add_style(

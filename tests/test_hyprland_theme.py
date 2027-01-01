@@ -656,6 +656,23 @@ class DockSuperviseTests(unittest.TestCase):
         self.assertEqual(3, len(runs.read_text().splitlines()))
         self.assertEqual(3, log.read_text().count("dock exited with status 0"))
 
+    def test_a_new_dock_starts_while_the_supervisor_before_it_is_ending(self):
+        # From a theme with a dock to one without and on to Hyprland: no dock.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            wanted, runs = root / "dock-wanted", root / "runs"
+            (root / "cairo-dock").write_text(f'#!/bin/sh\necho run >> {runs}\nrm -f {wanted}\n')
+            (root / "cairo-dock").chmod(0o755)
+            wanted.write_text(str(root / "profile") + "\n")
+            ending = subprocess.Popen(["flock", f"{wanted}.lock", "sleep", "1"])
+            subprocess.run([str(OVERLAY / "usr/lib/spaced-linux/spaced-dock-supervise"), str(wanted),
+                            str(root / "log")], check=True, timeout=15,
+                           env=dict(os.environ, PATH=f"{root}:{os.environ['PATH']}"))
+            self.assertEqual(0, ending.wait())
+            self.assertEqual("run\n", runs.read_text())
+        switcher = (OVERLAY / "usr/local/bin/spaced-switch-theme").read_text(encoding="utf-8")
+        self.assertNotRegex(switcher, r"pgrep[^\n]*spaced-dock-supervise")
+
     def test_every_taskbar_dock_is_known_to_the_panel_and_reverse(self):
         loader = importlib.machinery.SourceFileLoader("panel_arrange", str(BIN / "spaced-panel-arrange"))
         spec = importlib.util.spec_from_loader("panel_arrange", loader)
@@ -749,6 +766,16 @@ class SkydomeTests(unittest.TestCase):
                          module.skydome_colors("hyprland", str(REGISTRY)))
         self.assertIsNone(module.skydome_colors("no-such-theme", str(REGISTRY)))
 
+    def test_a_gradient_sky_shows_a_gradient(self):
+        # Only the middle third of the sky is in view: from white to light gray that
+        # was plain white (Spaced Light).
+        for theme in json.loads(REGISTRY.read_text(encoding="utf-8"))["themes"]:
+            if theme.get("skydome_image"):
+                continue
+            top, bottom = ([int(colour[i:i + 2], 16) for i in (1, 3, 5)] for colour in theme["skydome"])
+            with self.subTest(theme=theme["id"]):
+                self.assertGreater(max(abs(a - b) for a, b in zip(top, bottom)) / 3, 18)
+
 
 class DockLauncherTests(unittest.TestCase):
     def test_spaced_monitor_is_in_the_dock(self):
@@ -770,6 +797,29 @@ class DockLauncherTests(unittest.TestCase):
         script = (OVERLAY / "usr/local/bin/spaced-switch-theme").read_text(encoding="utf-8")
         block = script[script.index(".spaced-launchers-v2\" ]"):]
         self.assertIn('cp -n "$launcher"', block[:600])
+
+
+    def test_the_menu_button_works_every_time(self):
+        # It taps Super and opens no window; the dock waited 15 seconds for one and
+        # ignored every click until then.
+        buttons = [path for path in (OVERLAY / "usr/share/spaced-themes/cairo-dock").glob("*launchers/*.desktop")
+                   if "Exec=xdotool key super" in path.read_text().splitlines()]
+        self.assertEqual(2, len(buttons))
+        for path in buttons:
+            self.assertIn("prevent inhibate=true", path.read_text().splitlines(), path)
+
+    def test_docks_made_before_get_the_working_menu_button(self):
+        import tempfile
+        script = (OVERLAY / "usr/local/bin/spaced-switch-theme").read_text(encoding="utf-8")
+        command = re.search(r"\n( +sed -i '/\^Exec=xdotool key super.*?\|\| true\n)", script, re.S).group(1)
+        with tempfile.TemporaryDirectory() as home:
+            launchers = Path(home) / "current_theme/launchers"
+            launchers.mkdir(parents=True)
+            for name, program in (("start", "xdotool key super"), ("files", "caja")):
+                (launchers / f"{name}.desktop").write_text(f"Exec={program}\nprevent inhibate=false\n")
+            subprocess.run(["bash", "-c", f"dock_config={home}\n{command}"], check=True)
+            self.assertIn("inhibate=true", (launchers / "start.desktop").read_text())
+            self.assertIn("inhibate=false", (launchers / "files.desktop").read_text())
 
 
 class ThemeDockPresetTests(unittest.TestCase):
@@ -816,6 +866,23 @@ class ThemeDockPresetTests(unittest.TestCase):
     def test_an_open_folder_does_not_mark_the_trash(self):
         for path in self.DOCK.glob("*launchers/*trash.desktop"):
             self.assertIn("prevent inhibate=true", path.read_text().splitlines())
+
+    def test_docks_keep_maximized_windows_off_their_strip(self):
+        import tempfile
+        # Only on a panel, which has its own strip, a dock may float.
+        for theme in json.loads(REGISTRY.read_text(encoding="utf-8"))["themes"]:
+            if theme.get("cairo_dock") and theme["panel_position"] == "top":
+                self.assertEqual("1", self.preset(theme["id"])["Spaced"].get("seed visibility"), theme["id"])
+        script = (OVERLAY / "usr/local/bin/spaced-switch-theme").read_text(encoding="utf-8")
+        block = re.search(r"\n( +# Docks made before 1\.27 RC2.*?\n        fi\n)", script, re.S).group(1)
+        with tempfile.TemporaryDirectory() as home:
+            conf = Path(home) / "current_theme/cairo-dock.conf"
+            conf.parent.mkdir()
+            for before, after in ((0, 1), (0, 0)):  # the second 0 is the user's own choice
+                conf.write_text(f"visibility={before}\n")
+                subprocess.run(["bash", "-c", f"dock_config={home}; dock_preset={self.DOCK}/macos.conf\n{block}"],
+                               check=True)
+                self.assertEqual(f"visibility={after}\n", conf.read_text())
 
     def test_mac_magnifies_and_android_does_not(self):
         self.assertGreater(float(self.preset("macos")["Icons"]["zoom max"]), 1.5)

@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
@@ -45,11 +46,14 @@ app = module.App()
 header = app.get_titlebar()
 # Leave only the subtitle in the bar: the title and the icon buttons have
 # their own colours and would pollute the measurement.
-header.set_title('')
-header.set_subtitle(os.environ['SPACED_CONTRAST_SUBTITLE'])
+part = os.environ['SPACED_CONTRAST_PART']
+header.set_title('Spaced Update' if part == 'title' else '')
+header.set_subtitle(os.environ['SPACED_CONTRAST_SUBTITLE'] if part == 'subtitle' else '')
 header.set_show_close_button(False)
 for child in list(header.get_children()):
     header.remove(child)
+if part == 'icon':
+    header.set_custom_title(Gtk.Button.new_from_icon_name('view-refresh-symbolic', Gtk.IconSize.BUTTON))
 app.show_all()
 for _ in range(25):
     while Gtk.events_pending():
@@ -103,12 +107,12 @@ def contrast_ratio(first, second):
     return (bright + 0.05) / (dark + 0.05)
 
 
-def measure(path):
-    """Background = most common colour of the subtitle band, text = the
-    pixel farthest from it."""
+def measure(path, whole=False):
+    """Background = most common colour of the subtitle band (or of the whole
+    bar), text = the pixel farthest from it."""
     width, height, rows = read_ppm(path)
     band = [row[x * 3:x * 3 + 3]
-            for row in rows[height // 2:height - 4]
+            for row in rows[8 if whole else height // 2:height - (8 if whole else 4)]
             for x in range(8, width - 8)]
     if not band:
         raise AssertionError('subtitle band is empty in %s' % path)
@@ -128,10 +132,10 @@ class HeaderSubtitleContrastTests(unittest.TestCase):
         themes = json.loads(THEMES_JSON.read_text())['themes']
         return [entry['gtk_theme'] for entry in themes]
 
-    def _capture(self, gtk_theme, workdir):
+    def _capture(self, gtk_theme, workdir, part='subtitle'):
         script = workdir / 'capture_header.py'
         script.write_text(CAPTURE_SOURCE)
-        image = workdir / ('header-%s.ppm' % gtk_theme)
+        image = workdir / ('header-%s-%s.ppm' % (gtk_theme, part))
         # A private XDG home for the render: GTK looks for a theme in ~/.themes,
         # then $XDG_DATA_HOME/themes, then the system dirs, so the `themes`
         # symlink under workdir/share makes it paint the CSS that ships in the
@@ -147,6 +151,7 @@ class HeaderSubtitleContrastTests(unittest.TestCase):
                    PYTHONDONTWRITEBYTECODE='1',
                    SPACED_UPDATE_APP=str(APP),
                    SPACED_UPDATE_NO_AUTOCHECK='1',
+                   SPACED_CONTRAST_PART=part,
                    SPACED_CONTRAST_SUBTITLE=SUBTITLE_TEXT)
         result = subprocess.run(['xvfb-run', '-a', 'python3', str(script), str(image)],
                                 env=env, timeout=60, capture_output=True)
@@ -179,6 +184,19 @@ class HeaderSubtitleContrastTests(unittest.TestCase):
                     'unreadable in %s (contrast %.2f < %.1f)'
                     % (text[0], text[1], text[2], background[0], background[1],
                        background[2], gtk_theme, ratio, MIN_RATIO))
+
+    def test_header_title_and_icons_are_readable_on_every_theme(self):
+        # White on a near-white bar in Ubuntu, GeoWorks, Windows 3.11 and XP.
+        workdir = Path(tempfile.mkdtemp(prefix='contrast-'))
+        self.addCleanup(shutil.rmtree, workdir, True)
+        (workdir / 'share').mkdir()
+        (workdir / 'share/themes').symlink_to(SHIPPED_THEMES)
+        jobs = [(theme, part) for theme in self._themes() for part in ('title', 'icon')]
+        with ThreadPoolExecutor(4) as pool:
+            images = list(pool.map(lambda job: self._capture(job[0], workdir, job[1]), jobs))
+        for (theme, part), image in zip(jobs, images):
+            with self.subTest(theme=theme, part=part):
+                self.assertGreaterEqual(measure(str(image), whole=True)[2], MIN_RATIO)
 
     def _css_blocks(self):
         source = APP.read_text()

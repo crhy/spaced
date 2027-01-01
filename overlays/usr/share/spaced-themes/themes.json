@@ -53,8 +53,8 @@
       "cairo_dock": false,
       "dark": false,
       "skydome": [
-        "#ffffff",
-        "#c9c9c9"
+        "#5c6b80",
+        "#ffffff"
       ],
       "menu_layout": "default"
     },
@@ -71,8 +71,8 @@
       "cairo_dock": true,
       "dark": false,
       "skydome": [
-        "#dbe9ff",
-        "#f5f5f7"
+        "#2f7fe0",
+        "#ffffff"
       ],
       "menu_layout": "macos"
     },
@@ -88,8 +88,8 @@
       "cairo_dock": false,
       "dark": false,
       "skydome": [
-        "#7fb2d9",
-        "#c0c0c0"
+        "#1f78a8",
+        "#e0e0e0"
       ],
       "menu_layout": "win311"
     },
@@ -171,8 +171,8 @@
       "cairo_dock": true,
       "dark": false,
       "skydome": [
-        "#f4b393",
-        "#f4f1ee"
+        "#e95420",
+        "#f7e3da"
       ],
       "menu_layout": "ubuntu"
     },
@@ -189,7 +189,7 @@
       "cairo_dock": true,
       "dark": true,
       "skydome": [
-        "#5d7a2f",
+        "#a4dc4e",
         "#101210"
       ],
       "menu_layout": "mint"
@@ -207,8 +207,8 @@
       "cairo_dock": true,
       "dark": false,
       "skydome": [
-        "#9cc8f0",
-        "#f3f3f3"
+        "#2f86dd",
+        "#ffffff"
       ],
       "menu_layout": "win11"
     },
@@ -243,8 +243,8 @@
       "cairo_dock": false,
       "dark": false,
       "skydome": [
-        "#7fbfbf",
-        "#d6d6c6"
+        "#1f8080",
+        "#e6e6d6"
       ],
       "menu_layout": "geoworks"
     },

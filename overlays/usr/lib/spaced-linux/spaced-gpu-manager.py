@@ -330,7 +330,6 @@ def hidpi_path():
 # asset lookup somewhere else (empty-folder test).
 ICON_FALLBACK = {
     'logo': 'preferences-desktop-display',
-    'band': 'image-x-generic-symbolic',
     'info': 'dialog-information-symbolic',
     'refresh': 'view-refresh-symbolic',
     'chip-nvidia': 'video-display-symbolic', 'chip-amd': 'video-display-symbolic',
@@ -773,7 +772,6 @@ class Manager(Gtk.Window):
                           False, False, 0)
         titles.pack_start(label(TAGLINE, 'tagline', wrap=False), False, False, 0)
         band.pack_start(titles, False, False, 0)
-        band.pack_end(SvgImage('band', 420, height=64), False, False, 0)
         self.refresh_button = Gtk.Button(label='Refresh')
         self.refresh_button.get_style_context().add_class('compact')
         self.refresh_button.set_valign(Gtk.Align.CENTER)

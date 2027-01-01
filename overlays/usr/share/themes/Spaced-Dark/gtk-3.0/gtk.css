@@ -16,8 +16,8 @@
 @define-color question_bg_color rgb (85, 136, 238);
 @define-color error_fg_color rgb (255, 255, 255);
 @define-color error_bg_color rgb (237, 54, 54);
-@define-color link_color #5588ee;
-@define-color link_visited_color #2a76c6;
+@define-color link_color #7aa2f2;
+@define-color link_visited_color #6ea6e0;
 @define-color success_color #4e9a06;
 @define-color error_color #cc0000;
 @define-color titlebar_bg_color @theme_bg_color;

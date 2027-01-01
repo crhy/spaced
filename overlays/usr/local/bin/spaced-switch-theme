@@ -361,7 +361,7 @@ if [ "$cairo_dock" = True ]; then
             # Seed a new dock once. Existing profiles own their visibility
             # and enabled modules, including after logout (#606).
             if [ -f "$dock_config/current_theme/cairo-dock.conf" ]; then
-                # Ubuntu's dock keeps windows off its strip (1); the others float (0).
+                # A dock away from the panel keeps windows off its strip (1); on the panel it floats (0).
                 seed_visibility=$(sed -n 's/^seed visibility=//p' "$dock_preset" 2>/dev/null)
                 sed -i -e 's/^modules=.*/modules=/' \
                     -e "s/^visibility=.*/visibility=${seed_visibility:-0}/" \
@@ -396,6 +396,18 @@ if [ "$cairo_dock" = True ]; then
             fi
             touch "$dock_config/current_theme/.spaced-seed-v1"
         fi
+        # Docks made before 1.27 RC2 lay over maximized windows. Change that
+        # once; what the user picks afterwards stays.
+        if [ -f "$dock_config/current_theme/cairo-dock.conf" ] &&
+           [ ! -e "$dock_config/current_theme/.spaced-strip-v1" ] &&
+           grep -qx 'seed visibility=1' "$dock_preset" 2>/dev/null; then
+            sed -i 's/^visibility=0$/visibility=1/' "$dock_config/current_theme/cairo-dock.conf"
+            touch "$dock_config/current_theme/.spaced-strip-v1"
+        fi
+        # The button that taps Super opens no window. Waiting for one, the dock
+        # ignored every further click for 15 seconds.
+        sed -i '/^Exec=xdotool key super$/,$ s/^prevent inhibate=false/prevent inhibate=true/' \
+            "$dock_config/current_theme/launchers/"*.desktop 2>/dev/null || true
         if [ -f "$dock_config/current_theme/cairo-dock.conf" ]; then
             if [ -f "$dock_preset" ]; then
                 /usr/lib/spaced-linux/spaced-dock-preset "$dock_preset" \
@@ -407,19 +419,19 @@ if [ "$cairo_dock" = True ]; then
         # theme's profile is stopped; the supervisor brings it back with this one.
         printf '%s\n' "$dock_config" > "$dock_wanted"
         stop_spaced_dock
-        if ! pgrep -u "$EUID" -f /usr/lib/spaced-linux/spaced-dock-supervise >/dev/null; then
-            # The software backend avoids the black/error overlay seen with forced
-            # OpenGL under QEMU while remaining lighter than a full dock plug-in set.
-            # Issue #213: the background dock must not inherit the per-user switch
-            # lock (fd 7). flock is released only when every fd for the lock file
-            # is closed, so an inheriting dock kept the lock held forever. Every
-            # later switch then blocked on `flock 7` before reaching the panel
-            # move or the pkill below, which is why Cairo never closed and the
-            # panel never moved back until Cairo was killed by hand.
-            : > "$dock_log"
-            setsid /usr/lib/spaced-linux/spaced-dock-supervise "$dock_wanted" "$dock_log" \
-                >/dev/null 2>&1 7>&- 8>&- < /dev/null &
-        fi
+        # Always start one: it waits for the supervisor of the theme before, and leaves if
+        # that one goes on. A search by name once found one that was ending: no dock.
+        # The software backend avoids the black/error overlay seen with forced
+        # OpenGL under QEMU while remaining lighter than a full dock plug-in set.
+        # Issue #213: the background dock must not inherit the per-user switch
+        # lock (fd 7). flock is released only when every fd for the lock file
+        # is closed, so an inheriting dock kept the lock held forever. Every
+        # later switch then blocked on `flock 7` before reaching the panel
+        # move or the pkill below, which is why Cairo never closed and the
+        # panel never moved back until Cairo was killed by hand.
+        : > "$dock_log"
+        setsid /usr/lib/spaced-linux/spaced-dock-supervise "$dock_wanted" "$dock_log" \
+            >/dev/null 2>&1 7>&- 8>&- < /dev/null &
     fi
     # A dock that is the taskbar hid the Window List; without it, show the list.
     command -v cairo-dock >/dev/null 2>&1 ||
