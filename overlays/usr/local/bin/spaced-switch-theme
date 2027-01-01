@@ -84,6 +84,24 @@ if [ "${2:-}" = --login ]; then
     fi
 fi
 
+# Stop only the dock that spaced-dock-supervise runs, known by its exact options.
+# One that the user started is not Spaced's to close (issue #583).
+stop_spaced_dock() {
+    local pid args base="${XDG_CONFIG_HOME:-$HOME/.config}/cairo-dock"
+    while read -r pid args; do
+        [[ $pid =~ ^[1-9][0-9]*$ ]] || continue
+        [[ $args =~ ^"cairo-dock -c -f -a -d $base"(-[[:alnum:]_-]+)?$ ]] || continue
+        kill "$pid" 2>/dev/null || true
+    done < <(pgrep -u "$EUID" -a -x cairo-dock)
+}
+
+# A theme without a dock closes it together with the wallpaper and the panel, not
+# seconds after them (#678). No wanted profile first: that stops the supervisor.
+if [ "$cairo_dock" != True ]; then
+    rm -f "${XDG_CACHE_HOME:-$HOME/.cache}/spaced/dock-wanted"
+    stop_spaced_dock
+fi
+
 if [ "$KEEP_USER_CHANGES" = false ]; then
     # MATE owns painting. Setting the standard key once is enough and still lets a
     # user choose another background afterwards without a watcher fighting them.
@@ -302,17 +320,6 @@ with open(path, "r+b", buffering=0) as out:
     os.fsync(out.fileno())
 PY
 
-# Stop only the dock that spaced-dock-supervise runs, known by its exact options.
-# One that the user started is not Spaced's to close (issue #583).
-stop_spaced_dock() {
-    local pid args base="${XDG_CONFIG_HOME:-$HOME/.config}/cairo-dock"
-    while read -r pid args; do
-        [[ $pid =~ ^[1-9][0-9]*$ ]] || continue
-        [[ $args =~ ^"cairo-dock -c -f -a -d $base"(-[[:alnum:]_-]+)?$ ]] || continue
-        kill "$pid" 2>/dev/null || true
-    done < <(pgrep -u "$EUID" -a -x cairo-dock)
-}
-
 if [ "$cairo_dock" = True ]; then
     # Keep the original profile for Mac OS X. Android used to share it
     # and takes a one-time copy on upgrade (#606).
@@ -417,10 +424,6 @@ if [ "$cairo_dock" = True ]; then
     # A dock that is the taskbar hid the Window List; without it, show the list.
     command -v cairo-dock >/dev/null 2>&1 ||
         run_step /usr/local/bin/spaced-panel-arrange --dock-gone
-else
-    # Stop the supervisor first (no wanted profile), then the dock itself.
-    rm -f "${XDG_CACHE_HOME:-$HOME/.cache}/spaced/dock-wanted"
-    stop_spaced_dock
 fi
 
 # Sandboxed GTK apps (Flatpaks, Bazaar, VLC) receive the active theme NAME via

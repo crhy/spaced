@@ -1073,6 +1073,23 @@ class ThemeSwitchTests(unittest.TestCase):
         # choice still gets applied.
         self.assertEqual(result.stdout.split(), ['H', 'Z'])
 
+    def test_a_single_click_does_not_wait_for_a_burst(self):
+        # Issue #678: one theme picked after a quiet time is applied at once.
+        source = (BIN / 'spaced-theme-monitor').read_text()
+        handle = source[source.index('handle_path() {'):source.index('\n}\n', source.index('handle_path() {')) + 3]
+        loop = source[source.index('SETTLE_SECONDS='):source.index('done < <(dconf watch')]
+        harness = self.state / 'single.sh'
+        harness.write_text(
+            '#!/bin/bash\nset -u\nget_gtk() { echo B; }\nsave_setting() { :; }\nsave_desktop_state() { :; }\n'
+            'apply_for_gtk() { echo "$1 $(( ${EPOCHREALTIME/./} - begin ))"; }\nLAST=A\nbegin=${EPOCHREALTIME/./}\n'
+            + handle + loop
+            + 'done < <(printf "/org/mate/desktop/interface/gtk-theme\\n"; sleep 2.5)\n')
+        env = {key: value for key, value in os.environ.items() if not key.startswith('SPACED_THEME_')}
+        result = subprocess.run(['bash', str(harness)], env=env, capture_output=True, text=True, timeout=30)
+        theme, waited = result.stdout.split()
+        self.assertEqual(theme, 'B')
+        self.assertLess(int(waited), 1_200_000)
+
 
 class ThemeMonitorSupervisionTests(unittest.TestCase):
     """Issue #181 follow-up: the monitor must survive crashes and never leak

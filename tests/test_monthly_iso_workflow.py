@@ -33,6 +33,10 @@ class MonthlyWorkflowPinTests(unittest.TestCase):
         self.assertRegex(self.text, rf'actions/checkout@{CHECKOUT_SHA}[^\n]*v4\.4\.0')
         self.assertRegex(self.text, rf'actions/upload-artifact@{UPLOAD_SHA}[^\n]*v4\.6\.2')
 
+    def test_the_checkout_brings_the_release_tags(self):
+        # Issue #691: `make check` derives the previous release from the tags.
+        self.assertRegex(self.text, rf'actions/checkout@{CHECKOUT_SHA}[^\n]*\n\s+with:\n\s+fetch-depth: 0\b')
+
     def test_the_gate_enforces_the_pins(self):
         gate = (ROOT / 'scripts/check.sh').read_text(encoding='utf-8')
         self.assertIn(CHECKOUT_SHA, gate)

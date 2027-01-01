@@ -1,0 +1,43 @@
+#!/bin/bash
+# Flatpak apps do not use the system's NVIDIA driver: they need Flathub's copy of
+# exactly the same version. Flatpak fetches it only along with an app or a full
+# update, so after installing or updating the driver every Flatpak app ran without
+# the graphics card, and nothing said so. Run at login: add the copy when the
+# loaded driver has none. It is a large download (about 1 GB on disk).
+set -u
+real_flatpak=${SPACED_FLATPAK_REAL:-/usr/bin/flatpak}
+state=${XDG_CONFIG_HOME:-$HOME/.config}/spaced
+[ -x "$real_flatpak" ] || exit 0
+[ -e "${SPACED_NVIDIA_VERSION_FILE:-/proc/driver/nvidia/version}" ] || exit 0
+
+driver=$("$real_flatpak" --gl-drivers 2>/dev/null | grep -m1 -xE 'nvidia-[0-9]+(-[0-9]+)+') || exit 0
+runtime=org.freedesktop.Platform.GL.$driver
+have() { "$real_flatpak" list --runtime --columns=application 2>/dev/null | grep -qxF "$runtime"; }
+have && exit 0
+# Without apps there is nothing to speed up; the first one brings the copy along.
+[ -n "$("$real_flatpak" list --app --columns=application 2>/dev/null)" ] || exit 0
+
+notify() { command -v notify-send >/dev/null 2>&1 && notify-send -i video-display "$@" 2>/dev/null; true; }
+# Administrators install for everyone without a password (Debian's polkit rule).
+case " ${SPACED_USER_GROUPS:-$(id -nG 2>/dev/null)} " in *" sudo "*) scope=--system ;; *) scope=--user ;; esac
+
+version=${driver#nvidia-}
+version=${version//-/.}
+notify "Graphics support for your apps" "Downloading the NVIDIA $version files that Flatpak apps need to use the graphics card."
+error=''
+# The network may still be connecting at login.
+for wait in ${SPACED_FLATPAK_NVIDIA_WAITS:-0 30 120}; do
+    sleep "$wait"
+    if error=$("$real_flatpak" install "$scope" -y --noninteractive flathub "runtime/$runtime//1.4" 2>&1) && have; then
+        rm -f "$state/flatpak-nvidia-failed"
+        notify "Graphics support is ready" "Restart open Flatpak apps to use the NVIDIA graphics card."
+        exit 0
+    fi
+done
+logger -t spaced-flatpak-nvidia "Could not install $runtime: ${error##*$'\n'}" 2>/dev/null || true
+# Say it once per driver version; every login tries again.
+if [ "$(cat "$state/flatpak-nvidia-failed" 2>/dev/null)" != "$driver" ]; then
+    notify "Flatpak apps cannot use the NVIDIA card yet" "The files for driver $version could not be downloaded. Spaced tries again at your next login."
+    mkdir -p "$state" && printf '%s\n' "$driver" > "$state/flatpak-nvidia-failed"
+fi
+exit 1

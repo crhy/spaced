@@ -170,6 +170,12 @@ class ThemeQualityTests(unittest.TestCase):
                 picture = icons / "spaced-apps" / f"{name}.svg"
                 self.assertEqual((icons / "places/folder.svg").resolve(), picture.resolve(), f"{icons.parent.name}: {name}")
 
+    def test_the_desktop_folder_does_not_show_a_house(self):
+        # The house belongs to the home folder.
+        house = "m32 25-15 12 3 4 3-2v14h18V39l3 2 3-4z"
+        for picture in (OVERLAY / "usr/share/icons").glob("Spaced-Icons-*/scalable/places/user-desktop.svg"):
+            self.assertNotIn(house, picture.read_text(), picture.parts[-4])
+
     def test_drawn_folders_match_their_script(self):
         # Change scripts/make-folder-icons.py, not the pictures.
         spec = importlib.util.spec_from_file_location("folders", ROOT / "scripts/make-folder-icons.py")

@@ -77,6 +77,12 @@
 - Favorites in the Brhysk menu can be moved by dragging them, and closing down an open menu no longer crashes it.
 - Holding Super to drag a window, or together with another key, no longer opens the Brhysk menu as well. With Num Lock on it even kept Super+left drag from reaching Compiz.
 - A step that hangs can no longer stop a theme switch half way (#685): it ends after a while and the log names it.
+- A single theme change starts about a second sooner, and leaving Mac OS X, Ubuntu or Android closes their dock together with the wallpaper instead of after everything else (#678).
+- Flatpak apps can use the NVIDIA card again after a driver is installed or updated. They need their own copy of that driver version, which was missing without any message; Spaced now adds it at login and says so if it cannot.
+- No more "Connection Established" popup at every login (#677). A lost connection is still announced.
+- The Desktop folder shows a screen instead of the house of the home folder.
+- Spaced Monitor 0.1.13 opens at a size that shows the whole overview (#688).
+- The monthly test build of the ISO on GitHub finds the release tags it needs (#691).
 
 ## 12.26.4 - 2026-12-23
 

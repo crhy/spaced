@@ -707,6 +707,13 @@ class DockSuperviseTests(unittest.TestCase):
         stop = script.index('rm -f "${XDG_CACHE_HOME:-$HOME/.cache}/spaced/dock-wanted"')
         self.assertLess(stop, script.index('stop_spaced_dock', stop))
 
+    def test_the_dock_closes_with_the_wallpaper_not_after_the_switch(self):
+        # Issue #678: a macOS dock stayed on the Windows XP desktop for 1.6 seconds.
+        script = (OVERLAY / "usr/local/bin/spaced-switch-theme").read_text(encoding="utf-8")
+        early = script.index('if [ "$cairo_dock" != True ]; then')
+        self.assertLess(early, script.index("gsettings set org.mate.background picture-filename"))
+        self.assertLess(script.index("stop_spaced_dock() {"), early)
+
 
 class SkydomeTests(unittest.TestCase):
     """Every theme colours the Compiz cube's skydome from its own palette."""

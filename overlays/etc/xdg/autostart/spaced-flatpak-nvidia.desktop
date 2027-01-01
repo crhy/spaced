@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=NVIDIA support for Flatpak apps
+Comment=Add the Flatpak graphics files that match the installed NVIDIA driver
+Exec=/usr/local/bin/spaced-flatpak-nvidia
+NoDisplay=true
+OnlyShowIn=MATE;
+X-MATE-Autostart-Delay=75
+X-MATE-Autostart-Phase=Application

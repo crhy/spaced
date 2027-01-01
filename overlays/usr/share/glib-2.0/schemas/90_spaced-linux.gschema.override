@@ -118,3 +118,8 @@ favourites=['caja-browser.desktop', 'mate-terminal.desktop', 'pluma.desktop', 'm
 idle-dim-time=60
 action-critical-battery='shutdown'
 action-sleep-type-battery='suspend'
+
+# The desktop is up before the network, so every login showed "Connection
+# Established" (#677). Losing the connection is still announced.
+[org.gnome.nm-applet]
+disable-connected-notifications=true

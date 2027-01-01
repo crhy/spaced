@@ -322,9 +322,23 @@ handle_path() {
 # let a burst of changes settle before doing any work. Clicking through themes
 # in Appearance Preferences used to start a full desktop-extras run per click;
 # only the theme the user actually stopped on needs to be applied (issue #181).
+# A single click after a quiet time waits only for MATE's other keys (#678).
 SETTLE_SECONDS=${SPACED_THEME_SETTLE_SECONDS:-1.5}
+FIRST_SECONDS=${SPACED_THEME_FIRST_SECONDS:-0.3}
 settle_us=$(awk -v s="$SETTLE_SECONDS" 'BEGIN { printf "%d", s * 1000000 }')
+first_us=$(awk -v s="$FIRST_SECONDS" 'BEGIN { printf "%d", s * 1000000 }')
 now_us() { now=${EPOCHREALTIME/./}; }
+last_change=0
+theme_changed() {
+    pending="$(get_gtk)"
+    now_us
+    if [ $((now - last_change)) -gt 5000000 ]; then
+        deadline=$((now + first_us))
+    else
+        deadline=$((now + settle_us))
+    fi
+    last_change=$now
+}
 pending=''
 deadline=0
 while :; do
@@ -345,9 +359,7 @@ while :; do
         fi
         if [ "$status" -eq 0 ]; then
             if [[ $line == /* ]] && handle_path "$line"; then
-                pending="$(get_gtk)"
-                now_us
-                deadline=$((now + settle_us))
+                theme_changed
             fi
             continue
         fi
@@ -365,9 +377,7 @@ while :; do
         IFS= read -r line || break
         [[ $line == /* ]] || continue
         if handle_path "$line"; then
-            pending="$(get_gtk)"
-            now_us
-            deadline=$((now + settle_us))
+            theme_changed
         fi
     fi
 done < <(dconf watch /org/mate/ 2>/dev/null 8>&-)

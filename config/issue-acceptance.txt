@@ -121,6 +121,8 @@ no entry stays open.
 621|cd tests && python3 -B -m unittest -q test_spaced_workspaces_live test_spaced_themer
 
 # 1.27: found while testing the release candidate on a laptop.
+677|grep -A3 '^\[org.gnome.nm-applet\]' overlays/usr/share/glib-2.0/schemas/90_spaced-linux.gschema.override | grep -qx 'disable-connected-notifications=true'
+678|cd tests && python3 -B -m unittest -q test_hyprland_theme.DockSuperviseTests test_desktop_reliability.ThemeSwitchTests
 680|cd tests && python3 -B -m unittest -q test_compiz_theme_motion test_theme_quality
 681|cd tests && python3 -B -m unittest -q test_theme_quality
 682|cd tests && xvfb-run -a python3 -B -m unittest -q test_window_fits
@@ -129,4 +131,6 @@ no entry stays open.
 685|cd tests && python3 -B -m unittest -q test_hot_corner test_migrate_desktop_guard
 686|cd tests && python3 -B -m unittest -q test_migrate_desktop_guard
 687|cd tests && python3 -B -m unittest -q test_touchpad_off_message
+688|. config/external-artifacts.conf && dpkg --compare-versions "$SPACED_MONITOR_VERSION" ge 0.1.13
 689|cd tests && python3 -B -m unittest -q test_nvidia_runtime_d3
+691|cd tests && python3 -B -m unittest -q test_monthly_iso_workflow
