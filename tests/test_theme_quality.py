@@ -159,6 +159,12 @@ class ThemeQualityTests(unittest.TestCase):
             self.assertEqual([], list((OVERLAY / "usr/share/icons").glob(
                 f"*/scalable/spaced-apps/{name}.svg")))
 
+    def test_macos_folders_are_folders_and_not_the_finder_face(self):
+        icons = OVERLAY / "usr/share/icons/Spaced-Icons-MacOS/scalable"
+        for name in ("folder", "folder-open", "folder-visiting", "inode-directory"):
+            picture = icons / "spaced-apps" / f"{name}.svg"
+            self.assertEqual((icons / "places/folder.svg").resolve(), picture.resolve(), name)
+
     def test_mixed_light_themes_override_panel_disk_icon_in_sidebar(self):
         # Papirus supplies a white drive-harddisk under its panel directory,
         # but Caja requests the same name for its light File System sidebar.
