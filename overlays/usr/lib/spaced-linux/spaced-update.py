@@ -1473,8 +1473,9 @@ class App(Gtk.Window):
         page = add_style(
             Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14), "spaced-page"
         )
-        # Issue #494: everything above the action row lives in one scroller,
-        # so the window can shrink to any workarea without hiding the buttons.
+        # Only the package list scrolls, never the page around it (#682). The
+        # list gives up its height first, so the buttons stay on small screens
+        # (#494).
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
 
         self.status_icon = add_style(
@@ -1500,6 +1501,17 @@ class App(Gtk.Window):
         status_card.pack_start(status_text, True, True, 0)
         body.pack_start(status_card, False, False, 0)
         body.pack_start(make_reboot_notice(), False, False, 0)
+        notice = body.get_children()[-1]
+        area = workarea_size()
+        if area is not None and area[1] < 640:
+            # A 1080p screen at double scale has 540 px: room for the list
+            # comes from the icon and the long notice, which stays readable
+            # in its tooltip (#682).
+            self.status_icon.set_no_show_all(True)
+            self.status_icon.hide()
+            notice.set_line_wrap(False)
+            notice.set_ellipsize(Pango.EllipsizeMode.END)
+            notice.set_tooltip_text(notice.get_text())
 
         controls = Gtk.Box(spacing=10)
         self._syncing_selection = False
@@ -1516,6 +1528,8 @@ class App(Gtk.Window):
         self.content_stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
         self.content_stack.set_hexpand(True)
         self.content_stack.set_vexpand(True)
+        # The taller progress page must not set the height of the list.
+        self.content_stack.set_vhomogeneous(False)
 
         empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         empty.set_halign(Gtk.Align.CENTER)
@@ -1547,16 +1561,20 @@ class App(Gtk.Window):
         self.content_stack.add_named(list_scroll, "list")
 
         self.progress_page = self._build_progress_page()
-        self.content_stack.add_named(self.progress_page, "progress")
+        self.content_stack.add_named(make_scroller(self.progress_page), "progress")
         self.content_stack.set_visible_child_name("empty")
         body.pack_start(self.content_stack, True, True, 0)
         self.manual_details = Gtk.Expander(label="Apps installed from local files")
         self.manual_details.set_no_show_all(True)
         self.manual_list = make_label("", "spaced-muted", wrap=True)
-        self.manual_details.add(self.manual_list)
-        self.manual_list.show()
+        manual_scroll = make_scroller(self.manual_list)
+        manual_scroll.set_vexpand(False)
+        manual_scroll.set_propagate_natural_height(True)
+        manual_scroll.set_max_content_height(120)
+        self.manual_details.add(manual_scroll)
+        manual_scroll.show_all()
         body.pack_start(self.manual_details, False, False, 0)
-        page.pack_start(make_scroller(body), True, True, 0)
+        page.pack_start(body, True, True, 0)
 
         actions = Gtk.Box(spacing=8)
         self.checkbtn = add_style(Gtk.Button(label="Check for Updates"), "spaced-action")

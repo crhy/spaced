@@ -76,6 +76,31 @@ def main():
 
     def report():
         measure("updates")
+        for number in range(40):
+            app.listbox.add(MODULE.UpdateRow(
+                {"kind": "apt", "name": f"package-{number}", "cur": "1", "new": "2"}, lambda *_: None))
+        app.listbox.show_all()
+        app.content_stack.set_visible_child_name("list")
+        GLib.timeout_add(500, report_list)
+        return False
+
+    def scrollers_around(widget):
+        found = []
+        while widget is not None:
+            if isinstance(widget, Gtk.ScrolledWindow):
+                found.append(widget)
+            widget = widget.get_parent()
+        return found
+
+    def report_list():
+        # Issue #682: a long package list scrolls by itself, never the page.
+        around = scrollers_around(app.listbox)
+        check(len(around) == 1, f"{len(around)} scroll area around the package list")
+        adjustment = around[0].get_vadjustment()
+        check(adjustment.get_upper() > adjustment.get_page_size(), "the package list scrolls")
+        check(adjustment.get_page_size() >= 60,
+              f"{adjustment.get_page_size():.0f} px of the package list visible")
+        measure("updates")
         app.tabs.set_visible_child_name("os")
         GLib.timeout_add(200, report_os)
         return False
