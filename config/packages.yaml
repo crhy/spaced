@@ -87,6 +87,7 @@ applications:
   - mate-user-guide
   - python3
   - python3-gi
+  - python3-xlib   # spaced-tiling, the Hyprland theme's tiles (#680)
   - gir1.2-gtk-3.0
   - zenity
   - mintstick

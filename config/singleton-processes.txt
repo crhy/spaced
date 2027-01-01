@@ -18,6 +18,7 @@
 # --- singletons: more than one instance fails the gate ---
 wsdd	args	(?:python3 /usr/bin/wsdd|/usr/(?:sbin|lib/spaced-linux)/wsdd2)(?: |$)	# The 12.26.1 duplicate: the rc link and the NetworkManager dispatcher both started it; the spaced-wsdd flock (r1262b) must leave exactly one.
 dbus-daemon --session	argsU	dbus-daemon .*--session	# One session bus per login session; 12.26.1 autolaunched a second one on every boot (r1262a/r1262b).
+spaced-tiling	argsU	/spaced-tiling$	# The Hyprland theme's tiles (#680); a lock file keeps a second one out.
 dbus-launch	args	dbus-launch	# The session's dbus-launch; the autolaunched second dbus-launch was the 12.26.1 duplicate.
 xdg-permission-store	args	xdg-permission-store	# One per session; 12.26.1 ran a second one with the autolaunched bus, every boot.
 xdg-document-portal	args	xdg-document-portal	# The Flatpak document portal mount owner; two would fight over $XDG_RUNTIME_DIR/doc.

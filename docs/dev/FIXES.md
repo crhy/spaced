@@ -364,3 +364,17 @@ compare the inode before and after. To diagnose it, compare the `ino:` values in
 Status icons round the tray's height to an icon size in two different ways. A
 tray 24 to 28 px high makes both choose 24. Each theme's `gtk.css` sets that
 with `na-tray-applet grid { padding }` according to its panel size.
+
+### A Compiz shortcut does nothing (#680, 1.27)
+
+Two options that hold the same key shut each other out, and Compiz says nothing:
+Linux Mint's Alt+F10 was also the default of `core.maximize_window_key`. Look for
+a second owner of the key first. `spaced-theme-opacity` skips a key that is taken;
+`tests/test_compiz_theme_motion.py` checks every theme for it.
+
+### Super opens the menu as well as the shortcut (#680, 1.27)
+
+The Brhysk menu grabbed Super until it was released and learned of mouse clicks
+through a second grab that failed with Num Lock on. It now releases the keyboard
+at once and listens to XInput2 raw events. Do not call `XIQueryVersion` there: GTK
+already did, and a second call with a lower version is a fatal `BadValue`.

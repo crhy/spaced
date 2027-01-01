@@ -26,6 +26,8 @@ file in those groups.
   Spaced Update and Spaced Bazaar.
 - [SHARE-YOUR-THEME.md](user/SHARE-YOUR-THEME.md) — save your own theme and send it
   to us (#608).
+- [THEME-KEYS.md](user/THEME-KEYS.md) — the keys and window behaviour of each theme,
+  tiling in the Hyprland theme included (#680).
 - [HIDPI.md](user/HIDPI.md) — HiDPI and 4K scaling (#460): every scaling knob,
   who owns it, and the measured numbers.
 - `troubleshooting/` — one guide per reported problem:

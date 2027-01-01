@@ -539,39 +539,98 @@ def set_decorator_opacity(translucent, frosted=False):
     Gio.Settings.sync()
 
 
+def commands(*pairs):
+    """Shortcuts that start a program, in the command slots Spaced leaves free."""
+    table = {}
+    for slot, (chord, command) in enumerate(pairs, 9):
+        table[f"commands.command{slot}"] = command
+        table[f"commands.run_command{slot}_key"] = chord
+    return table
+
+
 # Apply only effects available in the normal Spaced plugin set. Native Spaced
 # themes and unknown themes leave the user's compositor profile alone.
-CLASSIC = {"switcher.icon_only": True, "switcher.zoom": 0.0,
+#
+# The keys are those of the system a theme looks like. One that Spaced uses for
+# something else either stays Spaced's, or Spaced's moves one modifier further
+# (<Super>m, the inverted screen, to <Control><Super>m). Zoom never moves.
+# Compiz keeps Escape for itself: no shortcut with it starts a program.
+FILES, MENU = "caja --no-desktop", "spaced-hotkey-action menu"
+RUN, LOCK = "mate-panel --run-dialog", "mate-screensaver-command --lock"
+QUIT = "wmctrl -c :ACTIVE:"
+# Before Windows 7 a window pushed against an edge just stopped there.
+NO_SNAP = {f"grid.{edge}_action": 0 for edge in (
+    "left_edge", "right_edge", "top_edge", "bottom_edge", "top_left_corner",
+    "top_right_corner", "bottom_left_corner", "bottom_right_corner")}
+# No other system turns to the next workspace when a window touches the edge.
+NO_FLIP = {"rotate.edge_flip_window": False, "rotate.edge_flip_dnd": False}
+# Halves at the sides, full size at the top, quarters in the corners.
+SNAP = {**NO_FLIP, "grid.bottom_edge_action": 0}
+SNAP_KEYS = {"grid.put_left_key": "<Super>Left", "grid.put_right_key": "<Super>Right",
+             "grid.put_maximize_key": "<Super>Up", "core.unmaximize_window_key": "<Super>Down"}
+CLASSIC = {**NO_SNAP, **NO_FLIP, "switcher.icon_only": True, "switcher.zoom": 0.0,
            "fade.fade_speed": 25.0, "scale.skip_animation": True}
-AERO = {"switcher.zoom": 0.0, "switcher.size_multiplier": 1.25,
-        "fade.fade_speed": 6.0}
-WIN11 = {"switcher.zoom": 0.0, "switcher.size_multiplier": 1.5,
-         "scale.spacing": 28, "fade.fade_speed": 8.0}
+WINDOWS_COMMANDS = (("<Super>e", FILES), ("<Super>r", RUN), ("<Super>l", LOCK))
+WINDOWS = {"core.show_desktop_key": "<Super>d", "expo.expo_key": "<Super>Tab",
+           **commands(*WINDOWS_COMMANDS)}
+AERO = {**SNAP, **SNAP_KEYS, **WINDOWS,
+        "switcher.zoom": 0.0, "switcher.size_multiplier": 1.25, "fade.fade_speed": 6.0,
+        # No quarters yet; Super+Tab spread the windows out (Flip 3D).
+        "grid.top_left_corner_action": 4, "grid.bottom_left_corner_action": 4,
+        "grid.top_right_corner_action": 6, "grid.bottom_right_corner_action": 6,
+        "scale.initiate_output_key": "<Super>Tab", "expo.expo_key": "<Control><Super>Tab"}
+WIN11 = {**SNAP, **SNAP_KEYS, **WINDOWS,
+         "switcher.zoom": 0.0, "switcher.size_multiplier": 1.5,
+         "scale.spacing": 28, "fade.fade_speed": 8.0,
+         **commands(*WINDOWS_COMMANDS,
+                    ("<Shift><Super>s", "mate-screenshot -a"),
+                    ("<Super>i", "mate-control-center"),
+                    ("<Control><Super>Left", "xdotool key --clearmodifiers ctrl+alt+Left"),
+                    ("<Control><Super>Right", "xdotool key --clearmodifiers ctrl+alt+Right"))}
 MOTION = {
     "win311": CLASSIC,
     "geoworks": CLASSIC,
-    "winxp": {"switcher.icon_only": True, "switcher.zoom": 0.0,
-              "fade.fade_speed": 10.0},
+    "winxp": {**NO_SNAP, **NO_FLIP, **WINDOWS, "switcher.icon_only": True,
+              "switcher.zoom": 0.0, "fade.fade_speed": 10.0},
     "win7": AERO,
     "win7-aero-dark": AERO,
     "win11-light": WIN11,
     "win11-dark": WIN11,
-    "macos": {"switcher.icon_only": True, "switcher.zoom": 0.0,
-              "switcher.size_multiplier": 1.5, "scale.spacing": 32},
-    "ubuntu": {"switcher.icon_only": True, "switcher.zoom": 0.0,
-               "scale.spacing": 28},
+    # Super is the command key. Control+Left/Right (change space) would take
+    # moving by word away from every text field, so that stays Control+Alt.
+    "macos": {**SNAP, "switcher.icon_only": True, "switcher.zoom": 0.0,
+              "switcher.size_multiplier": 1.5, "scale.spacing": 32,
+              "switcher.next_all_key": "<Super>Tab", "switcher.prev_all_key": "<Shift><Super>Tab",
+              "scale.initiate_output_key": "<Control>Up",
+              "neg.screen_toggle_key": "<Control><Super>m", "core.minimize_window_key": "<Super>m",
+              **commands(("<Super>w", QUIT), ("<Super>q", QUIT), ("<Super>space", MENU),
+                         ("<Super>h", "xdotool getactivewindow windowminimize"),
+                         ("<Control><Super>f", "wmctrl -r :ACTIVE: -b toggle,fullscreen"),
+                         ("<Control><Super>q", LOCK),
+                         ("<Shift><Super>3", "mate-screenshot"),
+                         ("<Shift><Super>4", "mate-screenshot -a"),
+                         ("<Shift><Super>5", "mate-screenshot -i"))},
+    "ubuntu": {**SNAP, **SNAP_KEYS, "switcher.icon_only": True, "switcher.zoom": 0.0,
+               "scale.spacing": 28, "core.show_desktop_key": "<Super>d",
+               "core.minimize_window_key": "<Super>h",
+               "switcher.next_all_key": "<Super>Tab", "switcher.prev_all_key": "<Shift><Super>Tab",
+               **commands(("<Super>a", MENU), ("<Super>l", LOCK),
+                          ("<Super>Page_Up", "xdotool key --clearmodifiers ctrl+alt+Left"),
+                          ("<Super>Page_Down", "xdotool key --clearmodifiers ctrl+alt+Right"))},
     "mint": {
         "switcher.zoom": 0.0, "switcher.icon": True, "switcher.icon_only": False,
         "fade.fade_speed": 8.0,
         "core.click_to_focus": True, "core.raise_on_click": True,
         "core.show_desktop_key": "<Super>d",
-        "core.toggle_window_maximized_key": "<Alt>F10",
+        "core.maximize_window_key": "Disabled", "core.toggle_window_maximized_key": "<Alt>F10",
         "grid.put_left_key": "<Super>Left", "grid.put_right_key": "<Super>Right",
         "grid.put_top_key": "<Super>Up", "grid.put_bottom_key": "<Super>Down",
         "grid.top_edge_action": 8, "grid.bottom_edge_action": 2,
         "grid.left_edge_action": 4, "grid.right_edge_action": 6,
-        "grid.draw_indicator": True,
-        "rotate.edge_flip_window": False, "rotate.edge_flip_dnd": False,
+        "grid.draw_indicator": True, **NO_FLIP,
+        "cube.unfold_key": "<Control><Super>Down",
+        "expo.expo_key": "<Control><Alt>Up", "scale.initiate_output_key": "<Control><Alt>Down",
+        **commands(("<Super>e", FILES), ("<Super>l", LOCK)),
     },
     # #680 Android (rhY's Android-Compiz.md): tap-size switcher, overview, split-screen halves,
     # top-edge maximize, click focus; no workspace rotation while dragging to an edge.
@@ -583,15 +642,21 @@ MOTION = {
         "grid.left_edge_action": 4, "grid.right_edge_action": 6, "grid.top_edge_action": 10,
         "grid.draw_indicator": True,
         "grid.put_left_key": "<Super>Left", "grid.put_right_key": "<Super>Right",
-        "rotate.edge_flip_window": False, "rotate.edge_flip_dnd": False,
+        **NO_FLIP,
     },
     # #680 Hyprland (rhY's Hyprland-Omarchy-Compiz.md, section 1): focus follows the pointer
-    # without raising on hover, Omarchy's close/minimize/maximize keys. Tiling (section 2) needs
-    # a layout controller and is not part of this table.
+    # without raising on hover, Omarchy's close/minimize/maximize and workspace keys. Tiling
+    # (section 2) is done by spaced-tiling, which takes the other keys.
     "hyprland": {"switcher.zoom": 0.0, "scale.speed": 8.0, "fade.fade_speed": 10.0,
                  "core.click_to_focus": False, "core.autoraise": False, "core.raise_on_click": True,
                  "core.close_window_key": "<Super>w", "core.minimize_window_key": "<Super>m",
-                 "core.toggle_window_maximized_key": "<Super><Alt>f"},
+                 "core.toggle_window_maximized_key": "<Super><Alt>f",
+                 "neg.screen_toggle_key": "<Control><Super>m",
+                 "ezoom.fit_to_window_key": "<Control><Super>f",
+                 "move.initiate_button": "<Super>Button1",
+                 "rotate.rotate_left_button": "<Super>Button4",
+                 "rotate.rotate_right_button": "<Super>Button5", **NO_SNAP, **NO_FLIP,
+                 **{f"rotate.rotate_to_{n}_key": f"<Super>{n}" for n in range(1, 5)}},
 }
 
 
@@ -600,55 +665,75 @@ def screen_settings(plugin):
     return plugin.Screens[0] if hasattr(plugin, "Screens") else plugin.Screen
 
 
+def chord_of(value):
+    """Modifiers and key in one form: Compiz writes <Control> as <Control><Primary>."""
+    value = str(value).lower()
+    names = {"primary": "control", "mod4": "super", "mod1": "alt"}
+    modifiers = {names.get(m, m) for m in re.findall("<([^>]+)>", value)}
+    key = re.sub("<[^>]+>", "", value)
+    return frozenset(modifiers), {"prior": "page_up", "next": "page_down"}.get(key, key)
+
+
+def same(setting, value):
+    if setting.Type in ("Key", "Button"):
+        return chord_of(setting.Value) == chord_of(value)
+    return setting.Value == value
+
+
 def shortcut_busy(context, target, chord):
-    # All candidate shortcuts have one modifier. Do not claim another plugin's key.
-    def normalize(value):
-        return str(value).lower().replace("<mod4>", "<super>").replace("<mod1>", "<alt>")
-    for plugin in context.Plugins.values():
-        if not getattr(plugin, "Enabled", True):
-            continue
-        for setting in getattr(plugin, "Display", {}).values():
-            if setting is not target and setting.Type == "Key":
-                if normalize(setting.Value) == normalize(chord):
-                    return True
-    return False
+    """Do not claim another plugin's key."""
+    return chord != "Disabled" and any(setting is not target and setting.Type == "Key"
+               and chord_of(setting.Value) == chord_of(chord)
+               for plugin in context.Plugins.values() if getattr(plugin, "Enabled", True)
+               for setting in getattr(plugin, "Display", {}).values())
 
 
 def set_motion(context, theme_id, previous):
     """Track just the defaults we changed. A different CCSM value belongs to the user."""
     wanted = MOTION.get(theme_id, {})
     owned = {}
-    for key in sorted(previous.keys() | wanted.keys()):
-        plugin, name = key.split(".", 1)
-        try:
-            owner = context.Plugins[plugin]
-            if plugin in ("core", "grid", "rotate"):
-                if key in wanted and plugin != "core" and not owner.Enabled:
+    # First give back what this theme does not use, so that its keys are free.
+    waiting = sorted(previous.keys() - wanted.keys()) + sorted(wanted)
+    busy = []
+    while waiting:
+        for key in waiting:
+            plugin, name = key.split(".", 1)
+            try:
+                owner = context.Plugins[plugin]
+                if key in wanted and plugin != "core" and not getattr(owner, "Enabled", True):
                     continue
-                setting = owner.Display[name]
-                if key in wanted and name.endswith("_key"):
-                    if shortcut_busy(context, setting, wanted[key]):
-                        continue
-            else:
-                setting = screen_settings(owner)[name]
-            if setting.ReadOnly:
-                continue
-            if key in previous:
-                if setting.Value != previous[key]:
+                display = getattr(owner, "Display", {})
+                setting = display[name] if name in display else screen_settings(owner)[name]
+                if setting.ReadOnly:
                     continue
-            elif not setting.IsDefault:
+                if not (same(setting, previous[key]) if key in previous else setting.IsDefault):
+                    continue
+                if key not in wanted:
+                    setting.Reset()
+                    continue
+                if name.startswith("run_command") and not same(
+                        display[name[4:-4]], wanted[f"commands.{name[4:-4]}"]):
+                    continue   # the user has another program in this slot
+                if name.endswith("_key") and shortcut_busy(context, setting, wanted[key]):
+                    busy.append(key)
+                    continue
+                if wanted[key] != setting.DefaultValue:
+                    if not same(setting, wanted[key]):
+                        setting.Value = wanted[key]
+                    owned[key] = wanted[key]
+                elif key in previous:
+                    setting.Reset()
+            except (KeyError, IndexError, TypeError, AttributeError, ValueError):
+                # Some Compiz builds omit individual options.
                 continue
-            if key not in wanted:
-                setting.Reset()
-            elif wanted[key] != setting.DefaultValue:
-                if setting.Value != wanted[key]:
-                    setting.Value = wanted[key]
-                owned[key] = setting.Value
-            elif key in previous:
-                setting.Reset()
-        except (KeyError, IndexError, TypeError, AttributeError, ValueError):
-            # Some Compiz builds omit individual options.
-            continue
+        # A key may have been held by one that has moved in this round.
+        if len(busy) == len(waiting):
+            break
+        waiting, busy = busy, []
+    for key in busy:
+        if key in previous:   # still the last theme's key: no use in this one
+            plugin, name = key.split(".", 1)
+            context.Plugins[plugin].Display[name].Reset()
     return owned
 
 
@@ -667,15 +752,17 @@ def write_profile(context, theme_id):
     # Never use a marker to select arbitrary CCSM keys.
     last = state.get("theme")
     known = MOTION.get(last, {}) if isinstance(last, str) else {}
-    previous = {k: v for k, v in previous.items() if k in known and known[k] == v}
-    if last == theme_id or not (previous or theme_id in MOTION):
+    previous = {k: v for k, v in previous.items() if k in known}
+    # An update can bring new settings for the theme already in use.
+    table = json.loads(json.dumps(MOTION.get(theme_id, {})))
+    if last == theme_id and state.get("table") == table or not (previous or theme_id in MOTION):
         context.Write()
         return
     owned = set_motion(context, theme_id, previous)
     context.Write()
     os.makedirs(CONFIG_DIR, exist_ok=True)
     with tempfile.NamedTemporaryFile("w", dir=CONFIG_DIR, delete=False) as stream:
-        json.dump({"theme": theme_id, "owned": owned}, stream)
+        json.dump({"theme": theme_id, "owned": owned, "table": table}, stream)
     os.replace(stream.name, marker)
 
 

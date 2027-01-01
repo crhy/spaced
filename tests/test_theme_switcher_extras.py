@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -79,6 +80,8 @@ class SwitcherHarness(unittest.TestCase):
             script = script.replace(f"/usr/local/bin/{helper}", str(stub))
         script = script.replace("/usr/lib/spaced-linux/spaced-dock-preset",
                                 str(self.bin / "spaced-dock-preset"))
+        script = script.replace("/usr/lib/spaced-linux/spaced-tiling",
+                                str(self.bin / "spaced-tiling"))
         script = script.replace("command -v cairo-dock",
                                 "command -v spaced-dock-absent")
         self.script = self.root / "spaced-switch-theme"
@@ -131,6 +134,60 @@ class SwitcherToplevelTests(SwitcherHarness):
         writes = self.writes()
         self.assertTrue(any("toplevels/bottom/" in line for line in writes),
                         f"the fallback toplevel was never themed: {writes}")
+
+
+class TilingTests(SwitcherHarness):
+    """#680: tiles are for the Hyprland theme, and gone before the next one."""
+
+    def setUp(self):
+        super().setUp()
+        tiling = self.bin / "spaced-tiling"
+        tiling.write_text('#!/bin/bash\necho tiling >> "$TEST_STATE/helper-calls"\n'
+                          'ls -l /proc/$$/fd > "$TEST_STATE/tiling-files"\n')
+        tiling.chmod(0o755)
+        (self.bin / "pkill").write_text(
+            '#!/bin/bash\n[[ $* == *spaced-tiling* ]] && echo stop-tiling >> "$TEST_STATE/helper-calls"\n')
+        (self.bin / "spaced-theme-opacity").write_text(
+            '#!/bin/bash\necho "compiz $1" >> "$TEST_STATE/helper-calls"\n')
+
+    def calls(self, theme):
+        path = self.state / "helper-calls"
+        path.unlink(missing_ok=True)
+        self.assertEqual(self.switch(theme).returncode, 0)
+        for _ in range(50):
+            calls = path.read_text().splitlines()
+            if theme != "hyprland" or "tiling" in calls:
+                break
+            time.sleep(0.1)
+        return [c for c in calls if "tiling" in c or c.startswith("compiz")]
+
+    def test_hyprland_tiles_after_compiz_has_its_keys(self):
+        self.assertEqual(self.calls("hyprland"), ["compiz hyprland", "tiling"])
+        time.sleep(0.2)
+        self.assertNotIn("spaced-switch-theme.lock", (self.state / "tiling-files").read_text())
+
+    def test_every_other_theme_stops_the_tiles_first(self):
+        for theme in json.loads(REGISTRY.read_text())["themes"]:
+            if theme["id"] != "hyprland":
+                with self.subTest(theme=theme["id"]):
+                    self.assertEqual(self.calls(theme["id"]), ["stop-tiling", f"compiz {theme['id']}"])
+
+
+class SwitcherStuckStepTests(SwitcherHarness):
+    """A step that never comes back (it waited for the X server while holding
+    the switch lock) froze that switch and every later one."""
+
+    def test_a_stuck_step_is_stopped_and_tried_once_more(self):
+        stub = self.bin / "spaced-theme-opacity"
+        stub.write_text('#!/bin/bash\n'
+                        'printf "opacity\\n" >> "$TEST_STATE/helper-calls"\n'
+                        'exec sleep 300\n', encoding="utf-8")
+        self.env["SPACED_SWITCH_STEP_LIMIT"] = "1"
+        result = self.switch("winxp")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = (self.state / "helper-calls").read_text(encoding="utf-8")
+        self.assertEqual(calls.count("opacity\n"), 2)
+        self.assertIn("did not finish", (self.state / "logger-calls").read_text())
 
 
 class SwitcherButtonLayoutTests(SwitcherHarness):

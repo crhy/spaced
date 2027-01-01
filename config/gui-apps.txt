@@ -27,6 +27,7 @@ spaced-hotkey-action|zenity|bash overlays/usr/local/bin/spaced-hotkey-action sho
 spaced-suggest-app|zenity|bash overlays/usr/local/bin/spaced-suggest-app io.example.ScreenFit TestApp|Install TestApp|
 spaced-window-manager|zenity|PATH="$RUN/stub:$PATH" bash overlays/usr/local/bin/spaced-window-manager|Spaced Linux cannot start the desktop|
 spaced-print-stall|zenity|PYTHONPATH="$RUN/stub" python3 overlays/usr/lib/spaced-linux/spaced-print-stall watch testq --since 0 --timeout 2|Printer did not print|
+spaced-tiling|zenity|python3 overlays/usr/lib/spaced-linux/spaced-tiling --keys|Keys of the Hyprland theme|
 # Not tested, with the reason (tests/test_screen_fit_apps.py keeps this list
 # complete against every window opener under overlays/ and packages/):
 # overlays/usr/local/bin/spaced-reboot-after-install - a fullscreen POPUP that

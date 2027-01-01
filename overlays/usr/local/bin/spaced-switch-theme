@@ -25,6 +25,19 @@ mkdir -p "$LOCK_DIR" 2>/dev/null || true
 exec 7>"$LOCK_DIR/spaced-switch-theme.lock" || true
 flock 7 2>/dev/null || true
 
+# No step may hold the switch for ever: a program that connects while another one
+# has the X server grabbed can wait for its answer without end, and every later
+# switch then waited for this lock. Stop such a step and try it once more.
+run_step() {
+    local status
+    timeout -k 2 "${SPACED_SWITCH_STEP_LIMIT:-30}" "$@" 2>/dev/null
+    status=$?
+    [ "$status" -eq 124 ] || [ "$status" -eq 137 ] || return 0
+    logger -t spaced-switch-theme "${1##*/} did not finish; trying once more" 2>/dev/null
+    timeout -k 2 "${SPACED_SWITCH_STEP_LIMIT:-30}" "$@" 2>/dev/null
+    return 0
+}
+
 assignments=$(python3 - "$THEMES_JSON" "$THEME_ID" <<'PY'
 import json
 import shlex
@@ -197,9 +210,8 @@ if [ "$KEEP_USER_CHANGES" = false ]; then
         esac
     done
 
-    # Hyprland centres the clock on its own small panel and hands the window list
-    # to the dock; every other theme puts the saved applets back (issue #445).
-    /usr/local/bin/spaced-panel-arrange "$THEME_ID" "$panel_size" "$panel_color" "${panel_opacity:-}" 2>/dev/null || true
+    # Hyprland and Ubuntu centre the clock, Windows 11 the menu button; every other theme puts the saved applets back (issue #445).
+    run_step /usr/local/bin/spaced-panel-arrange "$THEME_ID" "$panel_size" "$panel_color" "${panel_opacity:-}"
 
     # A theme can put the window buttons on the left (macOS). Only the shipped
     # layout and the ones Spaced itself sets are ever replaced: a layout the user
@@ -223,12 +235,29 @@ fi
 # GTK 4 / libadwaita ignores these metathemes and only follows color-scheme, so
 # publish the same palette as CSS the Flatpak apps can load themselves. It must
 # never abort the switch: the desktop is already themed by the time it runs.
-/usr/local/bin/spaced-theme-palette "$gtk_theme" 2>/dev/null || true
+run_step /usr/local/bin/spaced-theme-palette "$gtk_theme"
 
 # GTK draws each surface correctly, but MATE/Compiz still treats the panel and
 # Brisk popup as opaque top-level windows. Apply only the compositor rules
 # owned by the active Spaced theme, preserving any other user opacity rules.
-/usr/local/bin/spaced-theme-opacity "$THEME_ID" 2>/dev/null || true
+#
+# Spaced's tiling belongs to the Hyprland theme (#680). Stopping it gives every
+# window its old place back, which must be done before Compiz gets the next
+# theme's keys and window behaviour.
+TILING=/usr/lib/spaced-linux/spaced-tiling
+if [ "$THEME_ID" != hyprland ] &&
+    pkill -u "$EUID" -f "^/usr/bin/python3 $TILING\$" 2>/dev/null; then
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        pgrep -u "$EUID" -f "^/usr/bin/python3 $TILING\$" >/dev/null || break
+        sleep 0.1
+    done
+fi
+run_step /usr/local/bin/spaced-theme-opacity "$THEME_ID"
+if [ "$THEME_ID" = hyprland ] && [ -x "$TILING" ]; then
+    # One that runs already keeps its lock, and the second leaves at once.
+    # No inherited lock (fd 7), as for the dock below (issue #213).
+    setsid "$TILING" >/dev/null 2>&1 7>&- 8>&- < /dev/null &
+fi
 
 # Issue #464: the top-left hot corner belongs only to themes whose panel sits
 # along the top edge. Spaced's corner is the Window Picker's scale edge - the
@@ -324,8 +353,10 @@ if [ "$cairo_dock" = True ]; then
             # Seed a new dock once. Existing profiles own their visibility
             # and enabled modules, including after logout (#606).
             if [ -f "$dock_config/current_theme/cairo-dock.conf" ]; then
+                # Ubuntu's dock keeps windows off its strip (1); the others float (0).
+                seed_visibility=$(sed -n 's/^seed visibility=//p' "$dock_preset" 2>/dev/null)
                 sed -i -e 's/^modules=.*/modules=/' \
-                    -e 's/^visibility=.*/visibility=0/' \
+                    -e "s/^visibility=.*/visibility=${seed_visibility:-0}/" \
                     "$dock_config/current_theme/cairo-dock.conf"
             fi
         fi
@@ -382,6 +413,9 @@ if [ "$cairo_dock" = True ]; then
                 >/dev/null 2>&1 7>&- 8>&- < /dev/null &
         fi
     fi
+    # A dock that is the taskbar hid the Window List; without it, show the list.
+    command -v cairo-dock >/dev/null 2>&1 ||
+        run_step /usr/local/bin/spaced-panel-arrange --dock-gone
 else
     # Stop the supervisor first (no wanted profile), then the dock itself.
     rm -f "${XDG_CACHE_HOME:-$HOME/.cache}/spaced/dock-wanted"

@@ -121,6 +121,36 @@ class HotkeyMuteCalcTests(FakeCommandTests):
                         len(self.calls()) - 1)
 
 
+class MenuKeyTests(unittest.TestCase):
+    def test_super_is_tapped_only_after_the_other_keys_are_up(self):
+        # A Compiz key (Super+Space, Super+A) starts this while it is still held down;
+        # the menu only sees a tap that comes after that.
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory) / "Xlib"
+            (package / "ext").mkdir(parents=True)
+            (package / "__init__.py").write_text(
+                "class X: KeyPress = 'down'; KeyRelease = 'up'\n"
+                "class XK: XK_Super_L = 'Super_L'\n")
+            (package / "display.py").write_text(
+                "class Display:\n"
+                "    asked = 0\n"
+                "    def query_keymap(self):\n"
+                "        Display.asked += 1\n"
+                "        print('held' if Display.asked < 3 else 'free')\n"
+                "        return [0, 1] if Display.asked < 3 else [0, 0]\n"
+                "    def keysym_to_keycode(self, keysym): return keysym\n"
+                "    def sync(self): print('sync')\n")
+            (package / "ext/__init__.py").write_text("")
+            (package / "ext/xtest.py").write_text(
+                "def fake_input(display, kind, key): print(kind, key)\n")
+            result = subprocess.run(
+                ["bash", str(ROOT / "overlays/usr/local/bin/spaced-hotkey-action"), "menu"],
+                env=dict(os.environ, PYTHONPATH=directory, PYTHONDONTWRITEBYTECODE="1"),
+                text=True, capture_output=True, timeout=20)
+        self.assertEqual(["held", "held", "free", "down Super_L", "up Super_L", "sync"],
+                         result.stdout.splitlines(), result.stderr)
+
+
 class GraphicsReportProcessCheckTests(FakeCommandTests):
     """spaced-graphics-report must answer, not fail, when no session runs."""
 

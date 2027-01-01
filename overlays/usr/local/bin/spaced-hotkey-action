@@ -59,7 +59,28 @@ show_help() {
         --text="<b>Global shortcuts</b>\n\nCtrl+Alt+V   Open Voxa\nCtrl+Alt+X   Select a window to close\nCtrl+Alt+M   Mute or unmute all audio output\nCtrl+Alt+T   Open a terminal\nCtrl+Alt+L   Lock the screen\nCtrl+Alt+C   Mute audio and open LibreOffice Calc\nCtrl+Alt+K   Show this shortcut list\nCtrl+Alt+S   Open Sound Preferences\nPrint        Capture the whole screen\nAlt+Print    Capture the current window\nShift+Print  Select an area to capture"
 }
 
+# The Brhysk menu opens on a tap of Super. A theme's other key for the menu
+# (Super+Space, Super+A) taps it, once that key is up: until then the keyboard
+# belongs to Compiz and the menu would not see the tap.
+open_menu() {
+    exec python3 - <<'PY'
+import time
+from Xlib import X, XK, display
+from Xlib.ext import xtest
+screen = display.Display()
+for _ in range(100):
+    if not any(screen.query_keymap()):
+        break
+    time.sleep(0.03)
+key = screen.keysym_to_keycode(XK.XK_Super_L)
+xtest.fake_input(screen, X.KeyPress, key)
+xtest.fake_input(screen, X.KeyRelease, key)
+screen.sync()
+PY
+}
+
 case "${1:-}" in
+    menu) open_menu ;;
     voxa) exec spaced-open-target io.github.crhy.voxa ;;
     close-window) if [ -x /usr/local/bin/xkill ]; then exec /usr/local/bin/xkill; else exec xkill; fi ;;   # #422: the red-X wrapper, never PATH-dependent
     mute) set_all_sinks toggle ;;
@@ -74,7 +95,7 @@ case "${1:-}" in
     shortcuts) show_help ;;
     sound) exec mate-volume-control ;;
     *)
-        printf 'Usage: spaced-hotkey-action {voxa|close-window|mute|lock|mute-calc|shortcuts|sound}\n' >&2
+        printf 'Usage: spaced-hotkey-action {menu|voxa|close-window|mute|lock|mute-calc|shortcuts|sound}\n' >&2
         exit 2
         ;;
 esac

@@ -1,0 +1,867 @@
+#!/usr/bin/python3
+"""Tile windows the way Omarchy does, in Spaced's Hyprland theme only (#680).
+
+Compiz stays the window manager. This helper asks it, with the usual EWMH
+messages, to place windows in a dwindle tree: a new window halves the focused
+tile along its longer side, and closing one gives its place to its neighbour.
+One tree per output and workspace. spaced-switch-theme starts it with the theme
+and stops it on leaving; on exit every window gets its old place and size back.
+
+Keys are taken with XGrabKey: one that Compiz or another program already has
+stays there. `spaced-tiling --keys` shows the list.
+"""
+
+import fcntl
+import json
+import os
+import select
+import signal
+import subprocess
+import sys
+import time
+
+GAP_IN, GAP_OUT = 5, 10      # Omarchy's looknfeel.conf
+RATIO_MIN, RATIO_MAX = 0.1, 0.9
+STEP = 100                   # Super+minus/equal, in pixels
+
+# (chord, what it does, action); an action that starts with "!" is a program.
+KEYS = (
+    ("Super+Left", "Focus the window on the left", "focus left"),
+    ("Super+Right", "Focus the window on the right", "focus right"),
+    ("Super+Up", "Focus the window above", "focus up"),
+    ("Super+Down", "Focus the window below", "focus down"),
+    ("Super+Shift+Left", "Swap with the window on the left", "swap left"),
+    ("Super+Shift+Right", "Swap with the window on the right", "swap right"),
+    # Super+Shift+Up/Down is Spaced's zoom in every theme.
+    ("Super+Shift+Alt+Up", "Swap with the window above", "swap up"),
+    ("Super+Shift+Alt+Down", "Swap with the window below", "swap down"),
+    ("Super+j", "Side by side or stacked", "flip"),
+    ("Super+t", "Float the window, or tile it again", "float"),
+    ("Super+o", "Pop the window out: floating, on every workspace", "pop"),
+    ("Super+f", "Full screen", "fullscreen"),
+    ("Super+l", "Tiling on or off for this workspace", "mode"),
+    ("Super+equal", "Wider", "size x 1"),
+    ("Super+minus", "Narrower", "size x -1"),
+    ("Super+Shift+equal", "Taller", "size y 1"),
+    ("Super+Shift+minus", "Less tall", "size y -1"),
+    ("Super+Shift+BackSpace", "Gaps between the windows on or off", "gaps"),
+    ("Super+Tab", "Next workspace", "space next"),
+    ("Super+Shift+Tab", "Previous workspace", "space prev"),
+    ("Super+Ctrl+Tab", "The workspace you came from", "space former"),
+    # Compiz's own rotate_to_N_window does nothing in 0.8.
+    ("Super+Shift+1", "Take the window to workspace 1", "take 0"),
+    ("Super+Shift+2", "Take the window to workspace 2", "take 1"),
+    ("Super+Shift+3", "Take the window to workspace 3", "take 2"),
+    ("Super+Shift+4", "Take the window to workspace 4", "take 3"),
+    ("Super+Shift+Alt+1", "Send the window to workspace 1", "send 0"),
+    ("Super+Shift+Alt+2", "Send the window to workspace 2", "send 1"),
+    ("Super+Shift+Alt+3", "Send the window to workspace 3", "send 2"),
+    ("Super+Shift+Alt+4", "Send the window to workspace 4", "send 3"),
+    ("Super+s", "Show or hide the scratchpad", "scratch"),
+    ("Super+Alt+s", "Put the window on the scratchpad", "scratch-send"),
+    ("Super+q", "Close the window", "close"),
+    ("Super+Return", "Terminal", "!x-terminal-emulator"),
+    ("Super+Shift+Return", "Browser", "!x-www-browser"),
+    ("Super+Shift+b", "Browser", "!x-www-browser"),
+    ("Super+Shift+f", "Files", "!caja --no-desktop"),
+    ("Super+Shift+n", "Text editor", "!pluma"),
+    ("Super+space", "Application menu", "!spaced-hotkey-action menu"),
+    ("Super+Escape", "Log out or shut down", "!mate-session-save --shutdown-dialog"),
+    ("Super+Ctrl+l", "Lock the screen", "!mate-screensaver-command --lock"),
+    ("Super+k", "This list", "!/usr/lib/spaced-linux/spaced-tiling --keys"),
+)
+# Compiz does these itself (MOTION in spaced-theme-opacity); only for the list.
+COMPIZ_KEYS = (
+    ("Super+1 … 4", "Go to that workspace"),
+    ("Super+w", "Close the window"),
+    ("Super+m", "Minimize the window"),
+    ("Super+Alt+f", "Full width: maximize"),
+    ("Super+left button", "Move the window"),
+    ("Super+right button", "Resize the window"),
+    ("Super+wheel", "Next or previous workspace"),
+)
+
+
+class Node:
+    """A tile (window) or a split into two nodes. `across` is side by side."""
+
+    def __init__(self, window=None, first=None, second=None, across=True):
+        self.window, self.first, self.second = window, first, second
+        self.across, self.ratio, self.parent = across, 0.5, None
+        for child in (first, second):
+            if child:
+                child.parent = self
+
+
+class Tree:
+    """The dwindle layout of one workspace on one output."""
+
+    def __init__(self):
+        self.root = None
+
+    def leaves(self, node=None):
+        node = node or self.root
+        if node is None:
+            return []
+        if node.window is not None:
+            return [node]
+        return self.leaves(node.first) + self.leaves(node.second)
+
+    def windows(self):
+        return [leaf.window for leaf in self.leaves()]
+
+    def leaf(self, window):
+        return next((leaf for leaf in self.leaves() if leaf.window == window), None)
+
+    def insert(self, window, beside, area):
+        """Halve the tile of `beside` (or the last one) along its longer side."""
+        leaves = self.leaves()
+        if not leaves:
+            self.root = Node(window)
+            return
+        target = self.leaf(beside) or leaves[-1]
+        width, height = self.place(area, 0)[target.window][2:]
+        parent = target.parent
+        split = Node(first=target, second=Node(window), across=width >= height)
+        split.parent = parent
+        if parent is None:
+            self.root = split
+        elif parent.first is target:
+            parent.first = split
+        else:
+            parent.second = split
+
+    def remove(self, window):
+        """Take a window out; its neighbour gets the room."""
+        leaf = self.leaf(window)
+        if leaf is None:
+            return
+        parent = leaf.parent
+        if parent is None:
+            self.root = None
+            return
+        heir = parent.second if parent.first is leaf else parent.first
+        heir.parent = parent.parent
+        if heir.parent is None:
+            self.root = heir
+        elif heir.parent.first is parent:
+            heir.parent.first = heir
+        else:
+            heir.parent.second = heir
+
+    def swap(self, one, two):
+        first, second = self.leaf(one), self.leaf(two)
+        if first and second:
+            first.window, second.window = two, one
+
+    def flip(self, window):
+        leaf = self.leaf(window)
+        if leaf and leaf.parent:
+            leaf.parent.across = not leaf.parent.across
+
+    def grow(self, window, across, pixels, area, edge=None):
+        """Move the nearest divider on that axis. Without an edge the window
+        gets bigger; "first"/"second" says which side of it a mouse pulled."""
+        node = self.leaf(window)
+        while node and node.parent:
+            split, is_first = node.parent, node.parent.first is node
+            if split.across == across and edge in (None, "first" if is_first else "second"):
+                room = self.rect(split, area)[2 if across else 3]
+                change = pixels / max(room, 1) * (1 if is_first else -1)
+                split.ratio = min(RATIO_MAX, max(RATIO_MIN, split.ratio + change))
+                return True
+            node = split
+        return False
+
+    def rect(self, node, area):
+        """The room of a node, gaps not taken off."""
+        if node.parent is None:
+            return area
+        x, y, width, height = self.rect(node.parent, area)
+        split = node.parent
+        if split.across:
+            cut = round(width * split.ratio)
+            return (x, y, cut, height) if split.first is node else (x + cut, y, width - cut, height)
+        cut = round(height * split.ratio)
+        return (x, y, width, cut) if split.first is node else (x, y + cut, width, height - cut)
+
+    def place(self, area, gap=GAP_IN):
+        """Window -> rectangle, `gap` pixels free on each side."""
+        places = {}
+        for leaf in self.leaves():
+            x, y, width, height = self.rect(leaf, area)
+            places[leaf.window] = (x + gap, y + gap, width - 2 * gap, height - 2 * gap)
+        return places
+
+
+def neighbour(places, window, direction):
+    """The nearest window that way; one that lies beside it wins over one that
+    only lies further in that direction."""
+    if window not in places:
+        return None
+    x, y, width, height = places[window]
+    best = None
+    for other, (ox, oy, owidth, oheight) in places.items():
+        if other == window:
+            continue
+        distance = {"left": x - (ox + owidth), "right": ox - (x + width),
+                    "up": y - (oy + oheight), "down": oy - (y + height)}[direction]
+        if distance < -2 * GAP_IN:
+            continue
+        if direction in ("left", "right"):
+            overlap = min(y + height, oy + oheight) - max(y, oy)
+        else:
+            overlap = min(x + width, ox + owidth) - max(x, ox)
+        score = (overlap <= 0, max(distance, 0), -overlap)
+        if best is None or score < best[0]:
+            best = (score, other)
+    return best[1] if best else None
+
+
+def usable_area(output, struts):
+    """An output (x, y, width, height) without the panels and docks along its
+    edges. A strut is (side, thickness from the output's edge, start, end)."""
+    x, y, width, height = output
+    left = right = top = bottom = 0
+    for side, size, start, end in struts:
+        low, span = (y, height) if side in ("left", "right") else (x, width)
+        if end <= low or start >= low + span or size >= (width if side in ("left", "right") else height):
+            continue
+        if side == "left":
+            left = max(left, size)
+        elif side == "right":
+            right = max(right, size)
+        elif side == "top":
+            top = max(top, size)
+        else:
+            bottom = max(bottom, size)
+    return (x + left, y + top, width - left - right, height - top - bottom)
+
+
+def show_keys():
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gdk, Gtk
+    window = Gtk.Window(title="Keys of the Hyprland theme")
+    window.set_default_size(560, 640)
+    window.set_position(Gtk.WindowPosition.CENTER)
+    window.set_type_hint(Gdk.WindowTypeHint.DIALOG)
+    window.connect("destroy", Gtk.main_quit)
+    window.connect("key-press-event", lambda _w, event:
+                   event.keyval == Gdk.KEY_Escape and Gtk.main_quit())
+    store = Gtk.ListStore(str, str)
+    for chord, text in [(k[0], k[1]) for k in KEYS] + list(COMPIZ_KEYS):
+        store.append((chord, text))
+    view = Gtk.TreeView(model=store)
+    for column, title in enumerate(("Keys", "What they do")):
+        view.append_column(Gtk.TreeViewColumn(title, Gtk.CellRendererText(), text=column))
+    scroll = Gtk.ScrolledWindow()
+    scroll.add(view)
+    window.add(scroll)
+    window.show_all()
+    Gtk.main()
+
+
+class Tiler:
+    def __init__(self, state_path):
+        from Xlib import X, XK, Xatom, Xutil, display, error
+        self.X, self.XK, self.Xatom, self.Xutil, self.error = X, XK, Xatom, Xutil, error
+        self.display = display.Display()
+        self.display.set_error_handler(lambda *_args: None)
+        self.screen = self.display.screen()
+        self.root = self.screen.root
+        self.state_path = state_path
+        self.atoms = {}
+        self.trees = {}          # (workspace, output number) -> Tree
+        self.home = {}           # window -> place and size before tiling
+        self.known = set()
+        self.floating = set()
+        self.scratch = []
+        self.loose = set()       # workspaces with tiling off
+        self.sent = {}           # window -> (rectangle asked for, attempts)
+        self.rest = {}           # window -> its place since we last moved it
+        self.touched = set()     # windows that moved while they were at rest
+        self.keep = 0            # the window a key worked on: it stays focused
+        self.patience = self.turning = 0
+        self.gaps = True
+        self.former = 0
+        self.space = self.workspace()
+        self.actions = {}
+        self.load()
+
+    # --- X properties and messages
+    def atom(self, name):
+        if name not in self.atoms:
+            self.atoms[name] = self.display.intern_atom(name)
+        return self.atoms[name]
+
+    def get(self, window, name):
+        try:
+            prop = window.get_full_property(self.atom(name), self.X.AnyPropertyType)
+        except (self.error.XError, self.error.ConnectionClosedError):
+            return []
+        return list(prop.value) if prop else []
+
+    def window(self, xid):
+        return self.display.create_resource_object("window", xid)
+
+    def ask(self, xid, name, *values):
+        from Xlib.protocol import event
+        data = (list(values) + [0] * 5)[:5]
+        message = event.ClientMessage(window=self.window(xid) if xid else self.root,
+                                      client_type=self.atom(name), data=(32, data))
+        self.root.send_event(message, event_mask=self.X.SubstructureRedirectMask
+                             | self.X.SubstructureNotifyMask)
+
+    def states(self, xid):
+        names = ("FULLSCREEN", "MAXIMIZED_VERT", "MAXIMIZED_HORZ", "HIDDEN", "STICKY", "SKIP_TASKBAR")
+        values = self.get(self.window(xid), "_NET_WM_STATE")
+        return {name for name in names if self.atom("_NET_WM_STATE_" + name) in values}
+
+    def active(self):
+        value = self.get(self.root, "_NET_ACTIVE_WINDOW")
+        return value[0] if value else 0
+
+    def activate(self, xid):
+        self.ask(xid, "_NET_ACTIVE_WINDOW", 2, self.X.CurrentTime)
+
+    def geometry(self, xid):
+        """The client's place in the root window."""
+        try:
+            window = self.window(xid)
+            size = window.get_geometry()
+            at = window.translate_coords(self.root, 0, 0)
+            return (-at.x, -at.y, size.width, size.height)
+        except (self.error.XError, AttributeError):
+            return None
+
+    def extents(self, xid):
+        """The frame one sees: Compiz counts a clear rim for the mouse too. A
+        maximized frame has no rim, so the height of its title tells its width."""
+        value = self.get(self.window(xid), "_NET_FRAME_EXTENTS")
+        if len(value) != 4:
+            return [0, 0, 0, 0]
+        decor = self.get(self.window(xid), "_COMPIZ_WINDOW_DECOR")
+        rim = value[2] - decor[14] if len(decor) > 15 and decor[14] else 0
+        return [max(0, size - max(0, rim)) for size in value]
+
+    # --- workspaces are the faces of the cube: one wide desktop
+    def workspace(self):
+        value = self.get(self.root, "_NET_DESKTOP_VIEWPORT")
+        return value[0] // self.screen.width_in_pixels if value else 0
+
+    def workspaces(self):
+        value = self.get(self.root, "_NET_DESKTOP_GEOMETRY")
+        return max(1, value[0] // self.screen.width_in_pixels) if value else 1
+
+    def outputs(self):
+        try:
+            found = [(m.x, m.y, m.width_in_pixels, m.height_in_pixels)
+                     for m in self.root.xrandr_get_monitors().monitors]
+        except (self.error.XError, AttributeError):
+            found = []
+        return found or [(0, 0, self.screen.width_in_pixels, self.screen.height_in_pixels)]
+
+    def areas(self):
+        width, height = self.screen.width_in_pixels, self.screen.height_in_pixels
+        areas = []
+        struts = [s for s in (self.get(self.window(x), "_NET_WM_STRUT_PARTIAL")
+                              for x in self.get(self.root, "_NET_CLIENT_LIST")) if len(s) == 12]
+        outer = GAP_OUT - GAP_IN if self.gaps else 0
+        for output in self.outputs():
+            x, y, w, h = output
+            sides = []
+            for s in struts:
+                sides += [("left", s[0] - x, s[4], s[5] + 1),
+                          ("right", s[1] - (width - x - w), s[6], s[7] + 1),
+                          ("top", s[2] - y, s[8], s[9] + 1),
+                          ("bottom", s[3] - (height - y - h), s[10], s[11] + 1)]
+            x, y, w, h = usable_area(output, [s for s in sides if s[1] > 0])
+            areas.append((x + outer, y + outer, w - 2 * outer, h - 2 * outer))
+        return areas
+
+    def tileable(self, xid):
+        window = self.window(xid)
+        kind = self.get(window, "_NET_WM_WINDOW_TYPE")
+        if kind and self.atom("_NET_WM_WINDOW_TYPE_NORMAL") not in kind:
+            return False
+        if self.get(window, "WM_TRANSIENT_FOR") or self.states(xid) & {"SKIP_TASKBAR", "STICKY"}:
+            return False
+        low, high = self.limits(xid)
+        return not (high[0] and high == low)
+
+    def limits(self, xid):
+        try:
+            hints = self.window(xid).get_wm_normal_hints()
+        except self.error.XError:
+            hints = None
+        low = high = (0, 0)
+        if hints and hints.flags & self.Xutil.PMinSize:
+            low = (hints.min_width, hints.min_height)
+        if hints and hints.flags & self.Xutil.PMaxSize:
+            high = (hints.max_width, hints.max_height)
+        return low, high
+
+    def spot(self, xid):
+        """Which workspace and output a window is on."""
+        place = self.geometry(xid)
+        if not place:
+            return (self.space, 0)
+        width = self.screen.width_in_pixels
+        centre = place[0] + place[2] // 2
+        space = min(max(self.space + centre // width, 0), self.workspaces() - 1)
+        x, y = centre % width, place[1] + place[3] // 2
+        for number, (ox, oy, ow, oh) in enumerate(self.outputs()):
+            if ox <= x < ox + ow and oy <= y < oy + oh:
+                return (space, number)
+        return (space, 0)
+
+    # --- remember where windows were, also over a crash
+    def load(self):
+        try:
+            with open(self.state_path, encoding="utf-8") as stream:
+                state = json.load(stream)
+            self.home = {int(k): tuple(v) for k, v in state["home"].items()}
+            self.scratch = [int(x) for x in state["scratch"]]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return
+
+    def save(self):
+        temporary = self.state_path + ".new"
+        with open(temporary, "w", encoding="utf-8") as stream:
+            json.dump({"home": self.home, "scratch": self.scratch}, stream)
+        os.replace(temporary, self.state_path)
+
+    # --- layout
+    def tree_of(self, xid):
+        return next(((key, tree) for key, tree in self.trees.items() if tree.leaf(xid)), (None, None))
+
+    def sync(self):
+        """Bring the trees in line with the windows that exist."""
+        from Xlib import X
+        clients = self.get(self.root, "_NET_CLIENT_LIST")
+        areas = self.areas()
+        changed = False
+        for xid in self.known - set(clients):
+            self.forget(xid)
+            self.floating.discard(xid)
+            self.home.pop(xid, None)
+            self.sent.pop(xid, None)
+            if xid in self.scratch:
+                self.scratch.remove(xid)
+            changed = True
+        for xid in clients:
+            if xid not in self.known:
+                self.window(xid).change_attributes(
+                    event_mask=X.StructureNotifyMask | X.PropertyChangeMask)
+        fresh = [x for x in clients if x not in self.known]
+        self.known = set(clients)
+        for xid in clients:
+            _key, tree = self.tree_of(xid)
+            wanted = (xid not in self.floating and xid not in self.scratch
+                      and self.tileable(xid) and "HIDDEN" not in self.states(xid))
+            if tree and not wanted:
+                self.forget(xid)
+                changed = True
+            elif not tree and wanted:
+                changed |= self.adopt(xid, areas, xid in fresh)
+        if changed:
+            self.save()
+        self.arrange(areas)
+
+    def forget(self, xid):
+        key, tree = self.tree_of(xid)
+        if tree:
+            tree.remove(xid)
+            if tree.root is None:
+                del self.trees[key]
+
+    def adopt(self, xid, areas, fresh, key=None):
+        key = key or self.spot(xid)
+        if key[0] in self.loose:
+            return False
+        place = self.geometry(xid)
+        if xid not in self.home and place:
+            self.home[xid] = place
+        if fresh and self.states(xid) & {"MAXIMIZED_VERT", "MAXIMIZED_HORZ"}:
+            self.ask(xid, "_NET_WM_STATE", 0, self.atom("_NET_WM_STATE_MAXIMIZED_VERT"),
+                     self.atom("_NET_WM_STATE_MAXIMIZED_HORZ"), 2)
+        tree = self.trees.setdefault(key, Tree())
+        area = areas[min(key[1], len(areas) - 1)]
+        tree.insert(xid, self.last if tree.leaf(self.last) else None, area)
+        places = tree.place(area)
+        for other, rect in places.items():
+            low = self.limits(other)[0]
+            left, right, top, bottom = self.extents(other)
+            if low[0] + left + right > rect[2] or low[1] + top + bottom > rect[3]:
+                # No room that every window can live with: this one floats.
+                self.forget(xid)
+                self.floating.add(xid)
+                return False
+        return True
+
+    last = 0
+
+    def arrange(self, areas=None):
+        areas = areas or self.areas()
+        for (space, output), tree in self.trees.items():
+            shift = (space - self.space) * self.screen.width_in_pixels
+            area = areas[min(output, len(areas) - 1)]
+            for xid, (x, y, width, height) in tree.place(area, GAP_IN if self.gaps else 0).items():
+                if self.states(xid) & {"FULLSCREEN", "MAXIMIZED_VERT", "MAXIMIZED_HORZ"}:
+                    continue
+                left, right, top, bottom = self.extents(xid)
+                self.move(xid, (x + shift + left, y + top, max(1, width - left - right),
+                                max(1, height - top - bottom)))
+        self.display.flush()
+
+    def move(self, xid, rect):
+        now = self.geometry(xid)
+        asked, tries = self.sent.get(xid, (None, 0))
+        if now == rect:
+            self.sent[xid] = (rect, 0)
+            return
+        tries = tries + 1 if asked == rect else 0
+        if tries > 2:
+            return   # the program insists on its own size
+        self.sent[xid] = (rect, tries)
+        self.rest.pop(xid, None)
+        # Static gravity: x and y are the client's own, without the frame.
+        self.ask(xid, "_NET_MOVERESIZE_WINDOW", 10 | 0xf << 8 | 2 << 12,
+                 rect[0] & 0xffffffff, rect[1] & 0xffffffff, rect[2], rect[3])
+
+    def restore(self):
+        for xid in self.scratch:
+            self.activate(xid)
+        for xid, place in self.home.items():
+            key = self.tree_of(xid)[0] or ((self.space, 0) if xid in self.scratch else None)
+            if xid in self.known and key:
+                shift = (key[0] - self.space) * self.screen.width_in_pixels
+                x = place[0] % self.screen.width_in_pixels + shift
+                self.sent.pop(xid, None)
+                self.move(xid, (x, place[1], place[2], place[3]))
+        self.display.sync()
+        try:
+            os.remove(self.state_path)
+        except OSError:
+            pass
+
+    def after_drag(self, xid):
+        """A tile was moved onto another one, or its edge was pulled."""
+        now = self.geometry(xid)
+        key, tree = self.tree_of(xid)
+        asked = self.rest.pop(xid, None)
+        if not tree or not now or not asked or now == asked:
+            return
+        area = self.areas()[key[1]]
+        if abs(now[2] - asked[2]) > 24 or abs(now[3] - asked[3]) > 24:
+            for across, at, size in ((True, 0, 2), (False, 1, 3)):
+                near = now[at] - asked[at]
+                far = now[at] + now[size] - asked[at] - asked[size]
+                if abs(far) > 8:
+                    tree.grow(xid, across, far, area, "first")
+                if abs(near) > 8:
+                    tree.grow(xid, across, -near, area, "second")
+        else:
+            pointer = self.root.query_pointer()
+            target = next((w for w, (x, y, width, height) in tree.place(area).items()
+                           if w != xid and x <= pointer.root_x < x + width
+                           and y <= pointer.root_y < y + height), None)
+            if target:
+                tree.swap(xid, target)
+            else:
+                spot = self.spot(xid)
+                if spot != key:
+                    self.forget(xid)
+                    self.adopt(xid, self.areas(), False, spot)
+        self.sent.clear()
+
+    # --- keys
+    def grab_keys(self, chords=None):
+        """Take the keys, or just `chords`; returns those another program has."""
+        X, XK = self.X, self.XK
+        bits = {"Super": X.Mod4Mask, "Shift": X.ShiftMask, "Ctrl": X.ControlMask, "Alt": X.Mod1Mask}
+        refused = []
+        for chord, _text, action in KEYS:
+            if chords is not None and chord not in chords:
+                continue
+            *modifiers, key = chord.split("+")
+            code = self.display.keysym_to_keycode(XK.string_to_keysym(key))
+            mask = sum(bits[m] for m in modifiers)
+            catch = self.error.CatchError(self.error.BadAccess)
+            for lock in (0, X.LockMask, X.Mod2Mask, X.LockMask | X.Mod2Mask):
+                self.root.grab_key(code, mask | lock, False, X.GrabModeAsync, X.GrabModeAsync,
+                                   onerror=catch)
+            self.display.sync()
+            if not code or catch.get_error():
+                self.root.ungrab_key(code, mask)
+                refused.append(chord)
+                continue
+            self.actions[(code, mask)] = action
+        return refused
+
+    def go(self, space):
+        if 0 <= space < self.workspaces() and space != self.space:
+            self.ask(0, "_NET_DESKTOP_VIEWPORT", space * self.screen.width_in_pixels, 0)
+
+    def warp(self, rect):
+        """Focus follows the pointer in this theme, so it goes along."""
+        self.root.warp_pointer(rect[0] + rect[2] // 2, rect[1] + rect[3] // 2)
+
+    def run(self, action):
+        if action.startswith("!"):
+            subprocess.Popen(action[1:].split(), start_new_session=True,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
+            return
+        name, *rest = action.split()
+        xid = self.keep if self.keep in self.known else self.active()
+        self.keep = self.turning = 0
+        key, tree = self.tree_of(xid)
+        areas = self.areas()
+        if name == "space":
+            count = self.workspaces()
+            self.go({"next": (self.space + 1) % count, "prev": (self.space - 1) % count,
+                     "former": self.former}[rest[0]])
+        elif name == "gaps":
+            self.gaps = not self.gaps
+        elif name == "mode":
+            if self.space in self.loose:
+                self.loose.discard(self.space)
+            else:
+                self.loose.add(self.space)
+                for spot in [k for k in self.trees if k[0] == self.space]:
+                    for window in self.trees[spot].windows():
+                        self.sent.pop(window, None)
+                        if window in self.home:
+                            self.move(window, self.home[window])
+                    del self.trees[spot]
+        elif name == "scratch":
+            hidden = [w for w in self.scratch if "HIDDEN" in self.states(w)]
+            for window in self.scratch:
+                if hidden:
+                    self.activate(window)
+                else:
+                    self.ask(window, "WM_CHANGE_STATE", 3)
+        elif name in ("focus", "swap") and xid:
+            places = {}
+            for (space, output), other in self.trees.items():
+                if space == self.space:
+                    places.update(other.place(areas[min(output, len(areas) - 1)]))
+            target = neighbour(places, xid, rest[0])
+            if target and name == "focus":
+                self.keep = target
+            elif target:
+                other_key, other = self.tree_of(target)
+                if other is tree:
+                    tree.swap(xid, target)
+                else:
+                    tree.leaf(xid).window, other.leaf(target).window = target, xid
+                self.keep = xid
+        elif not xid or xid not in self.known:
+            return
+        elif name == "close":
+            self.ask(xid, "_NET_CLOSE_WINDOW", self.X.CurrentTime, 2)
+        elif name == "fullscreen":
+            self.ask(xid, "_NET_WM_STATE", 2, self.atom("_NET_WM_STATE_FULLSCREEN"), 0, 2)
+        elif name in ("float", "pop"):
+            if xid in self.floating:
+                self.floating.discard(xid)
+                self.ask(xid, "_NET_WM_STATE", 0, self.atom("_NET_WM_STATE_STICKY"),
+                         self.atom("_NET_WM_STATE_ABOVE"), 2)
+            else:
+                self.forget(xid)
+                self.floating.add(xid)
+                self.sent.pop(xid, None)
+                if xid in self.home:
+                    place = self.home[xid]
+                    width = self.screen.width_in_pixels
+                    self.move(xid, (place[0] % width, *place[1:]))
+                if name == "pop":
+                    self.ask(xid, "_NET_WM_STATE", 1, self.atom("_NET_WM_STATE_STICKY"),
+                             self.atom("_NET_WM_STATE_ABOVE"), 2)
+        elif name == "scratch-send":
+            if xid in self.scratch:
+                self.scratch.remove(xid)
+            else:
+                self.scratch.append(xid)
+                self.forget(xid)
+                self.ask(xid, "WM_CHANGE_STATE", 3)
+            self.save()
+        elif name in ("send", "take"):
+            space = int(rest[0])
+            at = key or self.spot(xid)
+            if space >= self.workspaces() or space == at[0]:
+                return
+            if tree:
+                self.forget(xid)
+                self.adopt(xid, areas, False, (space, at[1]))
+            if self.tree_of(xid)[1] is None:   # it floats, here or there
+                x, *rest_of_it = self.geometry(xid)
+                self.move(xid, (x + (space - at[0]) * self.screen.width_in_pixels, *rest_of_it))
+            if name == "take":
+                self.go(space)
+                self.keep, self.turning = xid, 3
+        elif tree is None:
+            return
+        elif name == "flip":
+            tree.flip(xid)
+        elif name == "size":
+            tree.grow(xid, rest[0] == "x", STEP * int(rest[1]), areas[min(key[1], len(areas) - 1)])
+        if name in ("flip", "size", "float", "pop", "gaps", "fullscreen"):
+            self.keep = xid
+        self.sent.clear()
+        self.sync()
+        self.display.flush()
+
+    def settle(self):
+        """Focus follows the pointer in this theme: windows that moved under it
+        took the focus along. Give it back to the window the key was for.
+        False: its workspace is still on the way."""
+        xid, self.keep = self.keep, 0
+        place = self.geometry(xid) if xid in self.known else None
+        if place and "HIDDEN" not in self.states(xid):
+            if (not 0 <= place[0] + place[2] // 2 < self.screen.width_in_pixels
+                    and time.monotonic() < self.patience):
+                self.keep = xid
+                return False
+            self.warp(place)
+            self.activate(xid)
+            self.display.flush()
+            if self.turning:     # Compiz picks a window itself when the cube stands still
+                self.turning -= 1
+                self.keep = xid
+                return False
+        return True
+
+    # --- main loop
+    def compiz_runs(self):
+        check = self.get(self.root, "_NET_SUPPORTING_WM_CHECK")
+        name = bytes(self.get(self.window(check[0]), "_NET_WM_NAME")) if check else b""
+        return name.lower() == b"compiz"
+
+    def loop(self, stop):
+        X = self.X
+        # At login the theme is applied before the window manager is up.
+        patience = time.monotonic() + 120
+        while not self.compiz_runs():
+            if stop or time.monotonic() > patience:
+                return
+            select.select(stop.pipe, [], [], 1)
+        # KeyPress: a key struck so soon after Super that the menu still holds the
+        # keyboard; the menu passes it on to the root window, as Compiz expects.
+        self.root.change_attributes(event_mask=X.PropertyChangeMask | X.StructureNotifyMask
+                                    | X.KeyPressMask)
+        # Compiz lets go of the last theme's keys some seconds after the switch.
+        refused, again, tries = self.grab_keys(), time.monotonic() + 2, 0
+        self.last = self.active()
+        self.sync()
+        watched = {self.atom(n) for n in ("_NET_CLIENT_LIST", "_NET_WM_STATE", "_NET_FRAME_EXTENTS",
+                                          "_NET_WORKAREA", "WM_NORMAL_HINTS")}
+        due, still = None, None
+        while not stop:
+            if refused and time.monotonic() >= again:
+                refused, again, tries = self.grab_keys(refused), time.monotonic() + 2, tries + 1
+                if refused and tries == 15:
+                    print("spaced-tiling: another program has", ", ".join(refused), flush=True)
+                    refused = []
+            if still and due is None and time.monotonic() >= still:
+                still = None
+                self.rest = {xid: self.geometry(xid) for tree in self.trees.values()
+                             for xid in tree.windows()}
+            times = [t for t in (due, still, again if refused else None) if t is not None]
+            wait = max(0, min(times) - time.monotonic()) if times else None
+            if not self.display.pending_events():
+                select.select([self.display.fileno(), *stop.pipe], [], [], wait)
+            while self.display.pending_events():
+                event = self.display.next_event()
+                if event.type == X.KeyPress:
+                    action = self.actions.get((event.detail, event.state & (
+                        X.Mod4Mask | X.ShiftMask | X.ControlMask | X.Mod1Mask)))
+                    if action:
+                        self.run(action)
+                        if self.keep:
+                            due = time.monotonic() + 0.2
+                            self.patience = due + 2
+                elif event.type == X.ConfigureNotify:
+                    if event.window == self.root:
+                        due = time.monotonic() + 0.5
+                    elif self.tree_of(event.window.id)[1]:
+                        if event.window.id in self.rest:
+                            self.touched.add(event.window.id)
+                        due = time.monotonic() + 0.15
+                elif event.type == X.PropertyNotify:
+                    if event.atom == self.atom("_NET_DESKTOP_VIEWPORT"):
+                        space = self.workspace()
+                        if space != self.space:
+                            self.former, self.space = self.space, space
+                            self.sent.clear()
+                            self.rest.clear()
+                            due = time.monotonic() + 0.4
+                    elif event.atom == self.atom("_NET_ACTIVE_WINDOW"):
+                        active = self.active()
+                        if self.tree_of(active)[1]:
+                            self.last = active
+                    elif event.atom in watched:
+                        due = time.monotonic() + 0.05
+                elif event.type == X.MappingNotify:
+                    self.display.refresh_keyboard_mapping(event)
+            if due is not None and time.monotonic() >= due:
+                buttons = self.root.query_pointer().mask & (X.Button1Mask | X.Button2Mask | X.Button3Mask)
+                if buttons:
+                    due = time.monotonic() + 0.1   # never fight a hand on the mouse
+                    continue
+                for xid in self.touched:
+                    self.after_drag(xid)
+                due, still = None, time.monotonic() + 0.6
+                self.touched.clear()
+                self.sync()
+                if self.keep and not self.settle():
+                    due = time.monotonic() + 0.3
+
+
+class Stop:
+    """Becomes true on a signal, and wakes the loop."""
+
+    def __init__(self):
+        self.flag = False
+        read, write = os.pipe()
+        os.set_blocking(write, False)
+        self.pipe = [read]
+        signal.set_wakeup_fd(write)
+        for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            signal.signal(number, self.set)
+
+    def set(self, *_args):
+        self.flag = True
+
+    def __bool__(self):
+        return self.flag
+
+
+def main():
+    if sys.argv[1:] == ["--keys"]:
+        show_keys()
+        return 0
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    name = os.environ.get("DISPLAY", ":0").replace("/", "_")
+    lock = open(os.path.join(runtime, f"spaced-tiling{name}.lock"), "w", encoding="ascii")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return 0   # one is running
+    try:
+        tiler = Tiler(os.path.join(runtime, f"spaced-tiling{name}.json"))
+    except ImportError:
+        print("spaced-tiling: python3-xlib is missing; windows stay floating", file=sys.stderr)
+        return 1
+    stop = Stop()
+    try:
+        tiler.loop(stop)
+    finally:
+        tiler.restore()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -104,6 +104,34 @@ shows these bindings while their effect is on screen — moving and resizing, Al
 the window spread, the workspace cube, zoom, transparency and inverted colours, the
 built-in shortcuts, fire painting and CompizConfig Settings Manager.
 
+### Behaviour and keys per theme
+
+`MOTION` in `spaced-theme-opacity` holds what each theme changes; the user's
+list is [THEME-KEYS.md](../user/THEME-KEYS.md). A value is only written over
+Compiz's default or over the last theme's value, never over the user's own, and
+`~/.config/spaced/compiz-motion.json` records which ones are ours.
+
+Limits of Compiz 0.8 that decided how it is done:
+
+- `rotate_to_N_window_key` does nothing, and no command or shortcut can use
+  Escape: Compiz keeps that key.
+- A command starts while Compiz still holds the keyboard. `spaced-hotkey-action
+  menu` therefore waits until the keys are up before it taps Super.
+- A running Compiz reads a changed profile after about five seconds and holds
+  the last theme's keys until then. `spaced-tiling` asks again for refused keys.
+
+### Tiling in the Hyprland theme
+
+`spaced-tiling` arranges windows for Compiz; it is not a window manager. It runs
+only with the theme `hyprland`, remembers where each window was and puts it back
+when it ends.
+
+| Part of #680 | State |
+|---|---|
+| Workspaces 1–4, close, minimize, maximize, move, resize | Compiz itself |
+| Dwindle layout, gaps, focus, swap, size, float, pop, scratchpad, take and send | `spaced-tiling` |
+| Groups, scrolling layout, workspaces 5–10 and per output, drop-down console | not supported |
+
 ## Three shipped fixes
 
 All three patches are in [the patch queue](../../patches/compiz/README.md),
