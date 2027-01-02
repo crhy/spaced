@@ -14,7 +14,8 @@ clip per theme in OUT_DIR/clips and OUT_DIR/report.txt (frames a second per
 clip, and every step that did not work). Exit code 1 if a step failed.
 
 Settings: SPACED_VIDEO_CPUS (12; the desktop is drawn by the processor, because
-QEMU cannot capture a screen that the graphics card draws), SPACED_VIDEO_RAM (8192),
+QEMU cannot capture a screen that the graphics card draws), SPACED_VIDEO_RAM (8192), SPACED_VIDEO_DATE (the VM's clock, such as
+"2027-01-27 10:10"; from late December on Cairo-Dock shows "Happy new year"),
 SPACED_VIDEO_SSH_PORT (2251), SPACED_LIVE_ROOT_PASSWORD (spaced).
 Needs qemu, sshpass, and ffmpeg, and a host that is not busy.
 """
@@ -194,6 +195,8 @@ class Film:
             time.sleep(2)
         else:
             raise RuntimeError("the live desktop never came up")
+        if date := os.environ.get("SPACED_VIDEO_DATE"):
+            self.root(f"pkill chronyd; sleep 1; date -s {shlex.quote(date)}", check=True)
         time.sleep(15)
         self.hand, self.eye = Hand(Qmp(self.out / "hand.sock")), Qmp(self.out / "camera.sock")
         self.user(f"o=$(xrandr | awk '/ connected/{{print $1; exit}}'); xrandr --output $o --mode {WIDTH}x{HEIGHT}; "

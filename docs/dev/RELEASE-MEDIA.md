@@ -16,17 +16,21 @@ new ISO makes older pictures and numbers wrong.
 
 ## 1. Spaced against older Spaced (about 11 minutes per start)
 
-    bash scripts/vm/bench/installed-bench.sh 5 \
-        1.27=build/vm-tests/multiuser/spaced-linux-1.27-amd64/disk.qcow2 \
-        12.26.4=DISK 12.26.3=DISK
+**Measure only the new release.** The older ones do not change: take their
+numbers from `docs/releases/<version>/bench/` (12.26.2 to 12.26.4:
+`docs/releases/1.27/bench/rc2/results.tsv`).
 
-Five rounds, the systems take turns. Each DISK is an installed system whose user
-`tester` has signed in once; the gate's multi-user check leaves one for the new
-release. Keep the disk of every release for the next one. Method and terms:
+    bash scripts/vm/bench/installed-bench.sh 3 \
+        $V=build/vm-tests/multiuser/spaced-linux-$V-amd64/disk.qcow2
+
+The gate's multi-user check leaves that disk behind. Three starts are enough
+when they agree; 1.27's were within 1 % on time, memory and processes. Measure
+an old release again only when the rig changed (host, QEMU, VM settings, the
+benchmark script) and then say so. Method and terms:
 [VM-BENCHMARKS.md](VM-BENCHMARKS.md).
 
-Copy `results.tsv` and `summary.txt` to `docs/releases/$V/bench/`, then draw the
-chart for the announcement:
+Copy `results.tsv` and `summary.txt` to `docs/releases/$V/bench/` so that the
+next release can use them, then draw the chart for the announcement:
 
     python3 scripts/website/release-compare-chart.py docs/releases/$V/bench/summary.txt \
         $V 12.26.4 docs/releases/$V/bench/compare
@@ -36,9 +40,9 @@ chart for the announcement:
 ## 2. Spaced against other distros (the website's chart)
 
 `scripts/vm/bench/live-compare.py`, see [VM-BENCHMARKS.md](VM-BENCHMARKS.md).
-Measure the new Spaced and at least one other distro again. If the other one
-lands where it was, the older numbers of the rest still hold and the page says
-when each was measured. If not, measure all of them again. The values go to
+Measure only the new Spaced; the other distros keep their
+numbers, each with the date it was measured. Measure a distro again when it has
+a new release worth showing. The values go to
 `website/assets/bench/`, one JSON file per date, named in `website/benchmarks.js`.
 
 Rules: medians, never the best run. Show where Spaced is behind, too. Name the
@@ -48,8 +52,12 @@ machine and the date. Never call a preview build by the release's name.
 
     bash scripts/vm/qemu/website-theme-shots.sh "$ISO"
 
-Every theme goes to `website/assets/themes/theme-<id>.webp`. One theme again:
-add its id. Look at every picture at full size before committing: right icons,
+Every theme goes to `website/assets/themes/theme-<id>.webp`, the name the pages
+use; change the `?v=` date in `website/index.html` and `website/themes.html` so
+that browsers load the new one, and delete the `.png` copies. One theme again:
+add its id. From late December to mid January set
+`SPACED_SHOTS_DATE="2027-01-27 10:10"` (and `SPACED_VIDEO_DATE` for the video):
+Cairo-Dock greets with "Happy new year" in every new dock. Look at every picture at full size before committing: right icons,
 right panel, no notification, no half-drawn window.
 
 ## 4. The theme video (about 20 minutes)
@@ -69,8 +77,8 @@ DISK as in step 1. The seconds on screen are real, so the host must be quiet.
 
 ## 6. Publish
 
-- Files under `website/assets/` are cached for a year: **a changed picture or
-  video needs a new file name** (`-take2`, a date), and the pages must name it.
+- Files under `website/assets/` are cached for a year: **a changed picture needs a
+  new `?v=` date, a changed video a new file name** (`-take2`) in the pages.
 - Put the numbers in `docs/releases/$V/TESTING.md`, `release-notes.md` and the
   website's text at the same time. Search for the old number afterwards.
 - The website goes live from `main`. Look at it on a phone and a wide screen.
