@@ -37,7 +37,8 @@ not the system's: two pairs of VM scripts share an SSH port (2236:
 `SPACED_VM_SSH_PORT`), and four lanes of VMs on one 8-core host starved the
 installs (Calamares' `dbus-uuidgen` 10-second limit, AccountsService's
 `DeleteUser`). Until every script has its own port and the lanes are cut to
-two, run releases with `SPACED_GATE_LANES=0` (about 2 h 35 min for 1.27).
+two, `make release` runs one step at a time (`SPACED_GATE_LANES=0`, about
+2 h 35 min for 1.27). Running the gate script by itself still starts the lanes.
 
 **host:** no VM.
 

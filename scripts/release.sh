@@ -171,8 +171,10 @@ main() {
     if [ "$DRY" = 1 ]; then
         DRY_RUN=1 bash scripts/release-gate.sh
     else
+        # One step at a time: some lanes share SSH ports, and one test then checks
+        # another one's VM (docs/dev/RELEASE-GATE.md).
         run_gate "release-gate" env KEEP_GOING=1 SPACED_GATE_ROOT_RUN='sudo -A' \
-            bash scripts/release-gate.sh
+            SPACED_GATE_LANES="${SPACED_GATE_LANES:-0}" bash scripts/release-gate.sh
         say "report: build/release-gate/$VERSION/report.md"
     fi
 
