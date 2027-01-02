@@ -143,3 +143,4 @@ no entry stays open.
 701|grep -q 57156fe765facc51539505f0d283b0964202f8d6 scripts/iso/build-brisk-menu.sh
 703|cd tests && python3 -B -m unittest -q test_dock_ends_with_session
 705|grep -q USER_CHANGE_HOLD_USEC patches/mate-media/0001-*.patch && cd tests && python3 -B -m unittest -q test_patch_guards
+704|. config/external-artifacts.conf && dpkg --compare-versions "$SPACED_MONITOR_VERSION" ge 0.1.14

@@ -741,8 +741,8 @@ def artifact_default(name):
 assert artifact_default("SPACED_WELCOME_REPOSITORY") == "crhy/spacedwelcome"
 assert artifact_default("SPACED_WELCOME_VERSION") == "0.1.26"
 assert artifact_default("SPACED_MONITOR_REPOSITORY") == "crhy/spacedmonitor"
-assert artifact_default("SPACED_MONITOR_VERSION") == "0.1.13"
-assert artifact_default("SPACED_MONITOR_RELEASE_TAG") == "v0.1.13"
+assert artifact_default("SPACED_MONITOR_VERSION") == "0.1.14"
+assert artifact_default("SPACED_MONITOR_RELEASE_TAG") == "v0.1.14"
 assert artifact_default("SPACED_GITHUB_REMOTE_NAME") == "spaced-github"
 assert artifact_default("SPACED_GITHUB_REMOTE_DESCRIPTOR_URL") == \
     "https://crhy.github.io/spacedbazaar/spaced-github.flatpakrepo"

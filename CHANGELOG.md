@@ -82,6 +82,7 @@
 - No more "Connection Established" popup at every login (#677). A lost connection is still announced.
 - The Desktop folder shows a screen instead of the house of the home folder.
 - Spaced Monitor 0.1.13 opens at a size that shows the whole overview (#688).
+- Spaced Monitor 0.1.14 lets a laptop's NVIDIA card sleep while its window is open. It kept the card awake, which costs battery (#704).
 - Notifications have the colours of the theme, gray with a silver edge in Spaced, instead of cream and blue.
 - There is one copy of every theme again. Spaced kept a second one in each home folder for Flatpak apps, and the panel read it first: after an update the first login still showed the old theme, with Bluetooth and battery icons of the wrong size (#681). Flatpak apps now use the installed themes directly.
 - The monthly test build of the ISO on GitHub finds the release tags it needs (#691).
