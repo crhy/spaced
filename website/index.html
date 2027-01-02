@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="stylesheet" href="/styles.css?v=20261231c">
   <script defer src="/script.js?v=20261231c"></script>
-  <script defer src="/benchmarks.js?v=20261231c"></script>
+  <script defer src="/benchmarks.js?v=20270102"></script>
 </head>
 <body>
 <header class="header">
@@ -152,6 +152,19 @@
     <p id="bench-takeaway"></p>
   </div>
   <div class="bench-summary" id="bench-summary"></div>
+  <h3>And against the Spaced before it</h3>
+  <div class="bench-summary">
+    <table>
+      <thead><tr><th scope="col"></th><th scope="col">Spaced 1.27 RC2</th><th scope="col">Spaced 12.26.4</th><th scope="col">1.27 is</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Desktop ready</th><td>7.0 s</td><td>12.4 s</td><td class="win">5.4 s sooner</td></tr>
+        <tr><th scope="row">Memory in use</th><td>768 MiB</td><td>1,218 MiB</td><td class="win">451 MiB lighter</td></tr>
+        <tr><th scope="row">Processes</th><td>186</td><td>209</td><td class="win">23 fewer</td></tr>
+        <tr><th scope="row">Context switches per second</th><td>68</td><td>214</td><td class="win">3.1× quieter</td></tr>
+        <tr><th scope="row">A terminal opens in</th><td>0.32 s</td><td>0.47 s</td><td class="win">a third faster</td></tr>
+      </tbody>
+    </table>
+  </div>
   <div class="why">
     <article><h3>Less going on in the background</h3><p>We measure what every background program does while you do nothing. If it keeps waking the PC up for no reason, we fix it.</p></article>
     <article><h3>A small, simple start</h3><p>Devuan with sysvinit, no systemd. There’s not much between the power button and your desktop.</p></article>
@@ -272,9 +285,10 @@
   <div class="heading">
     <h2>How we measured</h2>
   </div>
-  <p class="bench-note"><b>Installed.</b> Measured on December 27, 2026, in the same virtual machine with 4 processors, 8 GB of memory and no graphics card. Every system is on its own disk and signs in by itself. We started each one five times, taking turns, and show the one in the middle. The clock stops when you see the wallpaper and the panel or dock. Context switches are measured five minutes in, with one terminal open. Omarchy always encrypts the disk, so its password was typed the moment the box came up. What we tested as 1.27 is 12.26.4 with the finished 1.27 changes on top. <a href="https://github.com/crhy/spaced/blob/main/docs/dev/VM-BENCHMARKS.md">How to run it yourself</a></p>
+  <p class="bench-note"><b>Installed.</b> Every system runs in the same virtual machine with 4 processors, 8 GB of memory and no graphics card, on its own disk, and signs in by itself. The clock runs from the start of the virtual machine until you see the wallpaper and the panel or dock; a real computer adds the time it needs before its boot menu. Context switches are measured five minutes in, with one terminal open. Spaced 1.27 RC2 was measured on January 2, 2027: three starts, we show the one in the middle. The others were measured the same way on December 27, 2026, with five starts. Omarchy always encrypts the disk, so its password was typed the moment the box came up. <a href="https://github.com/crhy/spaced/blob/main/docs/dev/VM-BENCHMARKS.md">How to run it yourself</a></p>
+  <p class="bench-note"><b>Against 12.26.4.</b> Both installed from their ISO the same way, three starts each, taking turns on January 2, 2027. "Ready" means the panel, the file manager and the window manager are running. Memory and processes are read after five minutes of doing nothing, context switches over the five minutes after that, without a terminal. <a href="https://github.com/crhy/spaced/tree/main/docs/releases/1.27/bench/rc2">Every single run</a></p>
   <h3>From a USB stick</h3>
-  <p class="bench-note">1.27 next to seven popular distros that need more memory. Each one was started twice from its own USB image and measured five minutes in, doing nothing, with one terminal open. EndeavourOS and CachyOS are built on Arch.</p>
+  <p class="bench-note">1.27 RC2 (January 2, 2027) next to seven popular distros that need more memory (December 27, 2026). Each one was started twice from its own USB image and measured five minutes in, doing nothing, with one terminal open. EndeavourOS and CachyOS are built on Arch.</p>
   <div class="bench-grid" id="bench-idle"></div>
 </section>
 

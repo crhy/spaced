@@ -12,8 +12,9 @@ open is listed in [What is not done](#what-is-not-done).
 
 ## The numbers on the website: `scripts/vm/bench/live-compare.py`
 
-The website shows `website/assets/bench/live-desktops-2026-12-27.json`. Each ISO
-was started twice, side by side, in the same VM (4 processors, 8 GB of memory,
+The website shows `website/assets/bench/live-desktops-2027-01-02.json`: Spaced
+1.27 RC2 from that day, the other systems from December 27, 2026 (`measured` in
+every row). Each ISO was started twice, side by side, in the same VM (4 processors, 8 GB of memory,
 plain VGA). The script takes a picture of the screen every second, opens a
 terminal after 225 seconds, types one line that fetches the probe, and reads the
 numbers at 300 seconds of uptime. Nothing is installed in the guest and Spaced
@@ -30,8 +31,12 @@ The `installed` rows are systems installed on their own disk in the same VM. Eac
 was started five times, taking turns, with the disk image in the host's memory,
 and the website shows the median. The clock runs from power on to the first
 picture with the wallpaper and the panel or dock. All of them sign in by
-themselves; Omarchy's disk password is typed as soon as its box appears. "Spaced
-1.27 preview" is 12.26.4 with the finished 1.27 changes on top. The website shows
+themselves; Omarchy's disk password is typed as soon as its box appears. Spaced
+1.27 RC2 was started three times; its time is the settled desktop of
+`installed-bench.sh` (`desktop_s`), which is never earlier than the first picture.
+Type something into the terminal after 225 seconds: five minutes without a key
+start the screen saver, and its fade (182 switches a second instead of 60) then
+falls into the measured minute. The website shows
 a selection, so do not read it as a ranking of everything that was measured.
 
 The starting time is the first second with the wallpaper and the panel on the

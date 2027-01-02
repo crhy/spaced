@@ -173,7 +173,7 @@ class Film:
 
     def user(self, script, *args, **options):
         """Runs as the live user inside the desktop session."""
-        inner = ("pid=$(pgrep -u user -x mate-panel | head -n1); "
+        inner = ("for i in $(seq 20); do pid=$(pgrep -u user -x mate-panel | head -n1); [ -n \"$pid\" ] && break; sleep 1; done; "
                  "export $(tr '\\0' '\\n' < /proc/$pid/environ | grep -E '^(DISPLAY|XAUTHORITY|DBUS_SESSION_BUS_ADDRESS|XDG_RUNTIME_DIR)='); "
                  f"set -- {shlex.join(args)}\n{script}")
         return self.root(f"runuser -u user -- env HOME=/home/user bash -c {shlex.quote(inner)}", **options)
@@ -235,14 +235,19 @@ class Film:
         if self.user(SWITCH, ident).returncode:
             return self.note(f"{ident}: the theme did not switch", bad=True)
         time.sleep(8)
-        self.user("setsid caja --no-desktop /home/user >/dev/null 2>&1 & sleep 4; "
-                  "w=$(wmctrl -lx | awk '$3==\"caja.Caja\"{print $1; exit}'); wmctrl -i -r $w -e 0,520,170,900,560; "
-                  "xdotool windowactivate $w")
-        folder = (520, 170, 900, 560)
+        self.user("for w in $(timeout 5 wmctrl -lx | awk '$3==\"caja.Caja\"{print $1}'); do timeout 5 wmctrl -ic $w; done; sleep 1")
+        self.user("setsid -f caja --no-desktop /home/user </dev/null >/dev/null 2>&1; "
+                  "for i in $(seq 20); do w=$(timeout 5 wmctrl -lx | awk '$3==\"caja.Caja\"{print $1; exit}'); "
+                  "[ -n \"$w\" ] && break; sleep 1; done; sleep 1; [ -n \"$w\" ] || exit 1; "
+                  "timeout 5 wmctrl -i -r $w -e 0,520,170,900,560; timeout 5 xdotool windowactivate $w; true", check=True, timeout=45)
+        # Hyprland's theme tiles its windows: look where the folder really is.
+        time.sleep(1)
+        folder = next((box for box in self.windows("caja") if 300 < box[2] < WIDTH - 20 and box[3] > 200), (520, 170, 900, 560))
         bars = []
         for box in self.windows("mate-panel", "cairo-dock"):        # one of each: a panel has several windows
-            if max(box[2:]) >= 300 and min(box[2:]) <= 200 and not any(
-                    abs(box[0] - other[0]) < 60 and abs(box[1] - other[1]) < 60 for other in bars):
+            if max(box[2:]) >= 300 and min(box[2:]) <= 300 and not any(
+                    abs(box[0] - other[0]) < 60 and abs(box[1] - other[1]) < 60
+                    and (box[2] > box[3]) == (other[2] > other[3]) for other in bars):
                 bars.append(box)
         box = self.open_menu()                                      # where the menu will be, before filming
         if box:
@@ -258,10 +263,10 @@ class Film:
         camera = Camera(self.eye, self.frames)
         camera.start()
         time.sleep(1.6)                                     # the whole desktop
-        hand.glide(folder[0] + 430, folder[1] + 230, 0.7)     # the icons
+        hand.glide(folder[0] + 430, folder[1] + 180, 0.7)     # the icons
         hand.zoom(7)
         time.sleep(0.8)
-        hand.glide(folder[0] + 620, folder[1] + 330, 1.2)
+        hand.glide(folder[0] + 620, folder[1] + 260, 1.2)
         time.sleep(0.6)
         hand.zoom(-hand.zoomed)
         time.sleep(0.5)
@@ -289,9 +294,12 @@ class Film:
                 if y > HEIGHT / 2 and w > WIDTH * 0.9 and h > 60:  # a dock: its window is wider than its icons
                     x, w = WIDTH * 0.3, WIDTH * 0.4
                 start, end = (x + side, y + h / 2), (x + w - side, y + h / 2)
-            else:
-                start, end = (x + w / 2, y + side), (x + w / 2, y + h - side)
+            else:                                             # Ubuntu's dock: icons at the left of a wider window
+                h = min(h, HEIGHT - y)
+                start, end = (x + 37, y + side), (x + 37, y + h - side)
             start, end = aim(*start, PANEL_STEPS), aim(*end, PANEL_STEPS)
+            if y < HEIGHT / 2 and w >= h:                     # not into the hot corner (the window picker)
+                start = max(60, start[0]), max(3, start[1])
             hand.glide(*start, 0.6)
             hand.zoom(PANEL_STEPS)
             hand.glide(*end, 2.6)
@@ -355,7 +363,12 @@ def main():
     try:
         film.wait_desktop()
         for ident in wanted:
-            film.theme(ident, themes[ident])
+            for attempt in (1, 2, 3):
+                try:
+                    film.theme(ident, themes[ident])
+                    break
+                except (subprocess.TimeoutExpired, RuntimeError) as error:
+                    film.note(f"{ident}: take {attempt} stopped: {str(error)[-120:]}", bad=attempt == 3)
         film.finish(wanted)
     finally:
         film.close()
