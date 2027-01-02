@@ -13,8 +13,8 @@ Writes OUT_DIR/theme-video.mp4 and .webm, OUT_DIR/theme-video-poster.jpg, one
 clip per theme in OUT_DIR/clips and OUT_DIR/report.txt (frames a second per
 clip, and every step that did not work). Exit code 1 if a step failed.
 
-Settings: SPACED_VIDEO_GL=1 draws with the host's graphics card (QEMU
-egl-headless), SPACED_VIDEO_CPUS (8), SPACED_VIDEO_RAM (8192),
+Settings: SPACED_VIDEO_CPUS (12; the desktop is drawn by the processor, because
+QEMU cannot capture a screen that the graphics card draws), SPACED_VIDEO_RAM (8192),
 SPACED_VIDEO_SSH_PORT (2251), SPACED_LIVE_ROOT_PASSWORD (spaced).
 Needs qemu, sshpass, and ffmpeg, and a host that is not busy.
 """
@@ -39,6 +39,20 @@ gsettings set org.mate.Marco.general theme "$(meta MetacityTheme)"
 gsettings set org.mate.interface gtk-theme "$gtk"
 for i in $(seq 40); do [ "$(cat ~/.config/spaced/applied-theme 2>/dev/null)" = "$1" ] && exit 0; sleep 1; done; exit 1'''
 WIDTH, HEIGHT = 1920, 1080
+STEP = 1.15                                                 # one turn of the wheel (ezoom's zoom_factor)
+PANEL_STEPS = 10
+
+
+def aim(x, y, steps):
+    """Where the pointer has to be so that (x, y) is in the middle at this zoom.
+
+    Zoomed, the pointer keeps its place on the screen and the view moves under
+    it: at the left edge one sees the left edge of the desktop."""
+    hidden = 1 - STEP ** -steps
+    if hidden <= 0:
+        return x, y
+    return tuple(min(size - 1, max(0, (place - size * (1 - hidden) / 2) / hidden))
+                 for place, size in ((x, WIDTH), (y, HEIGHT)))
 
 
 class Qmp:
@@ -136,13 +150,11 @@ class Film:
         self.out, self.failed, self.report = out, 0, []
         self.port = os.environ.get("SPACED_VIDEO_SSH_PORT", "2251")
         self.frames = Path("/dev/shm") / f"spaced-theme-video-{os.getpid()}"
-        gl = os.environ.get("SPACED_VIDEO_GL") == "1"
         command = ["qemu-system-x86_64", "-enable-kvm", "-cpu", "host",
-                   "-m", os.environ.get("SPACED_VIDEO_RAM", "8192"), "-smp", os.environ.get("SPACED_VIDEO_CPUS", "8"),
+                   "-m", os.environ.get("SPACED_VIDEO_RAM", "8192"), "-smp", os.environ.get("SPACED_VIDEO_CPUS", "12"),
                    "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
                    "-nic", f"user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:{self.port}-:22", "-vga", "none",
-                   "-device", f"{'virtio-vga-gl' if gl else 'virtio-vga'},xres={WIDTH},yres={HEIGHT}",
-                   "-display", "egl-headless" if gl else "none", "-cdrom", str(iso), "-boot", "order=d"]
+                   "-device", f"virtio-vga,xres={WIDTH},yres={HEIGHT}", "-display", "none", "-cdrom", str(iso), "-boot", "order=d"]
         for name in ("hand", "camera"):
             (out / f"{name}.sock").unlink(missing_ok=True)
             command += ["-qmp", f"unix:{out / (name + '.sock')},server=on,wait=off"]
@@ -203,6 +215,16 @@ class Film:
     def menu(self):
         return next((box for box in self.windows("brisk-menu") if box[2] >= 300), None)
 
+    def open_menu(self):
+        """Opens the menu with its key; right after a switch it may still load."""
+        for _ in range(4):
+            self.hand.tap("meta_l")
+            for _ in range(4):
+                time.sleep(0.5)
+                if box := self.menu():
+                    return box
+        return None
+
     def theme(self, ident, name):
         hand = self.hand
         self.user("for w in $(wmctrl -l | grep -vE ' (Desktop|(Top|Bottom|Left|Right) Panel)$' | awk '{print $1}'); "
@@ -214,7 +236,17 @@ class Film:
                   "w=$(wmctrl -lx | awk '$3==\"caja.Caja\"{print $1; exit}'); wmctrl -i -r $w -e 0,520,170,900,560; "
                   "xdotool windowactivate $w")
         folder = (520, 170, 900, 560)
-        bars = [box for box in self.windows("mate-panel", "cairo-dock") if max(box[2:]) >= 300]
+        bars = []
+        for box in self.windows("mate-panel", "cairo-dock"):        # one of each: a panel has several windows
+            if max(box[2:]) >= 300 and min(box[2:]) <= 200 and not any(
+                    abs(box[0] - other[0]) < 60 and abs(box[1] - other[1]) < 60 for other in bars):
+                bars.append(box)
+        box = self.open_menu()                                      # where the menu will be, before filming
+        if box:
+            hand.tap("esc")
+            time.sleep(1)
+        else:
+            self.note(f"{ident}: the menu did not open", bad=True)
         hand.point(WIDTH * 0.62, HEIGHT * 0.8)
         time.sleep(2)
 
@@ -230,33 +262,41 @@ class Film:
         time.sleep(0.6)
         hand.zoom(-hand.zoomed)
         time.sleep(0.5)
-        hand.tap("meta_l")                                  # the Brhysk menu
-        box = None
-        for _ in range(6):
-            time.sleep(0.5)
-            if box := self.menu():
-                break
-        if box:
+        if box:                                             # the Brhysk menu
+            # An open menu holds the keyboard and the pointer, so Compiz cannot
+            # start to zoom then: zoom to its place first, open it there.
             x, y, w, h = box
-            hand.glide(x + w * 0.35, y + h * 0.35, 0.6)
-            hand.zoom(2 if w > 1200 else 4)
-            hand.glide(x + w * 0.6, y + h * 0.7, 1.4)
+            full = w > 1200
+            steps = 0 if full else max(1, min(6, int(math.log(min(WIDTH / w, HEIGHT / h)) / math.log(STEP))))
+            hand.glide(*aim(x + w / 2, y + h * 0.4, steps), 0.6)
+            if steps:
+                hand.zoom(steps)
+                time.sleep(0.3)
+            hand.tap("meta_l")
+            time.sleep(1.4)
+            hand.glide(*aim(x + w / 2, y + h * 0.65, steps), 1.4)
             time.sleep(0.8)
-            hand.zoom(-hand.zoomed)
             hand.tap("esc")
             time.sleep(0.5)
-        else:
-            self.note(f"{ident}: the menu did not open", bad=True)
+            hand.zoom(-hand.zoomed)
+            time.sleep(0.5)
         for x, y, w, h in bars[:2]:                         # the panel, then the dock or second panel
-            start, end = ((x + 40, y + h / 2), (x + w - 40, y + h / 2)) if w >= h else ((x + w / 2, y + 40), (x + w / 2, y + h - 40))
+            side = WIDTH / 2 / STEP ** PANEL_STEPS                    # half of what the zoomed picture shows
+            if w >= h:
+                if y > HEIGHT / 2 and w > WIDTH * 0.9 and h > 60:  # a dock: its window is wider than its icons
+                    x, w = WIDTH * 0.3, WIDTH * 0.4
+                start, end = (x + side, y + h / 2), (x + w - side, y + h / 2)
+            else:
+                start, end = (x + w / 2, y + side), (x + w / 2, y + h - side)
+            start, end = aim(*start, PANEL_STEPS), aim(*end, PANEL_STEPS)
             hand.glide(*start, 0.6)
-            hand.zoom(7)
+            hand.zoom(PANEL_STEPS)
             hand.glide(*end, 2.6)
             time.sleep(0.4)
             hand.zoom(-hand.zoomed)
         if not bars:
             self.note(f"{ident}: no panel found", bad=True)
-        time.sleep(0.8)
+        time.sleep(1.5)
         camera.stop()
         rate = len(camera.times) / camera.times[-1]
         self.note(f"{ident}: {camera.times[-1]:.1f} s, {rate:.1f} frames a second, {len(bars)} panel(s)", bad=rate < 15)

@@ -58,8 +58,7 @@ right panel, no notification, no half-drawn window.
 
 Every theme in a real session: the desktop, a zoom into the icons, the Brhysk
 menu, and along the panel, with Compiz's Enhanced Zoom (Shift + Super + wheel).
-`SPACED_VIDEO_GL=1` draws with the host's graphics card and is smoother. One
-theme as a trial: add its id. `report.txt` has the frame rate of every clip and
+One theme as a trial: add its id. `report.txt` has the frame rate of every clip and
 each step that did not work. Watch the whole video before publishing.
 
 ## 5. The boot video
