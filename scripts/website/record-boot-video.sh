@@ -23,7 +23,9 @@ Settings: SPACED_VIDEO_THEMES (space-separated GTK theme names, default a
 four-theme tour with four different panels), SPACED_VIDEO_HOLD (seconds
 per theme, default 5.5: a switch lands ~2 s after it is asked and the dock
 can follow ~1.6 s later, #678),
-SPACED_VIDEO_SSH_PORT (2249).
+SPACED_VIDEO_SSH_PORT (2249), SPACED_VIDEO_DATE (the VM's clock, such as
+2027-01-27T18:10:00 in UTC; the VM is then cut off from the internet so that it
+keeps it. From late December on Cairo-Dock greets "Happy new year" otherwise).
 USAGE
 }
 
@@ -53,11 +55,13 @@ guest_ssh() {
 }
 kill_vm() { [ -z "$QEMU_PID" ] || { kill "$QEMU_PID" 2>/dev/null || true; wait "$QEMU_PID" 2>/dev/null || true; }; QEMU_PID=''; }
 trap kill_vm EXIT
+VM_CLOCK=utc VM_NET=''
+[ -z "${SPACED_VIDEO_DATE:-}" ] || { VM_CLOCK=$SPACED_VIDEO_DATE; VM_NET=',restrict=on'; }
 start_vm() { # start_vm DISK
     qemu-system-x86_64 -enable-kvm -cpu host -m 8192 -smp 4 \
         -device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0 -device usb-tablet,bus=xhci.0 \
-        -nic "user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:$SSH_PORT-:22" \
-        -rtc base=utc -vga none -device virtio-vga,xres=1920,yres=1080 -display none \
+        -nic "user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:$SSH_PORT-:22$VM_NET" \
+        -rtc "base=$VM_CLOCK" -vga none -device virtio-vga,xres=1920,yres=1080 -display none \
         -qmp "unix:$OUT/qmp.sock,server=on,wait=off" -serial "file:$OUT/serial.log" \
         -drive "if=virtio,file=$1" -boot order=c > "$OUT/qemu.log" 2>&1 &
     QEMU_PID=$!
@@ -134,7 +138,11 @@ t_ready=$(date +%s.%N)
 echo "desktop ready (panel and Caja running) at $(awk -v a="$t_start" -v b="$t_ready" 'BEGIN{printf "%.1f", b-a}') s after QEMU started" > "$OUT/timeline.txt"
 sleep 2.5
 for theme in $THEMES; do
-    guest_ssh "$SESSION_ENV; runuser -u '$USER_NAME' -- env \$env_args gsettings set org.mate.interface gtk-theme '$theme'" </dev/null
+    # As Appearance does it: icons, pointer and window frames, then the theme.
+    guest_ssh "$SESSION_ENV; t=/usr/share/themes/$theme/index.theme; meta() { sed -n \"s/^\$1=//p\" \$t | head -n1; }
+        set_() { runuser -u '$USER_NAME' -- env \$env_args gsettings set \"\$@\"; }
+        set_ org.mate.interface icon-theme \"\$(meta IconTheme)\"; set_ org.mate.peripherals-mouse cursor-theme \"\$(meta CursorTheme)\"
+        set_ org.mate.Marco.general theme \"\$(meta MetacityTheme)\"; set_ org.mate.interface gtk-theme '$theme'" </dev/null
     echo "$(awk -v a="$t_start" -v b="$(date +%s.%N)" 'BEGIN{printf "%.1f", b-a}') s: $theme" >> "$OUT/timeline.txt"
     sleep "$HOLD"
 done
@@ -149,6 +157,15 @@ python3 - "$OUT/frames" > "$OUT/frames.txt" <<'PY'
 import os, sys
 d = sys.argv[1]
 frames = sorted(x for x in os.listdir(d) if x.endswith('.jpg'))
+from PIL import Image, ImageChops, ImageStat
+# While the screen changes its mode QEMU can capture one or two garbled frames.
+# The frame before them stays on screen instead; no time is added or removed.
+small = [Image.open(os.path.join(d, x)).convert('RGB').resize((64, 36)) for x in frames]
+def far(a, b):
+    return sum(ImageStat.Stat(ImageChops.difference(small[a], small[b])).mean) / 3 > 40
+bad = {k for i in range(1, len(frames) - 3) for n in (1, 2) if far(i, i - 1) and far(i + n - 1, i + n) and not far(i - 1, i + n)
+       for k in range(i, i + n)}
+frames = [x for i, x in enumerate(frames) if i not in bad]
 times = [float(x.split('_')[1][:-4]) for x in frames]
 for i, name in enumerate(frames):
     dur = (times[i + 1] - times[i]) if i + 1 < len(frames) else 1.0

@@ -67,13 +67,21 @@ right panel, no notification, no half-drawn window.
 Every theme in a real session: the desktop, a zoom into the icons, the Brhysk
 menu, and along the panel, with Compiz's Enhanced Zoom (Shift + Super + wheel).
 One theme as a trial: add its id. `report.txt` has the frame rate of every clip and
-each step that did not work. Watch the whole video before publishing.
+each step that did not work. Watch the whole video before publishing: every
+theme, one picture every two seconds is enough to see a fault.
+
+The full film goes to the release as `spaced-linux-$V-themes.mp4` (and to
+YouTube). The website has a limit of 5 MB for everything, so it gets a short
+one: 1.3 s of the desktop, 1.4 s of the icons and 1.7 s of the menu per theme
+(from second 0.2, 2.9 and 8.6 of each clip), 960 pixels wide, 20 frames a
+second, `-c:v libx264 -crf 37 -preset veryslow`.
 
 ## 5. The boot video
 
     bash scripts/website/record-boot-video.sh DISK build/boot-video
 
 DISK as in step 1. The seconds on screen are real, so the host must be quiet.
+For the website: `-vf scale=960:-2 -crf 30 -preset veryslow`.
 
 ## 6. Publish
 
