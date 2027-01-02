@@ -45,6 +45,23 @@ class FirstIcons(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(list(OLD[1:]), self.migrate(self.dock(tmp, OLD[1:])))
 
+    def test_the_icon_positions_are_locked_once(self):
+        """Unlocked, a click during which the finger moves a little opens nothing (#702)."""
+        script = (OVERLAY / 'usr/local/bin/spaced-switch-theme').read_text()
+        block = re.search(r'\n( +# An unlocked dock takes.*?)        # The button that taps', script, re.S).group(1)
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = Path(tmp) / 'current_theme/cairo-dock.conf'
+            conf.parent.mkdir()
+
+            def switch():
+                subprocess.run(['bash', '-euc', f'dock_config={tmp}\n{block}'], check=True)
+                return conf.read_text()
+
+            conf.write_text('[Accessibility]\nlock icons=false\nlock all=false\n')
+            self.assertEqual('[Accessibility]\nlock icons=true\nlock all=false\n', switch())
+            conf.write_text('lock icons=false\n')  # unlocked by the user
+            self.assertEqual('lock icons=false\n', switch())
+
     def test_only_the_new_trash_window_gets_its_own_class(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)

@@ -422,6 +422,13 @@ if [ "$cairo_dock" = True ]; then
             sed -i 's/^visibility=0$/visibility=1/' "$dock_config/current_theme/cairo-dock.conf"
             touch "$dock_config/current_theme/.spaced-strip-v1"
         fi
+        # An unlocked dock takes a click for a drag when the finger moves 6 pixels, and
+        # opens nothing (#702). Lock the positions once; the dock's own menu unlocks them.
+        if [ -f "$dock_config/current_theme/cairo-dock.conf" ] &&
+           [ ! -e "$dock_config/current_theme/.spaced-lock-v1" ]; then
+            sed -i 's/^lock icons *=.*/lock icons=true/' "$dock_config/current_theme/cairo-dock.conf"
+            touch "$dock_config/current_theme/.spaced-lock-v1"
+        fi
         # The button that taps Super opens no window. Waiting for one, the dock
         # ignored every further click for 15 seconds.
         sed -i '/^Exec=xdotool key super$/,$ s/^prevent inhibate=false/prevent inhibate=true/' \
