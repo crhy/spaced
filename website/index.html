@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="stylesheet" href="/styles.css?v=20261231c">
   <script defer src="/script.js?v=20261231c"></script>
-  <script defer src="/benchmarks.js?v=20261231c"></script>
+  <script defer src="/benchmarks.js?v=20270102"></script>
 </head>
 <body>
 <header class="header">
@@ -74,12 +74,12 @@
   <div class="heading">
     <p class="kicker">WATCH IT START</p>
     <h2>A real boot, in real time.</h2>
-    <p>Spaced 1.27 (pre-release) from power on: the desktop is ready in 7.5 seconds, then it switches through four themes. Nothing is sped up or cut.</p>
+    <p>Spaced 1.27 RC2, from the moment the machine starts: the desktop is there in under 8 seconds, then it switches through four themes. Nothing is sped up or cut.</p>
   </div>
-  <video class="boot-player" autoplay muted loop playsinline preload="metadata" poster="/assets/video/spaced-boot-127-take2-poster.jpg" width="960" height="540" aria-label="Spaced Linux 1.27 starting from power on to the desktop in 7.5 seconds, then switching between the macOS, Ubuntu, Hyprland and Windows XP themes">
-    <source src="/assets/video/spaced-boot-127-take2.mp4" type="video/mp4">
+  <video class="boot-player" autoplay muted loop playsinline preload="metadata" poster="/assets/video/spaced-boot-127-rc2-poster.jpg" width="960" height="540" aria-label="Spaced Linux 1.27 RC2 starting to the desktop in under 8 seconds, then switching between the macOS, Ubuntu, Hyprland and Windows XP themes">
+    <source src="/assets/video/spaced-boot-127-rc2.mp4" type="video/mp4">
   </video>
-  <p class="bench-note">Recorded in a QEMU/KVM virtual machine (4 processors, 8 GB) with a screen capture 20 times a second; the clock starts at power on. How it was made: <a href="https://github.com/crhy/spaced/blob/release/1.27/scripts/website/record-boot-video.sh">record-boot-video.sh</a>.</p>
+  <p class="bench-note">Recorded in a QEMU/KVM virtual machine (4 processors, 8 GB) with a screen capture 20 times a second; it starts when the virtual machine does, so a real computer adds the time it needs before its boot menu. How it was made: <a href="https://github.com/crhy/spaced/blob/main/scripts/website/record-boot-video.sh">record-boot-video.sh</a>.</p>
 </section>
 
 <section id="themes" class="section">
@@ -89,56 +89,56 @@
   </div>
   <div class="showcase-grid theme-showcase">
     <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-spaced-clear.webp?v=20261227" data-title="Spaced">
-        <img src="/assets/themes/theme-spaced-clear.webp?v=20261227" width="1600" height="900" loading="lazy" alt="The default Spaced desktop with clear glass windows over a nebula">
+      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-spaced-clear.webp?v=20270102" data-title="Spaced">
+        <img src="/assets/themes/theme-spaced-clear.webp?v=20270102" width="1600" height="900" loading="lazy" alt="The default Spaced theme: clear glass windows with fastfetch in a terminal over a nebula">
       </button>
       <figcaption><b>Spaced</b><span>The default. Clear glass windows and one slim panel at the bottom.</span></figcaption>
     </figure>
     <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-macos.webp?v=20261227" data-title="Mac OS X">
-        <img src="/assets/themes/theme-macos.webp?v=20261227" width="1600" height="900" loading="lazy" alt="Spaced Linux with the Mac OS X theme: menu bar on top and a dock at the bottom">
+      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-macos.webp?v=20270102" data-title="Mac OS X">
+        <img src="/assets/themes/theme-macos.webp?v=20270102" width="1600" height="900" loading="lazy" alt="Mac OS X theme: blue folders, the menu bar on top and the dock below">
       </button>
       <figcaption><b>Mac OS X</b><span>Menu bar on top, dock at the bottom, window buttons on the left. Push the mouse into the top left corner to see every open window.</span></figcaption>
     </figure>
     <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-hyprland.webp?v=20261227" data-title="Hyprland">
-        <img src="/assets/themes/theme-hyprland.webp?v=20261227" width="1600" height="900" loading="lazy" alt="Spaced Linux with the Hyprland theme: thin top bar, frosted windows and a dock">
+      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-hyprland.webp?v=20270102" data-title="Hyprland">
+        <img src="/assets/themes/theme-hyprland.webp?v=20270102" width="1600" height="900" loading="lazy" alt="Hyprland theme: two windows tiled side by side, a slim top bar and a dock">
       </button>
       <figcaption><b>Hyprland</b><span>The look people love in Omarchy and Hyprland: a thin top bar, frosted glass and a dock. You still get normal windows you can drag around.</span></figcaption>
     </figure>
     <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-hyprspaced.webp?v=20261227" data-title="HyprSpaced">
-        <img src="/assets/themes/theme-hyprspaced.webp?v=20261227" width="1600" height="900" loading="lazy" alt="Spaced Linux with the HyprSpaced theme: translucent windows over a purple nebula">
+      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-hyprspaced.webp?v=20270102" data-title="HyprSpaced">
+        <img src="/assets/themes/theme-hyprspaced.webp?v=20270102" width="1600" height="900" loading="lazy" alt="HyprSpaced theme: translucent windows with the Compiz settings over a purple nebula">
       </button>
       <figcaption><b>HyprSpaced</b><span>The Hyprland glass with the Spaced panel at the bottom.</span></figcaption>
     </figure>
     <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-win11light.webp" data-title="Windows 11">
-        <img src="/assets/themes/theme-win11light.webp" width="1600" height="900" loading="lazy" alt="Spaced Linux with the Windows 11 Light theme">
+      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-win11-light.webp?v=20270102" data-title="Windows 11">
+        <img src="/assets/themes/theme-win11-light.webp?v=20270102" width="1600" height="900" loading="lazy" alt="Windows 11 Light theme: the centred Start menu with pinned apps and coloured folders">
       </button>
       <figcaption><b>Windows 11</b><span>Light or dark, with the taskbar and window buttons where you expect them.</span></figcaption>
     </figure>
     <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-win7aero-dark.webp" data-title="Windows 7">
-        <img src="/assets/themes/theme-win7aero-dark.webp" width="1600" height="900" loading="lazy" alt="Spaced Linux with the Windows 7 Dark theme">
+      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-win7-aero-dark.webp?v=20270102" data-title="Windows 7">
+        <img src="/assets/themes/theme-win7-aero-dark.webp?v=20270102" width="1600" height="900" loading="lazy" alt="Windows 7 Dark theme: the Start menu in dark glass and a document window">
       </button>
       <figcaption><b>Windows 7</b><span>Glass taskbar and window frames, light or dark.</span></figcaption>
     </figure>
     <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-winxp.webp" data-title="Windows XP">
-        <img src="/assets/themes/theme-winxp.webp" width="1600" height="900" loading="lazy" alt="Spaced Linux with the Windows XP theme">
+      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-winxp.webp?v=20270102" data-title="Windows XP">
+        <img src="/assets/themes/theme-winxp.webp?v=20270102" width="1600" height="900" loading="lazy" alt="Windows XP theme: the Start menu open over green hills">
       </button>
       <figcaption><b>Windows XP</b><span>Blue taskbar, green menu button, rolling hills.</span></figcaption>
     </figure>
     <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-ubuntu.webp?v=20261227" data-title="Ubuntu">
-        <img src="/assets/themes/theme-ubuntu.webp?v=20261227" width="1600" height="900" loading="lazy" alt="Spaced Linux with the Ubuntu theme, its black top bar and the dock on the left">
+      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-ubuntu.webp?v=20270102" data-title="Ubuntu">
+        <img src="/assets/themes/theme-ubuntu.webp?v=20270102" width="1600" height="900" loading="lazy" alt="Ubuntu theme: orange folders, a black top bar and the dock down the left side">
       </button>
       <figcaption><b>Ubuntu</b><span>Ubuntu's black top bar and the dock down the left side, in aubergine and orange.</span></figcaption>
     </figure>
     <figure class="shot">
-      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-based-spaced.webp?v=20261227" data-title="Based Spaced (coming in 1.27)">
-        <img src="/assets/themes/theme-based-spaced.webp?v=20261227" width="1600" height="900" loading="lazy" alt="Based Spaced theme in black and crimson">
+      <button class="screenshot-button" type="button" data-image="/assets/themes/theme-based-spaced.webp?v=20270102" data-title="Based Spaced (coming in 1.27)">
+        <img src="/assets/themes/theme-based-spaced.webp?v=20270102" width="1600" height="900" loading="lazy" alt="Based Spaced theme: black windows and crimson folders">
       </button>
       <figcaption><b>Based Spaced (coming in 1.27)</b><span>Crimson folders and window borders on a near black desktop.</span></figcaption>
     </figure>
@@ -152,6 +152,19 @@
     <p id="bench-takeaway"></p>
   </div>
   <div class="bench-summary" id="bench-summary"></div>
+  <h3>And against the Spaced before it</h3>
+  <div class="bench-summary">
+    <table>
+      <thead><tr><th scope="col"></th><th scope="col">Spaced 1.27 RC2</th><th scope="col">Spaced 12.26.4</th><th scope="col">1.27 is</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Desktop ready</th><td>7.0 s</td><td>12.4 s</td><td class="win">5.4 s sooner</td></tr>
+        <tr><th scope="row">Memory in use</th><td>768 MiB</td><td>1,218 MiB</td><td class="win">451 MiB lighter</td></tr>
+        <tr><th scope="row">Processes</th><td>186</td><td>209</td><td class="win">23 fewer</td></tr>
+        <tr><th scope="row">Context switches per second</th><td>68</td><td>214</td><td class="win">3.1× quieter</td></tr>
+        <tr><th scope="row">A terminal opens in</th><td>0.32 s</td><td>0.47 s</td><td class="win">a third faster</td></tr>
+      </tbody>
+    </table>
+  </div>
   <div class="why">
     <article><h3>Less going on in the background</h3><p>We measure what every background program does while you do nothing. If it keeps waking the PC up for no reason, we fix it.</p></article>
     <article><h3>A small, simple start</h3><p>Devuan with sysvinit, no systemd. There’s not much between the power button and your desktop.</p></article>
@@ -272,9 +285,10 @@
   <div class="heading">
     <h2>How we measured</h2>
   </div>
-  <p class="bench-note"><b>Installed.</b> Measured on December 27, 2026, in the same virtual machine with 4 processors, 8 GB of memory and no graphics card. Every system is on its own disk and signs in by itself. We started each one five times, taking turns, and show the one in the middle. The clock stops when you see the wallpaper and the panel or dock. Context switches are measured five minutes in, with one terminal open. Omarchy always encrypts the disk, so its password was typed the moment the box came up. What we tested as 1.27 is 12.26.4 with the finished 1.27 changes on top. <a href="https://github.com/crhy/spaced/blob/main/docs/dev/VM-BENCHMARKS.md">How to run it yourself</a></p>
+  <p class="bench-note"><b>Installed.</b> Every system runs in the same virtual machine with 4 processors, 8 GB of memory and no graphics card, on its own disk, and signs in by itself. The clock runs from the start of the virtual machine until you see the wallpaper and the panel or dock; a real computer adds the time it needs before its boot menu. Context switches are measured five minutes in, with one terminal open. Spaced 1.27 RC2 was measured on January 2, 2027: three starts, we show the one in the middle. The others were measured the same way on December 27, 2026, with five starts. Omarchy always encrypts the disk, so its password was typed the moment the box came up. <a href="https://github.com/crhy/spaced/blob/main/docs/dev/VM-BENCHMARKS.md">How to run it yourself</a></p>
+  <p class="bench-note"><b>Against 12.26.4.</b> Both installed from their ISO the same way, three starts each, taking turns on January 2, 2027. "Ready" means the panel, the file manager and the window manager are running. Memory and processes are read after five minutes of doing nothing, context switches over the five minutes after that, without a terminal. <a href="https://github.com/crhy/spaced/tree/main/docs/releases/1.27/bench/rc2">Every single run</a></p>
   <h3>From a USB stick</h3>
-  <p class="bench-note">1.27 next to seven popular distros that need more memory. Each one was started twice from its own USB image and measured five minutes in, doing nothing, with one terminal open. EndeavourOS and CachyOS are built on Arch.</p>
+  <p class="bench-note">1.27 RC2 (January 2, 2027) next to seven popular distros that need more memory (December 27, 2026). Each one was started twice from its own USB image and measured five minutes in, doing nothing, with one terminal open. EndeavourOS and CachyOS are built on Arch.</p>
   <div class="bench-grid" id="bench-idle"></div>
 </section>
 

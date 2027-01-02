@@ -6,6 +6,38 @@ Everything here can be rerun from this repository. Methods are described in
 [docs/dev/VM-BENCHMARKS.md](../../dev/VM-BENCHMARKS.md). All VM tests ran on
 bigboy (AMD Ryzen 7 7800X3D, 96 GB, Spaced 12.26.3, QEMU/KVM) unless noted.
 
+
+## Release candidate 2 (January 2, 2027)
+
+Commit `c15cc75e4a5915faf19016ee5c472b8ce8eed7af`, ISO SHA-256
+`c2b00d315d036b20aa4fd7b69759f025e57c770afc4a9738df1be3a070713369`. Gate verdict
+**PASS**, all 19 steps one at a time, on bigboy
+([report](https://github.com/crhy/spaced/releases/download/v1.27/release-gate-report-rc2.md)).
+An earlier image of the same day (`b63b33de`) failed one step, screen-fit-gate:
+the key list of the Hyprland theme did not open with GTK 4 typelibs installed
+(#680, fixed in `229b4131`).
+
+Installed, `scripts/vm/bench/installed-bench.sh`, 3 starts each, taking turns on a
+quiet host, medians ([raw rows](bench/rc2/results.tsv)):
+
+| | 1.27 RC2 | 12.26.4 |
+|---|---|---|
+| ready: panel, Caja and Compiz running | **6.96 s** | 12.36 s |
+| screen settled on the final desktop | **7.32 s** | 11.07 s |
+| memory in use at 5 minutes | **768 MiB** | 1,218 MiB |
+| processes | **186** | 209 |
+| context switches per second, minutes 5–10 | **68.4** | 214.1 |
+| a terminal opens in | **0.32 s** | 0.47 s |
+
+The first candidate settled only after 14 s because of a popup (#677); that is
+gone. 12.26.3 and 12.26.2 start as fast as 12.26.4, but their context switches
+jump between about 100 and 4,100 per second from one start to the next, so no
+single number describes them.
+
+Live session, two starts: 805 MiB, 188 processes, 55 context switches per second.
+
+Everything below describes the first candidate.
+
 ## The release build
 
 | | |

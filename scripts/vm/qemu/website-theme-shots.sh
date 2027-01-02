@@ -14,6 +14,9 @@
 #   SPACED_SHOTS_SITE=dir                write the pictures there
 #   SPACED_SHOTS_MENU=1                  only the open menu, no windows
 #   SPACED_SHOTS_MENU_THEMES="id ..."    which themes show their menu
+#   SPACED_SHOTS_DATE="2027-01-27 10:10"  the clock in the VM. Needed from late
+#                                        December on: Cairo-Dock then shows a
+#                                        "Happy new year" in every new dock
 #   SPACED_SHOTS_DEBUG="command"         run as the user after each switch
 set -euo pipefail
 
@@ -496,6 +499,9 @@ polkit.addRule(function (action, subject) {
 });
 EOT
 EOS
+if [ -n "${SPACED_SHOTS_DATE:-}" ]; then
+    root_cmd "pkill chronyd; sleep 1; date -s '$SPACED_SHOTS_DATE'" >/dev/null && info "the VM's clock says $SPACED_SHOTS_DATE"
+fi
 for id in "${THEMES[@]}"; do
     close_windows
     # A menu left open by the previous theme would show in this shot.

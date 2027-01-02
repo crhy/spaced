@@ -54,6 +54,8 @@ website that links an absent or wrongly checksummed image. Replace
    file, and `make check` rejects a preview page that links an ISO or prints a
    checksum. Record only the evidence actually obtained in `CHANGELOG.md` and
    the release review.
+   Benchmarks, comparisons with older releases, the screenshots of all themes
+   and the videos are made new from this ISO: [RELEASE-MEDIA.md](RELEASE-MEDIA.md).
    Not before it: never type a checksum by hand, and never link an untested
    image.
 

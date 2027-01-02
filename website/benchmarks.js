@@ -1,9 +1,9 @@
-/* Benchmarks section: draws inline SVG charts from assets/bench/live-desktops-2026-12-27.json.
+/* Benchmarks section: draws inline SVG charts from assets/bench/live-desktops-2027-01-02.json.
    No external libraries; charts resize with the window. */
 (function () {
   'use strict';
   var SVG_NS = 'http://www.w3.org/2000/svg';
-  var DATA_URL = 'assets/bench/live-desktops-2026-12-27.json';
+  var DATA_URL = 'assets/bench/live-desktops-2027-01-02.json';
 
   var IDLE_METRICS = [
     { key: 'ram_mib', title: 'Memory in use', unit: ' MiB' },
@@ -24,7 +24,7 @@
 
   function isSpaced(name) { return name.indexOf('Spaced') === 0; }
   // Not released yet: every text that uses it says so.
-  function isPreview(name) { return name.indexOf('preview') > 0; }
+  function isPreview(name) { return /preview| RC\d/.test(name); }
 
   /* One horizontal bar chart (lower or higher is better) inside a card. */
   function barChart(container, opts) {
@@ -44,7 +44,7 @@
     container.appendChild(card);
     // The card, not the grid around it, is what the chart has to fill.
     var width = Math.max(300, (card.clientWidth || 360) - 40);
-    var rowH = 34, padTop = 6, labelW = 184, valueW = 82;
+    var rowH = 34, padTop = 6, labelW = 184, valueW = 96;
     var height = padTop + rows.length * rowH + 6;
     var max = 0;
     rows.forEach(function (r) { if (r.value > max) max = r.value; });
@@ -92,9 +92,9 @@
     var s = split(data);
     var beaten = s.others.filter(function (d) { return s.own.boot_s < d.boot_s; })
       .map(function (d) { return d.distro + ' takes ' + Math.round(d.boot_s); });
-    document.getElementById('bench-takeaway').textContent = 'Installed on the same computer, Spaced 1.27 is on your desktop in ' +
+    document.getElementById('bench-takeaway').textContent = 'Installed on the same virtual machine, Spaced 1.27 is on your desktop in ' +
       Math.round(s.own.boot_s) + ' seconds.' + (beaten.length ? ' ' + beaten.join(' and ') + '.' : '') +
-      ' 1.27 comes out in January, and this is a preview of it.';
+      ' 1.27 comes out in January, and this is its second release candidate.';
   }
 
   /* One row per installed system: how long it takes, how many times faster Spaced is, and the rest. */
@@ -128,8 +128,8 @@
 
   function hero(container, data) {
     barChart(container, {
-      title: 'Seconds from power on to your desktop',
-      subtitle: 'Installed on the same computer. Shorter is better.',
+      title: 'Seconds from start to your desktop',
+      subtitle: 'Installed on the same virtual machine. Shorter is better.',
       unit: ' s',
       better: 'lower',
       aria: 'Seconds to start when installed, per system, fastest first.',

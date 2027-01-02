@@ -97,7 +97,7 @@ These are real Spaced Linux desktop sessions—not wallpaper mockups. Click any 
   </tr>
   <tr>
     <td width="50%" align="center">
-      <a href="website/assets/themes/theme-win11dark.webp"><img src="website/assets/themes/theme-win11dark.webp" alt="Spaced Linux Windows 11 dark themed desktop"></a><br>
+      <a href="website/assets/themes/theme-win11-dark.webp"><img src="website/assets/themes/theme-win11-dark.webp" alt="Spaced Linux Windows 11 dark themed desktop"></a><br>
       <sub><strong>Windows 11 dark</strong> — A modern dark look inspired by Windows 11, coordinated across GTK, icons, and panels.</sub>
     </td>
     <td width="50%" align="center">
@@ -107,7 +107,7 @@ These are real Spaced Linux desktop sessions—not wallpaper mockups. Click any 
   </tr>
   <tr>
     <td width="50%" align="center">
-      <a href="website/assets/themes/theme-hyprland.webp?v=20261216"><img src="website/assets/themes/theme-hyprland.webp?v=20261216" alt="Spaced Linux Hyprland-inspired desktop with a slim top panel, centred clock and rounded dock over a purple nebula"></a><br>
+      <a href="website/assets/themes/theme-hyprland.webp"><img src="website/assets/themes/theme-hyprland.webp" alt="Spaced Linux Hyprland-inspired desktop with a slim top panel, centred clock and rounded dock over a purple nebula"></a><br>
       <sub><strong>Hyprland inspired</strong> — A slim top panel, centred clock and rounded dock over a deep purple nebula sky.</sub>
     </td>
     <td width="50%" align="center">

@@ -15,19 +15,21 @@ from xml.sax.saxutils import escape
 summary, new, old, prefix = sys.argv[1:5]
 
 med = {}
+starts = {}
 label = None
 for line in open(summary):
     m = re.match(r'== (\S+)', line)
     if m:
         label = m.group(1)
         continue
-    m = re.match(r'\s+(\w+)\s+n=\s*\d+\s+median=([\d.]+)', line)
+    m = re.match(r'\s+(\w+)\s+n=\s*(\d+)\s+median=([\d.]+)', line)
     if m and label:
-        med[(label, m.group(1))] = float(m.group(2))
+        med[(label, m.group(1))] = float(m.group(3))
+        starts[label] = int(m.group(2))
 
 # (key, title, unit, decimals): every one is lower-is-better.
 METRICS = [
-    ('ready_s', 'Ready after power on', ' s', 1),
+    ('ready_s', 'Desktop ready after the VM starts', ' s', 1),
     ('used_mib', 'Memory in use at idle', ' MiB', 0),
     ('pids', 'Processes running', '', 0),
     ('ctxt_s', 'Background activity (context switches/s)', '', 0),
@@ -61,7 +63,7 @@ def svg(t):
          f'<text x="{PAD}" y="66" font-size="34" font-weight="700" fill="{c["text"]}">'
          f'Spaced {escape(new)} against {escape(old)}</text>',
          f'<text x="{PAD}" y="100" font-size="18" fill="{c["muted"]}">'
-         f'Installed on the same computer, median of 5 boots each. Shorter bars are better.</text>']
+         f'Installed on the same computer, median of {min(starts[new], starts[old])} starts each. Shorter bars are better.</text>']
     # Legend (two series: always present, and every bar is labelled too).
     lx = W - PAD - 300
     for i, (name, col) in enumerate(((new, c['new']), (old, c['old']))):
