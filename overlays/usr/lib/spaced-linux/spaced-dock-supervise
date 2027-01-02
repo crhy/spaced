@@ -75,7 +75,8 @@ while [ -s "$wanted" ] && ! session_ended; do
     wait "$dock"
     status=$?
     echo "spaced-dock-supervise: dock exited with status $status at $(date '+%F %T')" >>"$log"
-    [ -s "$wanted" ] && ! session_ended || break
+    [ -s "$wanted" ] || break
+    if session_ended; then break; fi
     now=$(date +%s)
     if [ $((now - window_start)) -gt 60 ]; then
         window_start=$now
