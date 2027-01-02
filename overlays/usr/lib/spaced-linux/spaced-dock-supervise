@@ -22,6 +22,14 @@ scale_factor() {
     echo "$f"
 }
 
+# mate-session names itself in SESSION_MANAGER (local/host:@/tmp/.ICE-unix/PID,unix/...).
+session=${SESSION_MANAGER:-}
+session=${session##*/}
+case $session in ''|*[!0-9]*) session='' ;; esac
+# After a quick logout and login the supervisor of the old session started the dock on
+# the new screen, with a message bus that was gone: Flatpak apps did not open.
+session_ended() { [ -n "$session" ] && ! kill -0 "$session" 2>/dev/null; }
+
 # One supervisor at a time. The one of the theme before may still be ending: take over
 # from it. If it goes on it runs the new dock itself, and this one is not needed.
 exec 9>"$wanted.lock"
@@ -42,7 +50,7 @@ done
 arrange=/usr/local/bin/spaced-panel-arrange
 trap '"$arrange" --dock-gone >>"$log" 2>&1 || true' EXIT
 trap 'exit 143' TERM INT HUP
-while [ -s "$wanted" ]; do
+while [ -s "$wanted" ] && ! session_ended; do
     # The switcher may remove or truncate the file after the size check.
     # It publishes one newline-terminated path, never a partial profile.
     IFS= read -r profile 2>/dev/null < "$wanted" || break
@@ -67,7 +75,7 @@ while [ -s "$wanted" ]; do
     wait "$dock"
     status=$?
     echo "spaced-dock-supervise: dock exited with status $status at $(date '+%F %T')" >>"$log"
-    [ -s "$wanted" ] || break
+    [ -s "$wanted" ] && ! session_ended || break
     now=$(date +%s)
     if [ $((now - window_start)) -gt 60 ]; then
         window_start=$now

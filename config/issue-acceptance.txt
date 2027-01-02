@@ -141,3 +141,4 @@ no entry stays open.
 702|cd tests && python3 -B -m unittest -q test_dock_launchers
 697|grep -q 57156fe765facc51539505f0d283b0964202f8d6 scripts/iso/build-brisk-menu.sh
 701|grep -q 57156fe765facc51539505f0d283b0964202f8d6 scripts/iso/build-brisk-menu.sh
+703|cd tests && python3 -B -m unittest -q test_dock_ends_with_session
