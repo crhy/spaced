@@ -133,9 +133,11 @@ class HeaderSubtitleContrastTests(unittest.TestCase):
         return [entry['gtk_theme'] for entry in themes]
 
     def _capture(self, gtk_theme, workdir, part='subtitle'):
-        script = workdir / 'capture_header.py'
-        script.write_text(CAPTURE_SOURCE)
         image = workdir / ('header-%s-%s.ppm' % (gtk_theme, part))
+        # One script per picture: these run side by side, and a shared file is
+        # empty while another thread writes it. Python then exits 0, no picture.
+        script = image.with_suffix('.py')
+        script.write_text(CAPTURE_SOURCE)
         # A private XDG home for the render: GTK looks for a theme in ~/.themes,
         # then $XDG_DATA_HOME/themes, then the system dirs, so the `themes`
         # symlink under workdir/share makes it paint the CSS that ships in the
