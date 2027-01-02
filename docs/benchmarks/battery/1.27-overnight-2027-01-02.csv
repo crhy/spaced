@@ -1,4 +1,4 @@
-time,status,capacity,watts,energy_wh,nvidia,screen,brightness,load1
+time,status,capacity,power_mw,energy_mwh,nvidia,screen,brightness,load1
 1798880417,Full,100,0,38620,suspended,On,65535,0.69
 1798880447,Full,100,0,38620,suspended,On,65535,0.41
 1798880477,Full,100,0,38620,suspended,On,65535,0.37
