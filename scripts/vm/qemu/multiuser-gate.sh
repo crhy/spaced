@@ -224,7 +224,7 @@ session_checks() { # session_checks USER ROLE
     fi
     pins=$(in_session "$user" "gsettings get com.solus-project.brisk-menu favourites" 2>/dev/null)
     case $pins in
-        *caja.desktop*) pass "$role $user starts with the default pinned apps" ;;
+        *caja-browser.desktop*) pass "$role $user starts with the default pinned apps" ;;
         *) fail "$role $user starts with the default pinned apps (got: $pins)" ;;
     esac
     # shellcheck disable=SC2016  # expands in the user's session, not here

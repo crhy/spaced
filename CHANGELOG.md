@@ -48,7 +48,7 @@
 - Spaced tells you when updates are ready (#666). Once a day it checks quietly, never on a metered connection, and at login a notice says how many updates are waiting, with a button that opens Spaced Update. Nothing stays running for it. Turn it off under Settings in Spaced Update; off means no check and no notice.
 - The application menu takes the shape of the system each theme recreates (#619): the two-column Start menu of Windows XP and 7, the centred grid of Windows 11, Launchpad's large icons on macOS, Ubuntu's app grid, Mint's sidebar, Geoworks' Express Menu, the Windows 3.11 Program Manager and an Android drawer. A layout you change yourself stays yours.
 - Compared side by side with each original: Launchpad and Ubuntu's app grid fill the screen; the Windows XP and 7 menus are Start menus again (your picture, pinned apps and All Programs, My Documents and Control Panel, Log Off and Turn Off Computer); Windows 11 shows Pinned with All apps; Mint has its search on top. Glass is real where the original had it (Windows 7 Aero, Windows 11 acrylic, Launchpad over a blurred desktop), and every menu keeps its proportions from a 1366x768 laptop to 4K (#619).
-- A new account starts with ten pinned apps (Files, Terminal, Pluma, Calculator, Image Viewer, Document Viewer, Spaced Monitor, Spaced Update, Control Center, Welcome), as every Start menu and favourites strip Spaced recreates did; with nothing pinned the menu opens on all apps instead of an empty list. Brhysk also fixes a crash when unpinning an app from Mint's favourites strip (#619).
+- The docks and the menu of every theme start with the same five icons: Brave, Files, Control Center, Spaced Monitor and Spaced Welcome (#700). A dock you changed stays as it is. With nothing pinned the menu opens on all apps instead of an empty list, and Brhysk no longer crashes when you unpin an app from Mint's favorites strip (#619).
 - The release refuses a Brhysk Menu package built from any commit but the pinned one: its version does not change with a new pin, and a build left from an older pin was taken into a test ISO.
 - Apps are shared by everyone on the computer (#670): an app installed from the terminal goes to the system installation, so every account sees it; administrators are not asked for a password, a standard user is asked for an administrator's. At the next login, apps an administrator installed for themselves move to the shared installation (their data stays theirs).
 - The Users app sets any password you choose (#669): the strength check is advice, not a lock.
@@ -99,6 +99,10 @@
 - Desktop, Documents, Downloads, Music, Pictures and Videos have their own colours in both Windows 11 themes, as in the original. Other folders stay yellow.
 - The theme pictures in Appearance Preferences show each theme as it looks now.
 - Changing the theme while the cube turns, a window is moved or the window switcher is open no longer locks the keyboard and the mouse (#696).
+- The Windows 7 menu has a Log out button (#697).
+- The icons beside the menu button are no longer dim after login in themes where the dock is the taskbar, such as Windows 7 (#698).
+- Files in the dock of the Ubuntu and macOS themes opens your files also while a Trash window is open (#699).
+- The Windows 3.11 menu shows all categories at once, in two rows (#701).
 - Turning the cube no longer shows dark lines beside the windows on its far side.
 - Hyprland's cube has the same purple sky as HyprSpaced's.
 - The cube's sky in Windows XP, Windows 7 and Windows 7 Dark is sky and clouds all round. It had a horizon with the clouds upside down below it, and the dark one a second moon.

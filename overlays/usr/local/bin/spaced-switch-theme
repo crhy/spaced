@@ -386,6 +386,20 @@ if [ "$cairo_dock" = True ]; then
             done
             touch "$dock_config/current_theme/.spaced-launchers-v2"
         fi
+        # 1.27 changed the first icons. A dock that still has all of the old ones gets
+        # the new ones, once; a dock the user changed stays as it is.
+        launchers=$dock_config/current_theme/launchers
+        if [ -d "$launchers" ] && [ ! -e "$dock_config/current_theme/.spaced-launchers-v3" ]; then
+            if [ -e "$launchers/01-files.desktop" ] && [ -e "$launchers/02-terminal.desktop" ] &&
+               [ -e "$launchers/03-calculator.desktop" ] && [ -e "$launchers/05-monitor.desktop" ]; then
+                rm -f "$launchers/02-terminal.desktop" "$launchers/03-calculator.desktop"
+                for launcher in /usr/share/spaced-themes/cairo-dock/launchers/*.desktop; do
+                    [ "${launcher##*/}" = 04-install.desktop ] ||
+                        cp "$launcher" "$launchers/" 2>/dev/null || true
+                done
+            fi
+            touch "$dock_config/current_theme/.spaced-launchers-v3"
+        fi
         # Launchers only one theme's dock starts with (the macOS Trash, #619):
         # copied into each profile once; removing one in the dock sticks.
         if [ -d "$dock_config/current_theme/launchers" ] && [ -f "$dock_preset" ] &&
@@ -395,6 +409,10 @@ if [ "$cairo_dock" = True ]; then
                 cp -n "$seed"/*.desktop "$dock_config/current_theme/launchers/" 2>/dev/null || true
             fi
             touch "$dock_config/current_theme/.spaced-seed-v1"
+        fi
+        # The dock's Trash has its own window class since 1.27 (#699).
+        if grep -qx 'Exec=caja --no-desktop trash:///' "$launchers/91-trash.desktop" 2>/dev/null; then
+            cp "$(sed -n 's/^seed launchers=//p' "$dock_preset")/91-trash.desktop" "$launchers/" || true
         fi
         # Docks made before 1.27 RC2 lay over maximized windows. Change that
         # once; what the user picks afterwards stays.

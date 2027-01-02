@@ -107,7 +107,7 @@ more-themes-url='https://www.mate-look.org/browse?cat=135'
 # and Mint favourites strip Spaced recreates shipped with some; an empty list
 # showed a blank menu on the live system. Users pin and unpin freely after.
 [com.solus-project.brisk-menu]
-favourites=['caja-browser.desktop', 'mate-terminal.desktop', 'pluma.desktop', 'mate-calc.desktop', 'eom.desktop', 'atril.desktop', 'org.spacedlinux.Monitor.desktop', 'spaced-update.desktop', 'matecc.desktop', 'spaced-welcome.desktop']
+favourites=['com.brave.Browser.desktop', 'caja-browser.desktop', 'matecc.desktop', 'org.spacedlinux.Monitor.desktop', 'spaced-welcome.desktop']
 
 # Laptops dimmed the screen after 10 seconds without input (#667), far too
 # soon for reading. A minute on battery; on the charger MATE does not dim.

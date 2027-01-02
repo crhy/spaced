@@ -2,10 +2,10 @@
 Type=Application
 Name=Trash
 Comment=Open the Trash
-Exec=caja --no-desktop trash:///
+Exec=/usr/lib/spaced-linux/spaced-open-trash
+StartupWMClass=Caja-trash
 Icon=user-trash
 Terminal=false
-prevent inhibate=true
 Container=_MainDock_
 Order=91
 Icon Type=0

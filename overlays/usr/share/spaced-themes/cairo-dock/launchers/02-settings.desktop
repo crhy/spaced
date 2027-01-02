@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Control Center
+Comment=Change the settings of this computer
+Exec=mate-control-center
+Icon=preferences-desktop
+StartupWMClass=Mate-control-center
+Terminal=false
+Container=_MainDock_
+Order=2
+Icon Type=0

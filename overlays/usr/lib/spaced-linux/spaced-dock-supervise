@@ -27,6 +27,16 @@ scale_factor() {
 exec 9>"$wanted.lock"
 flock -w 20 9 || exit 0
 
+# The dock asks the window manager to keep it above the panel. At login it was faster
+# than Compiz, the request was lost, and the glass panel lay over its icons (#698).
+tries=0
+while [ "$tries" -lt 100 ]; do
+    case $(xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null) in
+        *'not found'*|*'no such atom'*) sleep 0.2; tries=$((tries + 1)) ;;
+        *) break ;;
+    esac
+done
+
 # Where this dock is the taskbar, the panel's Window List goes while the dock
 # runs. Whenever the dock cannot run, the list comes back (#484).
 arrange=/usr/local/bin/spaced-panel-arrange

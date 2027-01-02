@@ -9,6 +9,7 @@ import struct
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 # The helper scripts have no .py suffix and are loaded with SourceFileLoader;
@@ -620,6 +621,17 @@ class DockPresetTests(unittest.TestCase):
 
 
 class DockSuperviseTests(unittest.TestCase):
+    def setUp(self):
+        # These screens have no window manager, which the dock would wait for.
+        stub = tempfile.TemporaryDirectory()
+        self.addCleanup(stub.cleanup)
+        xprop = Path(stub.name) / "xprop"
+        xprop.write_text("#!/bin/sh\n")
+        xprop.chmod(0o755)
+        patcher = unittest.mock.patch.dict(os.environ, PATH=f"{stub.name}:{os.environ['PATH']}")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_empty_or_incomplete_profile_never_starts_a_dock(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -864,8 +876,11 @@ class ThemeDockPresetTests(unittest.TestCase):
                 self.assertEqual("2", marks["active style"])
 
     def test_an_open_folder_does_not_mark_the_trash(self):
+        # The Trash window has a class of its own (#699), so neither icon takes the other's windows.
         for path in self.DOCK.glob("*launchers/*trash.desktop"):
-            self.assertIn("prevent inhibate=true", path.read_text().splitlines())
+            lines = path.read_text().splitlines()
+            self.assertIn("StartupWMClass=Caja-trash", lines)
+            self.assertIn("Exec=/usr/lib/spaced-linux/spaced-open-trash", lines)
 
     def test_docks_keep_maximized_windows_off_their_strip(self):
         import tempfile
@@ -893,7 +908,7 @@ class ThemeDockPresetTests(unittest.TestCase):
         # A launcher after a separator: the dock runs without plug-ins (#619).
         seed = self.preset("macos")["Spaced"]["seed launchers"]
         trash = (OVERLAY / seed.lstrip("/") / "91-trash.desktop").read_text(encoding="utf-8")
-        self.assertIn("Exec=caja --no-desktop trash:///", trash)
+        self.assertIn("Exec=/usr/lib/spaced-linux/spaced-open-trash", trash)
         separator = (OVERLAY / seed.lstrip("/") / "90-separator.desktop").read_text(encoding="utf-8")
         self.assertIn("Type=Separator", separator)
 

@@ -21,7 +21,7 @@ FORK_REPO=https://github.com/crhy/brhysk-menu
 # the application-directory watcher, the owner-leak fix, the two-menus fix and
 # the translations as normal files of the repository (no submodule), and the
 # per-theme layouts of #619 with favorites that move by drag and drop (branch fixes/127-layouts-619).
-FORK_COMMIT=2943d0bdaf66aa93ce5e5a7f01a740861b61eed6
+FORK_COMMIT=57156fe765facc51539505f0d283b0964202f8d6
 VERSION=0.7.0-1+spaced$("$ROOT/scripts/calendar-version.sh" "$(<"$ROOT/VERSION")")
 SOURCE=brisk-menu
 PACKAGE=mate-applet-brisk-menu

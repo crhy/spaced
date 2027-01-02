@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Brave
+Comment=Browse the web
+Exec=flatpak run com.brave.Browser
+Icon=brave-browser
+StartupWMClass=brave-browser
+Terminal=false
+Container=_MainDock_
+Order=0
+Icon Type=0

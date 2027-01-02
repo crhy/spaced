@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Spaced Welcome
+Comment=Get to know Spaced Linux
+Exec=spaced-welcome
+Icon=spaced-welcome
+StartupWMClass=spaced-welcome
+Terminal=false
+Container=_MainDock_
+Order=5
+Icon Type=0

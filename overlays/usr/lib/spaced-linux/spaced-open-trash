@@ -1,0 +1,17 @@
+#!/bin/sh
+# Open the Trash from the dock. Its window gets a class of its own: with Caja's class
+# the dock took it for Files, whose icon then only showed and hid the Trash (#699).
+set -u
+windows() { xdotool search --onlyvisible --classname '^caja$' 2>/dev/null; }
+before=$(windows)
+caja --no-desktop trash:/// &
+tries=0
+while [ "$tries" -lt 100 ]; do
+    for window in $(windows); do
+        printf '%s\n' "$before" | grep -qx "$window" && continue
+        xdotool set_window --class Caja-trash --classname caja-trash "$window"
+        exit 0
+    done
+    sleep 0.1
+    tries=$((tries + 1))
+done

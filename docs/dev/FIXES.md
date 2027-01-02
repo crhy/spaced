@@ -386,3 +386,10 @@ during a cube turn, a window move or the window switcher (`patches/compiz/0010`)
 Unmapping its grab window frees the mouse only. From another login or a text
 console, `pkill -HUP -x compiz` restarts Compiz in place: the windows stay open
 and the input is free again. `scripts/tests/compiz-grab-lock.sh` reproduces it.
+
+### Dock icons look dim after login (#698, 1.27)
+
+The glass panel lay over the dock. Cairo-Dock asks the window manager to keep it
+above the panel, and a request made before Compiz runs is lost. `xprop -root
+_NET_CLIENT_LIST_STACKING` shows the order. `spaced-dock-supervise` therefore
+waits for `_NET_SUPPORTING_WM_CHECK` before it starts the dock.
