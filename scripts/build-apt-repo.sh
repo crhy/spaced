@@ -210,6 +210,17 @@ for source in "$libmatekbd_artifacts"/libmatekbd_*.dsc "$libmatekbd_artifacts"/l
     fi
     cp "$source" "$destination"
 done
+# Publish the volume control's source beside its rebuilt binaries.
+mate_media_artifacts=${SPACED_MATE_MEDIA_ARTIFACT_DIR:-$ROOT/build/mate-media/artifacts}
+for source in "$mate_media_artifacts"/mate-media_*.dsc "$mate_media_artifacts"/mate-media_*.orig.tar.* "$mate_media_artifacts"/mate-media_*.debian.tar.*; do
+    [[ -f "$source" ]] || { echo "Missing corresponding mate-media source: $source" >&2; exit 1; }
+    destination="$source_stage/${source##*/}"
+    published="$source_dir/${source##*/}"
+    if [[ -e "$published" ]] && ! cmp -s "$source" "$published"; then
+        echo "Refusing to replace published source bytes: $published" >&2; exit 1
+    fi
+    cp "$source" "$destination"
+done
 # The Users app's rebuilt source (password strength as advice, #669).
 user_admin_artifacts=${SPACED_MATE_USER_ADMIN_ARTIFACT_DIR:-$ROOT/build/mate-user-admin/artifacts}
 for source in "$user_admin_artifacts"/mate-user-admin_*.dsc "$user_admin_artifacts"/mate-user-admin_*.orig.tar.* "$user_admin_artifacts"/mate-user-admin_*.debian.tar.*; do

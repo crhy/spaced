@@ -132,6 +132,18 @@ Source: libmatekbd
 Architecture: amd64
 Filename: dists/spaced/main/binary-amd64/libmatekbd4_1.26.1-2+spaced27.1_amd64.deb
 
+Package: mate-media
+Version: 1.26.2-1+spaced27.1
+Source: mate-media
+Architecture: amd64
+Filename: dists/spaced/main/binary-amd64/mate-media_1.26.2-1+spaced27.1_amd64.deb
+
+Package: mate-media-common
+Version: 1.26.2-1+spaced27.1
+Source: mate-media
+Architecture: all
+Filename: dists/spaced/main/binary-amd64/mate-media-common_1.26.2-1+spaced27.1_all.deb
+
 Package: gir1.2-gly-2
 Version: 2.2.6+ds-3+spaced27.1
 Source: glycin

@@ -79,6 +79,15 @@ Package: mate-control-center mate-control-center-common
 Pin: release o=Spaced Linux
 Pin-Priority: 990
 
+Explanation: Rebuilt from patches/mate-media; the Spaced build survives
+Explanation: a Devuan update of the same package (issue #601).
+Explanation: 990 beats Devuan's 500 and stays below 1000: nothing is
+Explanation: downgraded and an administrator's own pin can still win.
+Explanation: A conffile of spaced-mate-default-settings: an edit survives upgrades.
+Package: mate-media mate-media-common
+Pin: release o=Spaced Linux
+Pin-Priority: 990
+
 Explanation: Rebuilt from patches/mate-panel; the Spaced build survives
 Explanation: a Devuan update of the same package (issue #601).
 Explanation: 990 beats Devuan's 500 and stays below 1000: nothing is

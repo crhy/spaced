@@ -462,4 +462,5 @@ stage_meta
 "$ROOT/scripts/iso/stage-mate-panel.sh"
 "$ROOT/scripts/iso/stage-glycin.sh"
 "$ROOT/scripts/iso/stage-libmatekbd.sh"
+"$ROOT/scripts/iso/stage-mate-media.sh"
 "$ROOT/scripts/iso/stage-mate-user-admin.sh"

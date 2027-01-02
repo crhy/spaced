@@ -104,6 +104,7 @@
 - Files in the dock of the Ubuntu and macOS themes opens your files also while a Trash window is open (#699).
 - A dock icon opens its app also when your finger moves a little during the click; the dock took that for a drag and opened nothing. The icons' positions are locked now; right-click the dock to unlock them (#702).
 - Brave and other Flatpak apps open from the dock also after you log out and in again. The dock was still connected to the session before (#703).
+- The volume slider of the speaker icon stays under the pointer while you drag it. It jumped back and forth (#705).
 - The Windows 3.11 menu shows all categories at once, in two rows (#701).
 - Turning the cube no longer shows dark lines beside the windows on its far side.
 - Hyprland's cube has the same purple sky as HyprSpaced's.

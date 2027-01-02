@@ -25,6 +25,7 @@ BUILD = {
     "libmatekbd": "build-libmatekbd.sh",
     "marco": "build-marco.sh",
     "mate-control-center": "build-mate-control-center.sh",
+    "mate-media": "build-mate-media.sh",
     "mate-panel": "build-mate-panel.sh",
     "mate-user-admin": "build-mate-user-admin.sh",
 }

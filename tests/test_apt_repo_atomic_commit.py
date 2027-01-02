@@ -106,6 +106,13 @@ COMPONENTS = {
                     "libmatekbd_1.26.1.orig.tar.xz",
                     "libmatekbd_1.26.1-2+spaced27.1.debian.tar.xz"),
     },
+    "SPACED_MATE_MEDIA_ARTIFACT_DIR": {
+        "version": "1.26.2-1+spaced27.1",
+        "debs": [("mate-media", "amd64"), ("mate-media-common", "all")],
+        "sources": ("mate-media_1.26.2-1+spaced27.1.dsc",
+                    "mate-media_1.26.2.orig.tar.xz",
+                    "mate-media_1.26.2-1+spaced27.1.debian.tar.xz"),
+    },
     "SPACED_MATE_USER_ADMIN_ARTIFACT_DIR": {
         "version": "1.7.0-2+spaced27.1",
         "debs": [("mate-user-admin", "amd64")],

@@ -144,6 +144,13 @@ if ! "$ROOT/scripts/iso/stage-libmatekbd.sh" --check 2>/dev/null; then
     chroot "$CHROOT" /usr/bin/env DEB_BUILD_OPTIONS=parallel=2 \
         bash /workspace/scripts/iso/build-libmatekbd.sh --build /workspace/build/libmatekbd
 fi
+# The volume slider jumped back while it was dragged (#705).
+if ! "$ROOT/scripts/iso/stage-mate-media.sh" --check 2>/dev/null; then
+    chroot "$CHROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive \
+        apt-get build-dep -y --no-install-recommends mate-media
+    chroot "$CHROOT" /usr/bin/env DEB_BUILD_OPTIONS=parallel=2 \
+        bash /workspace/scripts/iso/build-mate-media.sh --build /workspace/build/mate-media
+fi
 # The Users app refused passwords with a dictionary word (#669).
 if ! "$ROOT/scripts/iso/stage-mate-user-admin.sh" --check 2>/dev/null; then
     chroot "$CHROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive \
@@ -155,5 +162,5 @@ if [ -n "${PKEXEC_UID:-}" ]; then
     chown -R "$PKEXEC_UID" "$ROOT/build/marco/artifacts" "$ROOT/build/nm-focus" "$ROOT/build/wsdd2" "$ROOT/build/compiz" \
         "$ROOT/build/compiz-plugins-main" "$ROOT/build/xorg-server" "$ROOT/build/caja" "$ROOT/build/brisk-menu" \
         "$ROOT/build/mate-control-center" "$ROOT/build/mate-panel" "$ROOT/build/elogind" "$ROOT/build/glycin" \
-        "$ROOT/build/libmatekbd" "$ROOT/build/mate-user-admin"
+        "$ROOT/build/libmatekbd" "$ROOT/build/mate-media" "$ROOT/build/mate-user-admin"
 fi
